@@ -69,9 +69,12 @@ impl Grammar {
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
             if self.glr {
+                let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
                 context_structs.extend(quote! {
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #ctx_name = #module_prefix::parser::nondeterministic::Context<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
+                    #[allow(non_camel_case_types, dead_code)]
+                    pub type #dfs_ctx_name = #module_prefix::parser::nondeterministic::DfsContext<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
                 });
             } else {
                 context_structs.extend(quote! {

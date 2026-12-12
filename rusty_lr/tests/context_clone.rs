@@ -59,6 +59,21 @@ mod clone_storage {
     }
 }
 
+mod glr_clone_storage {
+    use rusty_lr::lr1;
+
+    #[derive(Clone)]
+    pub struct CloneValue;
+
+    lr1! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S(CloneValue): { CloneValue };
+    }
+}
+
 #[test]
 fn non_clone_storage_compiles_and_context_is_not_clone() {
     assert!(!implements_clone!(non_clone_storage::NotClone));
@@ -79,4 +94,17 @@ fn clone_storage_context_implements_clone() {
     let mut cloned = context.clone();
     let (_value, _userdata) = context.accept().unwrap();
     let (_cloned_value, _cloned_userdata) = cloned.accept().unwrap();
+
+    assert!(implements_clone!(glr_clone_storage::SContext));
+    assert!(implements_clone!(glr_clone_storage::SDfsContext));
+
+    let mut bfs = glr_clone_storage::SContext::with_default_userdata();
+    let mut bfs_cloned = bfs.clone();
+    let _ = bfs.accept().unwrap();
+    let _ = bfs_cloned.accept().unwrap();
+
+    let mut dfs = glr_clone_storage::SDfsContext::with_default_userdata();
+    let mut dfs_cloned = dfs.clone();
+    let _ = dfs.accept().unwrap();
+    let _ = dfs_cloned.accept().unwrap();
 }

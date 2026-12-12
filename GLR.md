@@ -194,10 +194,43 @@ fn main() {
 ```
 
 ### Key API Components
-- **`EContext::new(userdata)`**: Initializes a new GLR state context with initial user data. Use `EContext::with_default_userdata()` when `UserData: Default`.
+- **`EContext::new(userdata)`**: Initializes a new breadth-first GLR state context with initial user data. Use `EContext::with_default_userdata()` when `UserData: Default`.
 - **`context.feed(token)`**: Feeds a token into all active parsing stacks and returns `FeedSuccess` when at least one branch survives.
 - **`context.feed_location(token, location)`**: Feeds a token with its location span into all active parsing stacks (requires `%location` in the grammar) and returns `FeedSuccess` when at least one branch survives.
 - **`FeedSuccess::errors`**: Optional branch-failure information from GLR branches pruned while the feed still succeeded.
 - **`ParseError::branch_errors`**: Branch-grouped diagnostics. Each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`.
 - **`context.accept()`**: Finalizes parsing (feeding the end-of-file symbol) and returns the first successful `(parse_result, userdata)` pair. Branches that only see `NoAction` remain reusable; success consumes the context.
 - **`context.accept_all()`**: Finalizes parsing and returns an iterator over successful `(parse_result, userdata)` pairs from all active branches. Branches that only see `NoAction` remain reusable; success consumes the context.
+
+---
+
+## Depth-First Backtracking GLR (`<Start>DfsContext`)
+
+![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
+
+When `%glr;` is enabled, RustyLR also generates a depth-first backtracking context **`<Start>DfsContext`** (alias of `rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`) alongside `<Start>Context`. Both contexts share the exact same generated `Parser` and `ParserTables`.
+
+Unlike `<Start>Context` (which advances all active branches in breadth-first lockstep), `<Start>DfsContext` maintains **only one active branch** at a time:
+- When a lookahead encounters multiple valid CFG actions (shift/reduce or reduce/reduce), it records a checkpoint (pinning the shared stack node and saving `UserData`) and proceeds along the first branch (reductions first in rule order, then shift, preserving `*shift = false` semantics).
+- Input tokens are buffered only while at least one checkpoint is live. When no checkpoint exists—or once backtracking pops the last alternative of the final checkpoint—stack segments, `UserData`, and input tokens are mutated or moved in place without unnecessary cloning.
+- If the active branch fails on a later token, the context automatically backtracks to the most recent checkpoint and replays buffered tokens until a valid branch succeeds.
+- Error reporting (`ParseError::branch_errors`), `NoAction` branch restoration, consumed-context behavior, and lazy panic-mode (`error` token) recovery match `<Start>Context` semantics across all branches that reach the failing token.
+- `feed()` and `feed_location()` return `Result<(), ParseError>`.
+- `accept()` returns the first valid `(parse_result, userdata)` pair and consumes the context.
+- `discard_branch(&mut self) -> Option<UserData>` explicitly discards the current active branch, returns its `UserData`, and advances to the next valid branch at the current input position (like an iterator step: returns `Some(userdata)` whenever an active branch existed regardless of whether another branch survives, and `None` once consumed).
+
+```rust
+let mut context = parser::EDfsContext::with_default_userdata();
+
+for token in input {
+    context.feed(token)?;
+}
+
+// Optionally discard the current branch and advance to the next valid branch mid-parse:
+// if let Some(discarded_userdata) = context.discard_branch() { ... }
+
+let (result, userdata) = context.accept()?;
+```
+
+> [!NOTE]
+> `can_feed(&self, term)`, `can_accept(&self)`, `can_panic(&self)`, and `expected_token(&self)` inspect the active branch first and then simulate unvisited checkpoints across buffered tokens using **pure CFG transitions** (without executing `reduce_action`s). For pure-CFG grammars this matches `<Start>Context`; for grammars using semantic pruning (`Err` or `*shift = false`), semantic failures on unvisited checkpoints' buffered tokens are only evaluated when replayed during `feed()`/`accept()`.

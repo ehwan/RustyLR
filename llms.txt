@@ -23,7 +23,7 @@ Default path:
 
 RustyLR targets Rust 2024 and requires Rust 1.85 or newer.
 
-Generated `<Start>Context` types are the normal parser contexts downstream code should use. They initialize parsing for the selected start symbol and return the typed start value from `accept()` or `accept_all()`.
+Generated `<Start>Context` types are the normal parser contexts downstream code should use. They initialize parsing for the selected start symbol and return the typed start value from `accept()` or `accept_all()`. For `%glr;` grammars, RustyLR also emits `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), a depth-first backtracking GLR context sharing the same tables that maintains one active branch with lazy checkpointing, `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, BFS-equivalent `ParseError`/`NoAction`/panic-mode semantics, and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
 
 Feed failures have two main runtime causes. `NoAction` means the CFG cannot consume the lookahead terminal, leaves the parser stack unchanged, and is the only failure kind that can enter panic-mode recovery. `ReduceAction` means the terminal was grammatically feedable, but runtime execution failed.
 

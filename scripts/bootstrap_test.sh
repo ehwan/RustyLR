@@ -42,19 +42,20 @@ is_from_github_actions=$1
 
 process_and_compare() {
     local config="$1"
+    local rustflags="$2"
     cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
     mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
-    cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
+    RUSTFLAGS="$rustflags" cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
     compare_files "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs" out.tab.rs
     if [ $? -ne 0 ]; then
         exit 1
     fi
     local test_out=$(mktemp)
-    cargo test --quiet > "$test_out" 2>&1
+    RUSTFLAGS="$rustflags" cargo test --quiet > "$test_out" 2>&1
     local status=$?
     if [ $status -ne 0 ]; then
         cat "$test_out"
-        echo "Error: cargo test failed with config '$config'"
+        echo "Error: cargo test failed with config '$config' (RUSTFLAGS='$rustflags')"
         rm "$test_out"
         exit 1
     fi
@@ -92,20 +93,26 @@ mv "$rustylr_path/scripts/diff/calculator_new.rs" "$rustylr_path/scripts/diff/ca
 mv "$rustylr_path/scripts/diff/calculator_u8_new.rs" "$rustylr_path/scripts/diff/calculator_u8.rs"
 mv "$rustylr_path/scripts/diff/json_new.rs" "$rustylr_path/scripts/diff/json.rs"
 
-echo "Setting Dense = false, GLR = false"
-process_and_compare "--layout sparse --glr false"
+echo "Setting Dense = false, GLR = false (Deterministic)"
+process_and_compare "--layout sparse --glr false" ""
 
-echo "Setting Dense = false, GLR = true"
-process_and_compare "--layout sparse --glr true"
+echo "Setting Dense = false, GLR = true (BFS)"
+process_and_compare "--layout sparse --glr true" ""
 
-echo "Setting Dense = true, GLR = false"
-process_and_compare "--layout dense --glr false"
+echo "Setting Dense = false, GLR = true (DFS)"
+process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_dfs"
 
-echo "Setting Dense = true, GLR = true"
-process_and_compare "--layout dense --glr true"
+echo "Setting Dense = true, GLR = false (Deterministic)"
+process_and_compare "--layout dense --glr false" ""
+
+echo "Setting Dense = true, GLR = true (BFS)"
+process_and_compare "--layout dense --glr true" ""
+
+echo "Setting Dense = true, GLR = true (DFS)"
+process_and_compare "--layout dense --glr true" "--cfg rustylr_bootstrap_dfs"
 
 echo "Normal configuration"
-process_and_compare ""
+process_and_compare "" ""
 mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
 
 test_out=$(mktemp)

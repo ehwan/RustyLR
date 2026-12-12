@@ -252,6 +252,11 @@ mod recovery_reduce_before_sync_token {
             let (value, recovered_spans) = ctx.accept().unwrap();
             assert_eq!(value, "recovered");
             assert_eq!(recovered_spans, [0..0]);
+
+            let mut dfs = SDfsContext::new(Vec::new());
+            dfs.feed_location('s', 0..1).unwrap();
+            dfs.debug_check();
+            assert_eq!(dfs.accept().unwrap(), (value, recovered_spans));
         }
     }
 }
@@ -457,6 +462,15 @@ mod glr_can_feed_planning {
         assert!(ctx.can_feed(&'y'));
         assert!(!ctx.can_feed(&'z'));
         assert!(ctx.can_accept());
+
+        let mut dfs = SDfsContext::with_default_userdata();
+        assert!(dfs.can_feed(&'x'));
+        assert!(dfs.can_feed(&'y'));
+        assert!(!dfs.can_feed(&'z'));
+        assert!(dfs.can_accept());
+        dfs.feed('y').unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), ("y", ()));
     }
 }
 
@@ -479,6 +493,11 @@ mod glr_dynamic_precedence {
         let mut ctx = SContext::with_default_userdata();
         ctx.feed('x').unwrap();
         assert_eq!(ctx.accept().unwrap(), (2, ()));
+
+        let mut dfs = SDfsContext::with_default_userdata();
+        dfs.feed('x').unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), (2, ()));
     }
 }
 
@@ -1109,6 +1128,19 @@ mod reduce_action_errors {
             ctx.feed('s').unwrap();
             ctx.debug_check();
             assert_eq!(ctx.accept().unwrap(), ("recovered", ()));
+
+            let mut dfs = SDfsContext::with_default_userdata();
+            dfs.feed('a').unwrap();
+            dfs.feed('b').unwrap();
+            dfs.debug_check();
+            assert!(dfs.can_panic());
+
+            dfs.feed('x').unwrap();
+            dfs.debug_check();
+
+            dfs.feed('s').unwrap();
+            dfs.debug_check();
+            assert_eq!(dfs.accept().unwrap(), ("recovered", ()));
         }
     }
 
@@ -1183,6 +1215,329 @@ mod reduce_action_errors {
             assert_eq!(value, CloneWatchedValue("item"));
             assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
             assert_eq!(WATCHED_LOCATION_CLONES.load(Ordering::SeqCst), 0);
+
+            let mut dfs = SDfsContext::with_default_userdata();
+            dfs.feed_location('a', CloneWatchedLocation { reduced: false })
+                .unwrap();
+            dfs.feed_location('b', CloneWatchedLocation { reduced: false })
+                .unwrap();
+            dfs.feed_location('c', CloneWatchedLocation { reduced: false })
+                .unwrap();
+            dfs.debug_check();
+
+            let (dfs_value, _) = dfs.accept().unwrap();
+            assert_eq!(dfs_value, CloneWatchedValue("item"));
+            assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
+            assert_eq!(WATCHED_LOCATION_CLONES.load(Ordering::SeqCst), 0);
+        }
+    }
+}
+
+/// Cross-mode equivalence checks comparing Deterministic LR, BFS GLR, and DFS GLR
+/// on the exact same grammars and sample inputs.
+mod three_way_lr_bfs_dfs_equivalence {
+    mod expr_precedence {
+        mod det {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %tokentype char;
+                %userdata Vec<&'static str>;
+                %start Expr;
+
+                %left '+';
+                %left '*';
+                %right '^';
+
+                Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+
+                Expr(i32)
+                    : left=Expr '+' right=Expr {
+                        data.push("add");
+                        left + right
+                    }
+                    | left=Expr '*' right=Expr {
+                        data.push("mul");
+                        left * right
+                    }
+                    | left=Expr '^' right=Expr {
+                        data.push("pow");
+                        left.pow(right as u32)
+                    }
+                    | '(' Expr ')' { Expr }
+                    | Digit
+                    ;
+            }
+        }
+
+        mod glr {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %userdata Vec<&'static str>;
+                %start Expr;
+
+                %left '+';
+                %left '*';
+                %right '^';
+
+                Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+
+                Expr(i32)
+                    : left=Expr '+' right=Expr {
+                        data.push("add");
+                        left + right
+                    }
+                    | left=Expr '*' right=Expr {
+                        data.push("mul");
+                        left * right
+                    }
+                    | left=Expr '^' right=Expr {
+                        data.push("pow");
+                        left.pow(right as u32)
+                    }
+                    | '(' Expr ')' { Expr }
+                    | Digit
+                    ;
+            }
+        }
+
+        fn parse_det(input: &str) -> Result<(i32, Vec<&'static str>), ()> {
+            let mut ctx = det::ExprContext::new(Vec::new());
+            for ch in input.chars() {
+                ctx.feed(ch).map_err(|_| ())?;
+            }
+            ctx.accept().map_err(|_| ())
+        }
+
+        fn parse_bfs(input: &str) -> Result<(i32, Vec<&'static str>), ()> {
+            let mut ctx = glr::ExprContext::new(Vec::new());
+            for ch in input.chars() {
+                ctx.feed(ch).map_err(|_| ())?;
+                ctx.debug_check();
+            }
+            ctx.accept().map_err(|_| ())
+        }
+
+        fn parse_dfs(input: &str) -> Result<(i32, Vec<&'static str>), ()> {
+            let mut ctx = glr::ExprDfsContext::new(Vec::new());
+            for ch in input.chars() {
+                ctx.feed(ch).map_err(|_| ())?;
+                ctx.debug_check();
+            }
+            ctx.accept().map_err(|_| ())
+        }
+
+        #[test]
+        fn deterministic_bfs_and_dfs_agree_on_expression_samples() {
+            for sample in [
+                "2+3*4+5",
+                "2^3^2",
+                "(1+2)*(3+4)",
+                "9+8*7+6^2",
+                "2+*",
+                "(1+2",
+                "",
+            ] {
+                let r_det = parse_det(sample);
+                let r_bfs = parse_bfs(sample);
+                let r_dfs = parse_dfs(sample);
+                assert_eq!(r_det, r_bfs, "det vs bfs mismatch on {:?}", sample);
+                assert_eq!(r_det, r_dfs, "det vs dfs mismatch on {:?}", sample);
+            }
+        }
+    }
+
+    mod token_location_and_recovery {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub enum Token {
+            Num(i32),
+            Semi,
+            Junk,
+        }
+
+        mod det {
+            use super::Token;
+            use rusty_lr::lr1;
+
+            lr1! {
+                %tokentype Token;
+                %userdata Vec<std::ops::Range<usize>>;
+                %location std::ops::Range<usize>;
+                %start Items;
+                %allow unused_terminals(junk);
+
+                %token num Token::Num(_);
+                %token semi Token::Semi;
+                %token junk Token::Junk;
+
+                Items(Vec<i32>): items=Item* { items };
+
+                Item(i32)
+                    : num semi {
+                        if let Token::Num(n) = num { n } else { unreachable!() }
+                    }
+                    | error semi {
+                        data.push(@error.clone());
+                        -1
+                    }
+                    ;
+            }
+        }
+
+        mod glr {
+            use super::Token;
+            use rusty_lr::lr1;
+
+            lr1! {
+                %glr;
+                %tokentype Token;
+                %userdata Vec<std::ops::Range<usize>>;
+                %location std::ops::Range<usize>;
+                %start Items;
+                %allow unused_terminals(junk);
+
+                %token num Token::Num(_);
+                %token semi Token::Semi;
+                %token junk Token::Junk;
+
+                Items(Vec<i32>): items=Item* { items };
+
+                Item(i32)
+                    : num semi {
+                        if let Token::Num(n) = num { n } else { unreachable!() }
+                    }
+                    | error semi {
+                        data.push(@error.clone());
+                        -1
+                    }
+                    ;
+            }
+        }
+
+        fn parse_all_three(
+            tokens: &[(Token, std::ops::Range<usize>)],
+        ) -> (
+            Result<(Vec<i32>, Vec<std::ops::Range<usize>>), ()>,
+            Result<(Vec<i32>, Vec<std::ops::Range<usize>>), ()>,
+            Result<(Vec<i32>, Vec<std::ops::Range<usize>>), ()>,
+        ) {
+            let r_det = (|| {
+                let mut ctx = det::ItemsContext::new(Vec::new());
+                for (tok, loc) in tokens {
+                    ctx.feed_location(tok.clone(), loc.clone())
+                        .map_err(|_| ())?;
+                }
+                ctx.accept().map_err(|_| ())
+            })();
+            let r_bfs = (|| {
+                let mut ctx = glr::ItemsContext::new(Vec::new());
+                for (tok, loc) in tokens {
+                    ctx.feed_location(tok.clone(), loc.clone())
+                        .map_err(|_| ())?;
+                    ctx.debug_check();
+                }
+                ctx.accept().map_err(|_| ())
+            })();
+            let r_dfs = (|| {
+                let mut ctx = glr::ItemsDfsContext::new(Vec::new());
+                for (tok, loc) in tokens {
+                    ctx.feed_location(tok.clone(), loc.clone())
+                        .map_err(|_| ())?;
+                    ctx.debug_check();
+                }
+                ctx.accept().map_err(|_| ())
+            })();
+            (r_det, r_bfs, r_dfs)
+        }
+
+        #[test]
+        fn deterministic_bfs_and_dfs_agree_on_location_and_panic_recovery() {
+            let samples: &[&[(Token, std::ops::Range<usize>)]] = &[
+                &[
+                    (Token::Num(7), 0..1),
+                    (Token::Semi, 1..2),
+                    (Token::Junk, 2..3),
+                    (Token::Junk, 3..4),
+                    (Token::Semi, 4..5),
+                    (Token::Num(42), 5..6),
+                    (Token::Semi, 6..7),
+                ],
+                &[(Token::Junk, 0..1)],
+                &[],
+            ];
+
+            for sample in samples {
+                let (r_det, r_bfs, r_dfs) = parse_all_three(sample);
+                assert_eq!(r_det, r_bfs);
+                assert_eq!(r_det, r_dfs);
+            }
+        }
+    }
+
+    mod patterns_and_cycles {
+        mod det {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %tokentype char;
+                %start Csv;
+
+                Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+                Signed(i32): sign='-'? Digit {
+                    if sign.is_some() { -Digit } else { Digit }
+                };
+                Csv(i32): values=$sep(Signed, ',', +) { values.into_iter().sum() };
+            }
+        }
+
+        mod glr {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %start Csv;
+
+                Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+                Signed(i32): sign='-'? Digit {
+                    if sign.is_some() { -Digit } else { Digit }
+                };
+                Csv(i32): values=$sep(Signed, ',', +) { values.into_iter().sum() };
+            }
+        }
+
+        #[test]
+        fn deterministic_bfs_and_dfs_agree_on_pattern_samples() {
+            for sample in ["-1,2,3", "9", "-4,-5,0,9", "", "1,", ",1"] {
+                let r_det = (|| {
+                    let mut ctx = det::CsvContext::with_default_userdata();
+                    for ch in sample.chars() {
+                        ctx.feed(ch).map_err(|_| ())?;
+                    }
+                    ctx.accept().map_err(|_| ())
+                })();
+                let r_bfs = (|| {
+                    let mut ctx = glr::CsvContext::with_default_userdata();
+                    for ch in sample.chars() {
+                        ctx.feed(ch).map_err(|_| ())?;
+                        ctx.debug_check();
+                    }
+                    ctx.accept().map_err(|_| ())
+                })();
+                let r_dfs = (|| {
+                    let mut ctx = glr::CsvDfsContext::with_default_userdata();
+                    for ch in sample.chars() {
+                        ctx.feed(ch).map_err(|_| ())?;
+                        ctx.debug_check();
+                    }
+                    ctx.accept().map_err(|_| ())
+                })();
+                assert_eq!(r_det, r_bfs, "det vs bfs mismatch on {:?}", sample);
+                assert_eq!(r_det, r_dfs, "det vs dfs mismatch on {:?}", sample);
+            }
         }
     }
 }
