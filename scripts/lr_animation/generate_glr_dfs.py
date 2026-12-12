@@ -461,10 +461,10 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
     timing = config.get("timing", {})
     t_initial = float(timing.get("initial_pause", 0.45))
     t_shift = float(timing.get("shift_duration", 0.52))
-    t_replay = float(timing.get("replay_shift_duration", 0.62))
+    t_replay = float(timing.get("replay_shift_duration", 0.78))
     t_reduce = float(timing.get("reduce_duration", 0.80))
     t_checkpoint = float(timing.get("fork_duration", 1.10))
-    t_backtrack = float(timing.get("backtrack_duration", 1.35))
+    t_backtrack = float(timing.get("backtrack_duration", 2.35))
     t_accept = float(timing.get("accept_pause", 1.90))
 
     stream = tokens + [Token(EOF_SYMBOL, EOF_SYMBOL)]
@@ -922,6 +922,7 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
             dur = t_backtrack
             disc_set = set(step.discarded_node_ids)
             dead_s_edges = prev_s_edges - next_s_edges
+            dead_t_edges = prev_t_edges - next_t_edges
             dead_edge_cols = {e: colors["prune_edge"] for e in dead_s_edges}
 
             rewound_cp_obj = next(
@@ -937,8 +938,8 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
             if step.rewound_node_id is not None:
                 mark_halos[step.rewound_node_id] = (1.0, colors["fork_fg"])
 
-            # 1. Highlight failed suffix in crimson + target checkpoint in teal.
-            t_mark = t0 + 0.16 * dur
+            # 1. Dramatic dead-end flash: doomed suffix glows crimson, target CP glows teal.
+            t_mark = t0 + 0.12 * dur
             push_frame(
                 t=t_mark,
                 easing=EASE_OUT,
@@ -949,11 +950,12 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
                 visible_stack_edges=prev_s_edges,
                 edge_colors=dead_edge_cols,
                 visible_tree_edges=prev_t_edges,
-                active_tree_edges=set(),
+                active_tree_edges=dead_t_edges,
                 cp_badges=mark_badges,
             )
 
-            t_hold_mark = t0 + 0.36 * dur
+            # Hold while the rewind arrow sweeps backward from failing head -> checkpoint!
+            t_hold_mark = t0 + 0.44 * dur
             push_frame(
                 t=t_hold_mark,
                 easing=EASE_LINEAR,
@@ -964,21 +966,27 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
                 visible_stack_edges=prev_s_edges,
                 edge_colors=dead_edge_cols,
                 visible_tree_edges=prev_t_edges,
-                active_tree_edges=set(),
+                active_tree_edges=dead_t_edges,
                 cp_badges=mark_badges,
             )
 
-            # 2. Discard failed suffix while rewound node stays visible!
-            t_fade = t0 + 0.56 * dur
+            # 2. Collapse & drop discarded suffix downward while rewound checkpoint stays anchored!
+            pos_drop = dict(prev_layout)
+            for uid in disc_set:
+                if uid in prev_layout:
+                    dx, dy = prev_layout[uid]
+                    pos_drop[uid] = (dx, dy + 22.0)
+
+            t_fade = t0 + 0.64 * dur
             fade_halos = dict(next_pin_halos)
             if step.rewound_node_id is not None:
-                fade_halos[step.rewound_node_id] = (0.95, colors["fork_fg"])
+                fade_halos[step.rewound_node_id] = (1.0, colors["fork_fg"])
             push_frame(
                 t=t_fade,
                 easing=EASE_IN,
-                positions=prev_layout,
+                positions=pos_drop,
                 visible_nodes=next_nodes,
-                radius_overrides={uid: metrics.node_radius * 0.65 for uid in disc_set},
+                radius_overrides={uid: metrics.node_radius * 0.48 for uid in disc_set},
                 halo_map=fade_halos,
                 visible_stack_edges=next_s_edges & prev_s_edges,
                 edge_colors=None,
@@ -992,11 +1000,11 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
                 ),
             )
 
-            # 3. Smoothly glide rewound checkpoint node onto the active stack rail!
-            t_restore = t0 + 0.86 * dur
+            # 3. Smoothly lift rewound checkpoint node onto the active stack rail!
+            t_restore = t0 + 0.88 * dur
             restore_halos = dict(next_pin_halos)
             if step.rewound_node_id is not None:
-                restore_halos[step.rewound_node_id] = (0.65, colors["fork_fg"])
+                restore_halos[step.rewound_node_id] = (0.85, colors["fork_fg"])
             push_frame(
                 t=t_restore,
                 easing=EASE_STD,
@@ -1312,6 +1320,43 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
     )
 
     # -----------------------------------------------------------------------
+    # Backtrack Backdrop Layer (Crimson dead-suffix highlight box behind edges/nodes)
+    # -----------------------------------------------------------------------
+    svg_parts.append('  <g id="backtrack-backdrop-layer">')
+    for idx_s in range(1, len(steps)):
+        step = steps[idx_s]
+        if step.kind != "backtrack" or not step.discarded_node_ids:
+            continue
+        prev_layout = step_layouts[idx_s - 1]
+        st, et = step_windows[idx_s]
+        dur_s = et - st
+        pts = [prev_layout[u] for u in step.discarded_node_ids if u in prev_layout]
+        if not pts:
+            continue
+        pad_x = metrics.node_radius + 11.0
+        pad_y = metrics.node_radius + 9.0
+        bx1 = min(p[0] for p in pts) - pad_x
+        by1 = min(p[1] for p in pts) - pad_y
+        bx2 = max(p[0] for p in pts) + pad_x
+        by2 = max(p[1] for p in pts) + pad_y
+
+        # Smoothly fade box in on dead-end flash, hold, then dissolve as nodes drop away.
+        b_times = [0.0, st, st + 0.12 * dur_s, st + 0.44 * dur_s, st + 0.62 * dur_s, total_dur]
+        b_vals = ["0", "0", "0.95", "0.95", "0", "0"]
+        b_splines = [EASE_LINEAR, EASE_OUT, EASE_LINEAR, EASE_IN, EASE_LINEAR]
+        op_anim = build_spline_animate("opacity", b_times, b_vals, b_splines, total_dur)
+        svg_parts.append(
+            f'    <rect x="{fmt_num(bx1)}" y="{fmt_num(by1)}" '
+            f'width="{fmt_num(bx2 - bx1)}" height="{fmt_num(by2 - by1)}" rx="9" '
+            f'fill="{colors["prune_bg"]}" stroke="{colors["prune_border"]}" '
+            f'stroke-width="1.3" stroke-dasharray="4.5 3" opacity="0">'
+        )
+        if op_anim:
+            svg_parts.append(f"      {op_anim}")
+        svg_parts.append("    </rect>")
+    svg_parts.append("  </g>")
+
+    # -----------------------------------------------------------------------
     # Animated Edges Layer
     # -----------------------------------------------------------------------
     svg_parts.append('  <g id="edges-layer">')
@@ -1547,6 +1592,202 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
                 if a:
                     svg_parts.append(f"      {a}")
             svg_parts.append("    </text>")
+
+    svg_parts.append("  </g>")
+
+    # -----------------------------------------------------------------------
+    # Backtrack Drama Overlay (NoAction badge + animated rewind arcs on stage & input strip)
+    # -----------------------------------------------------------------------
+    svg_parts.append('  <g id="backtrack-effects-layer">')
+    for idx_s in range(1, len(steps)):
+        step = steps[idx_s]
+        if step.kind != "backtrack":
+            continue
+        prev_layout = step_layouts[idx_s - 1]
+        st, et = step_windows[idx_s]
+        dur_s = et - st
+
+        # 1. Crimson `✗ NoAction` badge centered right above the doomed suffix box.
+        if step.discarded_node_ids:
+            disc_pts = [prev_layout[u] for u in step.discarded_node_ids if u in prev_layout]
+            if disc_pts:
+                bw, bh = 70.0, 18.0
+                cx_box = (min(p[0] for p in disc_pts) + max(p[0] for p in disc_pts)) / 2.0
+                top_box = min(p[1] for p in disc_pts) - metrics.node_radius - 9.0
+                rx = cx_box - bw / 2.0
+                ry = max(92.0, top_box - bh - 3.0)
+                n_times = [0.0, st, st + 0.12 * dur_s, st + 0.44 * dur_s, st + 0.60 * dur_s, total_dur]
+                n_vals = ["0", "0", "1", "1", "0", "0"]
+                n_splines = [EASE_LINEAR, EASE_OUT, EASE_LINEAR, EASE_IN, EASE_LINEAR]
+                op_anim = build_spline_animate("opacity", n_times, n_vals, n_splines, total_dur)
+
+                svg_parts.append('    <g opacity="0">')
+                if op_anim:
+                    svg_parts.append(f"      {op_anim}")
+                svg_parts.append(
+                    f'      <rect x="{fmt_num(rx)}" y="{fmt_num(ry)}" width="{fmt_num(bw)}" '
+                    f'height="{fmt_num(bh)}" rx="4" fill="{colors["prune_bg"]}" '
+                    f'stroke="{colors["prune_fg"]}" stroke-width="1.2"/>'
+                )
+                svg_parts.append(
+                    f'      <text x="{fmt_num(rx + bw / 2.0)}" y="{fmt_num(ry + 12.4)}" '
+                    f'text-anchor="middle" class="font-mono" font-size="9.4" font-weight="700" '
+                    f'fill="{colors["prune_fg"]}">\u2717 NoAction</text>'
+                )
+                svg_parts.append("    </g>")
+
+        # 2. Animated curved rewind arrow on the stage sweeping from failing head -> checkpoint node!
+        if (
+            step.head_before is not None
+            and step.rewound_node_id is not None
+            and step.head_before.uid in prev_layout
+            and step.rewound_node_id in prev_layout
+        ):
+            sx, sy = prev_layout[step.head_before.uid]
+            tx, ty = prev_layout[step.rewound_node_id]
+            r = metrics.node_radius
+
+            if ty > sy + 12.0:
+                # Target checkpoint sits below the failing top rail (e.g., node `4` beneath `T`):
+                # swoop cleanly underneath `+` from bottom of failing head straight into right edge of CP!
+                p0x, p0y = sx, sy + r + 10.0
+                p2x, p2y = tx + r + 12.0, ty
+                c1x, c1y = sx - 8.0, ty + 14.0
+                c2x, c2y = (p0x + p2x) / 2.0, ty + 14.0
+                arc_d = (
+                    f"M {fmt_num(p0x)} {fmt_num(p0y)} "
+                    f"C {fmt_num(c1x)} {fmt_num(c1y)} {fmt_num(c2x)} {fmt_num(c2y)} "
+                    f"{fmt_num(p2x)} {fmt_num(p2y)}"
+                )
+                arrow_pts = (
+                    f"{fmt_num(p2x - 7.5)},{fmt_num(p2y)} "
+                    f"{fmt_num(p2x + 1.5)},{fmt_num(p2y - 4.5)} "
+                    f"{fmt_num(p2x + 1.5)},{fmt_num(p2y + 4.5)}"
+                )
+                approx_len = abs(p0x - p2x) + abs(p0y - p2y) + 40.0
+            else:
+                # General fallback: arc cleanly over the top from failing head back to checkpoint!
+                p0x, p0y = sx, sy - r - 8.0
+                p2x, p2y = tx, ty - r - 12.0
+                cy = max(94.0, min(p0y, p2y) - 34.0)
+                c1x, c1y = p0x - 16.0, cy
+                c2x, c2y = p2x + 16.0, cy
+                arc_d = (
+                    f"M {fmt_num(p0x)} {fmt_num(p0y)} "
+                    f"C {fmt_num(c1x)} {fmt_num(c1y)} {fmt_num(c2x)} {fmt_num(c2y)} "
+                    f"{fmt_num(p2x)} {fmt_num(p2y)}"
+                )
+                arrow_pts = (
+                    f"{fmt_num(p2x)},{fmt_num(p2y + 6.5)} "
+                    f"{fmt_num(p2x - 4.5)},{fmt_num(p2y - 2.0)} "
+                    f"{fmt_num(p2x + 4.5)},{fmt_num(p2y - 2.0)}"
+                )
+                approx_len = abs(p0x - p2x) + 80.0
+
+            dash_len = round(approx_len, 1)
+            t_draw_start = st + 0.14 * dur_s
+            t_draw_end = st + 0.40 * dur_s
+            t_arc_fade = st + 0.66 * dur_s
+
+            arc_op_anim = build_spline_animate(
+                "opacity",
+                [0.0, t_draw_start - 0.01, t_draw_start, t_draw_end, t_arc_fade, total_dur],
+                ["0", "0", "0.95", "0.95", "0", "0"],
+                [EASE_LINEAR, EASE_LINEAR, EASE_LINEAR, EASE_IN, EASE_LINEAR],
+                total_dur,
+            )
+            arc_dash_anim = build_spline_animate(
+                "stroke-dashoffset",
+                [0.0, t_draw_start, t_draw_end, t_arc_fade, total_dur],
+                [fmt_num(dash_len), fmt_num(dash_len), "0", "0", fmt_num(dash_len)],
+                [EASE_LINEAR, EASE_OUT, EASE_LINEAR, EASE_LINEAR],
+                total_dur,
+            )
+            head_op_anim = build_spline_animate(
+                "opacity",
+                [0.0, t_draw_end - 0.04, t_draw_end, t_arc_fade, total_dur],
+                ["0", "0", "1", "0", "0"],
+                [EASE_LINEAR, EASE_OUT, EASE_IN, EASE_LINEAR],
+                total_dur,
+            )
+
+            svg_parts.append(
+                f'    <path d="{arc_d}" fill="none" stroke="{colors["prune_fg"]}" '
+                f'stroke-width="2.2" stroke-linecap="round" '
+                f'stroke-dasharray="{fmt_num(dash_len)}" stroke-dashoffset="{fmt_num(dash_len)}" opacity="0">'
+            )
+            if arc_op_anim:
+                svg_parts.append(f"      {arc_op_anim}")
+            if arc_dash_anim:
+                svg_parts.append(f"      {arc_dash_anim}")
+            svg_parts.append("    </path>")
+
+            svg_parts.append(
+                f'    <polygon points="{arrow_pts}" fill="{colors["prune_fg"]}" opacity="0">'
+            )
+            if head_op_anim:
+                svg_parts.append(f"      {head_op_anim}")
+            svg_parts.append("    </polygon>")
+
+            # Subtle label "rewind" tucked right beneath the midpoint of the stage rewind arc.
+            mid_x = (p0x + p2x) / 2.0 + 4.0
+            mid_y = (ty + 25.0) if ty > sy + 12.0 else (max(94.0, min(p0y, p2y) - 34.0) - 5.0)
+            lbl_op_anim = build_spline_animate(
+                "opacity",
+                [0.0, t_draw_start + 0.08 * dur_s, t_draw_end, t_arc_fade, total_dur],
+                ["0", "0", "0.95", "0", "0"],
+                [EASE_LINEAR, EASE_OUT, EASE_IN, EASE_LINEAR],
+                total_dur,
+            )
+            svg_parts.append(
+                f'    <text x="{fmt_num(mid_x)}" y="{fmt_num(mid_y)}" text-anchor="middle" '
+                f'class="font-mono" font-size="9.2" font-weight="600" '
+                f'fill="{colors["prune_fg"]}" opacity="0">rewind \u2192 CP{step.rewound_cp_id}'
+            )
+            if lbl_op_anim:
+                svg_parts.append(f"      {lbl_op_anim}")
+            svg_parts.append("    </text>")
+
+        # 3. Animated input-strip rewind arrow sweeping from failing lookahead back to CP token!
+        if step.pos_before > step.pos_after:
+            ix0 = tok_centers[step.pos_before]
+            ix1 = tok_centers[step.pos_after]
+            iy_base = 49.5
+            iy_dip = 53.5
+            in_arc_d = (
+                f"M {fmt_num(ix0)} {fmt_num(iy_base)} "
+                f"Q {fmt_num((ix0 + ix1) / 2.0)} {fmt_num(iy_dip)} "
+                f"{fmt_num(ix1)} {fmt_num(iy_base)}"
+            )
+            in_len = round(abs(ix0 - ix1) + 14.0, 1)
+            t_in_start = st + 0.16 * dur_s
+            t_in_end = st + 0.44 * dur_s
+            t_in_fade = st + 0.74 * dur_s
+
+            in_op_anim = build_spline_animate(
+                "opacity",
+                [0.0, t_in_start - 0.01, t_in_start, t_in_end, t_in_fade, total_dur],
+                ["0", "0", "0.95", "0.95", "0", "0"],
+                [EASE_LINEAR, EASE_LINEAR, EASE_LINEAR, EASE_IN, EASE_LINEAR],
+                total_dur,
+            )
+            in_dash_anim = build_spline_animate(
+                "stroke-dashoffset",
+                [0.0, t_in_start, t_in_end, t_in_fade, total_dur],
+                [fmt_num(in_len), fmt_num(in_len), "0", "0", fmt_num(in_len)],
+                [EASE_LINEAR, EASE_OUT, EASE_LINEAR, EASE_LINEAR],
+                total_dur,
+            )
+            svg_parts.append(
+                f'    <path d="{in_arc_d}" fill="none" stroke="{colors["fork_fg"]}" '
+                f'stroke-width="1.8" stroke-linecap="round" '
+                f'stroke-dasharray="{fmt_num(in_len)}" stroke-dashoffset="{fmt_num(in_len)}" opacity="0">'
+            )
+            if in_op_anim:
+                svg_parts.append(f"      {in_op_anim}")
+            if in_dash_anim:
+                svg_parts.append(f"      {in_dash_anim}")
+            svg_parts.append("    </path>")
 
     svg_parts.append("  </g>")
 
