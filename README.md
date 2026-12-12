@@ -11,6 +11,10 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 
 ![title](images/title.png)
 
+*Runtime GLR parsing with shared-prefix branching, parallel shift, and dynamic pruning:*
+
+![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
+
 ## Features
 
 - **Custom Reduce Actions:** Define actions directly in Rust to build abstract syntax trees (ASTs) or custom data structures easily.

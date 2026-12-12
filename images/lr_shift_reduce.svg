@@ -1,0 +1,884 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 558" width="980" height="558" role="img" aria-label="LR(1) Shift–Reduce Parsing animation">
+  <defs>
+    <filter id="card-shadow" x="-2%" y="-2%" width="104%" height="108%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="node-shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .font-ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .font-serif { font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .section-cap { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; fill: #94A3B8; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="978" height="556" rx="12" fill="#FAFBFD" stroke="#CBD5E1" stroke-width="1.2"/>
+  <path d="M 13 1 H 967 A 12 12 0 0 1 979 13 V 56 H 1 V 13 A 12 12 0 0 1 13 1 Z" fill="#FFFFFF"/>
+  <line x1="1" y1="56" x2="979" y2="56" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="24" y="27" class="font-ui" font-size="16" font-weight="700" fill="#0F172A">LR(1) Shift–Reduce Parsing</text>
+  <text x="24" y="44" class="font-ui" font-size="11.5" fill="#475569">Bottom-Up Derivation Tree Construction</text>
+  <rect x="24" y="68" width="664" height="62" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="38" y="96" class="font-ui section-cap">INPUT BUFFER</text>
+  <text x="38" y="112" class="font-ui" font-size="10.5" fill="#475569">Lookahead stream</text>
+  <rect x="24" y="142" width="664" height="376" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="38" y="162" class="font-ui section-cap">PARSING STACK &amp; DERIVATION FOREST</text>
+  <text x="674" y="162" text-anchor="end" class="font-ui" font-size="10.5" fill="#94A3B8">bottom  &#x2192;  top of stack</text>
+  <line x1="42" y1="194" x2="670" y2="194" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <text x="42" y="186" class="font-ui" font-size="9.5" font-weight="600" fill="#94A3B8">STACK LEVEL</text>
+  <rect x="704" y="68" width="252" height="194" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="718" y="87" class="font-ui section-cap">GRAMMAR PRODUCTIONS</text>
+  <g id="prod-highlight-layer">
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.10103;0.16082" values="0;1;0" />
+      <rect x="714" y="201" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="204" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.16082;0.22062" values="0;1;0" />
+      <rect x="714" y="175" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="178" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.22062;0.28041" values="0;1;0" />
+      <rect x="714" y="123" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="126" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.39175;0.45155" values="0;1;0" />
+      <rect x="714" y="201" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="204" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.45155;0.51134" values="0;1;0" />
+      <rect x="714" y="175" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="178" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.62268;0.68247" values="0;1;0" />
+      <rect x="714" y="201" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="204" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.68247;0.77113" values="0;1;0" />
+      <rect x="714" y="149" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="152" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.77113;0.85979" values="0;1;0" />
+      <rect x="714" y="97" width="232" height="24" rx="5" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.2"/>
+      <rect x="714" y="100" width="3.5" height="18" rx="1.5" fill="#C2410C"/>
+    </g>
+  </g>
+  <text x="722" y="114" class="font-mono" font-size="11" fill="#94A3B8">(1)</text>
+  <text x="752" y="114"><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">E</tspan><tspan class="font-ui" font-size="13" fill="#475569">  →  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">E</tspan><tspan>  </tspan><tspan class="font-mono" font-weight="700" font-size="12.5" fill="#1E3A8A">+</tspan><tspan>  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">T</tspan></text>
+  <text x="722" y="140" class="font-mono" font-size="11" fill="#94A3B8">(2)</text>
+  <text x="752" y="140"><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">E</tspan><tspan class="font-ui" font-size="13" fill="#475569">  →  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">T</tspan></text>
+  <text x="722" y="166" class="font-mono" font-size="11" fill="#94A3B8">(3)</text>
+  <text x="752" y="166"><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">T</tspan><tspan class="font-ui" font-size="13" fill="#475569">  →  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">T</tspan><tspan>  </tspan><tspan class="font-mono" font-weight="700" font-size="12.5" fill="#1E3A8A">*</tspan><tspan>  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">F</tspan></text>
+  <text x="722" y="192" class="font-mono" font-size="11" fill="#94A3B8">(4)</text>
+  <text x="752" y="192"><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">T</tspan><tspan class="font-ui" font-size="13" fill="#475569">  →  </tspan><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">F</tspan></text>
+  <text x="722" y="218" class="font-mono" font-size="11" fill="#94A3B8">(5)</text>
+  <text x="752" y="218"><tspan class="font-serif" font-style="italic" font-weight="700" font-size="14" fill="#78350F">F</tspan><tspan class="font-ui" font-size="13" fill="#475569">  →  </tspan><tspan class="font-mono" font-weight="700" font-size="12.5" fill="#1E3A8A">d</tspan></text>
+  <line x1="718" y1="238" x2="942" y2="238" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="718" y="253" class="font-mono" font-size="9.3" fill="#475569">d ∈ {0..9}   |   EOF: $</text>
+  <rect x="704" y="274" width="252" height="122" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="718" y="293" class="font-ui section-cap">TRANSITION DETAIL</text>
+  <rect x="704" y="408" width="252" height="110" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" filter="url(#card-shadow)"/>
+  <text x="718" y="427" class="font-ui section-cap">NOTATION</text>
+  <circle cx="728" cy="441" r="8.2" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.7"/>
+  <text x="728" y="444" text-anchor="middle" class="font-mono" font-size="8.5" font-weight="700" fill="#1E3A8A">d</text>
+  <text x="746" y="445" class="font-ui" font-size="11" fill="#475569">Terminal symbol (token)</text>
+  <circle cx="728" cy="461" r="8.2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.7"/>
+  <text x="728" y="464.2" text-anchor="middle" class="font-serif" font-style="italic" font-size="8.8" font-weight="700" fill="#78350F">A</text>
+  <text x="746" y="465" class="font-ui" font-size="11" fill="#475569">Non-terminal symbol</text>
+  <line x1="719" y1="480" x2="737" y2="480" stroke="#475569" stroke-width="2.6" stroke-linecap="round"/>
+  <text x="746" y="484" class="font-ui" font-size="11" fill="#475569">Parsing stack spine</text>
+  <line x1="728" y1="491" x2="728" y2="503" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="746" y="501" class="font-ui" font-size="11" fill="#475569">Derivation tree edge</text>
+  <g id="handle-box-layer">
+    <rect x="316" y="163" width="80" height="62" rx="14" fill="#FFF7ED" stroke="#FB923C" stroke-width="1.6" stroke-dasharray="5 3" opacity="0">
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10103;0.10282;0.39175;0.39355;0.62268;0.62447;0.68247;0.68513;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1" values="316;316;324;324;404;404;484;484;324;324;172;172" />
+      <animate attributeName="width" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10103;0.10282;0.68247;0.68513;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1" values="80;80;64;64;224;224;296;296" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10282;0.11538;0.12136;0.14408;0.16262;0.17518;0.18115;0.20388;0.22241;0.23497;0.24095;0.26367;0.39355;0.4061;0.41208;0.4348;0.45334;0.4659;0.47188;0.4946;0.62447;0.63703;0.64301;0.66573;0.68513;0.70375;0.71262;0.74631;0.77379;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0" />
+    </rect>
+    <text x="356" y="158" text-anchor="middle" class="font-ui" font-size="9.5" font-weight="700" letter-spacing="0.06em" fill="#C2410C" opacity="0">HANDLE
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.62268;0.62447;0.68247;0.68513;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;436;436;516;516;436;436;320;320" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10282;0.11538;0.12136;0.14408;0.16262;0.17518;0.18115;0.20388;0.22241;0.23497;0.24095;0.26367;0.39355;0.4061;0.41208;0.4348;0.45334;0.4659;0.47188;0.4946;0.62447;0.63703;0.64301;0.66573;0.68513;0.70375;0.71262;0.74631;0.77379;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0;1;0.35;0;0" />
+    </text>
+  </g>
+  <g id="edges-layer">
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.77379;0.79241;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;378;378;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.4061;0.41208;0.4348;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.34388;0.3706;0.39355;0.4061;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.45334;0.4659;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.68513;0.70375;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51913;0.54586;0.68513;0.70375;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;514;514;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.63703;0.64301;0.66573;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5748;0.60153;0.62447;0.63703;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.68513;0.70375;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#475569" stroke-width="2.8" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.77379;0.79241;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="0;0;1;1;0;0" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;242;242;356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.11538;0.12136;0.14408;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.11538;0.12136;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.11538;0.12136;0.14408;0.15245;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.21225;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.27204;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;378;378;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.4061;0.41208;0.4348;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.4348;0.44318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.50297;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;514;514;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.63703;0.64301;0.66573;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.66573;0.6741;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+    <line x1="356" y1="194" x2="356" y2="194" stroke="#64748B" stroke-width="1.9" stroke-linecap="round" opacity="0">
+      <animate attributeName="x1" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="x2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y2" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#64748B;#64748B;#C2410C;#C2410C;#64748B;#64748B" />
+    </line>
+  </g>
+  <g id="nodes-layer">
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;242;242;356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.11538;0.12136;0.14408;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="25;25;19.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04759;0.05315;0.07988;0.08878;0.10282;0.11538;0.12136;0.14408;0.15245;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.3;0.19;0;0;0.32;0.24;0.12;0;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.07988;0.08878;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#EA580C;#EA580C;#1D4ED8;#1D4ED8;#EA580C;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;242;242;356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.11538;0.12136;0.14408;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="20;20;14.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04759;0.05315;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="199.58" text-anchor="middle" class="font-mono" font-size="16.4" font-weight="700" fill="#1E3A8A" opacity="0">1
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;242;242;356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04536;0.04759;0.05315;0.07988;0.11538;0.12136;0.14408;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="199.58;199.58;133.58;133.58;199.58;199.58;214.1;265.58;265.58;280.1;331.58;331.58;346.1;397.58;397.58;412.1;463.58;463.58" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.04759;0.05315;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10103;0.10282;0.11538;0.12136;0.14408;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.11538;0.12136;0.14408;0.15245;0.16262;0.17518;0.18115;0.20388;0.21225;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.10103;0.10282;0.11538;0.12136;0.14408;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.11538;0.12136;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">F
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26;280.78;332.26;332.26;346.78;398.26;398.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.11538;0.12136;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.16082;0.16262;0.17518;0.18115;0.20388;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.20388;0.21225;0.22241;0.23497;0.24095;0.26367;0.27204;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.16082;0.16262;0.17518;0.18115;0.20388;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">T
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26;280.78;332.26;332.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17518;0.18115;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.22062;0.22241;0.23497;0.24095;0.26367;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.26367;0.27204;0.77379;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.22062;0.22241;0.23497;0.24095;0.26367;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">E
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;316;316;276;276;236;236;196;196;197.76;204;204;205.76;212;212" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.23497;0.24095;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="25;25;19.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28264;0.28821;0.31493;0.32384;0.77379;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.3;0.19;0;0;0.32;0.24;0.12;0;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.31493;0.32384;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#EA580C;#EA580C;#1D4ED8;#1D4ED8;#EA580C;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="20;20;14.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28264;0.28821;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="199.58" text-anchor="middle" class="font-mono" font-size="16.4" font-weight="700" fill="#1E3A8A" opacity="0">+
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;310;310;396;396;356;356;316;316;276;276;277.76;284;284" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28041;0.28264;0.28821;0.31493;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="199.58;199.58;133.58;133.58;199.58;199.58;214.1;265.58;265.58" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.28264;0.28821;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;378;378;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.4061;0.41208;0.4348;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="25;25;19.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33831;0.34388;0.3706;0.37951;0.39355;0.4061;0.41208;0.4348;0.44318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.3;0.19;0;0;0.32;0.24;0.12;0;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.3706;0.37951;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#EA580C;#EA580C;#1D4ED8;#1D4ED8;#EA580C;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;378;378;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.4061;0.41208;0.4348;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392;406.52;458;458" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="20;20;14.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33831;0.34388;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="199.58" text-anchor="middle" class="font-mono" font-size="16.4" font-weight="700" fill="#1E3A8A" opacity="0">2
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;378;378;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33608;0.33831;0.34388;0.3706;0.4061;0.41208;0.4348;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="199.58;199.58;133.58;133.58;199.58;199.58;214.1;265.58;265.58;280.1;331.58;331.58;346.1;397.58;397.58;412.1;463.58;463.58" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33831;0.34388;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.4061;0.41208;0.4348;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.4348;0.44318;0.45334;0.4659;0.47188;0.4946;0.50297;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.4061;0.41208;0.4348;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">F
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.39175;0.39355;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26;280.78;332.26;332.26;346.78;398.26;398.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4061;0.41208;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.4659;0.47188;0.4946;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.4946;0.50297;0.68513;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.4659;0.47188;0.4946;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">T
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.45155;0.45334;0.51913;0.54586;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;396;396;356;356;357.76;364;364;362.24;356;356" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26;280.78;332.26;332.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4659;0.47188;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="25;25;19.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51357;0.51913;0.54586;0.55476;0.68513;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.3;0.19;0;0;0.32;0.24;0.12;0;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.54586;0.55476;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#EA580C;#EA580C;#1D4ED8;#1D4ED8;#EA580C;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="20;20;14.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51357;0.51913;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="199.58" text-anchor="middle" class="font-mono" font-size="16.4" font-weight="700" fill="#1E3A8A" opacity="0">*
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.5748;0.60153;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;446;446;476;476;436;436;434.24;428;428" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51134;0.51357;0.51913;0.54586;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="199.58;199.58;133.58;133.58;199.58;199.58;214.1;265.58;265.58;280.1;331.58;331.58" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.51357;0.51913;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;514;514;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.63703;0.64301;0.66573;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="25;25;19.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56924;0.5748;0.60153;0.61043;0.62447;0.63703;0.64301;0.66573;0.6741;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.3;0.19;0;0;0.32;0.24;0.12;0;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.60153;0.61043;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="#EA580C;#EA580C;#1D4ED8;#1D4ED8;#EA580C;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;514;514;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.63703;0.64301;0.66573;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;128;128;194;194;208.52;260;260;274.52;326;326;340.52;392;392" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;1" keySplines="0 0 1 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1" values="20;20;14.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56924;0.5748;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="199.58" text-anchor="middle" class="font-mono" font-size="16.4" font-weight="700" fill="#1E3A8A" opacity="0">3
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;514;514;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56701;0.56924;0.5748;0.60153;0.63703;0.64301;0.66573;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="199.58;199.58;133.58;133.58;199.58;199.58;214.1;265.58;265.58;280.1;331.58;331.58;346.1;397.58;397.58" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.56924;0.5748;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.63703;0.64301;0.66573;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.66573;0.6741;0.68513;0.70375;0.71262;0.74631;0.75872;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260;274.52;326;326" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.63703;0.64301;0.66573;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">F
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.62268;0.62447;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;516;516;514.24;508;508;506.24;500;500" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26;280.78;332.26;332.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.63703;0.64301;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.74631;0.75872;0.77379;0.79241;0.80128;0.83497;0.84738;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0.22 1 0.36 1;0.4 0 0.2 1;0.22 1 0.36 1;0 0 1 1" values="0;0;0.33;0.33;0;0;0.32;0.24;0.12;0;0" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="cy" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="194;194;208.52;260;260" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.70375;0.71262;0.74631;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">T
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.68247;0.68513;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="356;356;436;436;434.24;428;428" />
+      <animate attributeName="y" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="200.26;200.26;214.78;266.26;266.26" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.70375;0.71262;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+    <circle cx="356" cy="194" r="25" fill="none" stroke="#EA580C" stroke-width="4" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="25;25;14;14;23.4;25;25" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.83497;0.84738;0.85979;0.87942;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;0.33;0.33;0;0;0.35;0.35;0" />
+      <animate attributeName="stroke" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.85979;0.87942;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="#EA580C;#EA580C;#15803D;#15803D;#EA580C" />
+    </circle>
+    <circle cx="356" cy="194" r="20" fill="#FFFBEB" stroke="#B45309" stroke-width="2" filter="url(#node-shadow)" opacity="0">
+      <animate attributeName="cx" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="r" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;0.79241;0.80128;0.83497;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0.22 1 0.36 1;0.4 0 0.2 1;0 0 1 1" values="20;20;9;9;18.4;20;20" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </circle>
+    <text x="356" y="200.26" text-anchor="middle" class="font-serif" font-style="italic" font-size="18.4" font-weight="700" fill="#78350F" opacity="0">E
+      <animate attributeName="x" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.77113;0.77379;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1" values="356;356;320;320" />
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.79241;0.80128;0.98318;1" keySplines="0 0 1 1;0.22 1 0.36 1;0 0 1 1;0.4 0 1 1" values="0;0;1;1;0" />
+    </text>
+  </g>
+  <g id="step-hud-layer">
+    <g opacity="1">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.04536" values="1;0" />
+      <text x="807.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 00 / 14</text>
+      <rect x="821.4" y="14" width="134.6" height="28" rx="14" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.2"/>
+      <text x="888.7" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#334155">Initial State</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="242,111 237.5,116.5 246.5,116.5" fill="#1D4ED8"/>
+      <text x="242" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#0F172A">Initial Configuration</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Parsing stack is empty.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Initial lookahead: &#x27;1&#x27;.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Scan input tokens left-to-right.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ ε ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.04536;0.10103" values="0;1;0" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 01 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#1D4ED8">Shift  &#x27;1&#x27;</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="242,111 237.5,116.5 246.5,116.5" fill="#1D4ED8"/>
+      <text x="242" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">shifting</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#1D4ED8">Shift  &#x27;1&#x27;</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Consume token &#x27;1&#x27; (d).</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push leaf node onto stack top.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Next lookahead: &#x27;+&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ ε ]  →  [ 1 ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.10103;0.16082" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 02 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (5)  F → d</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="310,111 305.5,116.5 314.5,116.5" fill="#C2410C"/>
+      <text x="310" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  F → d</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;F&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;+&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ 1 ]  ⇒  [ F ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.16082;0.22062" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 03 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (4)  T → F</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="310,111 305.5,116.5 314.5,116.5" fill="#C2410C"/>
+      <text x="310" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  T → F</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;T&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;+&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ F ]  ⇒  [ T ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.22062;0.28041" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 04 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (2)  E → T</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="310,111 305.5,116.5 314.5,116.5" fill="#C2410C"/>
+      <text x="310" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  E → T</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;E&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;+&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ T ]  ⇒  [ E ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.28041;0.33608" values="0;1;0" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 05 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#1D4ED8">Shift  &#x27;+&#x27;</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="310,111 305.5,116.5 314.5,116.5" fill="#1D4ED8"/>
+      <text x="310" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">shifting</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#1D4ED8">Shift  &#x27;+&#x27;</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Consume terminal &#x27;+&#x27;.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push leaf node onto stack top.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Next lookahead: &#x27;2&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E ]  →  [ E + ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.33608;0.39175" values="0;1;0" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 06 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#1D4ED8">Shift  &#x27;2&#x27;</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="378,111 373.5,116.5 382.5,116.5" fill="#1D4ED8"/>
+      <text x="378" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">shifting</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#1D4ED8">Shift  &#x27;2&#x27;</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Consume token &#x27;2&#x27; (d).</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push leaf node onto stack top.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Next lookahead: &#x27;*&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + ]  →  [ E + 2 ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.39175;0.45155" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 07 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (5)  F → d</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="446,111 441.5,116.5 450.5,116.5" fill="#C2410C"/>
+      <text x="446" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  F → d</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;F&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;*&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + 2 ]  ⇒  [ E + F ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.45155;0.51134" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 08 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (4)  T → F</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="446,111 441.5,116.5 450.5,116.5" fill="#C2410C"/>
+      <text x="446" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  T → F</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;T&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;*&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + F ]  ⇒  [ E + T ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.51134;0.56701" values="0;1;0" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 09 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#1D4ED8">Shift  &#x27;*&#x27;</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="446,111 441.5,116.5 450.5,116.5" fill="#1D4ED8"/>
+      <text x="446" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">shifting</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#1D4ED8">Shift  &#x27;*&#x27;</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Consume terminal &#x27;*&#x27;.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push leaf node onto stack top.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Next lookahead: &#x27;3&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + T ]  →  [ E + T * ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.56701;0.62268" values="0;1;0" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 10 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#1D4ED8">Shift  &#x27;3&#x27;</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#1D4ED8">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#0F172A">$</text>
+      <polygon points="514,111 509.5,116.5 518.5,116.5" fill="#1D4ED8"/>
+      <text x="514" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#1D4ED8">shifting</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#1D4ED8">Shift  &#x27;3&#x27;</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Consume token &#x27;3&#x27; (d).</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push leaf node onto stack top.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Next lookahead: &#x27;$&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + T * ]  →  [ E + T * 3 ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.62268;0.68247" values="0;1;0" />
+      <text x="766.4" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 11 / 14</text>
+      <rect x="780.4" y="14" width="175.6" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="868.2" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (5)  F → d</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">$</text>
+      <polygon points="582,111 577.5,116.5 586.5,116.5" fill="#C2410C"/>
+      <text x="582" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  F → d</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 1-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;F&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;$&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + T * 3 ]  ⇒  [ E + T * F ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.68247;0.77113" values="0;1;0" />
+      <text x="733.6" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 12 / 14</text>
+      <rect x="747.6" y="14" width="208.4" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="851.8" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (3)  T → T * F</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">$</text>
+      <polygon points="582,111 577.5,116.5 586.5,116.5" fill="#C2410C"/>
+      <text x="582" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  T → T * F</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 3-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;T&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;$&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + T * F ]  ⇒  [ E + T ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.77113;0.85979" values="0;1;0" />
+      <text x="733.6" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 13 / 14</text>
+      <rect x="747.6" y="14" width="208.4" height="28" rx="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+      <text x="851.8" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#C2410C">Reduce  (1)  E → E + T</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.8"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#C2410C">$</text>
+      <polygon points="582,111 577.5,116.5 586.5,116.5" fill="#C2410C"/>
+      <text x="582" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#C2410C">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#C2410C">Reduce  E → E + T</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Pop 3-symbol handle from stack.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Push &#x27;E&#x27;; attach handle below.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Lookahead remains &#x27;$&#x27;.</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E + T ]  ⇒  [ E ]</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="24.25s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.85979" values="0;1" />
+      <text x="824" y="33" text-anchor="end" class="font-mono" font-size="11.5" font-weight="600" fill="#475569">Step 14 / 14</text>
+      <rect x="838" y="14" width="118" height="28" rx="14" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.2"/>
+      <text x="897" y="32" text-anchor="middle" class="font-ui" font-size="12" font-weight="700" fill="#15803D">Accept</text>
+      <rect x="213" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="242" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">1</text>
+      <rect x="281" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="310" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">+</text>
+      <rect x="349" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="378" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">2</text>
+      <rect x="417" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="446" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">*</text>
+      <rect x="485" y="79" width="58" height="30" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+      <text x="514" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#94A3B8">3</text>
+      <rect x="553" y="79" width="58" height="30" rx="6" fill="#F0FDF4" stroke="#15803D" stroke-width="1.8"/>
+      <text x="582" y="98.5" text-anchor="middle" class="font-mono" font-size="13.5" font-weight="700" fill="#15803D">$</text>
+      <polygon points="582,111 577.5,116.5 586.5,116.5" fill="#15803D"/>
+      <text x="582" y="125.5" text-anchor="middle" class="font-ui" font-size="9" font-weight="700" letter-spacing="0.04em" fill="#15803D">lookahead</text>
+      <text x="718" y="316" class="font-ui" font-size="13.5" font-weight="700" fill="#15803D">Accept</text>
+      <text x="718" y="338" class="font-ui" font-size="11.2" fill="#475569">Start symbol &#x27;E&#x27; reached on &#x27;$&#x27;.</text>
+      <text x="718" y="357" class="font-ui" font-size="11.2" fill="#475569">Derivation tree complete.</text>
+      <text x="718" y="376" class="font-ui" font-size="11.2" fill="#475569">Input accepted: w ∈ L(G).</text>
+      <text x="38" y="506" class="font-mono" font-size="11" fill="#475569">Stack: [ E ]</text>
+    </g>
+  </g>
+  <g id="progress-bar">
+    <rect x="24" y="534" width="932" height="6" rx="3" fill="#E2E8F0"/>
+    <rect x="24" y="534" width="0" height="6" rx="3" fill="#2563EB">
+      <animate attributeName="width" from="0" to="932" dur="24.25s" repeatCount="indefinite" />
+    </rect>
+    <line x1="66.28" y1="533" x2="66.28" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="118.16" y1="533" x2="118.16" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="173.89" y1="533" x2="173.89" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="229.62" y1="533" x2="229.62" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="285.34" y1="533" x2="285.34" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="337.23" y1="533" x2="337.23" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="389.11" y1="533" x2="389.11" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="444.84" y1="533" x2="444.84" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="500.57" y1="533" x2="500.57" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="552.45" y1="533" x2="552.45" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="604.34" y1="533" x2="604.34" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="660.07" y1="533" x2="660.07" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="742.7" y1="533" x2="742.7" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+    <line x1="825.33" y1="533" x2="825.33" y2="541" stroke="#FAFBFD" stroke-width="1.2"/>
+  </g>
+</svg>

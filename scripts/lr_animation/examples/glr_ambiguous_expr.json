@@ -1,0 +1,31 @@
+{
+  "title": "GLR Parsing with Shared-Prefix Branching",
+  "subtitle": "Ambiguous Expression Grammar (Multiple Accepted Parses)",
+  "start": "S",
+  "terminal_note": "id \u2208 {x}, d \u2208 {0..9}  |  EOF: $",
+  "productions": [
+    { "lhs": "S", "rhs": ["id", "=", "E"] },
+    { "lhs": "E", "rhs": ["E", "+", "E"] },
+    { "lhs": "E", "rhs": ["E", "*", "E"] },
+    { "lhs": "E", "rhs": ["d"] }
+  ],
+  "tokens": [
+    { "symbol": "id", "lexeme": "x" },
+    { "symbol": "=", "lexeme": "=" },
+    { "symbol": "d", "lexeme": "1" },
+    { "symbol": "+", "lexeme": "+" },
+    { "symbol": "d", "lexeme": "2" },
+    { "symbol": "*", "lexeme": "*" },
+    { "symbol": "d", "lexeme": "3" }
+  ],
+  "theme": "academic-light",
+  "timing": {
+    "initial_pause": 1.1,
+    "shift_duration": 1.2,
+    "parallel_shift_duration": 1.65,
+    "reduce_duration": 1.75,
+    "fork_duration": 2.35,
+    "prune_duration": 2.1,
+    "accept_pause": 3.5
+  }
+}

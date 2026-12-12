@@ -1,0 +1,29 @@
+{
+  "title": "LR(1) Shift\u2013Reduce Parsing",
+  "subtitle": "Bottom-Up Derivation Tree Construction",
+  "start": "E",
+  "terminal_note": "d \u2208 {0..9}   |   EOF: $",
+  "productions": [
+    { "lhs": "E", "rhs": ["E", "+", "T"] },
+    { "lhs": "E", "rhs": ["T"] },
+    { "lhs": "T", "rhs": ["T", "*", "F"] },
+    { "lhs": "T", "rhs": ["F"] },
+    { "lhs": "F", "rhs": ["d"] }
+  ],
+  "precedence": [],
+  "tokens": [
+    { "symbol": "d", "lexeme": "1" },
+    { "symbol": "+", "lexeme": "+" },
+    { "symbol": "d", "lexeme": "2" },
+    { "symbol": "*", "lexeme": "*" },
+    { "symbol": "d", "lexeme": "3" }
+  ],
+  "theme": "academic-light",
+  "timing": {
+    "initial_pause": 1.1,
+    "shift_duration": 1.35,
+    "reduce_unary_duration": 1.45,
+    "reduce_nary_duration": 2.15,
+    "accept_pause": 3.4
+  }
+}

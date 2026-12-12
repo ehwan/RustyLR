@@ -1,0 +1,52 @@
+# LR(1) & GLR Parsing Animation Generators
+
+Zero-dependency Python 3 generators that construct canonical LR(1) automata (deterministic and non-deterministic) from declarative JSON grammar specifications, simulate shift–reduce or shared-prefix branching GLR parsing, and emit self-contained, GitHub-README-compatible animated SVGs.
+
+## Quick Regeneration
+
+### Deterministic LR(1) Shift–Reduce Animation
+
+```bash
+python3 scripts/lr_animation/generate.py \
+  --config scripts/lr_animation/examples/expr_precedence.json \
+  --output images/lr_shift_reduce.svg \
+  --print-trace
+```
+
+### Non-Deterministic GLR Shared-Prefix Branching Animation
+
+```bash
+python3 scripts/lr_animation/generate_glr.py \
+  --config scripts/lr_animation/examples/glr_arithmetic_pruning.json \
+  --output images/glr_branching.svg \
+  --print-trace
+```
+
+## Available Examples
+
+- **Deterministic LR(1)** (`generate.py`):
+  - `examples/expr_precedence.json` — Arithmetic expression grammar ($E \to E + T \mid T$, $T \to T * F \mid F$, $F \to d$) on `1 + 2 * 3`, highlighting lookahead-driven Shift vs. Reduce decisions.
+  - `examples/left_assoc_sum.json` — Ambiguous grammar ($S \to S + S \mid d$) disambiguated via `%left +` precedence on `1 + 2`.
+- **Generalized LR / GLR** (`generate_glr.py`):
+  - `examples/glr_arithmetic_pruning.json` — Pure arithmetic local ambiguity ($E \to d + R$, $R \to T + P \mid A + d$, $T \to d$, $P \to d * d$, $A \to d + d$) on `1 + 2 + 3 * 4`, illustrating shared-prefix branching (zero ancestor copying), parallel Shift, and dynamic `NoAction` branch pruning.
+  - `examples/glr_ambiguous_expr.json` — Ambiguous expression grammar ($S \to \mathrm{id} = E$, $E \to E + E \mid E * E \mid d$) on `x = 1 + 2 * 3`, producing multiple accepted parses.
+
+## Customizing the Grammar or Input
+
+Copy one of the JSON files in `examples/` and edit:
+
+- `start`: Start non-terminal symbol.
+- `productions`: Ordered list of `{ "lhs": "...", "rhs": ["..."] }` productions.
+- `precedence` *(LR(1) `generate.py` only, optional)*: Ordered lowest-to-highest list of `{ "assoc": "left" | "right", "symbols": ["..."] }` entries for resolving Shift/Reduce conflicts.
+- `tokens`: Input sequence of `{ "symbol": "...", "lexeme": "..." }` (or bare strings when symbol equals lexeme).
+- `theme`: `"academic-light"` (default) or `"modern-dark"` (can also be overridden via `--theme`).
+- `timing`: Step durations in seconds.
+
+## Embedding in `README.md` / `GLR.md`
+
+```markdown
+![LR(1) Shift–Reduce Parsing](images/lr_shift_reduce.svg)
+![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
+```
+
+Both outputs use pure SVG SMIL animations with system font stacks and zero JavaScript, so they animate smoothly inside GitHub Markdown `<img>` tags across Chromium, Firefox, and Safari.

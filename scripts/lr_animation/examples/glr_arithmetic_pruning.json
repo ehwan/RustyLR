@@ -1,0 +1,33 @@
+{
+  "title": "GLR Parsing with Shared-Prefix Branching",
+  "subtitle": "Arithmetic Local Ambiguity, Parallel Shift, and Dynamic Pruning",
+  "start": "E",
+  "terminal_note": "d \u2208 {0..9}, +, *  |  EOF: $",
+  "productions": [
+    { "lhs": "E", "rhs": ["d", "+", "R"] },
+    { "lhs": "R", "rhs": ["T", "+", "P"] },
+    { "lhs": "R", "rhs": ["A", "+", "d"] },
+    { "lhs": "T", "rhs": ["d"] },
+    { "lhs": "P", "rhs": ["d", "*", "d"] },
+    { "lhs": "A", "rhs": ["d", "+", "d"] }
+  ],
+  "tokens": [
+    { "symbol": "d", "lexeme": "1" },
+    { "symbol": "+", "lexeme": "+" },
+    { "symbol": "d", "lexeme": "2" },
+    { "symbol": "+", "lexeme": "+" },
+    { "symbol": "d", "lexeme": "3" },
+    { "symbol": "*", "lexeme": "*" },
+    { "symbol": "d", "lexeme": "4" }
+  ],
+  "theme": "academic-light",
+  "timing": {
+    "initial_pause": 1.1,
+    "shift_duration": 1.2,
+    "parallel_shift_duration": 1.6,
+    "reduce_duration": 1.8,
+    "fork_duration": 2.4,
+    "prune_duration": 2.3,
+    "accept_pause": 3.4
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "title": "LR(1) Shift\u2013Reduce Parsing",
+  "subtitle": "Left-Associative Addition Derivation",
+  "start": "S",
+  "terminal_note": "d \u2208 {0..9}, + (left-assoc.)  |  EOF: $",
+  "productions": [
+    { "lhs": "S", "rhs": ["S", "+", "S"] },
+    { "lhs": "S", "rhs": ["d"] }
+  ],
+  "precedence": [
+    { "assoc": "left", "symbols": ["+"] }
+  ],
+  "tokens": [
+    { "symbol": "d", "lexeme": "1" },
+    { "symbol": "+", "lexeme": "+" },
+    { "symbol": "d", "lexeme": "2" }
+  ],
+  "theme": "academic-light",
+  "timing": {
+    "initial_pause": 1.1,
+    "shift_duration": 1.45,
+    "reduce_unary_duration": 1.6,
+    "reduce_nary_duration": 2.2,
+    "accept_pause": 3.2
+  }
+}
