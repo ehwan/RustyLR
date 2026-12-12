@@ -11,9 +11,13 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 
 ![title](images/title.png)
 
-*Runtime GLR parsing with shared-prefix branching, parallel shift, and dynamic pruning:*
+*Breadth-first GLR (`<Start>Context`) — shared-prefix branching, parallel shift, and dynamic pruning:*
 
 ![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
+
+*Depth-first backtracking GLR (`<Start>DfsContext`) on the same grammar & input — single active branch, lazy checkpoints, backtracking, and buffered replay:*
+
+![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
 
 ## Features
 

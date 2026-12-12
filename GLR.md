@@ -206,6 +206,8 @@ fn main() {
 
 ## Depth-First Backtracking GLR (`<Start>DfsContext`)
 
+![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
+
 When `%glr;` is enabled, RustyLR also generates a depth-first backtracking context **`<Start>DfsContext`** (alias of `rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`) alongside `<Start>Context`. Both contexts share the exact same generated `Parser` and `ParserTables`.
 
 Unlike `<Start>Context` (which advances all active branches in breadth-first lockstep), `<Start>DfsContext` maintains **only one active branch** at a time:

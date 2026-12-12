@@ -13,7 +13,7 @@ python3 scripts/lr_animation/generate.py \
   --print-trace
 ```
 
-### Non-Deterministic GLR Shared-Prefix Branching Animation
+### Non-Deterministic GLR Shared-Prefix Branching Animation (BFS)
 
 ```bash
 python3 scripts/lr_animation/generate_glr.py \
@@ -22,12 +22,21 @@ python3 scripts/lr_animation/generate_glr.py \
   --print-trace
 ```
 
+### Non-Deterministic GLR Depth-First Backtracking Animation (DFS)
+
+```bash
+python3 scripts/lr_animation/generate_glr_dfs.py \
+  --config scripts/lr_animation/examples/glr_arithmetic_pruning.json \
+  --output images/glr_dfs.svg \
+  --print-trace
+```
+
 ## Available Examples
 
 - **Deterministic LR(1)** (`generate.py`):
   - `examples/expr_precedence.json` — Arithmetic expression grammar ($E \to E + T \mid T$, $T \to T * F \mid F$, $F \to d$) on `1 + 2 * 3`, highlighting lookahead-driven Shift vs. Reduce decisions.
   - `examples/left_assoc_sum.json` — Ambiguous grammar ($S \to S + S \mid d$) disambiguated via `%left +` precedence on `1 + 2`.
-- **Generalized LR / GLR** (`generate_glr.py`):
+- **Generalized LR / GLR** (`generate_glr.py` for BFS, `generate_glr_dfs.py` for DFS backtracking):
   - `examples/glr_arithmetic_pruning.json` — Dual-wave local ambiguity ($S \to R ; R$, $R \to T + P \mid A + d$, $T \to d$, $P \to d * d$, $A \to d + d$) on `1 + 2 * 3 ; 4 + 5 + 6`, showing two dynamic fork/prune resolutions where the reduce branch survives first (pruning on `*`) and the shift branch survives second over the shared `[R ;]` prefix (pruning on `+`).
   - `examples/glr_ambiguous_expr.json` — Ambiguous expression grammar ($S \to \mathrm{id} = E$, $E \to E + E \mid E * E \mid d$) on `x = 1 + 2 * 3`, producing multiple accepted parses.
 
@@ -47,6 +56,7 @@ Copy one of the JSON files in `examples/` and edit:
 ```markdown
 ![LR(1) Shift–Reduce Parsing](images/lr_shift_reduce.svg)
 ![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
+![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
 ```
 
 Both outputs use pure SVG SMIL animations with system font stacks and zero JavaScript, so they animate smoothly inside GitHub Markdown `<img>` tags across Chromium, Firefox, and Safari.
