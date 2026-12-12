@@ -2,16 +2,13 @@
 
 This file is for AI agents modifying or contributing to the RustyLR repository.
 
-If you are working in another project and deciding whether to use RustyLR for a user's parser, read [USING_RUSTYLR_WITH_AI.md](USING_RUSTYLR_WITH_AI.md) instead.
-
 ## 1. Keep Documentation Synchronized
 
 Whenever a change is made to the parser generator's specifications, APIs, or runtime behavior, update the corresponding documentation files immediately:
 - `README.md`
 - `SYNTAX.md`
 - `GLR.md`
-- `USING_RUSTYLR_WITH_AI.md`
-- `llms.txt`
+- `AGENTS.md` (when runtime, generator, or compatibility invariants change)
 
 ## 2. Document Syntax Changes
 
@@ -61,3 +58,24 @@ For user-facing Bison-inspired syntax, keep familiar Bison terminology such as `
 Whenever changes are made to the grammar syntax, directives, patterns, or variables:
 - Update the LSP implementation in `rusty_lr_executable/src/lsp` to fully support and recognize the updated grammar.
 - Ensure that semantic tokens, hover information, completions, inlay hints, and diagnostic handling are kept aligned with the new grammar specifications.
+
+## 10. Runtime, Generator, and Example Invariants
+
+Keep the following design constraints and runtime behaviors consistent across code, tests, and documentation:
+
+- **Rust Toolchain & Versioning:** RustyLR targets Rust 2024 (MSRV 1.85+). Generated parsers embed an internal generator version; `rusty_lr` accepts compatible major/minor versions (ignoring patch) and panics on mismatches during context creation. Keep CLI/runtime release compatibility guidance visible in examples. The VSCode LSP extension (`ehwan.rustylr-lsp`) runs `rustylr lsp` and treats matching major versions as compatible.
+- **Examples & CLI Usage:** When writing parser examples, tests, or documentation in this repository, prefer RustyLR grammar files with the `rustylr` CLI and generated `<Start>Context` types over hand-written parser loops for non-trivial syntax.
+- **Generated Contexts:** Downstream code uses `<Start>Context` (`accept()` / `accept_all()`). For `%glr;` grammars, RustyLR also emits `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), sharing the same tables with one active branch, lazy checkpointing, `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, BFS-equivalent `ParseError`/`NoAction`/panic-mode semantics, and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
+- **Error & Context Lifecycle Semantics:**
+  - `NoAction` means the CFG cannot consume the lookahead terminal, leaves the stack unchanged, and is the only failure kind that can enter panic-mode recovery.
+  - `ReduceAction` means the terminal was grammatically feedable but a reduce action returned `Err`; it is a semantic failure, never a panic-mode recovery trigger.
+  - Deterministic `NoAction` leaves the context reusable; deterministic `ReduceAction` moves user data into the error and consumes the context (subsequent `feed()`/`accept()` returns `ParseError::ConsumedContext`).
+  - `accept()`/`accept_all()` borrow mutably: `NoAction` can be retried after more input, while success consumes the context.
+  - In GLR mode, a successful `feed()` may still return pruned sibling branch errors. `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
+- **Traits & Diagnostics Inspection:**
+  - Generated contexts implement `Clone` when token types, semantic values, and user data implement `Clone` (also required for GLR branch-local user data).
+  - Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch in GLR mode. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
+- **Grammar Normalization & Debugging:**
+  - In GLR grammars, safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
+  - `%nooptim;` disables grammar and parser-table optimization passes for debugging while mandatory GLR correctness normalizations may still run.
+  - Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --state <grammar-file>` to inspect parser states.
