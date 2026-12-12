@@ -9,7 +9,10 @@ use quote::ToTokens;
 use quote::TokenStreamExt;
 
 use super::location::Location;
+#[cfg(not(rustylr_bootstrap_dfs))]
 use super::parser_expanded::GrammarContext;
+#[cfg(rustylr_bootstrap_dfs)]
+use super::parser_expanded::GrammarDfsContext as GrammarContext;
 use super::parser_expanded::ParseError;
 
 #[allow(dead_code)]

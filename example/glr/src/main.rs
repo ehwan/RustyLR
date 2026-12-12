@@ -76,28 +76,46 @@ fn test_parser() {
     results.sort();
     assert_eq!(results.len(), 1);
     assert_eq!(results, [answer]);
+
+    let mut dfs = parser::EDfsContext::with_default_userdata();
+    for ch in input1.chars() {
+        dfs.feed(ch).unwrap();
+        dfs.debug_check();
+    }
+    let (dfs_result, _) = dfs.accept().unwrap();
+    assert_eq!(dfs_result, answer);
 }
 
 #[test]
 fn test_multiple_start_symbols() {
-    // Test parsing with the EContext entry point
+    // Test parsing with the EContext and EDfsContext entry points
     {
         let mut context = parser::EContext::with_default_userdata();
+        let mut dfs = parser::EDfsContext::with_default_userdata();
         for ch in "12+34".chars() {
             context.feed(ch).unwrap();
+            dfs.feed(ch).unwrap();
+            dfs.debug_check();
         }
         let (val, _) = context.accept().unwrap();
+        let (dfs_val, _) = dfs.accept().unwrap();
         assert_eq!(val, 46);
+        assert_eq!(dfs_val, 46);
     }
 
-    // Test parsing with the NumberContext entry point
+    // Test parsing with the NumberContext and NumberDfsContext entry points
     {
         let mut context = parser::NumberContext::with_default_userdata();
+        let mut dfs = parser::NumberDfsContext::with_default_userdata();
         for ch in " 567 ".chars() {
             context.feed(ch).unwrap();
+            dfs.feed(ch).unwrap();
+            dfs.debug_check();
         }
         let (val, _) = context.accept().unwrap();
+        let (dfs_val, _) = dfs.accept().unwrap();
         assert_eq!(val, 567);
+        assert_eq!(dfs_val, 567);
     }
 }
 
@@ -186,6 +204,12 @@ mod issue_89_optional_empty_branch {
         let mut results: Vec<_> = ctx.accept_all().unwrap().collect();
         results.sort_by_key(|(p, _)| matches!(p, Param::RefBool) as u8);
         assert_eq!(results, vec![(Param::RefSelf, ())]);
+
+        let mut dfs = ParamDfsContext::with_default_userdata();
+        dfs.feed(Token::Amp).unwrap();
+        dfs.feed(Token::SelfKw).unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), (Param::RefSelf, ()));
     }
 
     #[test]
@@ -196,6 +220,12 @@ mod issue_89_optional_empty_branch {
         ctx.feed(Token::Bool).unwrap();
         let results: Vec<_> = ctx.accept_all().unwrap().collect();
         assert_eq!(results, vec![(Param::RefBool, ())]);
+
+        let mut dfs = ParamDfsContext::with_default_userdata();
+        dfs.feed(Token::Amp).unwrap();
+        dfs.feed(Token::Bool).unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), (Param::RefBool, ()));
     }
 
     #[test]
@@ -208,5 +238,13 @@ mod issue_89_optional_empty_branch {
         ctx.feed(Token::Bool).unwrap();
         let results: Vec<_> = ctx.accept_all().unwrap().collect();
         assert_eq!(results, vec![(Param::RefBool, ())]);
+
+        let mut dfs = ParamDfsContext::with_default_userdata();
+        dfs.feed(Token::Ident).unwrap();
+        dfs.feed(Token::Colon).unwrap();
+        dfs.feed(Token::Amp).unwrap();
+        dfs.feed(Token::Bool).unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.accept().unwrap(), (Param::RefBool, ()));
     }
 }
