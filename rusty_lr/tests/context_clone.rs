@@ -1,7 +1,82 @@
+use std::marker::PhantomData;
+
+// Uses autoref specialization to test whether a concrete type implements `Clone` without
+// depending on compiler diagnostic wording (unlike `trybuild` stderr snapshots).
+struct CloneProbe<T>(PhantomData<T>);
+
+impl<T> CloneProbe<T> {
+    const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+trait IsClone {
+    fn is_clone(&self) -> bool {
+        true
+    }
+}
+
+impl<T: Clone> IsClone for &CloneProbe<T> {}
+
+trait IsNotClone {
+    fn is_clone(&self) -> bool {
+        false
+    }
+}
+
+impl<T> IsNotClone for CloneProbe<T> {}
+
+macro_rules! implements_clone {
+    ($ty:ty) => {
+        (&&CloneProbe::<$ty>::new()).is_clone()
+    };
+}
+
+mod non_clone_storage {
+    use rusty_lr::lr1;
+
+    pub struct NotClone;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+
+        S(NotClone): { NotClone };
+    }
+}
+
+mod clone_storage {
+    use rusty_lr::lr1;
+
+    #[derive(Clone)]
+    pub struct CloneValue;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+
+        S(CloneValue): { CloneValue };
+    }
+}
+
 #[test]
-fn context_clone_bounds_are_conditional() {
-    let tests = trybuild::TestCases::new();
-    tests.pass("tests/ui/context_clone_non_clone_storage_compiles.rs");
-    tests.pass("tests/ui/context_clone_clone_storage_clones.rs");
-    tests.compile_fail("tests/ui/context_clone_non_clone_storage_fails.rs");
+fn non_clone_storage_compiles_and_context_is_not_clone() {
+    assert!(!implements_clone!(non_clone_storage::NotClone));
+    assert!(!implements_clone!(non_clone_storage::Data));
+    assert!(!implements_clone!(non_clone_storage::SContext));
+
+    let mut context = non_clone_storage::SContext::with_default_userdata();
+    let (_value, _userdata) = context.accept().unwrap();
+}
+
+#[test]
+fn clone_storage_context_implements_clone() {
+    assert!(implements_clone!(clone_storage::CloneValue));
+    assert!(implements_clone!(clone_storage::Data));
+    assert!(implements_clone!(clone_storage::SContext));
+
+    let mut context = clone_storage::SContext::with_default_userdata();
+    let mut cloned = context.clone();
+    let (_value, _userdata) = context.accept().unwrap();
+    let (_cloned_value, _cloned_userdata) = cloned.accept().unwrap();
 }

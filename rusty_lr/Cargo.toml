@@ -15,9 +15,6 @@ rusty_lr_core = { version = "4.7.0", path = "../rusty_lr_core" }
 rusty_lr_derive = { version = "2.53.0", path = "../rusty_lr_derive", optional = true }
 rusty_lr_buildscript = { version = "0.72.0", path = "../rusty_lr_buildscript", optional = true }
 
-[dev-dependencies]
-trybuild = "1.0"
-
 [features]
 default = ["derive"]
 build = ["dep:rusty_lr_buildscript"]
