@@ -1,6 +1,7 @@
 mod context;
 mod error;
 mod node;
+mod plan;
 
 pub use context::Context;
 pub use error::FeedSuccess;
