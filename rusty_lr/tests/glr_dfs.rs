@@ -71,7 +71,11 @@ mod ambiguous_expr_and_discard_branch {
         // Every accepted result from DFS must be in the BFS parse set.
         assert!(mid_parse_states >= 1);
         for res in &dfs_results {
-            assert!(bfs_results.contains(res), "unexpected DFS result: {:?}", res);
+            assert!(
+                bfs_results.contains(res),
+                "unexpected DFS result: {:?}",
+                res
+            );
         }
 
         // Single-shot accept() on a fresh DFS context returns one valid parse and consumes it.
@@ -143,7 +147,10 @@ mod delayed_disambiguation {
         }
         assert!(dfs.discard_branch().is_none());
         seen.sort();
-        assert_eq!(seen, vec![vec!["reduce_A"], vec!["reduce_B"], vec!["reduce_C"]]);
+        assert_eq!(
+            seen,
+            vec![vec!["reduce_A"], vec!["reduce_B"], vec!["reduce_C"]]
+        );
     }
 }
 
@@ -288,8 +295,16 @@ mod clone_counting {
         assert_eq!(val.tag, "det");
         assert_eq!(ud.log.len(), 8);
 
-        assert_eq!(value_clones.get(), 0, "no Data clones on deterministic path");
-        assert_eq!(ud_clones.get(), 0, "no UserData clones on deterministic path");
+        assert_eq!(
+            value_clones.get(),
+            0,
+            "no Data clones on deterministic path"
+        );
+        assert_eq!(
+            ud_clones.get(),
+            0,
+            "no UserData clones on deterministic path"
+        );
         #[cfg(not(feature = "tree"))]
         assert_eq!(term_clones.get(), 0, "no Term clones on deterministic path");
     }
@@ -515,8 +530,16 @@ mod error_and_reuse_bfs_parity {
             let dfs_err = dfs.feed('+').unwrap_err();
             dfs.debug_check();
 
-            let mut bfs_uds: Vec<_> = bfs_err.branch_errors.iter().map(|e| *e.userdata()).collect();
-            let mut dfs_uds: Vec<_> = dfs_err.branch_errors.iter().map(|e| *e.userdata()).collect();
+            let mut bfs_uds: Vec<_> = bfs_err
+                .branch_errors
+                .iter()
+                .map(|e| *e.userdata())
+                .collect();
+            let mut dfs_uds: Vec<_> = dfs_err
+                .branch_errors
+                .iter()
+                .map(|e| *e.userdata())
+                .collect();
             bfs_uds.sort();
             dfs_uds.sort();
             assert_eq!(dfs_uds, bfs_uds);
@@ -598,14 +621,18 @@ mod error_and_reuse_bfs_parity {
             assert!(!dfs_err.is_consumed_context());
             assert_eq!(dfs_err.branch_errors.len(), 2);
             assert_eq!(dfs_err.branch_errors.len(), bfs_err.branch_errors.len());
-            assert!(dfs_err
-                .branch_errors
-                .iter()
-                .any(|e| e.reduce_action_error() == Some(&"semantic_reject")));
-            assert!(dfs_err
-                .branch_errors
-                .iter()
-                .any(|e| e.reduce_action_error().is_none() && *e.userdata() == "B"));
+            assert!(
+                dfs_err
+                    .branch_errors
+                    .iter()
+                    .any(|e| e.reduce_action_error() == Some(&"semantic_reject"))
+            );
+            assert!(
+                dfs_err
+                    .branch_errors
+                    .iter()
+                    .any(|e| e.reduce_action_error().is_none() && *e.userdata() == "B")
+            );
 
             // Branch B was restored, so feeding 'y' succeeds on both!
             bfs.feed('y').unwrap();
@@ -743,7 +770,13 @@ mod panic_mode_recovery {
             let mut bfs = SContext::new(Vec::new());
             let mut dfs = SDfsContext::new(Vec::new());
 
-            let tokens = [('a', 0..1), ('b', 1..2), ('!', 2..3), (';', 3..4), ('y', 4..5)];
+            let tokens = [
+                ('a', 0..1),
+                ('b', 1..2),
+                ('!', 2..3),
+                (';', 3..4),
+                ('y', 4..5),
+            ];
             for (ch, loc) in tokens {
                 bfs.feed_location(ch, loc.clone()).unwrap();
                 dfs.feed_location(ch, loc).unwrap();
@@ -790,14 +823,18 @@ mod panic_mode_recovery {
             // 'x' is grammatically feedable (via Bad), so ReduceAction failure must NOT trigger panic mode.
             let bfs_err = bfs.feed('x').unwrap_err();
             let dfs_err = dfs.feed('x').unwrap_err();
-            assert!(bfs_err
-                .branch_errors
-                .iter()
-                .any(|e| e.reduce_action_error() == Some(&"semantic_err")));
-            assert!(dfs_err
-                .branch_errors
-                .iter()
-                .any(|e| e.reduce_action_error() == Some(&"semantic_err")));
+            assert!(
+                bfs_err
+                    .branch_errors
+                    .iter()
+                    .any(|e| e.reduce_action_error() == Some(&"semantic_err"))
+            );
+            assert!(
+                dfs_err
+                    .branch_errors
+                    .iter()
+                    .any(|e| e.reduce_action_error() == Some(&"semantic_err"))
+            );
             assert!(dfs.is_empty());
         }
     }

@@ -311,7 +311,9 @@ impl<
 
     /// Get the current parser state of the active branch as an iterator (for symmetry with BFS).
     pub fn states(&self) -> impl Iterator<Item = usize> + '_ {
-        self.active.iter().map(|branch| self.pool.state(branch.node))
+        self.active
+            .iter()
+            .map(|branch| self.pool.state(branch.node))
     }
 
     /// Get an iterator over the active branch's state stack (from top to root).
@@ -434,11 +436,7 @@ impl<
         }
     }
 
-    fn plan_feed_for_node(
-        &mut self,
-        node: NodeId,
-        class: P::TermClass,
-    ) -> Option<usize> {
+    fn plan_feed_for_node(&mut self, node: NodeId, class: P::TermClass) -> Option<usize> {
         let mut container = std::mem::take(&mut self.feed_plan_container);
         let mut extra_state_stack = container.take_extra_state_stack();
         let node_range =
@@ -473,8 +471,7 @@ impl<
         let count = rule_info.len;
         let mut new_location = Data::Location::new(pool.location_iter(node), count);
 
-        let node_to_shift =
-            pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce);
+        let node_to_shift = pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce);
 
         let last_state = pool.state(node_to_shift);
         let Some(next_nonterm_shift) = tables.shift_goto_nonterm(last_state, rule_info.lhs) else {
@@ -1291,7 +1288,10 @@ impl<
         error_branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-    ) -> Result<ActiveBranch<Data::UserData>, Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>>
+    ) -> Result<
+        ActiveBranch<Data::UserData>,
+        Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+    >
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -1364,7 +1364,9 @@ impl<
                 userdata,
             } => {
                 if is_target_index {
-                    Err(Some(ParseErrorBranch::reduce_action(state, source, userdata)))
+                    Err(Some(ParseErrorBranch::reduce_action(
+                        state, source, userdata,
+                    )))
                 } else {
                     Err(None)
                 }
@@ -1378,7 +1380,10 @@ impl<
         branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-    ) -> Result<ActiveBranch<Data::UserData>, Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>>
+    ) -> Result<
+        ActiveBranch<Data::UserData>,
+        Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+    >
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -1391,7 +1396,8 @@ impl<
             return Err(None);
         };
 
-        let error_location = Data::Location::new(self.pool.location_iter(branch.node), total_popped);
+        let error_location =
+            Data::Location::new(self.pool.location_iter(branch.node), total_popped);
         let unwound_node =
             self.unwind_node_preserving_shared(branch.node, target_node, retained_len);
 
@@ -1415,7 +1421,9 @@ impl<
                 userdata,
             } => {
                 if input_index == self.next_input_index {
-                    Err(Some(ParseErrorBranch::reduce_action(state, source, userdata)))
+                    Err(Some(ParseErrorBranch::reduce_action(
+                        state, source, userdata,
+                    )))
                 } else {
                     Err(None)
                 }
@@ -1479,9 +1487,8 @@ impl<
                         source,
                         userdata,
                     } => {
-                        reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                            state, source, userdata,
-                        ));
+                        reduce_errors_at_target
+                            .push(ParseErrorBranch::reduce_action(state, source, userdata));
                         None
                     }
                 }
@@ -1504,9 +1511,8 @@ impl<
                         source,
                         userdata,
                     } => {
-                        reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                            state, source, userdata,
-                        ));
+                        reduce_errors_at_target
+                            .push(ParseErrorBranch::reduce_action(state, source, userdata));
                         None
                     }
                 }
@@ -1723,7 +1729,9 @@ impl<
                                 feedable_at_target,
                             ),
                             ReplayTarget::None => {
-                                unreachable!("PendingActions checkpoint cannot exist at next_input_index during discard_branch")
+                                unreachable!(
+                                    "PendingActions checkpoint cannot exist at next_input_index during discard_branch"
+                                )
                             }
                         };
                         match outcome {
@@ -1737,9 +1745,8 @@ impl<
                                 source,
                                 userdata,
                             } => {
-                                reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                                    state, source, userdata,
-                                ));
+                                reduce_errors_at_target
+                                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
                                 continue;
                             }
                         }
@@ -1817,9 +1824,8 @@ impl<
                             userdata,
                         } => {
                             if cp_input_index == self.next_input_index {
-                                reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                                    state, source, userdata,
-                                ));
+                                reduce_errors_at_target
+                                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
                             }
                             None
                         }
@@ -1968,9 +1974,8 @@ impl<
                 source,
                 userdata,
             } => {
-                reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                    state, source, userdata,
-                ));
+                reduce_errors_at_target
+                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
             }
         }
 
@@ -2044,26 +2049,24 @@ impl<
             input: &mut current_input,
         };
 
-        let recovered = match self.run_panic_recovery_branch(
-            first_candidate,
-            target_idx,
-            &mut recovery_target,
-        ) {
-            Ok(active) => Some(active),
-            Err(err_opt) => {
-                if let Some(err) = err_opt {
-                    recovery_reduce_errors.push(err);
+        let recovered =
+            match self.run_panic_recovery_branch(first_candidate, target_idx, &mut recovery_target)
+            {
+                Ok(active) => Some(active),
+                Err(err_opt) => {
+                    if let Some(err) = err_opt {
+                        recovery_reduce_errors.push(err);
+                    }
+                    let mut dummy_na = Vec::new();
+                    let mut dummy_feedable = false;
+                    self.backtrack_until_success(
+                        &mut recovery_target,
+                        &mut dummy_na,
+                        &mut recovery_reduce_errors,
+                        &mut dummy_feedable,
+                    )
                 }
-                let mut dummy_na = Vec::new();
-                let mut dummy_feedable = false;
-                self.backtrack_until_success(
-                    &mut recovery_target,
-                    &mut dummy_na,
-                    &mut recovery_reduce_errors,
-                    &mut dummy_feedable,
-                )
-            }
-        };
+            };
 
         if let Some(recovered_active) = recovered {
             if let Some(input) = current_input {
@@ -2193,9 +2196,8 @@ impl<
                 source,
                 userdata,
             } => {
-                reduce_errors_at_target.push(ParseErrorBranch::reduce_action(
-                    state, source, userdata,
-                ));
+                reduce_errors_at_target
+                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
                 let mut replay_target = ReplayTarget::Eof;
                 self.backtrack_until_success(
                     &mut replay_target,

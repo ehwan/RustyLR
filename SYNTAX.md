@@ -639,6 +639,8 @@ Enables Generalized LR (GLR) parser generation. With `%glr;` enabled, shift/redu
 
 When a GLR parser splits, it also clones the current user data for each branch. Each active branch owns and mutates its own `UserData`, and `accept_all()` returns the final user data for every successful branch.
 
+In addition to the breadth-first `<Start>Context`, `%glr;` also generates a depth-first backtracking `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`) sharing the same parsing tables. `<Start>DfsContext` advances one active branch at a time, creates checkpoints at conflict points, replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints using pure CFG transitions without running reduce actions.
+
 For the full GLR guide, see [GLR.md](GLR.md).
 
 ### Advanced GLR Reduce Controls

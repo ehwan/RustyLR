@@ -347,7 +347,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         }
     }
 
-    pub(super) fn location_iter(&self, node: NodeId) -> impl Iterator<Item = &Data::Location> + Clone {
+    pub(super) fn location_iter(
+        &self,
+        node: NodeId,
+    ) -> impl Iterator<Item = &Data::Location> + Clone {
         self.node_iter(node)
             .flat_map(|node| node.location_stack.iter().rev())
     }
@@ -366,7 +369,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             .flat_map(|node| node.tree_stack.iter().rev())
     }
 
-    pub(super) fn skip_last_n(&self, mut node: NodeId, mut count: usize) -> Option<(NodeId, usize)> {
+    pub(super) fn skip_last_n(
+        &self,
+        mut node: NodeId,
+        mut count: usize,
+    ) -> Option<(NodeId, usize)> {
         loop {
             let node_ = self.node(node);
             if count < node_.len() {

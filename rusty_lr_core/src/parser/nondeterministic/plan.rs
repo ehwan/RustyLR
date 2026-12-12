@@ -163,7 +163,12 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         extra_state_stack: &mut Vec<StateIndex>,
         mut node_range: Option<NodeSubRange>,
         rule_index: usize,
-    ) -> (Option<NodeSubRange>, NonTerm, usize, ShiftTarget<StateIndex>)
+    ) -> (
+        Option<NodeSubRange>,
+        NonTerm,
+        usize,
+        ShiftTarget<StateIndex>,
+    )
     where
         Data: SemanticValue<NonTerm = NonTerm>,
         NonTerm: NonTerminal,
