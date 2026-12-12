@@ -28,7 +28,7 @@ python3 scripts/lr_animation/generate_glr.py \
   - `examples/expr_precedence.json` — Arithmetic expression grammar ($E \to E + T \mid T$, $T \to T * F \mid F$, $F \to d$) on `1 + 2 * 3`, highlighting lookahead-driven Shift vs. Reduce decisions.
   - `examples/left_assoc_sum.json` — Ambiguous grammar ($S \to S + S \mid d$) disambiguated via `%left +` precedence on `1 + 2`.
 - **Generalized LR / GLR** (`generate_glr.py`):
-  - `examples/glr_arithmetic_pruning.json` — Pure arithmetic local ambiguity ($E \to d + R$, $R \to T + P \mid A + d$, $T \to d$, $P \to d * d$, $A \to d + d$) on `1 + 2 + 3 * 4`, illustrating shared-prefix branching (zero ancestor copying), parallel Shift, and dynamic `NoAction` branch pruning.
+  - `examples/glr_arithmetic_pruning.json` — Dual-wave local ambiguity ($S \to R ; R$, $R \to T + P \mid A + d$, $T \to d$, $P \to d * d$, $A \to d + d$) on `1 + 2 * 3 ; 4 + 5 + 6`, showing two dynamic fork/prune resolutions where the reduce branch survives first (pruning on `*`) and the shift branch survives second over the shared `[R ;]` prefix (pruning on `+`).
   - `examples/glr_ambiguous_expr.json` — Ambiguous expression grammar ($S \to \mathrm{id} = E$, $E \to E + E \mid E * E \mid d$) on `x = 1 + 2 * 3`, producing multiple accepted parses.
 
 ## Customizing the Grammar or Input

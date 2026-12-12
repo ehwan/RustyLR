@@ -693,12 +693,12 @@ def layout_glr_branches(
                         upper_reduces_lower = True
 
     if m == 2 and upper_reduces_lower:
-        lane_ys = [194.0, 262.0]
-        shared_y = 262.0
+        lane_ys = [182.0, 252.0]
+        shared_y = 252.0
     else:
         # Symmetrical vertical lanes centered cleanly inside the stage.
-        lane_gap = min(98.0, 175.0 / max(1, m - 1))
-        center_y = 232.0
+        lane_gap = min(84.0, 150.0 / max(1, m - 1))
+        center_y = 218.0
         start_y = center_y - (lane_gap * (m - 1)) / 2.0
         lane_ys = [start_y + i * lane_gap for i in range(m)]
         shared_y = center_y
@@ -782,8 +782,8 @@ def layout_glr_branches(
 
 def compute_metrics(steps: list[GLRStep]) -> LayoutMetrics:
     """Choose balanced node sizes and spacing so every single/forked frame fits cleanly."""
-    stage_x, stage_y, stage_w, stage_h = 24.0, 142.0, 664.0, 376.0
-    stack_y = 194.0
+    stage_x, stage_y, stage_w, stage_h = 12.0, 88.0, 632.0, 332.0
+    stack_y = 144.0
 
     max_depth = 1
     for step in steps:
@@ -793,13 +793,13 @@ def compute_metrics(steps: list[GLRStep]) -> LayoutMetrics:
             for r in roots:
                 max_depth = max(max_depth, _deriv_depth(r, s_ids - {r.uid}))
 
-    avail_h = (stage_y + stage_h - 60.0) - stack_y
-    level_dy = 66.0 if max_depth <= 1 else min(66.0, avail_h / (max_depth - 1))
-    node_radius = min(19.5, max(14.0, level_dy * 0.30))
-    leaf_dx = max(46.0, node_radius * 2.95)
+    avail_h = (stage_y + stage_h - 32.0) - stack_y
+    level_dy = 64.0 if max_depth <= 1 else min(64.0, avail_h / (max_depth - 1))
+    node_radius = min(18.5, max(14.0, level_dy * 0.29))
+    leaf_dx = max(44.0, node_radius * 2.9)
     sibling_gap = 10.0
     forest_gap = 18.0
-    min_stack_dx = max(62.0, node_radius * 3.85)
+    min_stack_dx = max(60.0, node_radius * 3.75)
 
     probe = LayoutMetrics(
         node_radius=node_radius,
@@ -820,10 +820,10 @@ def compute_metrics(steps: list[GLRStep]) -> LayoutMetrics:
         coords = layout_glr_branches(step.branches_after, probe)
         if coords:
             xs = [x for x, _ in coords.values()]
-            extra = 68.0 if len(step.branches_after) >= 2 else 0.0
+            extra = 66.0 if len(step.branches_after) >= 2 else 0.0
             max_span = max(max_span, (max(xs) - min(xs)) + 2.0 * node_radius + extra)
 
-    usable_w = stage_w - 58.0
+    usable_w = stage_w - 48.0
     if max_span > usable_w and max_span > 0:
         scale = usable_w / max_span
         node_radius = max(13.5, node_radius * max(0.78, scale))
@@ -854,122 +854,122 @@ def compute_metrics(steps: list[GLRStep]) -> LayoutMetrics:
 
 THEMES: dict[str, dict[str, str]] = {
     "academic-light": {
-        "canvas_bg": "#FAFBFD",
-        "canvas_border": "#CBD5E1",
-        "header_bg": "#FFFFFF",
-        "header_border": "#E2E8F0",
+        "canvas_bg": "#FFFFFF",
+        "canvas_border": "#D0D7DE",
+        "header_bg": "#FAFBFC",
+        "header_border": "#E5E7EB",
         "panel_bg": "#FFFFFF",
-        "panel_border": "#E2E8F0",
+        "panel_border": "#E5E7EB",
         "stage_bg": "#FFFFFF",
-        "stage_border": "#E2E8F0",
-        "text_primary": "#0F172A",
-        "text_secondary": "#475569",
-        "text_muted": "#94A3B8",
-        "stack_rail": "#CBD5E1",
-        "spine_edge": "#475569",
-        "branch_edge": "#6D28D9",
-        "prune_edge": "#DC2626",
-        "tree_edge": "#64748B",
-        "tree_edge_new": "#C2410C",
-        "term_fill": "#EFF6FF",
-        "term_stroke": "#1D4ED8",
-        "term_text": "#1E3A8A",
-        "nonterm_fill": "#FFFBEB",
+        "stage_border": "#E5E7EB",
+        "text_primary": "#1F2328",
+        "text_secondary": "#57606A",
+        "text_muted": "#8C959F",
+        "stack_rail": "#D0D7DE",
+        "spine_edge": "#4B5563",
+        "branch_edge": "#0F766E",
+        "prune_edge": "#CF222E",
+        "tree_edge": "#9CA3AF",
+        "tree_edge_new": "#B45309",
+        "term_fill": "#F3F7FC",
+        "term_stroke": "#2B5EA7",
+        "term_text": "#1A3E72",
+        "nonterm_fill": "#FDF8F3",
         "nonterm_stroke": "#B45309",
-        "nonterm_text": "#78350F",
-        "handle_stroke": "#EA580C",
-        "handle_box_fill": "#FFF7ED",
-        "handle_box_stroke": "#FB923C",
-        "shift_bg": "#EFF6FF",
-        "shift_border": "#93C5FD",
-        "shift_fg": "#1D4ED8",
-        "reduce_bg": "#FFF7ED",
-        "reduce_border": "#FDBA74",
-        "reduce_fg": "#C2410C",
-        "fork_bg": "#F5F3FF",
-        "fork_border": "#C4B5FD",
-        "fork_fg": "#6D28D9",
+        "nonterm_text": "#7C2D12",
+        "handle_stroke": "#C2410C",
+        "handle_box_fill": "#FDF6EE",
+        "handle_box_stroke": "#DF9A57",
+        "shift_bg": "#EFF5FC",
+        "shift_border": "#6B9AD6",
+        "shift_fg": "#1E4E8C",
+        "reduce_bg": "#FDF6EE",
+        "reduce_border": "#DF9A57",
+        "reduce_fg": "#B45309",
+        "fork_bg": "#EEF9F7",
+        "fork_border": "#76C7BD",
+        "fork_fg": "#0F766E",
         "prune_bg": "#FEF2F2",
-        "prune_border": "#FCA5A5",
-        "prune_fg": "#DC2626",
+        "prune_border": "#F5A3A9",
+        "prune_fg": "#CF222E",
         "accept_bg": "#F0FDF4",
-        "accept_border": "#86EFAC",
-        "accept_fg": "#15803D",
-        "init_bg": "#F1F5F9",
-        "init_border": "#CBD5E1",
-        "init_fg": "#334155",
-        "tok_bg": "#F8FAFC",
-        "tok_border": "#CBD5E1",
-        "tok_fg": "#0F172A",
-        "tok_consumed_bg": "#F1F5F9",
-        "tok_consumed_border": "#E2E8F0",
-        "tok_consumed_fg": "#94A3B8",
-        "tok_la_bg": "#EFF6FF",
-        "tok_la_border": "#2563EB",
-        "tok_la_fg": "#1D4ED8",
-        "prod_active_bg": "#FFF7ED",
-        "prod_active_border": "#FB923C",
-        "progress_track": "#E2E8F0",
-        "progress_fill": "#6D28D9",
+        "accept_border": "#7AD193",
+        "accept_fg": "#1A7F37",
+        "init_bg": "#F6F8FA",
+        "init_border": "#D0D7DE",
+        "init_fg": "#57606A",
+        "tok_bg": "#FFFFFF",
+        "tok_border": "#D0D7DE",
+        "tok_fg": "#1F2328",
+        "tok_consumed_bg": "#F6F8FA",
+        "tok_consumed_border": "#E5E7EB",
+        "tok_consumed_fg": "#9CA3AF",
+        "tok_la_bg": "#EFF5FC",
+        "tok_la_border": "#2B5EA7",
+        "tok_la_fg": "#1A3E72",
+        "prod_active_bg": "#FDF6EE",
+        "prod_active_border": "#B45309",
+        "progress_track": "#F3F4F6",
+        "progress_fill": "#6B7280",
     },
     "modern-dark": {
-        "canvas_bg": "#0F172A",
-        "canvas_border": "#334155",
-        "header_bg": "#1E293B",
-        "header_border": "#334155",
-        "panel_bg": "#1E293B",
-        "panel_border": "#334155",
-        "stage_bg": "#0B1120",
-        "stage_border": "#334155",
-        "text_primary": "#F8FAFC",
-        "text_secondary": "#CBD5E1",
-        "text_muted": "#64748B",
-        "stack_rail": "#334155",
-        "spine_edge": "#94A3B8",
-        "branch_edge": "#A78BFA",
-        "prune_edge": "#F87171",
-        "tree_edge": "#64748B",
-        "tree_edge_new": "#FB923C",
-        "term_fill": "#172554",
-        "term_stroke": "#60A5FA",
-        "term_text": "#DBEAFE",
-        "nonterm_fill": "#451A03",
-        "nonterm_stroke": "#FBBF24",
-        "nonterm_text": "#FEF3C7",
-        "handle_stroke": "#FB923C",
-        "handle_box_fill": "#431407",
-        "handle_box_stroke": "#F97316",
-        "shift_bg": "#172554",
-        "shift_border": "#3B82F6",
-        "shift_fg": "#93C5FD",
-        "reduce_bg": "#431407",
-        "reduce_border": "#F97316",
-        "reduce_fg": "#FDBA74",
-        "fork_bg": "#2E1065",
-        "fork_border": "#8B5CF6",
-        "fork_fg": "#C4B5FD",
-        "prune_bg": "#450A0A",
-        "prune_border": "#EF4444",
-        "prune_fg": "#FCA5A5",
-        "accept_bg": "#052E16",
-        "accept_border": "#22C55E",
-        "accept_fg": "#86EFAC",
-        "init_bg": "#1E293B",
-        "init_border": "#475569",
-        "init_fg": "#CBD5E1",
-        "tok_bg": "#0F172A",
-        "tok_border": "#475569",
-        "tok_fg": "#F1F5F9",
-        "tok_consumed_bg": "#0F172A",
-        "tok_consumed_border": "#1E293B",
-        "tok_consumed_fg": "#475569",
-        "tok_la_bg": "#172554",
-        "tok_la_border": "#60A5FA",
-        "tok_la_fg": "#93C5FD",
-        "prod_active_bg": "#431407",
-        "prod_active_border": "#F97316",
-        "progress_track": "#1E293B",
-        "progress_fill": "#A78BFA",
+        "canvas_bg": "#0D1117",
+        "canvas_border": "#30363D",
+        "header_bg": "#161B22",
+        "header_border": "#21262D",
+        "panel_bg": "#0D1117",
+        "panel_border": "#21262D",
+        "stage_bg": "#0D1117",
+        "stage_border": "#21262D",
+        "text_primary": "#E6EDF3",
+        "text_secondary": "#8B949E",
+        "text_muted": "#6E7681",
+        "stack_rail": "#30363D",
+        "spine_edge": "#8B949E",
+        "branch_edge": "#2DD4BF",
+        "prune_edge": "#F85149",
+        "tree_edge": "#484F58",
+        "tree_edge_new": "#F59E0B",
+        "term_fill": "#132238",
+        "term_stroke": "#58A6FF",
+        "term_text": "#CAE3FF",
+        "nonterm_fill": "#271B0E",
+        "nonterm_stroke": "#E3A047",
+        "nonterm_text": "#FBE3C0",
+        "handle_stroke": "#F0883E",
+        "handle_box_fill": "#2B180C",
+        "handle_box_stroke": "#F0883E",
+        "shift_bg": "#132238",
+        "shift_border": "#388BFD",
+        "shift_fg": "#79C0FF",
+        "reduce_bg": "#2B180C",
+        "reduce_border": "#D29922",
+        "reduce_fg": "#F0B65E",
+        "fork_bg": "#0F2928",
+        "fork_border": "#2DD4BF",
+        "fork_fg": "#5EEAD4",
+        "prune_bg": "#311417",
+        "prune_border": "#F85149",
+        "prune_fg": "#FF7B72",
+        "accept_bg": "#11281B",
+        "accept_border": "#3FB950",
+        "accept_fg": "#56D364",
+        "init_bg": "#161B22",
+        "init_border": "#30363D",
+        "init_fg": "#8B949E",
+        "tok_bg": "#161B22",
+        "tok_border": "#30363D",
+        "tok_fg": "#E6EDF3",
+        "tok_consumed_bg": "#0D1117",
+        "tok_consumed_border": "#21262D",
+        "tok_consumed_fg": "#484F58",
+        "tok_la_bg": "#132238",
+        "tok_la_border": "#58A6FF",
+        "tok_la_fg": "#79C0FF",
+        "prod_active_bg": "#2B180C",
+        "prod_active_border": "#D29922",
+        "progress_track": "#161B22",
+        "progress_fill": "#6E7681",
     },
 }
 
@@ -1058,13 +1058,13 @@ def build_discrete_visibility(start_t: float, end_t: float, total_dur: float) ->
 
 
 def compute_token_cell_centers(
-    num_tokens_with_eof: int, strip_x: float = 24.0, strip_w: float = 664.0
+    num_tokens_with_eof: int, strip_x: float = 0.0, strip_w: float = 656.0
 ) -> tuple[list[float], float]:
-    label_area = 132.0
-    avail = strip_w - label_area - 20.0
-    gap = 8.0
+    label_area = 64.0
+    avail = strip_w - label_area - 18.0
+    gap = 6.0 if num_tokens_with_eof > 9 else 7.0
     cell_w = min(
-        54.0,
+        46.0,
         (avail - gap * max(0, num_tokens_with_eof - 1)) / max(1, num_tokens_with_eof),
     )
     total_w = cell_w * num_tokens_with_eof + gap * max(0, num_tokens_with_eof - 1)
@@ -1073,6 +1073,15 @@ def compute_token_cell_centers(
         start_x + i * (cell_w + gap) + cell_w / 2.0 for i in range(num_tokens_with_eof)
     ]
     return centers, cell_w
+
+
+def has_shared_prefix(branches: list[Branch]) -> bool:
+    if len(branches) < 2:
+        return False
+    chains = [stack_chain(b.head) for b in branches]
+    if any(not c for c in chains):
+        return False
+    return len({c[0].uid for c in chains}) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1343,7 +1352,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         if step.kind in ("shift", "parallel_shift"):
             dur = t_par_shift if step.kind == "parallel_shift" else t_shift
             spawn_x = tok_centers[step.action_lookahead_index]
-            spawn_y = 128.0
+            spawn_y = 42.0
 
             pos_a = dict(prev_layout)
             for nid in step.shifted_node_ids:
@@ -1824,88 +1833,68 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
     # Assemble SVG Document
     # -----------------------------------------------------------------------
 
-    W, H = 980, 558
+    W, H = 920, 460
+    divider_x = 656
+    top_h = 56
     svg_parts: list[str] = []
     svg_parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" '
         f'width="{W}" height="{H}" role="img" '
-        f'aria-label="{html.escape(title)} animation">'
+        f'aria-label="{html.escape(title)}">'
     )
 
     svg_parts.append(
         f"""  <defs>
-    <filter id="card-shadow" x="-2%" y="-2%" width="104%" height="108%">
-      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06"/>
-    </filter>
-    <filter id="node-shadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#0F172A" flood-opacity="0.10"/>
-    </filter>
+    <clipPath id="frame-clip">
+      <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8"/>
+    </clipPath>
     <style>
       .font-ui {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
       .font-serif {{ font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif; }}
       .font-mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }}
-      .section-cap {{ font-size: 10px; font-weight: 700; letter-spacing: 0.08em; fill: {colors["text_muted"]}; }}
+      .label-muted {{ font-size: 10.5px; font-weight: 500; fill: {colors["text_muted"]}; }}
     </style>
   </defs>"""
     )
 
-    # Outer canvas frame.
+    # Outer frame & flat structural hairlines (no nested cards or drop shadows).
+    svg_parts.append('  <g clip-path="url(#frame-clip)">')
     svg_parts.append(
-        f'  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" '
-        f'fill="{colors["canvas_bg"]}" stroke="{colors["canvas_border"]}" stroke-width="1.2"/>'
+        f'    <rect x="0" y="0" width="{W}" height="{H}" fill="{colors["canvas_bg"]}"/>'
+    )
+    svg_parts.append(
+        f'    <rect x="0" y="0" width="{W}" height="{top_h}" fill="{colors["header_bg"]}"/>'
+    )
+    svg_parts.append(
+        f'    <line x1="0" y1="{top_h}" x2="{W}" y2="{top_h}" stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+    svg_parts.append(
+        f'    <line x1="{divider_x}" y1="0" x2="{divider_x}" y2="{H}" stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+    svg_parts.append("  </g>")
+
+    # Top-left input stream label.
+    svg_parts.append(
+        '  <text x="20" y="32" class="font-ui label-muted">Input</text>'
     )
 
-    # Header bar.
+    # Stage subtle caption.
     svg_parts.append(
-        f'  <path d="M 13 1 H {W - 13} A 12 12 0 0 1 {W - 1} 13 V 56 H 1 V 13 A 12 12 0 0 1 13 1 Z" '
-        f'fill="{colors["header_bg"]}"/>'
-    )
-    svg_parts.append(
-        f'  <line x1="1" y1="56" x2="{W - 1}" y2="56" stroke="{colors["header_border"]}" stroke-width="1"/>'
-    )
-    svg_parts.append(
-        f'  <text x="24" y="27" class="font-ui" font-size="16" font-weight="700" '
-        f'fill="{colors["text_primary"]}">{html.escape(title)}</text>'
-    )
-    svg_parts.append(
-        f'  <text x="24" y="44" class="font-ui" font-size="11.5" '
-        f'fill="{colors["text_secondary"]}">{html.escape(subtitle)}</text>'
+        '  <text x="20" y="77" class="font-ui label-muted">Shared-prefix stack &amp; parse forest</text>'
     )
 
-    # Input Buffer container.
-    svg_parts.append(
-        f'  <rect x="24" y="68" width="664" height="62" rx="8" '
-        f'fill="{colors["panel_bg"]}" stroke="{colors["panel_border"]}" stroke-width="1" filter="url(#card-shadow)"/>'
-    )
-    svg_parts.append('  <text x="38" y="96" class="font-ui section-cap">INPUT BUFFER</text>')
-    svg_parts.append(
-        f'  <text x="38" y="112" class="font-ui" font-size="10.5" fill="{colors["text_secondary"]}">Lookahead stream</text>'
-    )
+    # Right Sidebar: Flat Hairline Zones.
+    panel_x = divider_x
+    panel_pad = 18
+    panel_w = W - divider_x
+    content_x = panel_x + panel_pad
+    content_right = W - panel_pad
 
-    # Main Stage container.
+    # Zone 1: Grammar Productions.
+    prod_row_h = 24 if len(productions) <= 6 else max(18, int(146 / len(productions)))
+    prod_list_top = 88
     svg_parts.append(
-        f'  <rect x="{fmt_num(metrics.stage_x)}" y="{fmt_num(metrics.stage_y)}" '
-        f'width="{fmt_num(metrics.stage_w)}" height="{fmt_num(metrics.stage_h)}" rx="8" '
-        f'fill="{colors["stage_bg"]}" stroke="{colors["stage_border"]}" stroke-width="1" filter="url(#card-shadow)"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{fmt_num(metrics.stage_x + 14)}" y="{fmt_num(metrics.stage_y + 20)}" '
-        f'class="font-ui section-cap">SHARED-PREFIX PARSING STACK &amp; DERIVATION GRAPH</text>'
-    )
-
-    # Right Sidebar Panels.
-    panel_x, panel_w = 704, 252
-    prod_row_h = 22 if len(productions) >= 6 else 26
-    prod_list_top = 96
-    prod_card_h = max(154, 38 + len(productions) * prod_row_h + (22 if terminal_note else 6))
-    prod_card_h = min(prod_card_h, 218)
-
-    svg_parts.append(
-        f'  <rect x="{panel_x}" y="68" width="{panel_w}" height="{prod_card_h}" rx="8" '
-        f'fill="{colors["panel_bg"]}" stroke="{colors["panel_border"]}" stroke-width="1" filter="url(#card-shadow)"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{panel_x + 14}" y="87" class="font-ui section-cap">GRAMMAR PRODUCTIONS</text>'
+        f'  <text x="{content_x}" y="77" class="font-ui label-muted">Grammar</text>'
     )
 
     # Active production highlights behind rule text.
@@ -1914,35 +1903,34 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         if step.active_productions:
             vis_anim = build_discrete_visibility(st, et, total_dur)
             bg_c = colors["fork_bg"] if step.kind == "fork_reduce" else colors["prod_active_bg"]
-            bd_c = colors["fork_border"] if step.kind == "fork_reduce" else colors["prod_active_border"]
             bar_c = colors["fork_fg"] if step.kind == "fork_reduce" else colors["reduce_fg"]
             svg_parts.append('    <g opacity="0">')
             if vis_anim:
                 svg_parts.append(f"      {vis_anim}")
             for prod in step.active_productions:
                 ry = prod_list_top + (prod.index - 1) * prod_row_h
-                rh = prod_row_h - 2
+                rh = prod_row_h - 3
                 svg_parts.append(
-                    f'      <rect x="{panel_x + 10}" y="{ry - 1}" width="{panel_w - 20}" height="{rh}" rx="5" '
-                    f'fill="{bg_c}" stroke="{bd_c}" stroke-width="1.2"/>'
+                    f'      <rect x="{content_x - 6}" y="{ry}" width="{panel_w - panel_pad * 2 + 12}" '
+                    f'height="{rh}" rx="4" fill="{bg_c}"/>'
                 )
                 svg_parts.append(
-                    f'      <rect x="{panel_x + 10}" y="{ry + 2}" width="3.5" height="{rh - 6}" rx="1.5" '
-                    f'fill="{bar_c}"/>'
+                    f'      <rect x="{content_x - 6}" y="{ry + 3}" width="2.5" height="{rh - 6}" '
+                    f'rx="1.25" fill="{bar_c}"/>'
                 )
             svg_parts.append("    </g>")
     svg_parts.append("  </g>")
 
     for idx_p, prod in enumerate(productions):
         ry = prod_list_top + idx_p * prod_row_h
-        text_y = ry + (14 if prod_row_h <= 22 else 16)
+        text_y = ry + (15 if prod_row_h >= 22 else 13)
         svg_parts.append(
-            f'  <text x="{panel_x + 18}" y="{text_y}" class="font-mono" font-size="11" '
-            f'fill="{colors["text_muted"]}">({prod.index})</text>'
+            f'  <text x="{content_x + 2}" y="{text_y}" class="font-mono" font-size="10.5" '
+            f'fill="{colors["text_muted"]}">{prod.index}.</text>'
         )
         rule_spans = [
             f'<tspan class="font-serif" font-style="italic" font-weight="700" font-size="13.5" fill="{colors["nonterm_text"]}">{html.escape(prod.lhs)}</tspan>',
-            f'<tspan class="font-ui" font-size="12.5" fill="{colors["text_secondary"]}">\u00a0\u00a0\u2192\u00a0\u00a0</tspan>',
+            f'<tspan class="font-ui" font-size="12" fill="{colors["text_muted"]}">\u00a0\u00a0\u2192\u00a0\u00a0</tspan>',
         ]
         for s_i, sym in enumerate(prod.rhs):
             if s_i > 0:
@@ -1953,98 +1941,116 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
                 )
             else:
                 rule_spans.append(
-                    f'<tspan class="font-mono" font-weight="700" font-size="12" fill="{colors["term_text"]}">{html.escape(sym)}</tspan>'
+                    f'<tspan class="font-mono" font-weight="600" font-size="12" fill="{colors["term_text"]}">{html.escape(sym)}</tspan>'
                 )
         svg_parts.append(
-            f'  <text x="{panel_x + 46}" y="{text_y}">{"".join(rule_spans)}</text>'
+            f'  <text x="{content_x + 26}" y="{text_y}">{"".join(rule_spans)}</text>'
         )
+
+    prod_bottom = prod_list_top + len(productions) * prod_row_h
     if terminal_note:
+        note_clean = terminal_note.replace("  |  ", "  \u00b7  ")
         svg_parts.append(
-            f'  <line x1="{panel_x + 14}" y1="{68 + prod_card_h - 24}" '
-            f'x2="{panel_x + panel_w - 14}" y2="{68 + prod_card_h - 24}" '
-            f'stroke="{colors["header_border"]}" stroke-width="1"/>'
+            f'  <text x="{content_x}" y="{prod_bottom + 14}" class="font-mono" '
+            f'font-size="9.5" fill="{colors["text_muted"]}">{html.escape(note_clean)}</text>'
         )
-        svg_parts.append(
-            f'  <text x="{panel_x + 14}" y="{68 + prod_card_h - 9}" class="font-mono" '
-            f'font-size="9.3" fill="{colors["text_secondary"]}">{html.escape(terminal_note)}</text>'
-        )
+        div1_y = prod_bottom + 26
+    else:
+        div1_y = prod_bottom + 10
 
-    # Card 2: Transition Detail.
-    act_y = 68 + prod_card_h + 10
-    act_h = 114
+    # Hairline divider 1 (Grammar -> Step Detail).
     svg_parts.append(
-        f'  <rect x="{panel_x}" y="{act_y}" width="{panel_w}" height="{act_h}" rx="8" '
-        f'fill="{colors["panel_bg"]}" stroke="{colors["panel_border"]}" stroke-width="1" filter="url(#card-shadow)"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{panel_x + 14}" y="{act_y + 19}" class="font-ui section-cap">TRANSITION DETAIL</text>'
+        f'  <line x1="{content_x}" y1="{div1_y}" x2="{content_right}" y2="{div1_y}" '
+        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
     )
 
-    # Card 3: Notation Legend.
-    leg_y = act_y + act_h + 10
-    leg_h = 518 - leg_y
+    # Zone 2: Step Detail (rendered per step inside step-hud-layer).
+    act_y = div1_y
+    div2_y = min(358, act_y + 84)
     svg_parts.append(
-        f'  <rect x="{panel_x}" y="{leg_y}" width="{panel_w}" height="{leg_h}" rx="8" '
-        f'fill="{colors["panel_bg"]}" stroke="{colors["panel_border"]}" stroke-width="1" filter="url(#card-shadow)"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{panel_x + 14}" y="{leg_y + 19}" class="font-ui section-cap">NOTATION</text>'
+        f'  <text x="{content_x}" y="{act_y + 21}" class="font-ui label-muted">Step detail</text>'
     )
 
-    row_step = min(22.0, (leg_h - 32.0) / 5.0)
-    legend_rows = [
-        ("term", "Terminal symbol (token)"),
-        ("nonterm", "Non-terminal symbol (LHS)"),
-        ("spine", "Shared stack spine"),
-        ("branch", "Forked branch edge (GSS)"),
-        ("tree", "Derivation tree edge"),
-    ]
-    for r_i, (kind_l, desc_l) in enumerate(legend_rows):
-        ry = leg_y + 37 + r_i * row_step
-        if kind_l == "term":
-            svg_parts.append(
-                f'  <circle cx="{panel_x + 24}" cy="{fmt_num(ry - 3)}" r="7.6" '
-                f'fill="{colors["term_fill"]}" stroke="{colors["term_stroke"]}" stroke-width="1.6"/>'
-            )
-            svg_parts.append(
-                f'  <text x="{panel_x + 24}" y="{fmt_num(ry - 0.2)}" text-anchor="middle" class="font-mono" '
-                f'font-size="8" font-weight="700" fill="{colors["term_text"]}">d</text>'
-            )
-        elif kind_l == "nonterm":
-            svg_parts.append(
-                f'  <circle cx="{panel_x + 24}" cy="{fmt_num(ry - 3)}" r="7.6" '
-                f'fill="{colors["nonterm_fill"]}" stroke="{colors["nonterm_stroke"]}" stroke-width="1.6"/>'
-            )
-            svg_parts.append(
-                f'  <text x="{panel_x + 24}" y="{fmt_num(ry)}" text-anchor="middle" class="font-serif" '
-                f'font-style="italic" font-size="8.4" font-weight="700" fill="{colors["nonterm_text"]}">A</text>'
-            )
-        elif kind_l == "spine":
-            svg_parts.append(
-                f'  <line x1="{panel_x + 15}" y1="{fmt_num(ry - 3)}" x2="{panel_x + 33}" y2="{fmt_num(ry - 3)}" '
-                f'stroke="{colors["spine_edge"]}" stroke-width="2.6" stroke-linecap="round"/>'
-            )
-        elif kind_l == "branch":
-            svg_parts.append(
-                f'  <path d="M {panel_x + 15} {fmt_num(ry + 1)} C {panel_x + 24} {fmt_num(ry + 1)} {panel_x + 24} {fmt_num(ry - 7)} {panel_x + 33} {fmt_num(ry - 7)}" '
-                f'fill="none" stroke="{colors["branch_edge"]}" stroke-width="2.4" stroke-linecap="round"/>'
-            )
-        elif kind_l == "tree":
-            svg_parts.append(
-                f'  <line x1="{panel_x + 24}" y1="{fmt_num(ry - 8.5)}" x2="{panel_x + 24}" y2="{fmt_num(ry + 2.5)}" '
-                f'stroke="{colors["tree_edge"]}" stroke-width="1.8" stroke-linecap="round"/>'
-            )
-        svg_parts.append(
-            f'  <text x="{panel_x + 42}" y="{fmt_num(ry + 0.5)}" class="font-ui" font-size="10.8" '
-            f'fill="{colors["text_secondary"]}">{html.escape(desc_l)}</text>'
-        )
+    # Hairline divider 2 (Step Detail -> Legend).
+    svg_parts.append(
+        f'  <line x1="{content_x}" y1="{div2_y}" x2="{content_right}" y2="{div2_y}" '
+        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+
+    # Zone 3: Compact 2-Column Legend (evenly balanced in remaining height).
+    leg_col1 = content_x
+    leg_col2 = content_x + 114
+    leg_avail = (H - 18) - div2_y
+    leg_step = min(25.0, max(21.0, leg_avail / 3.4))
+    leg_row1 = div2_y + (leg_avail - 2.0 * leg_step) / 2.0 + 3.0
+    leg_row2 = leg_row1 + leg_step
+    leg_row3 = leg_row2 + leg_step
+
+    # Terminal icon (rounded square).
+    svg_parts.append(
+        f'  <rect x="{leg_col1}" y="{fmt_num(leg_row1 - 9.5)}" width="13" height="13" rx="3.2" '
+        f'fill="{colors["term_fill"]}" stroke="{colors["term_stroke"]}" stroke-width="1.3"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 6.5}" y="{fmt_num(leg_row1 - 0.5)}" text-anchor="middle" class="font-mono" '
+        f'font-size="8" font-weight="700" fill="{colors["term_text"]}">d</text>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Terminal</text>'
+    )
+
+    # Non-terminal icon (circle).
+    svg_parts.append(
+        f'  <circle cx="{leg_col2 + 6.5}" cy="{fmt_num(leg_row1 - 3)}" r="6.5" '
+        f'fill="{colors["nonterm_fill"]}" stroke="{colors["nonterm_stroke"]}" stroke-width="1.3"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 6.5}" y="{fmt_num(leg_row1 - 0.2)}" text-anchor="middle" class="font-serif" '
+        f'font-style="italic" font-size="8.2" font-weight="700" fill="{colors["nonterm_text"]}">A</text>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Non-terminal</text>'
+    )
+
+    # Shared stack edge.
+    svg_parts.append(
+        f'  <line x1="{leg_col1}" y1="{fmt_num(leg_row2 - 3)}" x2="{leg_col1 + 14}" y2="{fmt_num(leg_row2 - 3)}" '
+        f'stroke="{colors["spine_edge"]}" stroke-width="2.2" stroke-linecap="round"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Shared stack</text>'
+    )
+
+    # Forked branch edge.
+    svg_parts.append(
+        f'  <path d="M {leg_col2} {fmt_num(leg_row2 + 0.5)} C {leg_col2 + 7} {fmt_num(leg_row2 + 0.5)} '
+        f'{leg_col2 + 7} {fmt_num(leg_row2 - 6.5)} {leg_col2 + 14} {fmt_num(leg_row2 - 6.5)}" '
+        f'fill="none" stroke="{colors["branch_edge"]}" stroke-width="2.2" stroke-linecap="round"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Forked branch</text>'
+    )
+
+    # Derivation tree edge.
+    svg_parts.append(
+        f'  <line x1="{leg_col1 + 6.5}" y1="{fmt_num(leg_row3 - 8.5)}" x2="{leg_col1 + 6.5}" y2="{fmt_num(leg_row3 + 2.5)}" '
+        f'stroke="{colors["tree_edge"]}" stroke-width="1.6" stroke-linecap="round"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Derivation edge</text>'
+    )
 
     # -----------------------------------------------------------------------
     # Animated Edges Layer (Shared/Forked Stack Edges + Derivation Tree Edges)
     # -----------------------------------------------------------------------
     svg_parts.append('  <g id="edges-layer">')
 
-    # Stack edges (cubic Bezier paths — straight when horizontal, silky S-curve when forked!).
+    # Stack edges (cubic Bezier paths — straight when horizontal, smooth S-curve when forked).
     for pair in all_stack_edges:
         ds = stack_edge_d[pair]
         ops = stack_edge_op[pair]
@@ -2056,7 +2062,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         ]
         svg_parts.append(
             f'    <path d="{ds[0]}" fill="none" stroke="{cols[0]}" '
-            f'stroke-width="2.8" stroke-linecap="round" opacity="{fmt_num(ops[0])}">'
+            f'stroke-width="2.2" stroke-linecap="round" opacity="{fmt_num(ops[0])}">'
         )
         for a in anims:
             if a:
@@ -2080,7 +2086,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         svg_parts.append(
             f'    <line x1="{fmt_num(x1_0)}" y1="{fmt_num(y1_0)}" '
             f'x2="{fmt_num(x2_0)}" y2="{fmt_num(y2_0)}" '
-            f'stroke="{cols[0]}" stroke-width="1.9" stroke-linecap="round" '
+            f'stroke="{cols[0]}" stroke-width="1.5" stroke-linecap="round" '
             f'opacity="{fmt_num(ops[0])}">'
         )
         for a in anims:
@@ -2091,7 +2097,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
     svg_parts.append("  </g>")
 
     # -----------------------------------------------------------------------
-    # Animated Nodes Layer
+    # Animated Nodes Layer (Rounded squares for terminals, circles for non-terminals)
     # -----------------------------------------------------------------------
     svg_parts.append('  <g id="nodes-layer">')
     for uid, node in all_nodes.items():
@@ -2106,46 +2112,91 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         stroke_col = colors["term_stroke"] if node.is_terminal else colors["nonterm_stroke"]
         text_col = colors["term_text"] if node.is_terminal else colors["nonterm_text"]
 
-        # Outer halo.
-        halo_rs = [r + 5.0 for r in rs]
-        halo_anims = [
-            build_spline_animate("cx", kf_times, [fmt_num(v) for v in xs], kf_splines, total_dur),
-            build_spline_animate("cy", kf_times, [fmt_num(v) for v in ys], kf_splines, total_dur),
-            build_spline_animate("r", kf_times, [fmt_num(v) for v in halo_rs], kf_splines, total_dur),
-            build_spline_animate("opacity", kf_times, [fmt_num(v * 0.38) for v in h_ops], kf_splines, total_dur),
-            build_spline_animate("stroke", kf_times, h_cols, kf_splines, total_dur),
-        ]
-        svg_parts.append(
-            f'    <circle cx="{fmt_num(xs[0])}" cy="{fmt_num(ys[0])}" r="{fmt_num(halo_rs[0])}" '
-            f'fill="none" stroke="{h_cols[0]}" stroke-width="4" opacity="0">'
-        )
-        for a in halo_anims:
-            if a:
-                svg_parts.append(f"      {a}")
-        svg_parts.append("    </circle>")
+        if node.is_terminal:
+            # Crisp rounded-square terminal matching the input token cells.
+            hs = [r * 0.92 for r in rs]
+            ring_hs = [h + 4.0 for h in hs]
 
-        # Main circle.
-        circ_anims = [
-            build_spline_animate("cx", kf_times, [fmt_num(v) for v in xs], kf_splines, total_dur),
-            build_spline_animate("cy", kf_times, [fmt_num(v) for v in ys], kf_splines, total_dur),
-            build_spline_animate("r", kf_times, [fmt_num(v) for v in rs], kf_splines, total_dur),
-            build_spline_animate("opacity", kf_times, [fmt_num(v) for v in ops], kf_splines, total_dur),
-        ]
-        svg_parts.append(
-            f'    <circle cx="{fmt_num(xs[0])}" cy="{fmt_num(ys[0])}" r="{fmt_num(rs[0])}" '
-            f'fill="{fill_col}" stroke="{stroke_col}" stroke-width="2" '
-            f'filter="url(#node-shadow)" opacity="{fmt_num(ops[0])}">'
-        )
-        for a in circ_anims:
-            if a:
-                svg_parts.append(f"      {a}")
-        svg_parts.append("    </circle>")
+            # Subtle concentric emphasis outline.
+            ring_xs = [fmt_num(x - h) for x, h in zip(xs, ring_hs)]
+            ring_ys = [fmt_num(y - h) for y, h in zip(ys, ring_hs)]
+            ring_whs = [fmt_num(h * 2.0) for h in ring_hs]
+            ring_anims = [
+                build_spline_animate("x", kf_times, ring_xs, kf_splines, total_dur),
+                build_spline_animate("y", kf_times, ring_ys, kf_splines, total_dur),
+                build_spline_animate("width", kf_times, ring_whs, kf_splines, total_dur),
+                build_spline_animate("height", kf_times, ring_whs, kf_splines, total_dur),
+                build_spline_animate("opacity", kf_times, [fmt_num(v * 0.72) for v in h_ops], kf_splines, total_dur),
+                build_spline_animate("stroke", kf_times, h_cols, kf_splines, total_dur),
+            ]
+            svg_parts.append(
+                f'    <rect x="{ring_xs[0]}" y="{ring_ys[0]}" width="{ring_whs[0]}" height="{ring_whs[0]}" '
+                f'rx="8.5" fill="none" stroke="{h_cols[0]}" stroke-width="1.5" opacity="0">'
+            )
+            for a in ring_anims:
+                if a:
+                    svg_parts.append(f"      {a}")
+            svg_parts.append("    </rect>")
+
+            # Main terminal node.
+            sq_xs = [fmt_num(x - h) for x, h in zip(xs, hs)]
+            sq_ys = [fmt_num(y - h) for y, h in zip(ys, hs)]
+            sq_whs = [fmt_num(h * 2.0) for h in hs]
+            sq_anims = [
+                build_spline_animate("x", kf_times, sq_xs, kf_splines, total_dur),
+                build_spline_animate("y", kf_times, sq_ys, kf_splines, total_dur),
+                build_spline_animate("width", kf_times, sq_whs, kf_splines, total_dur),
+                build_spline_animate("height", kf_times, sq_whs, kf_splines, total_dur),
+                build_spline_animate("opacity", kf_times, [fmt_num(v) for v in ops], kf_splines, total_dur),
+            ]
+            svg_parts.append(
+                f'    <rect x="{sq_xs[0]}" y="{sq_ys[0]}" width="{sq_whs[0]}" height="{sq_whs[0]}" '
+                f'rx="5.5" fill="{fill_col}" stroke="{stroke_col}" stroke-width="1.6" opacity="{fmt_num(ops[0])}">'
+            )
+            for a in sq_anims:
+                if a:
+                    svg_parts.append(f"      {a}")
+            svg_parts.append("    </rect>")
+        else:
+            # Crisp concentric emphasis ring for non-terminal.
+            halo_rs = [r + 4.2 for r in rs]
+            halo_anims = [
+                build_spline_animate("cx", kf_times, [fmt_num(v) for v in xs], kf_splines, total_dur),
+                build_spline_animate("cy", kf_times, [fmt_num(v) for v in ys], kf_splines, total_dur),
+                build_spline_animate("r", kf_times, [fmt_num(v) for v in halo_rs], kf_splines, total_dur),
+                build_spline_animate("opacity", kf_times, [fmt_num(v * 0.72) for v in h_ops], kf_splines, total_dur),
+                build_spline_animate("stroke", kf_times, h_cols, kf_splines, total_dur),
+            ]
+            svg_parts.append(
+                f'    <circle cx="{fmt_num(xs[0])}" cy="{fmt_num(ys[0])}" r="{fmt_num(halo_rs[0])}" '
+                f'fill="none" stroke="{h_cols[0]}" stroke-width="1.5" opacity="0">'
+            )
+            for a in halo_anims:
+                if a:
+                    svg_parts.append(f"      {a}")
+            svg_parts.append("    </circle>")
+
+            # Main circle.
+            circ_anims = [
+                build_spline_animate("cx", kf_times, [fmt_num(v) for v in xs], kf_splines, total_dur),
+                build_spline_animate("cy", kf_times, [fmt_num(v) for v in ys], kf_splines, total_dur),
+                build_spline_animate("r", kf_times, [fmt_num(v) for v in rs], kf_splines, total_dur),
+                build_spline_animate("opacity", kf_times, [fmt_num(v) for v in ops], kf_splines, total_dur),
+            ]
+            svg_parts.append(
+                f'    <circle cx="{fmt_num(xs[0])}" cy="{fmt_num(ys[0])}" r="{fmt_num(rs[0])}" '
+                f'fill="{fill_col}" stroke="{stroke_col}" stroke-width="1.6" opacity="{fmt_num(ops[0])}">'
+            )
+            for a in circ_anims:
+                if a:
+                    svg_parts.append(f"      {a}")
+            svg_parts.append("    </circle>")
 
         # Symbol text.
         font_cls = "font-mono" if node.is_terminal else "font-serif"
         font_style = "" if node.is_terminal else ' font-style="italic"'
         label_len = len(node.label)
-        base_fs = metrics.node_radius * (0.80 if node.is_terminal else 0.90)
+        base_fs = metrics.node_radius * (0.78 if node.is_terminal else 0.90)
         if label_len >= 3:
             base_fs *= 0.68
         elif label_len == 2:
@@ -2169,7 +2220,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
     svg_parts.append("  </g>")
 
     # -----------------------------------------------------------------------
-    # Floating Branch Badges Layer (B1 / B2 / PRUNED beside active branch heads)
+    # Branch Tags Layer (B1 / B2 / pruned beside active branch heads)
     # -----------------------------------------------------------------------
     svg_parts.append('  <g id="branch-badges-layer">')
     for bid in all_branch_ids:
@@ -2178,20 +2229,20 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         bops = badge_op[bid]
         bprs = badge_is_pruned[bid]
 
-        # Normal active badge ("B1", "B2") visible when active and not marked pruned.
+        # Normal active tag ("B1", "B2").
         act_ops = [op if not pr else 0.0 for op, pr in zip(bops, bprs)]
         if any(v > 0 for v in act_ops):
-            bw, bh = 30.0, 20.0
+            bw, bh = 26.0, 18.0
             rx_vals = [fmt_num(x) for x in bxs]
             ry_vals = [fmt_num(y - bh / 2.0) for y in bys]
             tx_vals = [fmt_num(x + bw / 2.0) for x in bxs]
-            ty_vals = [fmt_num(y + 3.5) for y in bys]
+            ty_vals = [fmt_num(y + 3.4) for y in bys]
             op_vals = [fmt_num(v) for v in act_ops]
 
             svg_parts.append(
                 f'    <rect x="{rx_vals[0]}" y="{ry_vals[0]}" width="{fmt_num(bw)}" '
-                f'height="{fmt_num(bh)}" rx="10" fill="{colors["fork_bg"]}" '
-                f'stroke="{colors["fork_border"]}" stroke-width="1.2" opacity="{op_vals[0]}">'
+                f'height="{fmt_num(bh)}" rx="3.5" fill="{colors["fork_bg"]}" '
+                f'stroke="{colors["fork_border"]}" stroke-width="1" opacity="{op_vals[0]}">'
             )
             for attr, vals in (("x", rx_vals), ("y", ry_vals), ("opacity", op_vals)):
                 a = build_spline_animate(attr, kf_times, vals, kf_splines, total_dur)
@@ -2201,7 +2252,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
 
             svg_parts.append(
                 f'    <text x="{tx_vals[0]}" y="{ty_vals[0]}" text-anchor="middle" '
-                f'class="font-mono" font-size="10" font-weight="700" '
+                f'class="font-mono" font-size="9.8" font-weight="700" '
                 f'fill="{colors["fork_fg"]}" opacity="{op_vals[0]}">B{bid}'
             )
             for attr, vals in (("x", tx_vals), ("y", ty_vals), ("opacity", op_vals)):
@@ -2210,20 +2261,20 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
                     svg_parts.append(f"      {a}")
             svg_parts.append("    </text>")
 
-        # Pruned crimson badge ("PRUNED") shown when this branch fails on NoAction.
+        # Pruned tag ("pruned") when this branch fails on NoAction.
         pr_ops = [op if pr else 0.0 for op, pr in zip(bops, bprs)]
         if any(v > 0 for v in pr_ops):
-            bw, bh = 58.0, 20.0
+            bw, bh = 48.0, 18.0
             rx_vals = [fmt_num(x) for x in bxs]
             ry_vals = [fmt_num(y - bh / 2.0) for y in bys]
             tx_vals = [fmt_num(x + bw / 2.0) for x in bxs]
-            ty_vals = [fmt_num(y + 3.5) for y in bys]
+            ty_vals = [fmt_num(y + 3.4) for y in bys]
             op_vals = [fmt_num(v) for v in pr_ops]
 
             svg_parts.append(
                 f'    <rect x="{rx_vals[0]}" y="{ry_vals[0]}" width="{fmt_num(bw)}" '
-                f'height="{fmt_num(bh)}" rx="10" fill="{colors["prune_bg"]}" '
-                f'stroke="{colors["prune_border"]}" stroke-width="1.3" opacity="{op_vals[0]}">'
+                f'height="{fmt_num(bh)}" rx="3.5" fill="{colors["prune_bg"]}" '
+                f'stroke="{colors["prune_border"]}" stroke-width="1" opacity="{op_vals[0]}">'
             )
             for attr, vals in (("x", rx_vals), ("y", ry_vals), ("opacity", op_vals)):
                 a = build_spline_animate(attr, kf_times, vals, kf_splines, total_dur)
@@ -2233,8 +2284,8 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
 
             svg_parts.append(
                 f'    <text x="{tx_vals[0]}" y="{ty_vals[0]}" text-anchor="middle" '
-                f'class="font-ui" font-size="9.5" font-weight="700" letter-spacing="0.04em" '
-                f'fill="{colors["prune_fg"]}" opacity="{op_vals[0]}">PRUNED'
+                f'class="font-mono" font-size="9.5" font-weight="600" '
+                f'fill="{colors["prune_fg"]}" opacity="{op_vals[0]}">pruned'
             )
             for attr, vals in (("x", tx_vals), ("y", ty_vals), ("opacity", op_vals)):
                 a = build_spline_animate(attr, kf_times, vals, kf_splines, total_dur)
@@ -2257,69 +2308,71 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         if vis_anim:
             svg_parts.append(f"      {vis_anim}")
 
-        # 1. Header Step Counter & Action Pill.
+        # 1. Top-Right Status Indicator & Step Counter (crisp dot + label, no giant pill).
         if step.kind == "initial":
-            pill_bg, pill_bd, pill_fg = colors["init_bg"], colors["init_border"], colors["init_fg"]
-            pill_text = "Initial State"
+            status_fg = colors["init_fg"]
+            status_text = "Initial"
         elif step.kind == "shift":
-            pill_bg, pill_bd, pill_fg = colors["shift_bg"], colors["shift_border"], colors["shift_fg"]
+            status_fg = colors["shift_fg"]
             shifted_lex = stream[step.action_lookahead_index].lexeme
-            pill_text = f"Shift  '{shifted_lex}'"
+            status_text = f"Shift '{shifted_lex}'"
         elif step.kind == "parallel_shift":
-            pill_bg, pill_bd, pill_fg = colors["shift_bg"], colors["shift_border"], colors["shift_fg"]
+            status_fg = colors["shift_fg"]
             shifted_lex = stream[step.action_lookahead_index].lexeme
-            pill_text = f"Parallel Shift  '{shifted_lex}'  (\u00d7{len(step.branches_after)})"
+            status_text = f"Parallel shift '{shifted_lex}'"
         elif step.kind == "fork_reduce":
-            pill_bg, pill_bd, pill_fg = colors["fork_bg"], colors["fork_border"], colors["fork_fg"]
-            pill_text = f"Fork ({step.conflict_kind} Conflict)"
+            status_fg = colors["fork_fg"]
+            short_ck = "S/R" if step.conflict_kind == "Shift/Reduce" else "R/R"
+            status_text = f"Fork \u00b7 {short_ck} conflict"
         elif step.kind == "reduce":
-            pill_bg, pill_bd, pill_fg = colors["reduce_bg"], colors["reduce_border"], colors["reduce_fg"]
+            status_fg = colors["reduce_fg"]
             p0 = step.active_productions[0]
-            pill_text = f"Reduce  ({p0.index})  {p0.format_rule()}"
+            status_text = f"Reduce {p0.format_rule()}"
         elif step.kind == "prune":
-            pill_bg, pill_bd, pill_fg = colors["prune_bg"], colors["prune_border"], colors["prune_fg"]
+            status_fg = colors["prune_fg"]
             b_names = ", ".join(f"B{b}" for b in step.pruned_branch_ids)
-            pill_text = f"Prune  {b_names}  (NoAction)"
+            status_text = f"Prune {b_names}"
         else:
-            pill_bg, pill_bd, pill_fg = colors["accept_bg"], colors["accept_border"], colors["accept_fg"]
+            status_fg = colors["accept_fg"]
             n_acc = len(step.branches_after)
-            pill_text = f"Accept ({n_acc} parses)" if n_acc > 1 else "Accept"
+            status_text = f"Accept ({n_acc})" if n_acc > 1 else "Accept"
 
-        step_label = f"Step {step.step_index:02d} / {total_steps:02d}"
-        pill_w = max(118, min(300, len(pill_text) * 7.8 + 28))
-        pill_x = W - 24 - pill_w
+        step_label = f"{step.step_index:02d}/{total_steps:02d}"
         svg_parts.append(
-            f'      <text x="{fmt_num(pill_x - 14)}" y="33" text-anchor="end" class="font-mono" '
-            f'font-size="11.5" font-weight="600" fill="{colors["text_secondary"]}">{step_label}</text>'
+            f'      <circle cx="{content_x + 4}" cy="28" r="3.5" fill="{status_fg}"/>'
         )
         svg_parts.append(
-            f'      <rect x="{fmt_num(pill_x)}" y="14" width="{fmt_num(pill_w)}" height="28" rx="14" '
-            f'fill="{pill_bg}" stroke="{pill_bd}" stroke-width="1.2"/>'
+            f'      <text x="{content_x + 14}" y="32" class="font-ui" font-size="12" '
+            f'font-weight="600" fill="{colors["text_primary"]}">{html.escape(status_text)}</text>'
         )
         svg_parts.append(
-            f'      <text x="{fmt_num(pill_x + pill_w / 2.0)}" y="32" text-anchor="middle" '
-            f'class="font-ui" font-size="12" font-weight="700" fill="{pill_fg}">'
-            f'{html.escape(pill_text)}</text>'
+            f'      <text x="{content_right}" y="32" text-anchor="end" class="font-mono" '
+            f'font-size="11" fill="{colors["text_muted"]}">{step_label}</text>'
         )
 
-        # Stage top-right active branch count badge.
+        # Stage top-right active branch readout.
         n_active = len(step.branches_after)
+        shared_now = has_shared_prefix(step.branches_after)
         if step.kind == "prune":
-            b_stat = f"Active branches: {len(step.branches_before)} \u2192 {n_active} (pruned)"
+            unit = "branch" if n_active == 1 else "branches"
+            b_stat = f"{len(step.branches_before)} \u2192 {n_active} {unit}"
             b_stat_col = colors["prune_fg"]
         elif n_active >= 2:
-            b_stat = f"Active branches: {n_active} (shared prefix)"
+            b_stat = (
+                f"{n_active} branches \u00b7 shared prefix"
+                if shared_now
+                else f"{n_active} branches"
+            )
             b_stat_col = colors["fork_fg"]
         else:
-            b_stat = "Active branches: 1"
+            b_stat = "1 branch"
             b_stat_col = colors["text_muted"]
         svg_parts.append(
-            f'      <text x="{fmt_num(metrics.stage_x + metrics.stage_w - 14)}" '
-            f'y="{fmt_num(metrics.stage_y + 20)}" text-anchor="end" class="font-ui" '
-            f'font-size="10.5" font-weight="600" fill="{b_stat_col}">{html.escape(b_stat)}</text>'
+            f'      <text x="{divider_x - 20}" y="77" text-anchor="end" class="font-mono" '
+            f'font-size="10" fill="{b_stat_col}">{html.escape(b_stat)}</text>'
         )
 
-        # 2. Input Buffer Tokens + Lookahead Pointer.
+        # 2. Input Buffer Tokens + Lookahead Caret.
         active_tok_idx = step.action_lookahead_index
         consumed_cutoff = (
             step.consumed_before
@@ -2330,8 +2383,8 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         for t_i, tok in enumerate(stream):
             cx = tok_centers[t_i]
             bx = cx - tok_cell_w / 2.0
-            by = 79.0
-            bh = 30.0
+            by = 13.0
+            bh = 26.0
             if t_i < consumed_cutoff:
                 c_bg, c_bd, c_fg, sw = (
                     colors["tok_consumed_bg"],
@@ -2350,7 +2403,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
                     c_bg, c_bd, c_fg = colors["reduce_bg"], colors["reduce_fg"], colors["reduce_fg"]
                 else:
                     c_bg, c_bd, c_fg = colors["tok_la_bg"], colors["tok_la_border"], colors["tok_la_fg"]
-                sw = "1.8"
+                sw = "1.5"
             else:
                 c_bg, c_bd, c_fg, sw = (
                     colors["tok_bg"],
@@ -2361,112 +2414,100 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
 
             svg_parts.append(
                 f'      <rect x="{fmt_num(bx)}" y="{fmt_num(by)}" width="{fmt_num(tok_cell_w)}" '
-                f'height="{fmt_num(bh)}" rx="6" fill="{c_bg}" stroke="{c_bd}" stroke-width="{sw}"/>'
+                f'height="{fmt_num(bh)}" rx="4.5" fill="{c_bg}" stroke="{c_bd}" stroke-width="{sw}"/>'
             )
             svg_parts.append(
-                f'      <text x="{fmt_num(cx)}" y="{fmt_num(by + 19.5)}" text-anchor="middle" '
-                f'class="font-mono" font-size="13" font-weight="700" fill="{c_fg}">'
+                f'      <text x="{fmt_num(cx)}" y="{fmt_num(by + 17.3)}" text-anchor="middle" '
+                f'class="font-mono" font-size="12.5" font-weight="600" fill="{c_fg}">'
                 f'{html.escape(tok.lexeme)}</text>'
             )
 
         la_cx = tok_centers[active_tok_idx]
         if step.kind == "accept":
-            la_color, la_caption = colors["accept_fg"], "lookahead"
+            la_color = colors["accept_fg"]
         elif step.kind == "prune":
-            la_color, la_caption = colors["prune_fg"], "conflict check"
+            la_color = colors["prune_fg"]
         elif step.kind == "fork_reduce":
-            la_color, la_caption = colors["fork_fg"], "conflict"
+            la_color = colors["fork_fg"]
         elif step.kind == "reduce":
-            la_color, la_caption = colors["reduce_fg"], "lookahead"
-        elif step.kind in ("shift", "parallel_shift"):
-            la_color, la_caption = colors["shift_fg"], "shifting"
+            la_color = colors["reduce_fg"]
         else:
-            la_color, la_caption = colors["shift_fg"], "lookahead"
+            la_color = colors["shift_fg"]
 
         svg_parts.append(
-            f'      <polygon points="{fmt_num(la_cx)},111 {fmt_num(la_cx - 4.5)},116.5 {fmt_num(la_cx + 4.5)},116.5" '
+            f'      <polygon points="{fmt_num(la_cx)},42.5 {fmt_num(la_cx - 3.8)},47.5 {fmt_num(la_cx + 3.8)},47.5" '
             f'fill="{la_color}"/>'
         )
-        svg_parts.append(
-            f'      <text x="{fmt_num(la_cx)}" y="125.5" text-anchor="middle" class="font-ui" '
-            f'font-size="9" font-weight="700" letter-spacing="0.04em" fill="{la_color}">{la_caption}</text>'
-        )
 
-        # 3. Transition Detail Card text.
-        dx = panel_x + 14
+        # 3. Concise Transition Note (non-redundant with top status bar).
         if step.kind == "initial":
-            d_title = "Initial Configuration"
-            d_color = colors["text_primary"]
             d_lines = [
-                "Single active parsing branch (B1).",
-                f"Initial lookahead: '{stream[0].lexeme}'.",
-                "Prefix nodes are shared on fork.",
+                "Single branch B1, empty stack.",
+                f"Lookahead: '{stream[0].lexeme}'",
             ]
         elif step.kind == "shift":
             st_tok = stream[step.action_lookahead_index]
-            d_title = f"Shift  '{st_tok.lexeme}'"
-            d_color = colors["shift_fg"]
+            sym_note = f" ({st_tok.symbol})" if st_tok.symbol != st_tok.lexeme else ""
             d_lines = [
-                f"Consume terminal '{st_tok.lexeme}' ({st_tok.symbol}).",
-                "Push circular leaf node onto stack.",
-                f"Next lookahead: '{step.lookahead_lexeme}'.",
+                f"Push terminal '{st_tok.lexeme}'{sym_note} onto stack.",
+                f"Next lookahead: '{step.lookahead_lexeme}'",
             ]
         elif step.kind == "parallel_shift":
             st_tok = stream[step.action_lookahead_index]
-            d_title = f"Parallel Shift  '{st_tok.lexeme}'"
-            d_color = colors["shift_fg"]
+            n_b = len(step.branches_after)
+            b_word = "Both branches" if n_b == 2 else f"All {n_b} branches"
             d_lines = [
-                f"All {len(step.branches_after)} branches shift '{st_tok.lexeme}' in lockstep.",
-                "Shared prefix remains uncopied.",
-                f"Next lookahead: '{step.lookahead_lexeme}'.",
+                f"{b_word} shift '{st_tok.lexeme}' in lockstep.",
+                f"Next lookahead: '{step.lookahead_lexeme}'",
             ]
         elif step.kind == "fork_reduce":
             p_str = ", ".join(p.format_rule() for p in step.active_productions)
-            d_title = f"{step.conflict_kind} Conflict \u2192 Fork"
-            d_color = colors["fork_fg"]
-            d_lines = [
-                f"Lookahead '{step.lookahead_lexeme}' triggers ambiguity.",
-                f"B1: Reduce {p_str}; B2: Shift '{step.lookahead_lexeme}'.",
-                "Common ancestor prefix is shared.",
-            ]
+            b_red = f"B{step.branches_after[0].branch_id}"
+            b_sh = f"B{step.branches_after[-1].branch_id}"
+            if step.conflict_kind == "Shift/Reduce":
+                suffix_note = " (shared prefix)." if shared_now else " in parallel."
+                d_lines = [
+                    f"Fork on '{step.lookahead_lexeme}': {b_red} reduces {p_str},",
+                    f"{b_sh} shifts '{step.lookahead_lexeme}'{suffix_note}",
+                ]
+            else:
+                d_lines = [
+                    f"Fork on '{step.lookahead_lexeme}': {p_str}.",
+                    "Branches share common prefix." if shared_now else "Branches explore in parallel.",
+                ]
         elif step.kind == "reduce":
             p0 = step.active_productions[0]
             arity = len(p0.rhs)
-            d_title = f"Reduce  {p0.format_rule()}"
-            d_color = colors["reduce_fg"]
+            sym_word = "symbol" if arity == 1 else "symbols"
             d_lines = [
-                f"Pop {arity}-symbol handle from stack.",
-                f"Push '{p0.lhs}'; attach handle below.",
-                f"Lookahead remains '{step.lookahead_lexeme}'.",
+                f"Pop {arity} {sym_word}, push {p0.lhs}.",
+                f"Lookahead stays '{step.lookahead_lexeme}'",
             ]
         elif step.kind == "prune":
             b_names = ", ".join(f"B{b}" for b in step.pruned_branch_ids)
             exp_str = ", ".join(f"'{s}'" for s in step.pruned_expected[:3])
-            d_title = f"Prune {b_names} (NoAction)"
-            d_color = colors["prune_fg"]
+            kept_note = (
+                f"Drop {b_names} suffix; shared prefix stays."
+                if has_shared_prefix(step.branches_before)
+                else f"Discard {b_names}; survivor continues."
+            )
             d_lines = [
-                f"{b_names} rejects '{step.lookahead_lexeme}' (expected {exp_str}).",
-                "Discard dead branch nodes only.",
-                "Shared ancestors remain intact.",
+                f"NoAction on '{step.lookahead_lexeme}' ({b_names} expects {exp_str}).",
+                kept_note,
             ]
         else:
             n_acc = len(step.branches_after)
-            d_title = "Accept" if n_acc == 1 else f"Accept ({n_acc} Valid Parses)"
-            d_color = colors["accept_fg"]
             d_lines = [
-                f"Start symbol '{start_symbol}' reached on '$'.",
-                "Surviving branch completes tree.",
-                "Input accepted: w \u2208 L(G).",
+                f"Start symbol {start_symbol} reduced at '$'.",
+                "Parse tree complete." if n_acc == 1 else f"{n_acc} valid parse trees completed.",
             ]
 
-        svg_parts.append(
-            f'      <text x="{dx}" y="{act_y + 39}" class="font-ui" font-size="13" '
-            f'font-weight="700" fill="{d_color}">{html.escape(d_title)}</text>'
-        )
         for l_i, line_txt in enumerate(d_lines):
+            weight = "500" if l_i == 0 else "400"
+            col = colors["text_primary"] if l_i == 0 else colors["text_secondary"]
             svg_parts.append(
-                f'      <text x="{dx}" y="{act_y + 60 + l_i * 18}" class="font-ui" font-size="11" '
-                f'fill="{colors["text_secondary"]}">{html.escape(line_txt)}</text>'
+                f'      <text x="{content_x}" y="{act_y + 43 + l_i * 19}" class="font-ui" font-size="11.2" '
+                f'font-weight="{weight}" fill="{col}">{html.escape(line_txt)}</text>'
             )
 
         # Bottom-left symbolic stack summary.
@@ -2477,54 +2518,51 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
         if len(step.branches_after) == 1:
             b_after = step.branches_after[0]
             if step.kind == "reduce" and len(step.branches_before) == 1:
-                summary = f"Stack: {fmt_branch_stack(step.branches_before[0])}  \u21d2  {fmt_branch_stack(b_after)}"
+                summary = f"{fmt_branch_stack(step.branches_before[0])}  \u21d2  {fmt_branch_stack(b_after)}"
             elif step.kind == "shift" and len(step.branches_before) == 1:
-                summary = f"Stack: {fmt_branch_stack(step.branches_before[0])}  \u2192  {fmt_branch_stack(b_after)}"
+                summary = f"{fmt_branch_stack(step.branches_before[0])}  \u2192  {fmt_branch_stack(b_after)}"
             else:
-                summary = f"Stack (B{b_after.branch_id}): {fmt_branch_stack(b_after)}"
+                summary = fmt_branch_stack(b_after)
             svg_parts.append(
-                f'      <text x="{fmt_num(metrics.stage_x + 14)}" y="{fmt_num(metrics.stage_y + metrics.stage_h - 12)}" '
-                f'class="font-mono" font-size="10.8" fill="{colors["text_secondary"]}">{html.escape(summary)}</text>'
+                f'      <text x="20" y="{H - 18}" '
+                f'class="font-mono" font-size="10.5" fill="{colors["text_muted"]}">{html.escape(summary)}</text>'
             )
         else:
             parts = [
-                f"B{b.branch_id}: {fmt_branch_stack(b)}"
-                for b in step.branches_after[:2]
+                f"B{b.branch_id} {fmt_branch_stack(b)}"
+                for b in step.branches_after[:3]
             ]
-            summary = "   |   ".join(parts)
+            summary = "   \u00b7   ".join(parts)
+            fs = "9.6" if len(summary) > 54 else "10.2"
             svg_parts.append(
-                f'      <text x="{fmt_num(metrics.stage_x + 14)}" y="{fmt_num(metrics.stage_y + metrics.stage_h - 12)}" '
-                f'class="font-mono" font-size="10.4" fill="{colors["fork_fg"]}">{html.escape(summary)}</text>'
+                f'      <text x="20" y="{H - 18}" '
+                f'class="font-mono" font-size="{fs}" fill="{colors["fork_fg"]}">{html.escape(summary)}</text>'
             )
 
         svg_parts.append("    </g>")
 
     svg_parts.append("  </g>")
 
-    # Bottom Progress Bar.
-    bar_x, bar_y, bar_w, bar_h = 24.0, 534.0, 932.0, 6.0
-    svg_parts.append('  <g id="progress-bar">')
+    # Ultra-thin flush bottom progress hairline.
+    svg_parts.append('  <g id="progress-bar" clip-path="url(#frame-clip)">')
     svg_parts.append(
-        f'    <rect x="{fmt_num(bar_x)}" y="{fmt_num(bar_y)}" width="{fmt_num(bar_w)}" '
-        f'height="{fmt_num(bar_h)}" rx="3" fill="{colors["progress_track"]}"/>'
+        f'    <rect x="0" y="{H - 3}" width="{W}" height="3" fill="{colors["progress_track"]}"/>'
     )
     svg_parts.append(
-        f'    <rect x="{fmt_num(bar_x)}" y="{fmt_num(bar_y)}" width="0" '
-        f'height="{fmt_num(bar_h)}" rx="3" fill="{colors["progress_fill"]}">'
+        f'    <rect x="0" y="{H - 3}" width="0" height="3" fill="{colors["progress_fill"]}">'
     )
     svg_parts.append(
-        f'      <animate attributeName="width" from="0" to="{fmt_num(bar_w)}" '
+        f'      <animate attributeName="width" from="0" to="{W}" '
         f'dur="{fmt_num(total_dur)}s" repeatCount="indefinite" />'
     )
     svg_parts.append("    </rect>")
-    for st, _ in step_windows[1:]:
-        tx = bar_x + (st / total_dur) * bar_w
-        svg_parts.append(
-            f'    <line x1="{fmt_num(tx)}" y1="{fmt_num(bar_y - 1)}" '
-            f'x2="{fmt_num(tx)}" y2="{fmt_num(bar_y + bar_h + 1)}" '
-            f'stroke="{colors["canvas_bg"]}" stroke-width="1.2"/>'
-        )
     svg_parts.append("  </g>")
+
+    # Crisp outer border drawn last so inner hairlines and progress bar stay neatly framed.
+    svg_parts.append(
+        f'  <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8" '
+        f'fill="none" stroke="{colors["canvas_border"]}" stroke-width="1"/>'
+    )
 
     svg_parts.append("</svg>\n")
     return "\n".join(svg_parts), steps, total_dur
