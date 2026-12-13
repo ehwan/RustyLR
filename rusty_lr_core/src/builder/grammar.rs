@@ -1545,4 +1545,104 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn flat_tables_ignore_shift_first_terms_for_non_conflict_entries() {
+        use crate::parser::nonterminal::NonTerminal;
+        use crate::parser::state::IntermediateState;
+        use crate::parser::table::{
+            ArrayVec, DenseFlatTables, IntermediateTables, ParserTables, RuleInfo, ShiftTarget,
+            SparseFlatTables, TermActionRef,
+        };
+        use crate::parser::terminalclass::TerminalClass;
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        enum T {
+            A,
+            B,
+            C,
+            Error,
+            Eof,
+            Start,
+        }
+        impl TerminalClass for T {
+            type Term = char;
+            const ERROR: Self = T::Error;
+            const EOF: Self = T::Eof;
+            fn from_term(term: &Self::Term) -> Self {
+                match term {
+                    'a' => T::A,
+                    'b' => T::B,
+                    'c' => T::C,
+                    _ => T::Error,
+                }
+            }
+            fn from_virtual_start(_: u32) -> Self {
+                T::Start
+            }
+            fn to_usize(&self) -> usize {
+                *self as usize
+            }
+            fn as_str(&self) -> &'static str {
+                "t"
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        enum NT {
+            S,
+        }
+        impl NonTerminal for NT {
+            fn to_usize(&self) -> usize {
+                0
+            }
+            fn as_str(&self) -> &'static str {
+                "S"
+            }
+            fn nonterm_type(&self) -> Option<crate::parser::nonterminal::NonTerminalType> {
+                None
+            }
+        }
+
+        // State 0 has:
+        // - T::A: shift-only (even though listed in shift_first_terms)
+        // - T::B: reduce-only (even though listed in shift_first_terms)
+        // - T::C: genuine shift/reduce conflict listed in shift_first_terms
+        let make_intermediate = || IntermediateTables {
+            state_rows: vec![IntermediateState {
+                shift_goto_map_term: vec![
+                    (T::A, ShiftTarget::new(0, false)),
+                    (T::C, ShiftTarget::new(0, false)),
+                ],
+                shift_goto_map_nonterm: vec![],
+                reduce_map: vec![(T::B, vec![0]), (T::C, vec![0])],
+                shift_first_terms: vec![T::A, T::B, T::C],
+                ruleset: vec![],
+            }],
+            rules: vec![RuleInfo { lhs: NT::S, len: 1 }],
+        };
+
+        let sparse: SparseFlatTables<T, NT, ArrayVec<u8, 2>, u8> = make_intermediate().into();
+        let dense: DenseFlatTables<T, NT, ArrayVec<u8, 2>, u8> = make_intermediate().into();
+
+        for (a, b, c) in [
+            (
+                sparse.term_action(0, T::A).unwrap(),
+                sparse.term_action(0, T::B).unwrap(),
+                sparse.term_action(0, T::C).unwrap(),
+            ),
+            (
+                dense.term_action(0, T::A).unwrap(),
+                dense.term_action(0, T::B).unwrap(),
+                dense.term_action(0, T::C).unwrap(),
+            ),
+        ] {
+            assert!(matches!(a, TermActionRef::Shift(_)));
+            assert_eq!(a.shift_reduce_order(), ShiftReduceOrder::ReduceFirst);
+            assert!(matches!(b, TermActionRef::Reduce(_)));
+            assert_eq!(b.shift_reduce_order(), ShiftReduceOrder::ReduceFirst);
+            assert!(matches!(c, TermActionRef::ShiftThenReduce(_, _)));
+            assert_eq!(c.shift_reduce_order(), ShiftReduceOrder::ShiftFirst);
+        }
+    }
 }

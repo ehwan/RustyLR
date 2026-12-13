@@ -1347,4 +1347,209 @@ mod greedy_and_lazy_quantifiers {
             );
         }
     }
+
+    mod adversarial_shift_first_scenarios {
+        use super::*;
+
+        // 1. Same LR state, opposite ShiftReduceOrder on different lookahead terminals ('a' vs 'b'),
+        //    plus shared `PlusInner` across valued `'a'+` and unused-value `'a'+?`, plus `'a'*?!`.
+        mod per_terminal_and_shared_inner {
+            use super::*;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %start MixedState;
+                %start SharedInner;
+                %start ExclLazy;
+
+                // After ['a' 'b']+, lookahead 'a' comes from greedy `+` (ShiftFirst),
+                // while lookahead 'b' comes from lazy `+?` (ReduceFirst) in the same state.
+                MixedState((&'static str, usize, usize))
+                    : head=['a' 'b']+ 'a' tail=['a' 'b']* { ("greedy", head.len(), tail.len()) }
+                    | head=['a' 'b']+? 'b' tail=['a' 'b']* { ("lazy", head.len(), tail.len()) }
+                    ;
+
+                // Valued `'a'+` and unused-value `'a'+?` share the same `PlusInner` core.
+                SharedInner(usize)
+                    : xs='a'+ 'x' { xs.len() }
+                    | 'a'+? tail='a'+ 'y' { tail.len() }
+                    ;
+
+                // Exclamation over lazy quantifier (`'a'*?!`) propagates lazy order to valueless right-recursion.
+                ExclLazy(usize)
+                    : 'a'*?! tail='a'* { tail.len() }
+                    ;
+            }
+
+            #[test]
+            fn per_terminal_order_shared_inner_and_exclamation_lazy() {
+                // "aaaa": lookahead 'a' is ShiftFirst -> greedy consumes "aaa" + 'a' + "" -> ("greedy", 3, 0)
+                let mut m1 = MixedStateDfsContext::with_default_userdata();
+                for ch in "aaaa".chars() {
+                    m1.feed(ch).unwrap();
+                }
+                assert_eq!(m1.accept().unwrap().0, ("greedy", 3, 0));
+
+                // "aaba": on index 1 ('a'), ShiftFirst shifts 'a' into head ("aa");
+                // on index 2 ('b'), ReduceFirst immediately reduces head ("aa", len 2), shifts 'b', tail="a" (len 1).
+                let mut m2 = MixedStateDfsContext::with_default_userdata();
+                for ch in "aaba".chars() {
+                    m2.feed(ch).unwrap();
+                }
+                assert_eq!(m2.accept().unwrap().0, ("lazy", 2, 1));
+
+                let mut s1 = SharedInnerDfsContext::with_default_userdata();
+                for ch in "aaax".chars() {
+                    s1.feed(ch).unwrap();
+                }
+                assert_eq!(s1.accept().unwrap().0, 3);
+
+                let mut s2 = SharedInnerDfsContext::with_default_userdata();
+                for ch in "aaaay".chars() {
+                    s2.feed(ch).unwrap();
+                }
+                assert_eq!(s2.accept().unwrap().0, 3);
+
+                let mut e1 = ExclLazyDfsContext::with_default_userdata();
+                for ch in "aaa".chars() {
+                    e1.feed(ch).unwrap();
+                }
+                // Lazy `'a'*?!` stops at 0 'a's first, leaving all 3 'a's to `tail`.
+                assert_eq!(e1.accept().unwrap().0, 3);
+            }
+        }
+
+        // 2. ShiftFirst + ReduceError during backtrack + discard_branch + queries before/after replay.
+        mod shift_first_with_reduce_error_and_queries {
+            use super::*;
+
+            lr1! {
+                %glr;
+                %nooptim;
+                %tokentype char;
+                %userdata Vec<&'static str>;
+                %error &'static str;
+                %start S;
+
+                // Greedy `'a'+` shifts greedily, then fails semantic check on `head > 2` when reducing `Head`,
+                // forcing DFS to backtrack across buffered tokens to shorter splits during replay.
+                S((usize, usize))
+                    : head=Head tail=Tail {
+                        data.push("ok");
+                        (head, tail)
+                    };
+
+                Head(usize): xs='a'+ {
+                    if xs.len() > 2 {
+                        data.push("head_too_long");
+                        return Err("head_too_long");
+                    }
+                    xs.len()
+                };
+
+                Tail(usize): xs='a'+ { xs.len() };
+            }
+
+            #[test]
+            fn shift_first_backtracks_on_reduce_error_and_preserves_queries() {
+                let mut dfs = SDfsContext::new(Vec::new());
+                let mut bfs = SContext::new(Vec::new());
+
+                for ch in "aaaa".chars() {
+                    dfs.feed(ch).unwrap();
+                    bfs.feed(ch).unwrap();
+                    dfs.debug_check();
+                    assert_eq!(dfs.can_feed(&'a'), bfs.can_feed(&'a'));
+                    assert_eq!(dfs.can_feed(&'z'), bfs.can_feed(&'z'));
+                    assert_eq!(dfs.can_accept(), bfs.can_accept());
+                    assert_eq!(dfs.expected_token(), bfs.expected_token());
+                }
+
+                // Active branch shifted all 4 'a's into `'a'+`; on accept() it backtracks past
+                // (3, 1) (which fails Head with Err("head_too_long")) and succeeds on (2, 2).
+                let (first, log) = dfs.clone().accept().unwrap();
+                assert_eq!(first, (2, 2));
+                assert_eq!(log, vec!["ok"]);
+
+                // Discard the 4-'a' active branch: replay hits Err("head_too_long") on (3, 1) and
+                // automatically advances to (2, 2), then the next discard_branch() advances to (1, 3).
+                dfs.discard_branch().unwrap();
+                assert_eq!(dfs.clone().accept().unwrap().0, (2, 2));
+                dfs.discard_branch().unwrap();
+                assert_eq!(dfs.clone().accept().unwrap().0, (1, 3));
+                dfs.discard_branch().unwrap();
+                assert!(dfs.is_empty());
+            }
+        }
+
+        // 3. ShiftFirst + panic-mode `error` recovery and `can_panic()` parity with BFS.
+        mod shift_first_with_panic_recovery {
+            use super::*;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %start S;
+
+                S(usize)
+                    : xs='a'+ 'b' ';' { xs.len() }
+                    | xs='a'+ error ';' { xs.len() }
+                    ;
+            }
+
+            #[test]
+            fn shift_first_panic_recovery_and_can_panic_match_bfs() {
+                let mut dfs = SDfsContext::with_default_userdata();
+                let mut bfs = SContext::with_default_userdata();
+
+                // Feed "aaa" (greedy shifts all 'a's), then invalid 'x' triggers panic recovery
+                // across the live ShiftFirst checkpoints, absorbing 'x' until ';'.
+                for ch in ['a', 'a', 'a'] {
+                    dfs.feed(ch).unwrap();
+                    bfs.feed(ch).unwrap();
+                    assert_eq!(dfs.can_panic(), bfs.can_panic());
+                    assert!(dfs.can_panic());
+                }
+
+                dfs.feed('x').unwrap();
+                bfs.feed('x').unwrap();
+                dfs.feed(';').unwrap();
+                bfs.feed(';').unwrap();
+
+                let dfs_res = dfs.accept().unwrap().0;
+                let bfs_all: Vec<_> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+                assert!(bfs_all.contains(&dfs_res));
+                assert_eq!(dfs_res, 3);
+            }
+        }
+
+        // 4. Tree flattening for GLR `P+` / `P+?` (`NonTerminalType::Plus`).
+        #[cfg(feature = "tree")]
+        mod tree_flattening_plus_wrapper {
+            use super::*;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %start S;
+
+                S(usize): xs='a'+? tail='a'+ { xs.len() + tail.len() };
+            }
+
+            #[test]
+            fn glr_plus_wrapper_flattens_tree_cleanly() {
+                let mut dfs = SDfsContext::with_default_userdata();
+                for ch in "aaa".chars() {
+                    dfs.feed(ch).unwrap();
+                }
+                let rendered = format!("{}", dfs.to_tree_list());
+                assert!(rendered.contains("'a'+?"), "unexpected tree:\n{rendered}");
+                assert!(
+                    !rendered.contains("PlusInner"),
+                    "internal PlusInner should be flattened in tree output:\n{rendered}"
+                );
+            }
+        }
+    }
 }

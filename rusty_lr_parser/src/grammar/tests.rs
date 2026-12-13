@@ -199,61 +199,129 @@ fn test_parse_lazy_quantifiers_and_parenthesized_optional_star() {
 
 #[test]
 fn test_lazy_quantifier_without_glr_warning_and_allow() {
-    // 1. Without %glr;, lazy quantifiers emit `lazy_quantifier_without_glr` warnings.
+    // 1. Without %glr;, lazy quantifiers (including nested forms and $sep) emit warnings
+    //    with accurate spans, while greedy/parenthesized forms do not.
     let input_det = quote! {
         %tokentype char;
         %start S;
 
-        S : A B;
-        A : 'a'*? ';' 'b'+?;
-        B : 'c'?? ';' $sep('d', ',', +?);
+        S : A B C;
+        A : ('a'*? 'b')+? ';' 'c'*?!;
+        B : 'd'?? ';' $sep('e'*?, ',', *?) ';' $sep('f', ',', +?);
+        C : ('g'+)? ';' 'h'*??;
     };
     let args = Grammar::parse_args(input_det).unwrap();
     let grammar = Grammar::from_grammar_args(args).unwrap();
     let lazy_warnings: Vec<_> = grammar
         .warnings
         .iter()
-        .filter(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+        .filter_map(|w| match w {
+            Warning::LazyQuantifierWithoutGlr {
+                nonterm_name,
+                location,
+                pattern,
+            } => Some((
+                w,
+                nonterm_name.value().as_str(),
+                *location,
+                pattern.as_str(),
+            )),
+            _ => None,
+        })
         .collect();
-    assert_eq!(lazy_warnings.len(), 4);
-    assert!(lazy_warnings.iter().all(|w| !grammar.is_warning_allowed(w)));
+    // Expected 8 lazy quantifiers:
+    // A: ('a'*? 'b')+?, 'a'*?, 'c'*?
+    // B: 'd'??, $sep('e'*?, ',', *?), 'e'*?, $sep('f', ',', +?)
+    // C: 'h'*?  (note: `('g'+)?` and the outer `?` of `'h'*??` are greedy and must NOT warn)
+    assert_eq!(lazy_warnings.len(), 8);
+    assert!(
+        lazy_warnings
+            .iter()
+            .all(|(w, _, _, _)| !grammar.is_warning_allowed(w))
+    );
+    assert!(
+        lazy_warnings
+            .iter()
+            .all(|(_, _, loc, _)| grammar.span_manager.get_byterange(loc).is_some())
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "A")
+            .count(),
+        3
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "B")
+            .count(),
+        4
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "C")
+            .count(),
+        1
+    );
 
-    // 2. Targeted `%allow lazy_quantifier_without_glr(A);` suppresses A's warnings only.
+    // 2. Targeted `%allow lazy_quantifier_without_glr(A);` suppresses A's nested warnings only.
     let input_targeted = quote! {
         %allow lazy_quantifier_without_glr(A);
         %tokentype char;
         %start S;
 
         S : A B;
-        A : 'a'*? ';';
-        B : 'b'+?;
+        A : ('a'*? 'b')+? ';';
+        B : $sep('b', ',', +?);
     };
     let args = Grammar::parse_args(input_targeted).unwrap();
     let grammar = Grammar::from_grammar_args(args).unwrap();
-    let a_warn = grammar
+    let a_warns: Vec<_> = grammar
         .warnings
         .iter()
-        .find(|w| {
+        .filter(|w| {
             matches!(
                 w,
                 Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "A"
             )
         })
-        .expect("expected warning for A");
-    let b_warn = grammar
+        .collect();
+    let b_warns: Vec<_> = grammar
         .warnings
         .iter()
-        .find(|w| {
+        .filter(|w| {
             matches!(
                 w,
                 Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "B"
             )
         })
-        .expect("expected warning for B");
-    assert!(grammar.is_warning_allowed(a_warn));
-    assert!(!grammar.is_warning_allowed(b_warn));
+        .collect();
+    assert_eq!(a_warns.len(), 2);
+    assert_eq!(b_warns.len(), 1);
+    assert!(a_warns.iter().all(|w| grammar.is_warning_allowed(w)));
+    assert!(b_warns.iter().all(|w| !grammar.is_warning_allowed(w)));
 
-    // 3. With `%glr;`, no `lazy_quantifier_without_glr` warnings are emitted.
+    // 3. Global `%allow lazy_quantifier_without_glr;` suppresses all occurrences.
+    let input_global = quote! {
+        %allow lazy_quantifier_without_glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? ';' $sep('b', ',', *?);
+    };
+    let args = Grammar::parse_args(input_global).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    assert!(
+        grammar
+            .warnings
+            .iter()
+            .filter(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+            .all(|w| grammar.is_warning_allowed(w))
+    );
+
+    // 4. With `%glr;`, no `lazy_quantifier_without_glr` warnings are emitted.
     let input_glr = quote! {
         %glr;
         %tokentype char;

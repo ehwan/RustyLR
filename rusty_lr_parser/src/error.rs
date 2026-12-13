@@ -510,7 +510,9 @@ impl Warning {
                     let _ = Warning;
                 };
             });
-        } else {
+        } else if matches!(self, Warning::LazyQuantifierWithoutGlr { .. }) {
+            // Lazy quantifier operator spans (`*?`, `+?`, `??`, `$sep(...)`) consist of multiple
+            // tokens; emit a single deprecation warning anchored at the start token per occurrence.
             for loc in locs {
                 let span = span_manager.get_span_in_location(&loc);
                 output.extend(quote_spanned! {
@@ -521,6 +523,19 @@ impl Warning {
                         let _ = Warning;
                     };
                 });
+            }
+        } else {
+            for loc in locs {
+                for span in span_manager.get_spans_in_location(&loc) {
+                    output.extend(quote_spanned! {
+                        span=>
+                        const _: () = {
+                            #[deprecated(since = "0.0.0", note = #message)]
+                            struct Warning;
+                            let _ = Warning;
+                        };
+                    });
+                }
             }
         }
         output
