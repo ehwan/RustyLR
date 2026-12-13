@@ -1450,6 +1450,7 @@ impl Grammar {
                     separator_location: rule.separator_location,
                     prec,
                     dprec,
+                    shift_reduce_order: None,
                     is_used: true,
                 });
             }
@@ -1507,6 +1508,7 @@ impl Grammar {
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
+                    shift_reduce_order: None,
                     is_used: true,
                 };
                 augmented_rules.push(rule);

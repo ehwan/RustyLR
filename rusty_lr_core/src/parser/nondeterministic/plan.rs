@@ -10,6 +10,7 @@ use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ReduceRules;
 use crate::parser::table::ShiftTarget;
+use crate::production::ShiftReduceOrder;
 
 #[derive(Clone, Copy)]
 pub(super) struct GlrFeedPlan<StateIndex> {
@@ -20,6 +21,8 @@ pub(super) struct GlrFeedPlan<StateIndex> {
     /// of a nested `Vec` so that feed planning can reuse one flat allocation and roll back failed
     /// speculative branches with `truncate`.
     pub(super) first_reduction: Option<usize>,
+    /// Preferred shift/reduce exploration order for backtracking DFS when both shift and reduce exist.
+    pub(super) shift_reduce_order: ShiftReduceOrder,
 }
 
 #[derive(Clone, Copy)]
@@ -251,15 +254,16 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
         let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
-        let (shift, reduce) = match tables.term_action(last_state, class) {
-            Some(action) => (action.shift(), action.reduce()),
-            None => (None, None),
+        let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
+            Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
+            None => (None, None, ShiftReduceOrder::ReduceFirst),
         };
 
         let plan_id = self.plans.len();
         self.plans.push(GlrFeedPlan {
             shift,
             first_reduction: None,
+            shift_reduce_order,
         });
 
         let mut first_reduction: Option<usize> = None;
@@ -334,6 +338,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
             self.plans[plan_id] = GlrFeedPlan {
                 shift,
                 first_reduction,
+                shift_reduce_order,
             };
             Some(plan_id)
         }

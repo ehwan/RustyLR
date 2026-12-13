@@ -131,6 +131,7 @@ impl Grammar {
                         let reduce_chains = &term_mapped.reduce_action_chains;
                         let prec = rule.prec.map(Located::into_value);
                         let dprec = rule.dprec.map_or(0, Located::into_value);
+                        let shift_reduce_order = rule.shift_reduce_order;
                         let reduce_action_token_index =
                             rule.reduce_action
                                 .as_ref()
@@ -146,6 +147,7 @@ impl Grammar {
                                 reduce_chains,
                                 prec,
                                 dprec,
+                                shift_reduce_order,
                                 reduce_action_token_index,
                             ))
                             .or_insert_with(BTreeSet::new)
@@ -413,6 +415,10 @@ impl Grammar {
             }
             if rule.prec.is_some() {
                 // this rule has %prec, so do not optimize
+                continue;
+            }
+            if rule.shift_reduce_order.is_some() {
+                // this rule has an explicit shift/reduce exploration order, so do not eliminate it
                 continue;
             }
             if rule.tokens.len() != 1 {

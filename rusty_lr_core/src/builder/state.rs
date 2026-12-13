@@ -7,6 +7,8 @@ pub struct State<Term, NonTerm> {
     pub shift_goto_map_term: BTreeMap<Term, usize>,
     pub shift_goto_map_nonterm: BTreeMap<NonTerm, usize>,
     pub reduce_map: BTreeMap<Term, BTreeSet<usize>>,
+    /// Terminals whose unresolved shift/reduce conflict in this state prefers shifting first.
+    pub shift_first_terms: BTreeSet<Term>,
     pub ruleset: BTreeSet<crate::production::LR0ItemRef>,
 }
 impl<Term, NonTerm> State<Term, NonTerm> {
@@ -15,6 +17,7 @@ impl<Term, NonTerm> State<Term, NonTerm> {
             shift_goto_map_term: Default::default(),
             shift_goto_map_nonterm: Default::default(),
             reduce_map: Default::default(),
+            shift_first_terms: Default::default(),
             ruleset: Default::default(),
         }
     }
@@ -75,6 +78,7 @@ where
                 .into_iter()
                 .map(|(term, rules)| (term, rules.into_iter().collect()))
                 .collect(),
+            shift_first_terms: state.shift_first_terms.into_iter().collect(),
             ruleset: state.ruleset.into_iter().collect(),
         }
     }

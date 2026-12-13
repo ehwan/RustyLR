@@ -990,10 +990,16 @@ impl ::rusty_lr::parser::Parser for Parser {
                     let reduce_start = REDUCE_OFFSETS[i] as usize;
                     let reduce_end = REDUCE_OFFSETS[i + 1] as usize;
                     let mut reduce_map = Vec::new();
+                    let mut shift_first_terms = Vec::new();
                     let mut idx = reduce_start;
                     while idx < reduce_end {
                         let term_val = REDUCE_DATA[idx];
-                        let term_class = TerminalClasses::from_usize(term_val as usize);
+                        let term_class = TerminalClasses::from_usize(
+                            (term_val & 0x7fff) as usize,
+                        );
+                        if (term_val >> 31) != 0 {
+                            shift_first_terms.push(term_class);
+                        }
                         let len = REDUCE_DATA[idx + 1] as usize;
                         let mut rules = Vec::with_capacity(len);
                         for r_idx in 0..len {
@@ -1006,6 +1012,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                         shift_goto_map_term,
                         shift_goto_map_nonterm,
                         reduce_map,
+                        shift_first_terms,
                         ruleset: Vec::new(),
                     };
                     state_rows.push(intermediate);

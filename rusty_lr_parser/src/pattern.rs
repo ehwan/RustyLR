@@ -165,6 +165,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -188,6 +189,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -227,6 +229,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -248,6 +251,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -304,6 +308,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -314,6 +319,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -353,6 +359,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -361,6 +368,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let nonterm_info = NonTerminalInfo {
@@ -409,6 +417,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -419,6 +428,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -458,6 +468,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -466,6 +477,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -531,6 +543,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     rules.push(rule);
@@ -600,6 +613,7 @@ impl Pattern {
                                 separator_location: Location::CallSite,
                                 prec: None,
                                 dprec: None,
+                                shift_reduce_order: None,
                                 is_used: true,
                             };
                             (rule, None)
@@ -615,6 +629,7 @@ impl Pattern {
                                 separator_location: Location::CallSite,
                                 prec: None,
                                 dprec: None,
+                                shift_reduce_order: None,
                                 is_used: true,
                             };
                             let ruletype = elements[unique_child_idx].ruletype.clone();
@@ -639,6 +654,7 @@ impl Pattern {
                                 separator_location: Location::CallSite,
                                 prec: None,
                                 dprec: None,
+                                shift_reduce_order: None,
                                 is_used: true,
                             };
                             (rule, Some(typename))
@@ -722,6 +738,7 @@ impl Pattern {
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
+                    shift_reduce_order: None,
                     is_used: true,
                 };
 
@@ -784,6 +801,7 @@ impl Pattern {
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
+                    shift_reduce_order: None,
                     is_used: true,
                 };
 
@@ -834,6 +852,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let rule2 = Rule {
@@ -872,6 +891,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -908,6 +928,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let rule2 = Rule {
@@ -935,6 +956,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -992,6 +1014,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -1002,6 +1025,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
 
@@ -1041,6 +1065,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let line2 = Rule {
@@ -1049,6 +1074,7 @@ impl Pattern {
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
+                        shift_reduce_order: None,
                         is_used: true,
                     };
                     let nonterm_info = NonTerminalInfo {

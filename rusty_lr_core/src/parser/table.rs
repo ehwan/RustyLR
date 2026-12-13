@@ -5,6 +5,7 @@
 use crate::parser::nonterminal::NonTerminal;
 use crate::parser::state::IntermediateState;
 use crate::parser::terminalclass::TerminalClass;
+use crate::production::ShiftReduceOrder;
 
 /// For state, terminal and class indices, we use the most compact integer type that can hold the maximum value.
 /// This trait defines the conversion between {u8, u16, u32, usize} <-> usize.
@@ -128,9 +129,10 @@ pub enum TermAction<RuleContainer, StateIndex> {
     Shift(ShiftTarget<StateIndex>),
     /// Reduce by one or more production rules.
     Reduce(RuleContainer),
-    /// A real shift/reduce conflict remains after table construction and is resolved at runtime
-    /// with precedence or, for GLR, by branching.
-    ShiftReduce(ShiftTarget<StateIndex>, RuleContainer),
+    /// A shift/reduce conflict remaining in GLR mode; DFS explores reductions before shifting.
+    ReduceThenShift(ShiftTarget<StateIndex>, RuleContainer),
+    /// A shift/reduce conflict remaining in GLR mode; DFS explores shifting before reductions.
+    ShiftThenReduce(ShiftTarget<StateIndex>, RuleContainer),
 }
 
 /// Borrowed view of a terminal action.
@@ -142,7 +144,8 @@ pub enum TermAction<RuleContainer, StateIndex> {
 pub enum TermActionRef<'a, RuleContainer, StateIndex> {
     Shift(ShiftTarget<StateIndex>),
     Reduce(&'a RuleContainer),
-    ShiftReduce(ShiftTarget<StateIndex>, &'a RuleContainer),
+    ReduceThenShift(ShiftTarget<StateIndex>, &'a RuleContainer),
+    ShiftThenReduce(ShiftTarget<StateIndex>, &'a RuleContainer),
 }
 
 impl<'a, RuleContainer, StateIndex: Copy> Copy for TermActionRef<'a, RuleContainer, StateIndex> {}
@@ -157,7 +160,9 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
     #[inline]
     pub fn shift(self) -> Option<ShiftTarget<StateIndex>> {
         match self {
-            TermActionRef::Shift(shift) | TermActionRef::ShiftReduce(shift, _) => Some(shift),
+            TermActionRef::Shift(shift)
+            | TermActionRef::ReduceThenShift(shift, _)
+            | TermActionRef::ShiftThenReduce(shift, _) => Some(shift),
             TermActionRef::Reduce(_) => None,
         }
     }
@@ -165,8 +170,20 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
     #[inline]
     pub fn reduce(self) -> Option<&'a RuleContainer> {
         match self {
-            TermActionRef::Reduce(reduce) | TermActionRef::ShiftReduce(_, reduce) => Some(reduce),
+            TermActionRef::Reduce(reduce)
+            | TermActionRef::ReduceThenShift(_, reduce)
+            | TermActionRef::ShiftThenReduce(_, reduce) => Some(reduce),
             TermActionRef::Shift(_) => None,
+        }
+    }
+
+    #[inline]
+    pub fn shift_reduce_order(self) -> ShiftReduceOrder {
+        match self {
+            TermActionRef::ShiftThenReduce(_, _) => ShiftReduceOrder::ShiftFirst,
+            TermActionRef::Shift(_)
+            | TermActionRef::Reduce(_)
+            | TermActionRef::ReduceThenShift(_, _) => ShiftReduceOrder::ReduceFirst,
         }
     }
 }
@@ -177,7 +194,12 @@ impl<RuleContainer, StateIndex: Copy> TermAction<RuleContainer, StateIndex> {
         match self {
             TermAction::Shift(shift) => TermActionRef::Shift(*shift),
             TermAction::Reduce(reduce) => TermActionRef::Reduce(reduce),
-            TermAction::ShiftReduce(shift, reduce) => TermActionRef::ShiftReduce(*shift, reduce),
+            TermAction::ReduceThenShift(shift, reduce) => {
+                TermActionRef::ReduceThenShift(*shift, reduce)
+            }
+            TermAction::ShiftThenReduce(shift, reduce) => {
+                TermActionRef::ShiftThenReduce(*shift, reduce)
+            }
         }
     }
 }
@@ -310,6 +332,7 @@ where
             // terminal lookup with a single probe.
             let mut shifts = state.shift_goto_map_term.into_iter().peekable();
             let mut reduces = state.reduce_map.into_iter().peekable();
+            let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
 
             while shifts.peek().is_some() || reduces.peek().is_some() {
                 match (shifts.peek(), reduces.peek()) {
@@ -323,13 +346,22 @@ where
                             Ordering::Equal => {
                                 let (term, shift) = shifts.next().unwrap();
                                 let (_, rules) = reduces.next().unwrap();
-                                term_actions.push((
-                                    term,
-                                    TermAction::ShiftReduce(
+                                while shift_firsts.peek().is_some_and(|t| t < &term) {
+                                    shift_firsts.next();
+                                }
+                                let action = if shift_firsts.peek() == Some(&term) {
+                                    shift_firsts.next();
+                                    TermAction::ShiftThenReduce(
                                         shift.compact(),
                                         RuleContainer::from_set(rules),
-                                    ),
-                                ));
+                                    )
+                                } else {
+                                    TermAction::ReduceThenShift(
+                                        shift.compact(),
+                                        RuleContainer::from_set(rules),
+                                    )
+                                };
+                                term_actions.push((term, action));
                             }
                             Ordering::Greater => {
                                 let (term, rules) = reduces.next().unwrap();
@@ -429,7 +461,9 @@ where
         self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
             .iter()
             .filter_map(|(term, action)| match action {
-                TermAction::Shift(_) | TermAction::ShiftReduce(_, _) => Some(*term),
+                TermAction::Shift(_)
+                | TermAction::ReduceThenShift(_, _)
+                | TermAction::ShiftThenReduce(_, _) => Some(*term),
                 TermAction::Reduce(_) => None,
             })
     }
@@ -444,7 +478,9 @@ where
         self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
             .iter()
             .filter_map(|(_, action)| match action {
-                TermAction::Reduce(rules) | TermAction::ShiftReduce(_, rules) => Some(rules),
+                TermAction::Reduce(rules)
+                | TermAction::ReduceThenShift(_, rules)
+                | TermAction::ShiftThenReduce(_, rules) => Some(rules),
                 TermAction::Shift(_) => None,
             })
             .flat_map(RuleContainer::to_iter)
@@ -545,6 +581,7 @@ where
 
             let mut shifts = state.shift_goto_map_term.into_iter().peekable();
             let mut reduces = state.reduce_map.into_iter().peekable();
+            let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
             while shifts.peek().is_some() || reduces.peek().is_some() {
                 match (shifts.peek(), reduces.peek()) {
                     (Some((shift_term, _)), Some((reduce_term, _))) => {
@@ -560,10 +597,22 @@ where
                                 let (term, shift) = shifts.next().unwrap();
                                 let (_, rules) = reduces.next().unwrap();
                                 let idx = term_base + term.to_usize() - term_min;
-                                term_actions[idx] = Some(TermAction::ShiftReduce(
-                                    shift.compact(),
-                                    RuleContainer::from_set(rules),
-                                ));
+                                while shift_firsts.peek().is_some_and(|t| t < &term) {
+                                    shift_firsts.next();
+                                }
+                                let action = if shift_firsts.peek() == Some(&term) {
+                                    shift_firsts.next();
+                                    TermAction::ShiftThenReduce(
+                                        shift.compact(),
+                                        RuleContainer::from_set(rules),
+                                    )
+                                } else {
+                                    TermAction::ReduceThenShift(
+                                        shift.compact(),
+                                        RuleContainer::from_set(rules),
+                                    )
+                                };
+                                term_actions[idx] = Some(action);
                                 term_keys.push(term);
                             }
                             Ordering::Greater => {
@@ -692,7 +741,9 @@ where
         self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
             .iter()
             .filter_map(|action| match action.as_ref()? {
-                TermAction::Reduce(rules) | TermAction::ShiftReduce(_, rules) => Some(rules),
+                TermAction::Reduce(rules)
+                | TermAction::ReduceThenShift(_, rules)
+                | TermAction::ShiftThenReduce(_, rules) => Some(rules),
                 TermAction::Shift(_) => None,
             })
             .flat_map(RuleContainer::to_iter)

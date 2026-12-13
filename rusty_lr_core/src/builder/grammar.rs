@@ -27,6 +27,8 @@ pub struct Rule<Term, NonTerm> {
     pub rule: Production<Term, NonTerm>,
     /// for reduce/reduce conflict resolving
     pub priority: usize,
+    /// preferred shift/reduce exploration order for unresolved conflicts in DFS GLR
+    pub shift_reduce_order: Option<ShiftReduceOrder>,
 }
 
 /// A struct for Context Free Grammar and DFA construction
@@ -75,6 +77,21 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     where
         NonTerm: Copy + Hash + Eq,
     {
+        self.add_rule_with_shift_reduce_order(name, rule, precedence, priority, None)
+    }
+
+    /// add new production rule with an optional preferred shift/reduce exploration order for DFS GLR
+    pub fn add_rule_with_shift_reduce_order(
+        &mut self,
+        name: NonTerm,
+        rule: Vec<Symbol<TerminalSymbol<Term>, NonTerm>>,
+        precedence: Precedence,
+        priority: usize,
+        shift_reduce_order: Option<ShiftReduceOrder>,
+    ) -> usize
+    where
+        NonTerm: Copy + Hash + Eq,
+    {
         let index = self.rules.len();
         self.rules_map.entry(name).or_default().push(index);
         let rule = Rule {
@@ -84,9 +101,48 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 precedence,
             },
             priority,
+            shift_reduce_order,
         };
         self.rules.push(rule);
         index
+    }
+
+    /// Resolve the shift/reduce exploration order for a set of reduce rules on the same `(state, term)`.
+    ///
+    /// Conservative aggregation when multiple reduce rules coexist with a shift:
+    /// - Any explicit `ReduceFirst` wins (preserving explicit lazy rules and `*shift = false` paths).
+    /// - Otherwise, any explicit `ShiftFirst` selects `ShiftFirst`.
+    /// - Otherwise, default to `ReduceFirst`.
+    fn resolve_shift_reduce_order(&self, reduce_rules: &BTreeSet<usize>) -> ShiftReduceOrder {
+        let mut has_shift_first = false;
+        for &rule_idx in reduce_rules {
+            match self.rules[rule_idx].shift_reduce_order {
+                Some(ShiftReduceOrder::ReduceFirst) => return ShiftReduceOrder::ReduceFirst,
+                Some(ShiftReduceOrder::ShiftFirst) => has_shift_first = true,
+                None => {}
+            }
+        }
+        if has_shift_first {
+            ShiftReduceOrder::ShiftFirst
+        } else {
+            ShiftReduceOrder::ReduceFirst
+        }
+    }
+
+    fn populate_shift_first_terms(&self, states: &mut [State<TerminalSymbol<Term>, NonTerm>])
+    where
+        Term: Copy + Ord,
+    {
+        for state in states {
+            state.shift_first_terms.clear();
+            for (&term, reduce_rules) in &state.reduce_map {
+                if state.shift_goto_map_term.contains_key(&term)
+                    && self.resolve_shift_reduce_order(reduce_rules) == ShiftReduceOrder::ShiftFirst
+                {
+                    state.shift_first_terms.insert(term);
+                }
+            }
+        }
     }
 
     /// false if precedence already exists and different
@@ -525,6 +581,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             panic!("main state is not 0");
         }
 
+        self.populate_shift_first_terms(&mut states);
+
         Ok(States { states })
     }
 
@@ -707,6 +765,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         states = new_states;
+        self.populate_shift_first_terms(&mut states);
         self.check_conflicts(&states, diags);
 
         Ok(States { states })
@@ -921,6 +980,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 .retain(|_, reduce_rules| !reduce_rules.is_empty());
         }
 
+        self.populate_shift_first_terms(&mut states);
         self.check_conflicts(&states, diags);
 
         Ok(States { states })
@@ -1229,5 +1289,260 @@ mod tests {
                 .reduction_backtrace(long, 1, &predecessors, &states)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn shift_first_terms_populated_for_lr1_and_lalr() {
+        use crate::parser::nonterminal::NonTerminal;
+        use crate::parser::table::{
+            ArrayVec, DenseFlatTables, IntermediateTables, ParserTables, RuleInfo,
+            SparseFlatTables, TermActionRef,
+        };
+        use crate::parser::terminalclass::TerminalClass;
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        enum TestTerm {
+            A,
+            B,
+            Error,
+            Eof,
+            Start,
+        }
+
+        impl TerminalClass for TestTerm {
+            type Term = char;
+            const ERROR: Self = TestTerm::Error;
+            const EOF: Self = TestTerm::Eof;
+
+            fn from_term(term: &Self::Term) -> Self {
+                match term {
+                    'a' => TestTerm::A,
+                    'b' => TestTerm::B,
+                    _ => TestTerm::Error,
+                }
+            }
+
+            fn from_virtual_start(_branch_idx: u32) -> Self {
+                TestTerm::Start
+            }
+
+            fn to_usize(&self) -> usize {
+                *self as usize
+            }
+
+            fn as_str(&self) -> &'static str {
+                match self {
+                    TestTerm::A => "'a'",
+                    TestTerm::B => "'b'",
+                    TestTerm::Error => "error",
+                    TestTerm::Eof => "eof",
+                    TestTerm::Start => "start",
+                }
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        enum TestNonTerm {
+            Aug,
+            S,
+            Rep,
+            Alt,
+        }
+
+        impl NonTerminal for TestNonTerm {
+            fn to_usize(&self) -> usize {
+                *self as usize
+            }
+
+            fn as_str(&self) -> &'static str {
+                match self {
+                    TestNonTerm::Aug => "Aug",
+                    TestNonTerm::S => "S",
+                    TestNonTerm::Rep => "Rep",
+                    TestNonTerm::Alt => "Alt",
+                }
+            }
+
+            fn nonterm_type(&self) -> Option<crate::parser::nonterminal::NonTerminalType> {
+                None
+            }
+        }
+
+        let build_grammar = |rep_order: Option<ShiftReduceOrder>,
+                             alt_order: Option<ShiftReduceOrder>| {
+            let mut grammar = Grammar::<TerminalSymbol<char>, TestNonTerm>::new();
+            let a = Symbol::Terminal(TerminalSymbol::Terminal('a'));
+            let start = Symbol::Terminal(TerminalSymbol::VirtualStart(0));
+            let eof = Symbol::Terminal(TerminalSymbol::Eof);
+
+            grammar.add_rule(
+                TestNonTerm::Aug,
+                vec![start, Symbol::NonTerminal(TestNonTerm::S), eof],
+                Precedence::None,
+                0,
+            );
+            // S -> Rep 'a' | Alt 'a' | Rep 'b'
+            grammar.add_rule(
+                TestNonTerm::S,
+                vec![Symbol::NonTerminal(TestNonTerm::Rep), a],
+                Precedence::None,
+                0,
+            );
+            grammar.add_rule(
+                TestNonTerm::S,
+                vec![Symbol::NonTerminal(TestNonTerm::Alt), a],
+                Precedence::None,
+                0,
+            );
+            // Rep -> 'a' | 'a' Rep  (shift/reduce conflict on 'a')
+            grammar.add_rule_with_shift_reduce_order(
+                TestNonTerm::Rep,
+                vec![a],
+                Precedence::None,
+                0,
+                rep_order,
+            );
+            grammar.add_rule(
+                TestNonTerm::Rep,
+                vec![a, Symbol::NonTerminal(TestNonTerm::Rep)],
+                Precedence::None,
+                0,
+            );
+            // Alt -> 'a' (shares state with Rep -> 'a' • on lookahead 'a')
+            grammar.add_rule_with_shift_reduce_order(
+                TestNonTerm::Alt,
+                vec![a],
+                Precedence::None,
+                0,
+                alt_order,
+            );
+            grammar
+        };
+
+        let cases = [
+            (None, None, ShiftReduceOrder::ReduceFirst),
+            (
+                Some(ShiftReduceOrder::ShiftFirst),
+                None,
+                ShiftReduceOrder::ShiftFirst,
+            ),
+            (
+                Some(ShiftReduceOrder::ShiftFirst),
+                Some(ShiftReduceOrder::ReduceFirst),
+                ShiftReduceOrder::ReduceFirst,
+            ),
+            (
+                Some(ShiftReduceOrder::ShiftFirst),
+                Some(ShiftReduceOrder::ShiftFirst),
+                ShiftReduceOrder::ShiftFirst,
+            ),
+        ];
+
+        for (rep_order, alt_order, expected_order) in cases {
+            for use_lalr in [false, true] {
+                let mut g = build_grammar(rep_order, alt_order);
+                let mut diags = DiagnosticCollector::new(true);
+                let states = if use_lalr {
+                    g.build_lalr(TestNonTerm::Aug, &mut diags).unwrap().states
+                } else {
+                    g.build(TestNonTerm::Aug, &mut diags).unwrap().states
+                };
+
+                let conflict_state = states
+                    .iter()
+                    .position(|s| {
+                        s.shift_goto_map_term
+                            .contains_key(&TerminalSymbol::Terminal('a'))
+                            && s.reduce_map.contains_key(&TerminalSymbol::Terminal('a'))
+                    })
+                    .expect("expected a shift/reduce conflict state on 'a'");
+
+                assert_eq!(
+                    states[conflict_state]
+                        .shift_first_terms
+                        .contains(&TerminalSymbol::Terminal('a')),
+                    expected_order == ShiftReduceOrder::ShiftFirst
+                );
+
+                let map_term = |t: TerminalSymbol<char>| match t {
+                    TerminalSymbol::Terminal('a') => TestTerm::A,
+                    TerminalSymbol::Terminal('b') => TestTerm::B,
+                    TerminalSymbol::Terminal(_) | TerminalSymbol::Error => TestTerm::Error,
+                    TerminalSymbol::Eof => TestTerm::Eof,
+                    TerminalSymbol::VirtualStart(_) => TestTerm::Start,
+                };
+                let intermediate_rows: Vec<_> = states
+                    .iter()
+                    .cloned()
+                    .map(|s| {
+                        let raw: crate::parser::state::IntermediateState<_, _> = s.into();
+                        crate::parser::state::IntermediateState {
+                            shift_goto_map_term: raw
+                                .shift_goto_map_term
+                                .into_iter()
+                                .map(|(t, target)| (map_term(t), target))
+                                .collect(),
+                            shift_goto_map_nonterm: raw.shift_goto_map_nonterm,
+                            reduce_map: raw
+                                .reduce_map
+                                .into_iter()
+                                .map(|(t, rules)| (map_term(t), rules))
+                                .collect(),
+                            shift_first_terms: raw
+                                .shift_first_terms
+                                .into_iter()
+                                .map(map_term)
+                                .collect(),
+                            ruleset: raw.ruleset,
+                        }
+                    })
+                    .collect();
+                let rules: Vec<_> = g
+                    .rules
+                    .iter()
+                    .map(|r| RuleInfo {
+                        lhs: r.rule.lhs,
+                        len: r.rule.rhs.len(),
+                    })
+                    .collect();
+
+                let sparse: SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
+                    IntermediateTables {
+                        state_rows: intermediate_rows
+                            .iter()
+                            .map(|row| crate::parser::state::IntermediateState {
+                                shift_goto_map_term: row.shift_goto_map_term.clone(),
+                                shift_goto_map_nonterm: row.shift_goto_map_nonterm.clone(),
+                                reduce_map: row.reduce_map.clone(),
+                                shift_first_terms: row.shift_first_terms.clone(),
+                                ruleset: row.ruleset.clone(),
+                            })
+                            .collect(),
+                        rules: rules.clone(),
+                    }
+                    .into();
+                let dense: DenseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8> =
+                    IntermediateTables {
+                        state_rows: intermediate_rows,
+                        rules,
+                    }
+                    .into();
+
+                for action in [
+                    sparse.term_action(conflict_state, TestTerm::A).unwrap(),
+                    dense.term_action(conflict_state, TestTerm::A).unwrap(),
+                ] {
+                    assert_eq!(action.shift_reduce_order(), expected_order);
+                    match expected_order {
+                        ShiftReduceOrder::ShiftFirst => {
+                            assert!(matches!(action, TermActionRef::ShiftThenReduce(_, _)));
+                        }
+                        ShiftReduceOrder::ReduceFirst => {
+                            assert!(matches!(action, TermActionRef::ReduceThenShift(_, _)));
+                        }
+                    }
+                }
+            }
+        }
     }
 }

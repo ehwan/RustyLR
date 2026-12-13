@@ -97,6 +97,64 @@ fn test_parse_complex_grammar_directives_glr() {
 }
 
 #[test]
+fn test_shift_reduce_order_preservation_and_emit() {
+    use rusty_lr_core::production::ShiftReduceOrder;
+
+    let input = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : Rep 'a' | Unit;
+        Rep : 'a' | 'a' Rep;
+        Unit : 'b';
+    };
+
+    let grammar_args = Grammar::parse_args(input).expect("Failed to parse grammar");
+    let mut grammar = Grammar::from_grammar_args(grammar_args).expect("Failed to build grammar");
+
+    // Mark `Rep -> 'a'` as ShiftFirst and `Unit -> 'b'` as ReduceFirst (explicit order should
+    // prevent unit-production elimination during optimize()).
+    let rep_idx = *grammar.nonterminals_index.get("Rep").unwrap();
+    grammar.nonterminals[rep_idx].rules[0].shift_reduce_order = Some(ShiftReduceOrder::ShiftFirst);
+    let unit_idx = *grammar.nonterminals_index.get("Unit").unwrap();
+    grammar.nonterminals[unit_idx].rules[0].shift_reduce_order =
+        Some(ShiftReduceOrder::ReduceFirst);
+
+    grammar.optimize(10);
+    // Unit rule must be preserved because it carries an explicit shift_reduce_order.
+    assert!(grammar.nonterminals_index.contains_key("Unit"));
+
+    grammar.builder = grammar.create_builder().expect("Failed to create builder");
+    let _collector = grammar.build_grammar();
+
+    // Verify at least one state has `shift_first_terms` populated on the `'a'` conflict.
+    let a_term = *grammar
+        .terminals_index
+        .get(&TerminalName::CharRange('a', 'a'))
+        .unwrap();
+    let a_class = grammar.terminal_class_id[a_term];
+    let a_sym = TerminalSymbol::Terminal(a_class);
+    assert!(
+        grammar
+            .states
+            .iter()
+            .any(|s| s.shift_first_terms.binary_search(&a_sym).is_ok()),
+        "expected shift_first_terms to contain 'a'"
+    );
+
+    // Emit code and verify the packed shift_first bit (bit 31 -> 2147483648 + a_class) appears in REDUCE_DATA
+    // and the generated decoder reads `shift_first_terms`.
+    let emitted = grammar.emit_compiletime().to_string();
+    let expected_packed = ((a_class as u32) | (1u32 << 31)).to_string();
+    assert!(
+        emitted.contains(&expected_packed),
+        "expected emitted REDUCE_DATA to contain packed shift-first entry {expected_packed}"
+    );
+    assert!(emitted.contains("shift_first_terms"));
+}
+
+#[test]
 fn test_parse_complex_grammar_rules() {
     let input = quote! {
         %tokentype char;
