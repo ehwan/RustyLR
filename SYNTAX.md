@@ -725,6 +725,7 @@ When a diagnostic is emitted, RustyLR will suggest the exact `%allow <name>(<tar
   - `unused_nonterm_data`: A non-terminal has a data type defined, but that data is never utilized in any reduce actions.
   - `nonterm_unproductive`: A non-terminal is defined but cannot derive any sequence of terminal symbols.
   - `unused_terminals`: Terminals that are defined but never used in any grammar rule.
+  - `lazy_quantifier_without_glr`: A lazy quantifier (`*?`, `+?`, `??`, `$sep(..., *?)`, or `$sep(..., +?)`) is used without `%glr;`, where it has no effect on deterministic LR parsing.
 - **Infos:**
   - `terminals_merged`: Info about terminals being merged into a terminal class.
   - `redundant_rule_removed`: Info about a production rule being optimized out due to terminal class rules merging.

@@ -1318,6 +1318,7 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
+            %allow lazy_quantifier_without_glr;
             %tokentype char;
             %start Det;
 

@@ -491,4 +491,25 @@ B(i32) : num { 0 };
         assert!(!conflict.message.contains("backtrace"));
         assert!(!conflict.message.contains("item trace"));
     }
+
+    #[test]
+    fn lazy_quantifier_without_glr_emits_warning_with_allow_quick_fix() {
+        let grammar = r#"%%
+%tokentype char;
+%start S;
+S : 'a'*? ';';
+"#;
+        let diagnostics = compile_and_get_diagnostics(grammar);
+        let warning = diagnostics
+            .iter()
+            .find(|d| {
+                d.severity == Some(DiagnosticSeverity::WARNING)
+                    && d.message.contains("has no effect without `%glr;`")
+            })
+            .expect("expected lazy_quantifier_without_glr warning diagnostic");
+        assert_eq!(
+            warning.data,
+            Some(json!({ "rustylr_allow": "%allow lazy_quantifier_without_glr(S);" }))
+        );
+    }
 }

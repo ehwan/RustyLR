@@ -435,10 +435,23 @@ impl ConflictError {
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
-    NonTermUnreachable { nonterm_name: Located<String> },
-    UnusedNonTermData { nonterm_name: Located<String> },
-    NonTermUnproductive { nonterm_name: Located<String> },
-    UnusedTerminals { class_idx: TerminalClass },
+    NonTermUnreachable {
+        nonterm_name: Located<String>,
+    },
+    UnusedNonTermData {
+        nonterm_name: Located<String>,
+    },
+    NonTermUnproductive {
+        nonterm_name: Located<String>,
+    },
+    UnusedTerminals {
+        class_idx: TerminalClass,
+    },
+    LazyQuantifierWithoutGlr {
+        nonterm_name: Located<String>,
+        location: Location,
+        pattern: String,
+    },
 }
 
 impl Warning {
@@ -448,6 +461,7 @@ impl Warning {
             Warning::UnusedNonTermData { .. } => "unused_nonterm_data",
             Warning::NonTermUnproductive { .. } => "nonterm_unproductive",
             Warning::UnusedTerminals { .. } => "unused_terminals",
+            Warning::LazyQuantifierWithoutGlr { .. } => "lazy_quantifier_without_glr",
         }
     }
 
@@ -455,7 +469,8 @@ impl Warning {
         match self {
             Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
-            | Warning::NonTermUnproductive { nonterm_name } => {
+            | Warning::NonTermUnproductive { nonterm_name }
+            | Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } => {
                 let name = nonterm_name.value();
                 format!("%allow {}({});", self.name(), name)
             }
@@ -497,16 +512,15 @@ impl Warning {
             });
         } else {
             for loc in locs {
-                for span in span_manager.get_spans_in_location(&loc) {
-                    output.extend(quote_spanned! {
-                        span=>
-                        const _: () = {
-                            #[deprecated(since = "0.0.0", note = #message)]
-                            struct Warning;
-                            let _ = Warning;
-                        };
-                    });
-                }
+                let span = span_manager.get_span_in_location(&loc);
+                output.extend(quote_spanned! {
+                    span=>
+                    const _: () = {
+                        #[deprecated(since = "0.0.0", note = #message)]
+                        struct Warning;
+                        let _ = Warning;
+                    };
+                });
             }
         }
         output
@@ -519,6 +533,7 @@ impl Warning {
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
             Warning::NonTermUnproductive { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedTerminals { .. } => Vec::new(),
+            Warning::LazyQuantifierWithoutGlr { location, .. } => vec![*location],
         }
     }
 
@@ -543,6 +558,11 @@ impl Warning {
                 let class_name = grammar.class_pretty_name_abbr(*class_idx);
                 format!(
                     "Terminals merged in class `{class_name}` are defined but not used in any production rule"
+                )
+            }
+            Warning::LazyQuantifierWithoutGlr { pattern, .. } => {
+                format!(
+                    "Lazy quantifier `{pattern}` has no effect without `%glr;`; add `%glr;` or use a greedy quantifier"
                 )
             }
         }

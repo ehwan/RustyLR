@@ -869,7 +869,7 @@ impl Builder {
                             .with_labels(vec![Label::primary(file_id, range)
                                 .with_message("unknown diagnostic name")])
                             .with_notes(vec![
-                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
+                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, lazy_quantifier_without_glr, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
                             ])
                     }
 
@@ -1159,6 +1159,25 @@ impl Builder {
                     Diagnostic::warning()
                         .with_message("These terminals are not used in the grammar")
                         .with_notes(notes)
+                }
+                rusty_lr_parser::error::Warning::LazyQuantifierWithoutGlr {
+                    location,
+                    pattern,
+                    ..
+                } => {
+                    let range = span_manager.get_byterange(location).unwrap_or(0..0);
+                    Diagnostic::warning()
+                        .with_message(format!(
+                            "Lazy quantifier `{pattern}` has no effect without `%glr;`"
+                        ))
+                        .with_labels(vec![
+                            Label::primary(file_id, range)
+                                .with_message("lazy quantifier used in deterministic LR mode"),
+                        ])
+                        .with_notes(vec![
+                            "Lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?/+?)`) only control backtracking exploration order in DFS GLR (`<Start>DfsContext`).".to_string(),
+                            "Add `%glr;` to enable GLR parsing or replace it with a greedy quantifier.".to_string(),
+                        ])
                 }
             };
             warnings.push((diag, warning));

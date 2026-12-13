@@ -198,6 +198,80 @@ fn test_parse_lazy_quantifiers_and_parenthesized_optional_star() {
 }
 
 #[test]
+fn test_lazy_quantifier_without_glr_warning_and_allow() {
+    // 1. Without %glr;, lazy quantifiers emit `lazy_quantifier_without_glr` warnings.
+    let input_det = quote! {
+        %tokentype char;
+        %start S;
+
+        S : A B;
+        A : 'a'*? ';' 'b'+?;
+        B : 'c'?? ';' $sep('d', ',', +?);
+    };
+    let args = Grammar::parse_args(input_det).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    let lazy_warnings: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+        .collect();
+    assert_eq!(lazy_warnings.len(), 4);
+    assert!(lazy_warnings.iter().all(|w| !grammar.is_warning_allowed(w)));
+
+    // 2. Targeted `%allow lazy_quantifier_without_glr(A);` suppresses A's warnings only.
+    let input_targeted = quote! {
+        %allow lazy_quantifier_without_glr(A);
+        %tokentype char;
+        %start S;
+
+        S : A B;
+        A : 'a'*? ';';
+        B : 'b'+?;
+    };
+    let args = Grammar::parse_args(input_targeted).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    let a_warn = grammar
+        .warnings
+        .iter()
+        .find(|w| {
+            matches!(
+                w,
+                Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "A"
+            )
+        })
+        .expect("expected warning for A");
+    let b_warn = grammar
+        .warnings
+        .iter()
+        .find(|w| {
+            matches!(
+                w,
+                Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "B"
+            )
+        })
+        .expect("expected warning for B");
+    assert!(grammar.is_warning_allowed(a_warn));
+    assert!(!grammar.is_warning_allowed(b_warn));
+
+    // 3. With `%glr;`, no `lazy_quantifier_without_glr` warnings are emitted.
+    let input_glr = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?);
+    };
+    let args = Grammar::parse_args(input_glr).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    assert!(
+        !grammar
+            .warnings
+            .iter()
+            .any(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+    );
+}
+
+#[test]
 fn test_parse_complex_grammar_rules() {
     let input = quote! {
         %tokentype char;

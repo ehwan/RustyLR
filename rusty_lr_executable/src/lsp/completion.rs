@@ -45,6 +45,7 @@ pub(crate) const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "unused_terminals",
+    "lazy_quantifier_without_glr",
     "terminals_merged",
     "redundant_rule_removed",
     "unit_production_eliminated",
@@ -409,6 +410,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "unused_nonterm_data"
+        | "lazy_quantifier_without_glr"
         | "unit_production_eliminated"
         | "redundant_rule_removed"
         | "reduce_reduce_conflict_resolved" => AllowTargetKind::NonTerminal,
