@@ -508,9 +508,15 @@ fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
             .span_manager
             .get_byterange(&ident.location())
             .map_or(0, |range| range.end),
-        PatternArgs::Plus { base, op_location }
-        | PatternArgs::Star { base, op_location }
-        | PatternArgs::Question { base, op_location }
+        PatternArgs::Plus {
+            base, op_location, ..
+        }
+        | PatternArgs::Star {
+            base, op_location, ..
+        }
+        | PatternArgs::Question {
+            base, op_location, ..
+        }
         | PatternArgs::Exclamation { base, op_location } => pattern_end(args, base).max(
             args.span_manager
                 .get_byterange(op_location)

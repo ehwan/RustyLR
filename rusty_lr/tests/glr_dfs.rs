@@ -1102,3 +1102,248 @@ mod multiple_start_symbols_and_traits {
         assert_eq!(c2.accept().unwrap().0, "second");
     }
 }
+
+mod greedy_and_lazy_quantifiers {
+    use super::*;
+
+    mod star_comment {
+        use super::*;
+
+        lr1! {
+            %glr;
+            %tokentype char;
+            %start LazyComment;
+            %start GreedyComment;
+
+            LazyComment((String, String))
+                : "/*" body=.*? "*/" tail=.* {
+                    (body.into_iter().collect(), tail.into_iter().collect())
+                };
+            GreedyComment((String, String))
+                : "/*" body=.* "*/" tail=.* {
+                    (body.into_iter().collect(), tail.into_iter().collect())
+                };
+        }
+
+        #[test]
+        fn star_lazy_vs_greedy_and_bfs_equivalence() {
+            let input = "/* a * b */ c /* d */";
+
+            let mut lazy_dfs = LazyCommentDfsContext::with_default_userdata();
+            let mut greedy_dfs = GreedyCommentDfsContext::with_default_userdata();
+            let mut lazy_bfs = LazyCommentContext::with_default_userdata();
+            let mut greedy_bfs = GreedyCommentContext::with_default_userdata();
+
+            for ch in input.chars() {
+                lazy_dfs.feed(ch).unwrap();
+                greedy_dfs.feed(ch).unwrap();
+                lazy_bfs.feed(ch).unwrap();
+                greedy_bfs.feed(ch).unwrap();
+                lazy_dfs.debug_check();
+                greedy_dfs.debug_check();
+            }
+
+            assert_eq!(
+                lazy_dfs.accept().unwrap().0,
+                (" a * b ".to_string(), " c /* d */".to_string())
+            );
+            assert_eq!(
+                greedy_dfs.accept().unwrap().0,
+                (" a * b */ c /* d ".to_string(), "".to_string())
+            );
+
+            // BFS still yields the exact same full parse set for both lazy and greedy.
+            let mut lazy_all: Vec<_> = lazy_bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+            let mut greedy_all: Vec<_> = greedy_bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+            lazy_all.sort();
+            greedy_all.sort();
+            assert_eq!(lazy_all, greedy_all);
+            assert_eq!(lazy_all.len(), 2);
+        }
+    }
+
+    mod plus_edge_cases {
+        use super::*;
+
+        lr1! {
+            %glr;
+            %tokentype char;
+            %start LazyCommentEnd;
+            %start GreedyCommentEnd;
+            %start LazySplit;
+            %start GreedySplit;
+            %start LazyValueless;
+            %start GreedyValueless;
+
+            End: '*' '/';
+
+            // Multi-token suffix hidden behind a non-terminal (`End`)
+            LazyCommentEnd((String, String))
+                : "/*" body=.+? End tail=.* {
+                    (body.into_iter().collect(), tail.into_iter().collect())
+                };
+            GreedyCommentEnd((String, String))
+                : "/*" body=.+ End tail=.* {
+                    (body.into_iter().collect(), tail.into_iter().collect())
+                };
+
+            // Consecutive quantifiers on the same terminal
+            LazySplit((usize, usize))
+                : first='a'+? second='a'+ { (first.len(), second.len()) };
+            GreedySplit((usize, usize))
+                : first='a'+ second='a'+ { (first.len(), second.len()) };
+
+            // Valueless (`!`) repetitions
+            LazyValueless(usize)
+                : 'a'!+? rest='a'+ { rest.len() };
+            GreedyValueless(usize)
+                : 'a'!+ rest='a'+ { rest.len() };
+        }
+
+        #[test]
+        fn plus_lazy_vs_greedy_across_suffix_and_consecutive_quantifiers() {
+            let input = "/* a * b */ c /* d */";
+            let mut lazy_end = LazyCommentEndDfsContext::with_default_userdata();
+            let mut greedy_end = GreedyCommentEndDfsContext::with_default_userdata();
+            for ch in input.chars() {
+                lazy_end.feed(ch).unwrap();
+                greedy_end.feed(ch).unwrap();
+            }
+            assert_eq!(
+                lazy_end.accept().unwrap().0,
+                (" a * b ".to_string(), " c /* d */".to_string())
+            );
+            assert_eq!(
+                greedy_end.accept().unwrap().0,
+                (" a * b */ c /* d ".to_string(), "".to_string())
+            );
+
+            let mut lazy_split = LazySplitDfsContext::with_default_userdata();
+            let mut greedy_split = GreedySplitDfsContext::with_default_userdata();
+            let mut lazy_val = LazyValuelessDfsContext::with_default_userdata();
+            let mut greedy_val = GreedyValuelessDfsContext::with_default_userdata();
+            for ch in "aaaa".chars() {
+                lazy_split.feed(ch).unwrap();
+                greedy_split.feed(ch).unwrap();
+                lazy_val.feed(ch).unwrap();
+                greedy_val.feed(ch).unwrap();
+            }
+            assert_eq!(lazy_split.accept().unwrap().0, (1, 3));
+            assert_eq!(greedy_split.accept().unwrap().0, (3, 1));
+            assert_eq!(lazy_val.accept().unwrap().0, 3);
+            assert_eq!(greedy_val.accept().unwrap().0, 1);
+        }
+    }
+
+    mod question_and_sep {
+        use super::*;
+
+        lr1! {
+            %glr;
+            %tokentype char;
+            %start LazyOpt;
+            %start GreedyOpt;
+            %start LazyOptBacktrack;
+            %start LazySep;
+            %start GreedySep;
+            %start LazySepStar;
+            %start GreedySepStar;
+
+            LazyOpt((Option<char>, usize))
+                : opt='a'?? rest='a'* { (opt, rest.len()) };
+            GreedyOpt((Option<char>, usize))
+                : opt='a'? rest='a'* { (opt, rest.len()) };
+
+            // Must backtrack from None to Some('a') when followed by 'b'
+            LazyOptBacktrack(Option<char>)
+                : opt='a'?? 'b' { opt };
+
+            LazySep((usize, usize))
+                : first=$sep('a', ',', +?) ',' second=$sep('a', ',', +) {
+                    (first.len(), second.len())
+                };
+            GreedySep((usize, usize))
+                : first=$sep('a', ',', +) ',' second=$sep('a', ',', +) {
+                    (first.len(), second.len())
+                };
+
+            LazySepStar((usize, usize))
+                : first=$sep('a', ',', *?) second=$sep('a', ',', *) {
+                    (first.len(), second.len())
+                };
+            GreedySepStar((usize, usize))
+                : first=$sep('a', ',', *) second=$sep('a', ',', *) {
+                    (first.len(), second.len())
+                };
+        }
+
+        #[test]
+        fn question_and_sep_lazy_vs_greedy() {
+            let mut lazy_opt = LazyOptDfsContext::with_default_userdata();
+            let mut greedy_opt = GreedyOptDfsContext::with_default_userdata();
+            for ch in "aa".chars() {
+                lazy_opt.feed(ch).unwrap();
+                greedy_opt.feed(ch).unwrap();
+            }
+            assert_eq!(lazy_opt.accept().unwrap().0, (None, 2));
+            assert_eq!(greedy_opt.accept().unwrap().0, (Some('a'), 1));
+
+            let mut opt_bt = LazyOptBacktrackDfsContext::with_default_userdata();
+            for ch in "ab".chars() {
+                opt_bt.feed(ch).unwrap();
+            }
+            assert_eq!(opt_bt.accept().unwrap().0, Some('a'));
+
+            let mut lazy_sep = LazySepDfsContext::with_default_userdata();
+            let mut greedy_sep = GreedySepDfsContext::with_default_userdata();
+            for ch in "a,a,a,a".chars() {
+                lazy_sep.feed(ch).unwrap();
+                greedy_sep.feed(ch).unwrap();
+            }
+            assert_eq!(lazy_sep.accept().unwrap().0, (1, 3));
+            assert_eq!(greedy_sep.accept().unwrap().0, (3, 1));
+
+            let mut lazy_sep_star = LazySepStarDfsContext::with_default_userdata();
+            let mut greedy_sep_star = GreedySepStarDfsContext::with_default_userdata();
+            for ch in "a,a".chars() {
+                lazy_sep_star.feed(ch).unwrap();
+                greedy_sep_star.feed(ch).unwrap();
+            }
+            assert_eq!(lazy_sep_star.accept().unwrap().0, (0, 2));
+            assert_eq!(greedy_sep_star.accept().unwrap().0, (2, 0));
+        }
+    }
+
+    mod deterministic_compatibility {
+        use super::*;
+
+        lr1! {
+            %tokentype char;
+            %start Det;
+
+            Det((Vec<char>, Vec<char>, Option<char>, Vec<char>, Option<Vec<char>>))
+                : a='a'*? ';' b='b'+? ';' c='c'?? ';' d=$sep('d', ',', +?) ';' e=('e'+)? {
+                    (a, b, c, d, e)
+                };
+        }
+
+        #[test]
+        fn deterministic_parser_accepts_lazy_quantifiers_and_parenthesized_optional_star() {
+            let mut ctx = DetContext::with_default_userdata();
+            for ch in "aa;bb;c;d,d;ee".chars() {
+                ctx.feed(ch).unwrap();
+            }
+            let (res, _) = ctx.accept().unwrap();
+            assert_eq!(
+                res,
+                (
+                    vec!['a', 'a'],
+                    vec!['b', 'b'],
+                    Some('c'),
+                    vec!['d', 'd'],
+                    Some(vec!['e', 'e']),
+                )
+            );
+        }
+    }
+}

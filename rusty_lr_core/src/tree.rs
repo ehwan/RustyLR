@@ -62,7 +62,7 @@ impl<Term, NonTerm> TreeNonTerminal<Term, NonTerm> {
                 .collect(),
 
             // remove left/right recursion, make it to flat array
-            Some(NonTerminalType::Star) => {
+            Some(NonTerminalType::Star) | Some(NonTerminalType::Plus) => {
                 let tree = TermTree::new(nonterm_name);
                 let tree = if self.tokens.is_empty() {
                     tree

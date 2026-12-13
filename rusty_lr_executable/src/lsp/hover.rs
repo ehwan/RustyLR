@@ -999,9 +999,12 @@ fn collect_pattern_syntax(
 
 fn pattern_syntax_label(pattern: &PatternArgs) -> Option<&'static str> {
     match pattern {
-        PatternArgs::Plus { .. } => Some("A+"),
-        PatternArgs::Star { .. } => Some("A*"),
-        PatternArgs::Question { .. } => Some("A?"),
+        PatternArgs::Plus { lazy: false, .. } => Some("A+"),
+        PatternArgs::Plus { lazy: true, .. } => Some("A+?"),
+        PatternArgs::Star { lazy: false, .. } => Some("A*"),
+        PatternArgs::Star { lazy: true, .. } => Some("A*?"),
+        PatternArgs::Question { lazy: false, .. } => Some("A?"),
+        PatternArgs::Question { lazy: true, .. } => Some("A??"),
         PatternArgs::Exclamation { .. } => Some("A!"),
         PatternArgs::TerminalSet(_) => Some("[...]"),
         PatternArgs::Group { .. } => Some("(...)"),
@@ -1040,16 +1043,29 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
         PatternArgs::Ident(_) => {
             "Identifier pattern. It references a terminal or non-terminal symbol.".to_string()
         }
-        PatternArgs::Plus { .. } => {
-            "`A+` matches one or more repetitions of `A` and collects valued matches into a `Vec`."
+        PatternArgs::Plus { lazy: false, .. } => {
+            "`A+` matches one or more repetitions of `A` (greedy / shift-first in DFS GLR) and collects valued matches into a `Vec`."
                 .to_string()
         }
-        PatternArgs::Star { .. } => {
-            "`A*` matches zero or more repetitions of `A` and collects valued matches into a `Vec`."
+        PatternArgs::Plus { lazy: true, .. } => {
+            "`A+?` matches one or more repetitions of `A` (lazy / reduce-first in DFS GLR) and collects valued matches into a `Vec`."
                 .to_string()
         }
-        PatternArgs::Question { .. } => {
-            "`A?` matches zero or one `A` and maps valued matches to `Option<A>`.".to_string()
+        PatternArgs::Star { lazy: false, .. } => {
+            "`A*` matches zero or more repetitions of `A` (greedy / shift-first in DFS GLR) and collects valued matches into a `Vec`."
+                .to_string()
+        }
+        PatternArgs::Star { lazy: true, .. } => {
+            "`A*?` matches zero or more repetitions of `A` (lazy / reduce-first in DFS GLR) and collects valued matches into a `Vec`."
+                .to_string()
+        }
+        PatternArgs::Question { lazy: false, .. } => {
+            "`A?` matches zero or one `A` (greedy / shift-first in DFS GLR) and maps valued matches to `Option<A>`."
+                .to_string()
+        }
+        PatternArgs::Question { lazy: true, .. } => {
+            "`A??` matches zero or one `A` (lazy / reduce-first in DFS GLR) and maps valued matches to `Option<A>`."
+                .to_string()
         }
         PatternArgs::Exclamation { .. } => {
             "`A!` matches `A` but discards its semantic value from the production.".to_string()
@@ -1076,14 +1092,21 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
         PatternArgs::Minus { .. } => {
             "`A - B` matches terminals in `A` excluding terminals in `B`.".to_string()
         }
-        PatternArgs::Sep { at_least_one, .. } => {
+        PatternArgs::Sep {
+            at_least_one, lazy, ..
+        } => {
             let quantifier = if *at_least_one {
                 "one or more"
             } else {
                 "zero or more"
             };
+            let mode = if *lazy {
+                "lazy / reduce-first in DFS GLR"
+            } else {
+                "greedy / shift-first in DFS GLR"
+            };
             format!(
-                "`$sep(A, Sep, ...)` matches {quantifier} `A` patterns separated by `Sep` and collects valued `A` matches into a `Vec`."
+                "`$sep(A, Sep, ...)` matches {quantifier} `A` patterns separated by `Sep` ({mode}) and collects valued `A` matches into a `Vec`."
             )
         }
     }
@@ -2129,5 +2152,36 @@ Expr : num { 0 }
                 dend_brace_offset..dend_brace_offset + 2
             )
         );
+    }
+
+    #[test]
+    fn hovers_lazy_quantifiers_with_lazy_documentation() {
+        let grammar = r#"%%
+%glr;
+%tokentype char;
+%start S;
+S : 'a'*? 'b'+? 'c'?? $sep('d', ',', +?) ;
+"#;
+        for (snippet, expected_doc) in [
+            ("'a'*?", "`A*?`"),
+            ("'b'+?", "`A+?`"),
+            ("'c'??", "`A??`"),
+            ("$sep('d', ',', +?)", "lazy / reduce-first"),
+        ] {
+            let offset = grammar.find(snippet).unwrap() + snippet.len() - 1;
+            let result = hover(
+                grammar,
+                crate::lsp::position::offset_to_position(grammar, offset),
+            )
+            .expect("expected hover for lazy quantifier");
+            let HoverContents::Markup(markup) = result.contents else {
+                panic!("expected markup hover");
+            };
+            assert!(
+                markup.value.contains(expected_doc),
+                "hover for {snippet} did not contain {expected_doc}:\n{}",
+                markup.value
+            );
+        }
     }
 }

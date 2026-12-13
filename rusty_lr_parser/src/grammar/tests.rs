@@ -155,6 +155,49 @@ fn test_shift_reduce_order_preservation_and_emit() {
 }
 
 #[test]
+fn test_parse_lazy_quantifiers_and_parenthesized_optional_star() {
+    let input = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?) $sep('e', ',', +?) ('f'*)?;
+    };
+
+    let grammar_args = Grammar::parse_args(input).expect("Failed to parse lazy quantifiers");
+    assert!(grammar_args.error_recovered.is_empty());
+    let tokens = &grammar_args.rules[0].rule_lines[0].tokens;
+    assert_eq!(tokens.len(), 6);
+    assert!(matches!(tokens[0].1, PatternArgs::Star { lazy: true, .. }));
+    assert!(matches!(tokens[1].1, PatternArgs::Plus { lazy: true, .. }));
+    assert!(matches!(
+        tokens[2].1,
+        PatternArgs::Question { lazy: true, .. }
+    ));
+    assert!(matches!(
+        tokens[3].1,
+        PatternArgs::Sep {
+            at_least_one: false,
+            lazy: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        tokens[4].1,
+        PatternArgs::Sep {
+            at_least_one: true,
+            lazy: true,
+            ..
+        }
+    ));
+    // Explicit `('f'*)?` remains an optional around a greedy star group.
+    assert!(matches!(
+        tokens[5].1,
+        PatternArgs::Question { lazy: false, .. }
+    ));
+}
+
+#[test]
 fn test_parse_complex_grammar_rules() {
     let input = quote! {
         %tokentype char;

@@ -129,17 +129,16 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
     }
 
-    fn populate_shift_first_terms(&self, states: &mut [State<TerminalSymbol<Term>, NonTerm>])
+    fn populate_shift_reduce_orders(&self, states: &mut [State<TerminalSymbol<Term>, NonTerm>])
     where
         Term: Copy + Ord,
     {
         for state in states {
-            state.shift_first_terms.clear();
+            state.shift_reduce_orders.clear();
             for (&term, reduce_rules) in &state.reduce_map {
-                if state.shift_goto_map_term.contains_key(&term)
-                    && self.resolve_shift_reduce_order(reduce_rules) == ShiftReduceOrder::ShiftFirst
-                {
-                    state.shift_first_terms.insert(term);
+                if state.shift_goto_map_term.contains_key(&term) {
+                    let order = self.resolve_shift_reduce_order(reduce_rules);
+                    state.shift_reduce_orders.insert(term, order);
                 }
             }
         }
@@ -581,7 +580,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             panic!("main state is not 0");
         }
 
-        self.populate_shift_first_terms(&mut states);
+        self.populate_shift_reduce_orders(&mut states);
 
         Ok(States { states })
     }
@@ -765,7 +764,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         states = new_states;
-        self.populate_shift_first_terms(&mut states);
+        self.populate_shift_reduce_orders(&mut states);
         self.check_conflicts(&states, diags);
 
         Ok(States { states })
@@ -980,7 +979,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 .retain(|_, reduce_rules| !reduce_rules.is_empty());
         }
 
-        self.populate_shift_first_terms(&mut states);
+        self.populate_shift_reduce_orders(&mut states);
         self.check_conflicts(&states, diags);
 
         Ok(States { states })
@@ -1459,9 +1458,10 @@ mod tests {
 
                 assert_eq!(
                     states[conflict_state]
-                        .shift_first_terms
-                        .contains(&TerminalSymbol::Terminal('a')),
-                    expected_order == ShiftReduceOrder::ShiftFirst
+                        .shift_reduce_orders
+                        .get(&TerminalSymbol::Terminal('a'))
+                        .copied(),
+                    Some(expected_order)
                 );
 
                 let map_term = |t: TerminalSymbol<char>| match t {

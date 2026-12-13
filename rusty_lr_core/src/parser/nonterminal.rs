@@ -27,6 +27,8 @@ pub trait NonTerminal: Copy {
 pub enum NonTerminalType {
     /// zero or more repetitions
     Star,
+    /// one or more repetitions (exit wrapper around `PlusLeft`)
+    Plus,
     /// one or more repetitions with left recursion
     PlusLeft,
     /// one or more repetitions with right recursion
