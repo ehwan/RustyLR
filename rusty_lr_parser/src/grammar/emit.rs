@@ -531,12 +531,14 @@ impl Grammar {
         let mut shift_nonterm_offsets = Vec::new();
         let mut reduce_data = Vec::new();
         let mut reduce_offsets = Vec::new();
+        let mut chain_state_meta = Vec::new();
+        let mut chain_steps = Vec::new();
 
         shift_term_offsets.push(0);
         shift_nonterm_offsets.push(0);
         reduce_offsets.push(0);
 
-        for state in &self.states {
+        for (state_idx, state) in self.states.iter().enumerate() {
             // 1. shift_goto_map_term
             for &(term, next_state) in &state.shift_goto_map_term {
                 let term_idx = match term {
@@ -611,6 +613,45 @@ impl Grammar {
                 }
             }
             reduce_offsets.push(reduce_data.len() as u32);
+
+            // 4. compressed linear terminal-shift chain (if any)
+            if let Some(chain) = &state.chain {
+                assert!(
+                    state_idx < 65536,
+                    "Chain state index {} exceeds 16-bit limit (65536)",
+                    state_idx
+                );
+                assert!(
+                    chain.target < 65536,
+                    "Chain target state index {} exceeds 16-bit limit (65536)",
+                    chain.target
+                );
+                assert!(
+                    chain.steps.len() >= 2 && chain.steps.len() <= u16::MAX as usize,
+                    "Chain length {} out of valid u16 range",
+                    chain.steps.len()
+                );
+                chain_state_meta.push(state_idx as u16);
+                chain_state_meta.push(chain.target as u16);
+                chain_state_meta.push(chain.steps.len() as u16);
+                for &(term, push) in &chain.steps {
+                    let term_idx = match term {
+                        TerminalSymbol::Terminal(t) => t,
+                        TerminalSymbol::Error => self.terminal_classes.len(),
+                        TerminalSymbol::Eof => self.terminal_classes.len() + 1,
+                        TerminalSymbol::VirtualStart(i) => {
+                            self.terminal_classes.len() + 2 + i as usize
+                        }
+                    };
+                    assert!(
+                        term_idx < 32768,
+                        "Chain terminal class index {} exceeds 15-bit limit (32768)",
+                        term_idx
+                    );
+                    let raw = (term_idx as u16) | ((push as u16) << 15);
+                    chain_steps.push(raw);
+                }
+            }
         }
 
         let num_rules = self.builder.rules.len();
@@ -644,6 +685,41 @@ impl Grammar {
         let reduce_offsets = reduce_offsets
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
+        let chain_decode_stream = if chain_state_meta.is_empty() {
+            TokenStream::new()
+        } else {
+            let chain_state_meta = chain_state_meta
+                .into_iter()
+                .map(proc_macro2::Literal::u16_unsuffixed);
+            let chain_steps = chain_steps
+                .into_iter()
+                .map(proc_macro2::Literal::u16_unsuffixed);
+            quote! {
+                // Serialized compressed linear terminal-shift chains:
+                // - CHAIN_STATE_META: Triples [state_idx, target_state, steps_len]
+                // - CHAIN_STEPS: Packed steps (push << 15) | term_class
+                static CHAIN_STATE_META: &[u16] = &[ #(#chain_state_meta),* ];
+                static CHAIN_STEPS: &[u16] = &[ #(#chain_steps),* ];
+
+                let mut chain_step_cursor = 0usize;
+                for meta in CHAIN_STATE_META.chunks_exact(3) {
+                    let state_idx = meta[0] as usize;
+                    let target = meta[1] as usize;
+                    let len = meta[2] as usize;
+                    let mut steps = Vec::with_capacity(len);
+                    for &raw in &CHAIN_STEPS[chain_step_cursor..chain_step_cursor + len] {
+                        let term_class = #termclass_typename::from_usize((raw & 0x7fff) as usize);
+                        let push = (raw >> 15) != 0;
+                        steps.push((term_class, push));
+                    }
+                    chain_step_cursor += len;
+                    state_rows[state_idx].chain = Some(#module_prefix::parser::state::IntermediateChain {
+                        steps,
+                        target,
+                    });
+                }
+            }
+        };
         // range-compressed Vec based terminal-class_id map
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
@@ -756,10 +832,13 @@ impl Grammar {
                                 shift_goto_map_nonterm,
                                 reduce_map,
                                 shift_first_terms,
+                                chain: None,
                                 ruleset: Vec::new(),
                             };
                             state_rows.push(intermediate);
                         }
+
+                        #chain_decode_stream
 
                         #module_prefix::parser::table::IntermediateTables {
                             state_rows,

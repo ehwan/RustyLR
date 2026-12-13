@@ -3,6 +3,7 @@
 //! This module is the public home for parser table layouts used by generated parsers.
 
 use crate::parser::nonterminal::NonTerminal;
+use crate::parser::state::IntermediateChain;
 use crate::parser::state::IntermediateState;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
@@ -65,11 +66,128 @@ impl Index for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShiftTarget<StateIndex> {
     pub state: StateIndex,
     /// true if the data should be pushed, false if data should not be pushed (so `Empty` tag will be pushed)
     pub push: bool,
+}
+
+/// Result of stepping a compressed linear terminal-shift chain at `(state, offset)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChainStep<TermClass, StateIndex> {
+    /// Expected terminal class at this chain offset.
+    pub expected: TermClass,
+    /// Shift target (the chain state itself for intermediate steps, or `target_state` on exit).
+    pub target: ShiftTarget<StateIndex>,
+    /// Next `sub_offset` to store after shifting (`offset + 1` for intermediate steps, or `0` on exit).
+    pub next_offset: u16,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ChainEntry<StateIndex> {
+    start: u32,
+    len: u16,
+    target: StateIndex,
+}
+
+#[derive(Debug, Clone)]
+struct ChainTable<TermClass, StateIndex> {
+    /// Maps each LR state index to `Some(chain_idx)` or `None`.
+    /// Left completely empty when no chains exist so non-chain grammars pay zero memory overhead.
+    state_to_chain: Vec<Option<u32>>,
+    /// Per-chain metadata (`start` into `steps`, `len`, and `target` exit state).
+    chains: Vec<ChainEntry<StateIndex>>,
+    /// Flattened `(expected_term_class, push_data)` steps for all chains.
+    steps: Vec<(TermClass, bool)>,
+}
+
+impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
+    fn build(
+        state_count: usize,
+        chains_by_state: Vec<(usize, IntermediateChain<TermClass>)>,
+    ) -> Self
+    where
+        TermClass: TerminalClass,
+        StateIndex: Index,
+    {
+        if chains_by_state.is_empty() {
+            return ChainTable {
+                state_to_chain: Vec::new(),
+                chains: Vec::new(),
+                steps: Vec::new(),
+            };
+        }
+
+        let mut state_to_chain = vec![None; state_count];
+        let mut chains = Vec::with_capacity(chains_by_state.len());
+        let total_steps: usize = chains_by_state.iter().map(|(_, c)| c.steps.len()).sum();
+        let mut steps = Vec::with_capacity(total_steps);
+
+        for (state_idx, chain) in chains_by_state {
+            debug_assert!(chain.steps.len() >= 2 && chain.steps.len() <= u16::MAX as usize);
+            // Chain states only match regular terminals (never `ERROR` or `EOF`) and have no
+            // reductions, so panic-mode unwinding (`ERROR`) can never stop inside a chain state.
+            debug_assert!(
+                chain.steps.iter().all(|(term, _)| {
+                    term.to_usize() != TermClass::ERROR.to_usize()
+                        && term.to_usize() != TermClass::EOF.to_usize()
+                }),
+                "chain state {} must not match ERROR or EOF",
+                state_idx
+            );
+            let chain_idx = u32::try_from(chains.len()).expect("chain count exceeds u32::MAX");
+            let start = u32::try_from(steps.len()).expect("chain step count exceeds u32::MAX");
+            let len = chain.steps.len() as u16;
+            state_to_chain[state_idx] = Some(chain_idx);
+            chains.push(ChainEntry {
+                start,
+                len,
+                target: StateIndex::from_usize_unchecked(chain.target),
+            });
+            steps.extend(chain.steps);
+        }
+
+        ChainTable {
+            state_to_chain,
+            chains,
+            steps,
+        }
+    }
+
+    #[inline]
+    fn is_chain_state(&self, state: usize) -> bool {
+        self.state_to_chain.get(state).is_some_and(Option::is_some)
+    }
+
+    #[inline]
+    fn chain_step(&self, state: usize, offset: usize) -> Option<ChainStep<TermClass, StateIndex>>
+    where
+        TermClass: Copy,
+        StateIndex: Index,
+    {
+        let chain_idx = (*self.state_to_chain.get(state)?)?;
+        let entry = self.chains[chain_idx as usize];
+        debug_assert!(
+            offset < entry.len as usize,
+            "chain offset {} out of bounds for chain state {} (len {})",
+            offset,
+            state,
+            entry.len
+        );
+        let (expected, push) = self.steps[entry.start as usize + offset];
+        let is_last = offset + 1 == entry.len as usize;
+        let (target_state, next_offset) = if is_last {
+            (entry.target, 0)
+        } else {
+            (StateIndex::from_usize_unchecked(state), (offset + 1) as u16)
+        };
+        Some(ChainStep {
+            expected,
+            target: ShiftTarget::new(target_state, push),
+            next_offset,
+        })
+    }
 }
 
 impl<StateIndex> ShiftTarget<StateIndex> {
@@ -248,6 +366,22 @@ pub trait ParserTables {
 
     fn is_accept(&self, state: usize) -> bool;
 
+    /// If `state` is a compressed linear terminal-shift chain state, returns the step at `offset`.
+    /// Returns `None` if `state` is not a chain state.
+    fn chain_step(
+        &self,
+        _state: usize,
+        _offset: usize,
+    ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
+        None
+    }
+
+    /// Returns `true` if `state` is a compressed linear terminal-shift chain state.
+    #[inline]
+    fn is_chain_state(&self, state: usize) -> bool {
+        self.chain_step(state, 0).is_some()
+    }
+
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_;
 
     fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_;
@@ -306,6 +440,8 @@ pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     nonterm_goto: Vec<(NonTerm, ShiftTarget<StateIndex>)>,
     /// Compact rule metadata indexed by reduce rule id.
     rules: Vec<RuleInfo<NonTerm>>,
+    /// Compressed linear terminal-shift chain storage.
+    chains: ChainTable<TermClass, StateIndex>,
 }
 
 impl<TermClass, NonTerm, RuleContainer, StateIndex> From<IntermediateTables<TermClass, NonTerm>>
@@ -318,15 +454,23 @@ where
     RuleContainer::RuleIndex: TryFrom<usize>,
 {
     fn from(intermediate: IntermediateTables<TermClass, NonTerm>) -> Self {
-        let mut term_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
+        let state_count = intermediate.state_rows.len();
+        let mut term_offsets = Vec::with_capacity(state_count + 1);
         let mut term_actions = Vec::new();
-        let mut nonterm_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
+        let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_goto = Vec::new();
+        let mut chains_by_state = Vec::new();
 
         term_offsets.push(0);
         nonterm_offsets.push(0);
 
-        for state in intermediate.state_rows {
+        for (state_idx, state) in intermediate.state_rows.into_iter().enumerate() {
+            if let Some(chain) = state.chain {
+                debug_assert!(state.shift_goto_map_term.is_empty());
+                debug_assert!(state.shift_goto_map_nonterm.is_empty());
+                debug_assert!(state.reduce_map.is_empty());
+                chains_by_state.push((state_idx, chain));
+            }
             // Merge the separately serialized shift and reduce maps into one sorted action row.
             // The generated source stays compact, while the runtime table answers the hot-path
             // terminal lookup with a single probe.
@@ -401,6 +545,7 @@ where
             nonterm_offsets,
             nonterm_goto,
             rules: intermediate.rules,
+            chains: ChainTable::build(state_count, chains_by_state),
         }
     }
 }
@@ -455,6 +600,21 @@ where
     fn is_accept(&self, state: usize) -> bool {
         self.term_offsets[state] == self.term_offsets[state + 1]
             && self.nonterm_offsets[state] == self.nonterm_offsets[state + 1]
+            && !self.chains.is_chain_state(state)
+    }
+
+    #[inline]
+    fn chain_step(
+        &self,
+        state: usize,
+        offset: usize,
+    ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
+        self.chains.chain_step(state, offset)
+    }
+
+    #[inline]
+    fn is_chain_state(&self, state: usize) -> bool {
+        self.chains.is_chain_state(state)
     }
 
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
@@ -526,6 +686,8 @@ pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     nonterm_keys: Vec<NonTerm>,
     /// Compact rule metadata indexed by reduce rule id.
     rules: Vec<RuleInfo<NonTerm>>,
+    /// Compressed linear terminal-shift chain storage.
+    chains: ChainTable<TermClass, StateIndex>,
 }
 
 impl<TermClass, NonTerm, RuleContainer, StateIndex> From<IntermediateTables<TermClass, NonTerm>>
@@ -538,24 +700,32 @@ where
     RuleContainer::RuleIndex: TryFrom<usize>,
 {
     fn from(intermediate: IntermediateTables<TermClass, NonTerm>) -> Self {
-        let mut term_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
-        let mut term_mins = Vec::with_capacity(intermediate.state_rows.len());
+        let state_count = intermediate.state_rows.len();
+        let mut term_offsets = Vec::with_capacity(state_count + 1);
+        let mut term_mins = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
-        let mut term_keys_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
+        let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut term_keys = Vec::new();
 
-        let mut nonterm_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
-        let mut nonterm_mins = Vec::with_capacity(intermediate.state_rows.len());
+        let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
+        let mut nonterm_mins = Vec::with_capacity(state_count);
         let mut nonterm_goto = Vec::new();
-        let mut nonterm_keys_offsets = Vec::with_capacity(intermediate.state_rows.len() + 1);
+        let mut nonterm_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_keys = Vec::new();
+        let mut chains_by_state = Vec::new();
 
         term_offsets.push(0);
         term_keys_offsets.push(0);
         nonterm_offsets.push(0);
         nonterm_keys_offsets.push(0);
 
-        for state in intermediate.state_rows {
+        for (state_idx, state) in intermediate.state_rows.into_iter().enumerate() {
+            if let Some(chain) = state.chain {
+                debug_assert!(state.shift_goto_map_term.is_empty());
+                debug_assert!(state.shift_goto_map_nonterm.is_empty());
+                debug_assert!(state.reduce_map.is_empty());
+                chains_by_state.push((state_idx, chain));
+            }
             // Build a per-row dense terminal span, then append it to the shared backing vector.
             // This keeps direct indexing inside a row without paying for a full
             // `states * terminal_classes` matrix.
@@ -675,6 +845,7 @@ where
             nonterm_keys_offsets,
             nonterm_keys,
             rules: intermediate.rules,
+            chains: ChainTable::build(state_count, chains_by_state),
         }
     }
 }
@@ -723,6 +894,21 @@ where
     fn is_accept(&self, state: usize) -> bool {
         self.term_offsets[state] == self.term_offsets[state + 1]
             && self.nonterm_offsets[state] == self.nonterm_offsets[state + 1]
+            && !self.chains.is_chain_state(state)
+    }
+
+    #[inline]
+    fn chain_step(
+        &self,
+        state: usize,
+        offset: usize,
+    ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
+        self.chains.chain_step(state, offset)
+    }
+
+    #[inline]
+    fn is_chain_state(&self, state: usize) -> bool {
+        self.chains.is_chain_state(state)
     }
 
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
@@ -759,5 +945,386 @@ where
 
     fn rule_count(&self) -> usize {
         self.rules.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::nonterminal::NonTerminalType;
+    use crate::parser::state::IntermediateChain;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum T {
+        A,
+        B,
+        C,
+        Error,
+        Eof,
+        Start,
+    }
+
+    impl TerminalClass for T {
+        type Term = char;
+        const ERROR: Self = T::Error;
+        const EOF: Self = T::Eof;
+        fn as_str(&self) -> &'static str {
+            match self {
+                T::A => "a",
+                T::B => "b",
+                T::C => "c",
+                T::Error => "error",
+                T::Eof => "eof",
+                T::Start => "start",
+            }
+        }
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+        fn from_term(term: &Self::Term) -> Self {
+            match term {
+                'a' => T::A,
+                'b' => T::B,
+                'c' => T::C,
+                _ => T::Error,
+            }
+        }
+        fn from_virtual_start(_: u32) -> Self {
+            T::Start
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum NT {
+        S,
+    }
+
+    impl NonTerminal for NT {
+        fn nonterm_type(&self) -> Option<NonTerminalType> {
+            None
+        }
+        fn as_str(&self) -> &'static str {
+            "S"
+        }
+        fn to_usize(&self) -> usize {
+            0
+        }
+    }
+
+    #[test]
+    fn sparse_and_dense_tables_share_identical_chain_and_accept_semantics() {
+        let make_intermediate = || IntermediateTables {
+            state_rows: vec![
+                // State 0: VirtualStart -> State 1
+                IntermediateState {
+                    shift_goto_map_term: vec![(T::Start, ShiftTarget::new(1, false))],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![],
+                    shift_first_terms: vec![],
+                    chain: None,
+                    ruleset: vec![],
+                },
+                // State 1: chain A(push=true) -> B(push=false) -> C(push=true) => State 2
+                IntermediateState {
+                    shift_goto_map_term: vec![],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![],
+                    shift_first_terms: vec![],
+                    chain: Some(IntermediateChain {
+                        steps: vec![(T::A, true), (T::B, false), (T::C, true)],
+                        target: 2,
+                    }),
+                    ruleset: vec![],
+                },
+                // State 2: accept state (empty rows, no chain)
+                IntermediateState {
+                    shift_goto_map_term: vec![],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![],
+                    shift_first_terms: vec![],
+                    chain: None,
+                    ruleset: vec![],
+                },
+            ],
+            rules: vec![RuleInfo { lhs: NT::S, len: 3 }],
+        };
+
+        let sparse: SparseFlatTables<T, NT, u8, u8> = make_intermediate().into();
+        let dense: DenseFlatTables<T, NT, u8, u8> = make_intermediate().into();
+
+        fn verify<P: ParserTables<TermClass = T, NonTerm = NT, StateIndex = u8>>(t: &P) {
+            assert!(!t.is_chain_state(0));
+            assert!(!t.is_accept(0));
+            assert!(t.chain_step(0, 0).is_none());
+
+            // Chain state must never report is_accept == true despite empty action/goto rows.
+            assert!(t.is_chain_state(1));
+            assert!(!t.is_accept(1));
+            assert_eq!(
+                t.chain_step(1, 0),
+                Some(ChainStep {
+                    expected: T::A,
+                    target: ShiftTarget::new(1, true),
+                    next_offset: 1,
+                })
+            );
+            assert_eq!(
+                t.chain_step(1, 1),
+                Some(ChainStep {
+                    expected: T::B,
+                    target: ShiftTarget::new(1, false),
+                    next_offset: 2,
+                })
+            );
+            assert_eq!(
+                t.chain_step(1, 2),
+                Some(ChainStep {
+                    expected: T::C,
+                    target: ShiftTarget::new(2, true),
+                    next_offset: 0,
+                })
+            );
+
+            assert!(!t.is_chain_state(2));
+            assert!(t.is_accept(2));
+            assert!(t.chain_step(2, 0).is_none());
+        }
+
+        verify(&sparse);
+        verify(&dense);
+    }
+
+    #[test]
+    fn deterministic_dfs_and_bfs_contexts_run_chains_on_both_sparse_and_dense_tables() {
+        use std::sync::OnceLock;
+
+        use crate::DefaultLocation;
+        use crate::TerminalSymbol;
+        use crate::parser::Parser;
+        use crate::parser::deterministic::Context as DetContext;
+        use crate::parser::nondeterministic::BfsContext;
+        use crate::parser::nondeterministic::DfsContext;
+        use crate::parser::semantic_value::SemanticValue;
+        use crate::parser::semantic_value::StartExtractor;
+
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        enum TestData {
+            Empty,
+            Terminal(char),
+            Str(String),
+        }
+
+        impl SemanticValue for TestData {
+            type Term = char;
+            type NonTerm = NT;
+            type ReduceActionError = ();
+            type UserData = ();
+            type Location = DefaultLocation;
+
+            fn new_empty() -> Self {
+                TestData::Empty
+            }
+            fn new_terminal(term: Self::Term) -> Self {
+                TestData::Terminal(term)
+            }
+            fn reduce_action(
+                data_stack: &mut Vec<Self>,
+                location_stack: &mut Vec<Self::Location>,
+                _push_data: bool,
+                rule_index: usize,
+                _shift: &mut bool,
+                _lookahead: &TerminalSymbol<Self::Term>,
+                _userdata: &mut Self::UserData,
+                _location0: &mut Self::Location,
+            ) -> Result<(), Self::ReduceActionError> {
+                assert_eq!(rule_index, 0);
+                let c = data_stack.pop().unwrap();
+                let b = data_stack.pop().unwrap();
+                let a = data_stack.pop().unwrap();
+                location_stack.truncate(location_stack.len() - 3);
+                assert_eq!(a, TestData::Terminal('a'));
+                assert_eq!(b, TestData::Empty);
+                assert_eq!(c, TestData::Terminal('c'));
+                data_stack.push(TestData::Str("a_c".to_string()));
+                Ok(())
+            }
+        }
+
+        struct StartS;
+        impl StartExtractor<TestData> for StartS {
+            type StartType = String;
+            const BRANCH_INDEX: u32 = 0;
+            fn extract(value: TestData) -> Option<Self::StartType> {
+                match value {
+                    TestData::Str(s) => Some(s),
+                    _ => None,
+                }
+            }
+        }
+
+        // Grammar: Start -> S Eof, S -> 'a'(push) 'b'(nopush) 'c'(push)
+        // State 0: Start -> 1
+        // State 1: 'a' -> 2 (chain 'b'->'c' => 3), S -> 4
+        // State 2: chain [(B, false), (C, true)] => 3
+        // State 3: Eof -> reduce rule 0 (S, len 3)
+        // State 4: Eof -> 5
+        // State 5: accept
+        fn make_tables() -> IntermediateTables<T, NT> {
+            IntermediateTables {
+                state_rows: vec![
+                    IntermediateState {
+                        shift_goto_map_term: vec![(T::Start, ShiftTarget::new(1, false))],
+                        shift_goto_map_nonterm: vec![],
+                        reduce_map: vec![],
+                        shift_first_terms: vec![],
+                        chain: None,
+                        ruleset: vec![],
+                    },
+                    IntermediateState {
+                        shift_goto_map_term: vec![(T::A, ShiftTarget::new(2, true))],
+                        shift_goto_map_nonterm: vec![(NT::S, ShiftTarget::new(4, true))],
+                        reduce_map: vec![],
+                        shift_first_terms: vec![],
+                        chain: None,
+                        ruleset: vec![],
+                    },
+                    IntermediateState {
+                        shift_goto_map_term: vec![],
+                        shift_goto_map_nonterm: vec![],
+                        reduce_map: vec![],
+                        shift_first_terms: vec![],
+                        chain: Some(IntermediateChain {
+                            steps: vec![(T::B, false), (T::C, true)],
+                            target: 3,
+                        }),
+                        ruleset: vec![],
+                    },
+                    IntermediateState {
+                        shift_goto_map_term: vec![],
+                        shift_goto_map_nonterm: vec![],
+                        reduce_map: vec![(T::Eof, vec![0])],
+                        shift_first_terms: vec![],
+                        chain: None,
+                        ruleset: vec![],
+                    },
+                    IntermediateState {
+                        shift_goto_map_term: vec![(T::Eof, ShiftTarget::new(5, false))],
+                        shift_goto_map_nonterm: vec![],
+                        reduce_map: vec![],
+                        shift_first_terms: vec![],
+                        chain: None,
+                        ruleset: vec![],
+                    },
+                    IntermediateState {
+                        shift_goto_map_term: vec![],
+                        shift_goto_map_nonterm: vec![],
+                        reduce_map: vec![],
+                        shift_first_terms: vec![],
+                        chain: None,
+                        ruleset: vec![],
+                    },
+                ],
+                rules: vec![RuleInfo { lhs: NT::S, len: 3 }],
+            }
+        }
+
+        struct SparseParser;
+        impl Parser for SparseParser {
+            type Term = char;
+            type TermClass = T;
+            type NonTerm = NT;
+            type StateIndex = u8;
+            type ReduceRules = u8;
+            type Tables = SparseFlatTables<T, NT, u8, u8>;
+            const ERROR_USED: bool = false;
+            fn get_tables() -> &'static Self::Tables {
+                static TABLES: OnceLock<SparseFlatTables<T, NT, u8, u8>> = OnceLock::new();
+                TABLES.get_or_init(|| make_tables().into())
+            }
+            fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+                crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+            }
+        }
+
+        struct DenseParser;
+        impl Parser for DenseParser {
+            type Term = char;
+            type TermClass = T;
+            type NonTerm = NT;
+            type StateIndex = u8;
+            type ReduceRules = u8;
+            type Tables = DenseFlatTables<T, NT, u8, u8>;
+            const ERROR_USED: bool = false;
+            fn get_tables() -> &'static Self::Tables {
+                static TABLES: OnceLock<DenseFlatTables<T, NT, u8, u8>> = OnceLock::new();
+                TABLES.get_or_init(|| make_tables().into())
+            }
+            fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+                crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+            }
+        }
+
+        macro_rules! check_parser {
+            ($P:ty) => {{
+                let mut det = DetContext::<$P, TestData, StartS, u8>::new(());
+                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(());
+                let mut bfs = BfsContext::<$P, TestData, StartS, u8, 1>::new(());
+
+                det.feed('a').unwrap();
+                dfs.feed('a').unwrap();
+                bfs.feed('a').unwrap();
+
+                // At chain offset 0: expects 'b'.
+                assert!(det.can_feed(&'b') && !det.can_feed(&'c') && !det.can_accept());
+                assert!(dfs.can_feed(&'b') && !dfs.can_feed(&'c') && !dfs.can_accept());
+                assert!(bfs.can_feed(&'b') && !bfs.can_feed(&'c') && !bfs.can_accept());
+                assert_eq!(
+                    det.expected_token().0.into_iter().collect::<Vec<_>>(),
+                    vec![T::B]
+                );
+                assert_eq!(
+                    dfs.expected_token().0.into_iter().collect::<Vec<_>>(),
+                    vec![T::B]
+                );
+                assert_eq!(
+                    bfs.expected_token().0.into_iter().collect::<Vec<_>>(),
+                    vec![T::B]
+                );
+
+                // Invalid mid-chain token leaves contexts reusable.
+                assert!(det.feed('c').is_err());
+                assert!(dfs.feed('c').is_err());
+                assert!(bfs.feed('c').is_err());
+
+                det.feed('b').unwrap();
+                dfs.feed('b').unwrap();
+                bfs.feed('b').unwrap();
+
+                // At chain offset 1: expects 'c'.
+                assert!(det.can_feed(&'c') && !det.can_feed(&'b') && !det.can_accept());
+                assert!(dfs.can_feed(&'c') && !dfs.can_feed(&'b') && !dfs.can_accept());
+                assert!(bfs.can_feed(&'c') && !bfs.can_feed(&'b') && !bfs.can_accept());
+
+                let mut det_c = det.clone();
+                let mut dfs_c = dfs.clone();
+                let mut bfs_c = bfs.clone();
+
+                for (d, f, b) in [
+                    (&mut det, &mut dfs, &mut bfs),
+                    (&mut det_c, &mut dfs_c, &mut bfs_c),
+                ] {
+                    d.feed('c').unwrap();
+                    f.feed('c').unwrap();
+                    b.feed('c').unwrap();
+                    assert!(d.can_accept() && f.can_accept() && b.can_accept());
+                    assert_eq!(d.accept().unwrap().0, "a_c");
+                    assert_eq!(f.accept().unwrap().0, "a_c");
+                    assert_eq!(b.accept().unwrap().0, "a_c");
+                }
+            }};
+        }
+
+        check_parser!(SparseParser);
+        check_parser!(DenseParser);
     }
 }

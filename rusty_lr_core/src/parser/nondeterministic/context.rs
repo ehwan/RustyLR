@@ -279,6 +279,7 @@ impl<
         ) {
             Ok(_) => {
                 node.state_stack.push(reduction.next_nonterm_shift.state);
+                node.sub_offset = 0;
                 node.location_stack.push(new_location);
                 #[cfg(feature = "tree")]
                 {
@@ -439,6 +440,7 @@ impl<
                 self.tables,
                 &mut extra_state_stack,
                 node_range,
+                self.pool.sub_offset(branch.node),
                 &mut terms,
                 &mut nonterms,
             );
@@ -488,6 +490,7 @@ impl<
         &mut self,
         node: NodeId,
         shift: crate::parser::table::ShiftTarget<StateIndex>,
+        next_sub_offset: u16,
         term: TerminalSymbol<P::Term>,
         location: Data::Location,
         userdata: Data::UserData,
@@ -504,6 +507,7 @@ impl<
 
         let node_ = self.pool.node_mut(shift_node);
         node_.state_stack.push(shift.state);
+        node_.sub_offset = next_sub_offset;
         node_.location_stack.push(location);
         #[cfg(feature = "tree")]
         node_
@@ -625,7 +629,14 @@ impl<
                     self.pool
                         .try_remove_node_subtree_recursive(branch_to_remove.node);
                 }
-                self.shift_terminal_for_plan(node, shift, term, location, userdata);
+                self.shift_terminal_for_plan(
+                    node,
+                    shift,
+                    plan.next_sub_offset,
+                    term,
+                    location,
+                    userdata,
+                );
                 Ok(())
             } else if shifted {
                 if let Some(branch_to_remove) = failed_branch {
@@ -652,7 +663,14 @@ impl<
                 }
             }
         } else if let Some(shift) = plan.shift {
-            self.shift_terminal_for_plan(node, shift, term, location, userdata);
+            self.shift_terminal_for_plan(
+                node,
+                shift,
+                plan.next_sub_offset,
+                term,
+                location,
+                userdata,
+            );
             Ok(())
         } else {
             unreachable!("GLR feed plan must contain at least one shift or reduction")
@@ -716,6 +734,8 @@ impl<
     {
         use crate::Location;
         let mut error_location_preserved = None;
+        let start_sub_offset = self.pool.sub_offset(node);
+        let mut total_popped = 0usize;
 
         let (pop_count, plan_id) = loop {
             if !self.pool.node(node).is_exclusive() {
@@ -729,6 +749,8 @@ impl<
 
             for retained_len in (1..=node_len).rev() {
                 extra_state_stack.clear();
+                let eff_offset =
+                    start_sub_offset.saturating_sub(total_popped.min(u16::MAX as usize) as u16);
 
                 if let Some(plan_id) = container.plan_feed(
                     &self.pool,
@@ -738,6 +760,7 @@ impl<
                         node,
                         NonZeroUsize::new(retained_len).unwrap(),
                     )),
+                    eff_offset,
                     P::TermClass::ERROR,
                 ) {
                     found_plan = Some(plan_id);
@@ -745,6 +768,7 @@ impl<
                 }
 
                 pop_count += 1;
+                total_popped += 1;
             }
 
             if let Some(plan_id) = found_plan {
@@ -780,12 +804,20 @@ impl<
         let l = node_.len() - pop_count;
         node_.location_stack.truncate(l);
         node_.state_stack.truncate(l);
+        // Chain states have no `ERROR` transition or reductions, so panic unwinding
+        // always pops strictly past any active chain before `plan_id` can succeed.
+        node_.sub_offset = 0;
         node_.data_stack.truncate(l);
         #[cfg(feature = "tree")]
         {
             let l = node_.tree_stack.len() - pop_count;
             node_.tree_stack.truncate(l);
         }
+        debug_assert!(
+            !self.tables.is_chain_state(self.pool.state(node)),
+            "panic-mode unwind stopped on chain state {}",
+            self.pool.state(node)
+        );
         match self.apply_feed_plan(
             container,
             plan_id,
@@ -863,6 +895,7 @@ impl<
                 self.tables,
                 &mut extra_state_stack,
                 node_range,
+                self.pool.sub_offset(node),
                 class,
             ) {
                 feedable_branch_found = true;
@@ -959,6 +992,7 @@ impl<
                         self.tables,
                         &mut extra_state_stack,
                         node_range,
+                        self.pool.sub_offset(error_node),
                         class,
                     ) {
                         // After shifting `error`, the original lookahead is a normal feed again:
@@ -1068,6 +1102,7 @@ impl<
                     self.tables,
                     &mut extra_state_stack,
                     node_range,
+                    self.pool.sub_offset(node),
                     class,
                 )
                 .is_some()
@@ -1092,10 +1127,14 @@ impl<
         let can_panic = self.current_branches.iter().any(|branch| {
             let mut node = branch.node;
             let mut len = self.pool.node(node).len();
+            let start_sub_offset = self.pool.sub_offset(node);
+            let mut total_popped = 0usize;
 
             if len > 0 {
                 loop {
                     extra_state_stack.clear();
+                    let eff_offset =
+                        start_sub_offset.saturating_sub(total_popped.min(u16::MAX as usize) as u16);
 
                     if container
                         .plan_feed(
@@ -1103,6 +1142,7 @@ impl<
                             self.tables,
                             &mut extra_state_stack,
                             Some(NodeSubRange::new(node, NonZeroUsize::new(len).unwrap())),
+                            eff_offset,
                             P::TermClass::ERROR,
                         )
                         .is_some()
@@ -1110,6 +1150,7 @@ impl<
                         return true;
                     } else {
                         len -= 1;
+                        total_popped += 1;
                         if len == 0 {
                             if let Some(parent) = self.pool.node(node).parent {
                                 node = parent;
@@ -1175,6 +1216,7 @@ impl<
                 self.tables,
                 &mut extra_state_stack,
                 node_range,
+                self.pool.sub_offset(node),
                 P::TermClass::EOF,
             ) {
                 feedable_branch_found = true;

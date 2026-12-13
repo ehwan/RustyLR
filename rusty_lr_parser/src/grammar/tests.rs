@@ -1549,3 +1549,154 @@ fn test_type_inference_through_repetition_helpers() {
         }
     }
 }
+
+#[test]
+fn test_compress_linear_shift_chains_edge_topologies() {
+    use rusty_lr_core::TerminalSymbol;
+    use rusty_lr_core::parser::state::IntermediateState;
+    use rusty_lr_core::parser::table::ShiftTarget;
+
+    let make_linear = |term: usize, target: usize, push: bool| IntermediateState {
+        shift_goto_map_term: vec![(
+            TerminalSymbol::Terminal(term),
+            ShiftTarget::new(target, push),
+        )],
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+
+    // Topology:
+    // 0 --VirtualStart(0)--> 1 (protected VirtualStart target)
+    // 1 --t0--> 2 (chain A head, in_degree=1)
+    // 2 --t1--> 3 (interior)
+    // 3 --t2--> 4 (chain B head, in_degree=2 from 3 and 1)
+    // 1 --t9--> 4
+    // 4 --t3--> 5 (interior)
+    // 5 --t4--> 6 (accept state)
+    // Plus disconnected pure cycle of in_degree=1 linear nodes: 7 --t5--> 8 --t6--> 7
+    let states = vec![
+        // 0
+        IntermediateState {
+            shift_goto_map_term: vec![(
+                TerminalSymbol::VirtualStart(0),
+                ShiftTarget::new(1, false),
+            )],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        // 1: VirtualStart target
+        IntermediateState {
+            shift_goto_map_term: vec![
+                (TerminalSymbol::Terminal(0), ShiftTarget::new(2, false)),
+                (TerminalSymbol::Terminal(9), ShiftTarget::new(4, false)),
+            ],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        // 2 -> 3 -> 4
+        make_linear(1, 3, true),
+        make_linear(2, 4, false),
+        // 4 -> 5 -> 6
+        make_linear(3, 5, false),
+        make_linear(4, 6, true),
+        // 6: terminal accept
+        IntermediateState {
+            shift_goto_map_term: vec![],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        // 7 <-> 8 pure cycle of in_degree=1 linear nodes
+        make_linear(5, 8, false),
+        make_linear(6, 7, true),
+    ];
+
+    let compressed = Grammar::compress_linear_shift_chains(states);
+    // Dropped: 3, 5, 8 -> remaining: 0, 1, 2(chain), 4(chain), 6, 7(chain) = 6 states.
+    assert_eq!(compressed.len(), 6);
+
+    // State 0 and VirtualStart target 1 are not chains.
+    assert!(compressed[0].chain.is_none());
+    assert!(compressed[1].chain.is_none());
+
+    // Chain A (old state 2 -> new index 2): steps [(t1, true), (t2, false)], target = new index 3 (old 4).
+    let chain_a = compressed[2].chain.as_ref().expect("chain A expected");
+    assert_eq!(
+        chain_a.steps,
+        vec![
+            (TerminalSymbol::Terminal(1), true),
+            (TerminalSymbol::Terminal(2), false),
+        ]
+    );
+    assert_eq!(chain_a.target, 3);
+    assert!(compressed[2].shift_goto_map_term.is_empty());
+
+    // Chain B (old state 4 -> new index 3): steps [(t3, false), (t4, true)], target = new index 4 (old 6).
+    let chain_b = compressed[3].chain.as_ref().expect("chain B expected");
+    assert_eq!(
+        chain_b.steps,
+        vec![
+            (TerminalSymbol::Terminal(3), false),
+            (TerminalSymbol::Terminal(4), true),
+        ]
+    );
+    assert_eq!(chain_b.target, 4);
+
+    // Pure cycle (old states 7, 8 -> new index 5): steps [(t5, false), (t6, true)], target = self (5).
+    let chain_cycle = compressed[5].chain.as_ref().expect("cycle chain expected");
+    assert_eq!(
+        chain_cycle.steps,
+        vec![
+            (TerminalSymbol::Terminal(5), false),
+            (TerminalSymbol::Terminal(6), true),
+        ]
+    );
+    assert_eq!(chain_cycle.target, 5);
+}
+
+#[test]
+fn test_nooptim_disables_linear_shift_chain_compression() {
+    let make_grammar = |extra: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(quote! {
+            #extra
+            %tokentype char;
+            %start S;
+            S : "true" | "false" | "null";
+        })
+        .unwrap();
+        let mut g = Grammar::from_grammar_args(args).unwrap();
+        g.optimize(25);
+        g.builder = g.create_builder().unwrap();
+        g.build_grammar();
+        g
+    };
+
+    let opt = make_grammar(quote! {});
+    let noopt = make_grammar(quote! { %nooptim; });
+
+    assert!(opt.states.iter().any(|s| s.chain.is_some()));
+    assert!(noopt.states.iter().all(|s| s.chain.is_none()));
+    assert!(opt.states.len() < noopt.states.len());
+    assert!(
+        opt.emit_compiletime()
+            .to_string()
+            .contains("CHAIN_STATE_META")
+    );
+    assert!(
+        !noopt
+            .emit_compiletime()
+            .to_string()
+            .contains("CHAIN_STATE_META")
+    );
+}

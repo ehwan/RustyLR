@@ -1493,6 +1493,7 @@ mod tests {
                                 .into_iter()
                                 .map(map_term)
                                 .collect(),
+                            chain: None,
                             ruleset: raw.ruleset,
                         }
                     })
@@ -1515,6 +1516,7 @@ mod tests {
                                 shift_goto_map_nonterm: row.shift_goto_map_nonterm.clone(),
                                 reduce_map: row.reduce_map.clone(),
                                 shift_first_terms: row.shift_first_terms.clone(),
+                                chain: row.chain.clone(),
                                 ruleset: row.ruleset.clone(),
                             })
                             .collect(),
@@ -1617,6 +1619,7 @@ mod tests {
                 shift_goto_map_nonterm: vec![],
                 reduce_map: vec![(T::B, vec![0]), (T::C, vec![0])],
                 shift_first_terms: vec![T::A, T::B, T::C],
+                chain: None,
                 ruleset: vec![],
             }],
             rules: vec![RuleInfo { lhs: NT::S, len: 1 }],

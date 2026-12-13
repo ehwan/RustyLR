@@ -1013,6 +1013,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                         shift_goto_map_nonterm,
                         reduce_map,
                         shift_first_terms,
+                        chain: None,
                         ruleset: Vec::new(),
                     };
                     state_rows.push(intermediate);

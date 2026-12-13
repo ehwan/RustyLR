@@ -85,6 +85,7 @@ where
                 .into_iter()
                 .filter_map(|(term, order)| (order == ShiftReduceOrder::ShiftFirst).then_some(term))
                 .collect(),
+            chain: None,
             ruleset: state.ruleset.into_iter().collect(),
         }
     }

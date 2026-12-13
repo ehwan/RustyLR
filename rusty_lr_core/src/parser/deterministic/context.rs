@@ -33,6 +33,7 @@ struct PlannedReduction<NonTerm, StateIndex> {
 struct FeedPlan<NonTerm, StateIndex> {
     reductions: Vec<PlannedReduction<NonTerm, StateIndex>>,
     terminal_shift: crate::parser::table::ShiftTarget<StateIndex>,
+    next_sub_offset: u16,
 }
 
 /// Minimal syntax failure captured by the simulation before the original terminal is moved.
@@ -63,6 +64,9 @@ pub struct Context<
 > {
     /// stacks hold the values associated with each shifted symbol.
     pub state_stack: Vec<StateIndex>,
+    /// Offset cursor inside a compressed linear terminal-shift chain state (`0` for normal states
+    /// and when freshly entering a chain state).
+    pub(crate) sub_offset: u16,
     pub(crate) data_stack: Vec<Data>,
     pub(crate) location_stack: Vec<Data::Location>,
     /// User data owned by this deterministic parse path.
@@ -100,6 +104,7 @@ impl<
         P::__assert_rusty_lr_parser_version_compatible();
         let mut ctx = Context {
             state_stack: Vec::new(),
+            sub_offset: 0,
 
             data_stack: Vec::new(),
             location_stack: Vec::new(),
@@ -146,6 +151,7 @@ impl<
         P::__assert_rusty_lr_parser_version_compatible();
         let mut ctx = Context {
             state_stack: Vec::with_capacity(capacity),
+            sub_offset: 0,
 
             data_stack: Vec::with_capacity(capacity),
             location_stack: Vec::with_capacity(capacity),
@@ -321,6 +327,7 @@ impl<
         self.expected_token_impl(
             &mut extra_state_stack,
             self.state_stack.len(),
+            self.sub_offset,
             &mut terms,
             &mut nonterms,
         );
@@ -349,6 +356,7 @@ impl<
         &self,
         extra_state_stack: &mut Vec<StateIndex>,
         stack_len: usize,
+        sub_offset: u16,
         terms: &mut BTreeSet<P::TermClass>,
         nonterms: &mut BTreeSet<P::NonTerm>,
     ) where
@@ -356,6 +364,11 @@ impl<
         P::NonTerm: Ord,
     {
         let state = self.simulated_state(extra_state_stack, stack_len);
+
+        if let Some(step) = self.tables.chain_step(state, sub_offset as usize) {
+            terms.insert(step.expected);
+            return;
+        }
 
         terms.extend(self.tables.expected_shift_term(state));
         nonterms.extend(self.tables.expected_shift_nonterm(state));
@@ -377,7 +390,7 @@ impl<
             let state = self.simulated_state(&extra_state_stack, stack_len);
             if let Some(next_state) = self.tables.shift_goto_nonterm(state, nonterm) {
                 extra_state_stack.push(next_state.state);
-                self.expected_token_impl(&mut extra_state_stack, stack_len, terms, nonterms);
+                self.expected_token_impl(&mut extra_state_stack, stack_len, 0, terms, nonterms);
             }
         }
     }
@@ -454,6 +467,14 @@ impl<
                 self.data_stack.truncate(self.data_stack.len() - pop_count);
                 self.state_stack
                     .truncate(self.state_stack.len() - pop_count);
+                // Chain states have no `ERROR` transition or reductions, so panic unwinding
+                // always pops strictly past any active chain before `error_plan` can succeed.
+                self.sub_offset = 0;
+                debug_assert!(
+                    !self.tables.is_chain_state(self.state()),
+                    "panic-mode unwind stopped on chain state {}",
+                    self.state()
+                );
 
                 #[cfg(feature = "tree")]
                 {
@@ -560,12 +581,18 @@ impl<
         let mut extra_state_stack = self.feed_extra_state_stack.borrow_mut();
         extra_state_stack.clear();
 
-        self.plan_feed_with_extra_stack(stack_len, class, &mut extra_state_stack)
+        let pop_count = self.state_stack.len() - stack_len;
+        let sim_offset = self
+            .sub_offset
+            .saturating_sub(pop_count.min(u16::MAX as usize) as u16);
+
+        self.plan_feed_with_extra_stack(stack_len, sim_offset, class, &mut extra_state_stack)
     }
 
     fn plan_feed_with_extra_stack(
         &self,
         mut stack_len: usize,
+        mut sim_offset: u16,
         class: P::TermClass,
         extra_state_stack: &mut Vec<StateIndex>,
     ) -> Result<FeedPlan<P::NonTerm, StateIndex>, FeedPlanError> {
@@ -577,6 +604,13 @@ impl<
         // `extra_state_stack` so the real parser stack remains untouched.
         let terminal_shift = loop {
             let state = self.simulated_state(&extra_state_stack, stack_len);
+            if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
+                if class.to_usize() == step.expected.to_usize() {
+                    break Some((step.target, step.next_offset));
+                } else {
+                    break None;
+                }
+            }
             let (shift, reduce) = match self.tables.term_action(state, class) {
                 Some(action) => (action.shift(), action.reduce()),
                 None => (None, None),
@@ -616,17 +650,19 @@ impl<
                     next_nonterm_shift,
                 });
                 extra_state_stack.push(next_nonterm_shift.state);
+                sim_offset = 0;
             } else {
-                break shift;
+                break shift.map(|s| (s, 0));
             }
         };
 
         // A feed is grammatically possible only if the simulated reduce chain reaches a terminal
         // shift. Otherwise this is a syntax `NoAction`, not a semantic failure.
         match terminal_shift {
-            Some(terminal_shift) => Ok(FeedPlan {
+            Some((terminal_shift, next_sub_offset)) => Ok(FeedPlan {
                 reductions,
                 terminal_shift,
+                next_sub_offset,
             }),
             None => Err(FeedPlanError {
                 state: self.simulated_state(&extra_state_stack, stack_len),
@@ -704,6 +740,7 @@ impl<
 
         // Commit the terminal shift only after all planned reductions have been replayed.
         self.state_stack.push(plan.terminal_shift.state);
+        self.sub_offset = plan.next_sub_offset;
 
         #[cfg(feature = "tree")]
         self.tree_stack
@@ -814,6 +851,7 @@ where
     fn clone(&self) -> Self {
         Context {
             state_stack: self.state_stack.clone(),
+            sub_offset: self.sub_offset,
             data_stack: self.data_stack.clone(),
             location_stack: self.location_stack.clone(),
             userdata: self.userdata.clone(),
