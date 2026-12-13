@@ -96,20 +96,20 @@ mv "$rustylr_path/scripts/diff/json_new.rs" "$rustylr_path/scripts/diff/json.rs"
 echo "Setting Dense = false, GLR = false (Deterministic)"
 process_and_compare "--layout sparse --glr false" ""
 
-echo "Setting Dense = false, GLR = true (BFS)"
+echo "Setting Dense = false, GLR = true (DFS)"
 process_and_compare "--layout sparse --glr true" ""
 
-echo "Setting Dense = false, GLR = true (DFS)"
-process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_dfs"
+echo "Setting Dense = false, GLR = true (BFS)"
+process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_bfs"
 
 echo "Setting Dense = true, GLR = false (Deterministic)"
 process_and_compare "--layout dense --glr false" ""
 
-echo "Setting Dense = true, GLR = true (BFS)"
+echo "Setting Dense = true, GLR = true (DFS)"
 process_and_compare "--layout dense --glr true" ""
 
-echo "Setting Dense = true, GLR = true (DFS)"
-process_and_compare "--layout dense --glr true" "--cfg rustylr_bootstrap_dfs"
+echo "Setting Dense = true, GLR = true (BFS)"
+process_and_compare "--layout dense --glr true" "--cfg rustylr_bootstrap_bfs"
 
 echo "Normal configuration"
 process_and_compare "" ""

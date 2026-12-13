@@ -155,14 +155,27 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 
 /// Backtracking depth-first GLR parsing context.
 ///
-/// Unlike the breadth-first [`super::Context`], this context advances only one active parse
-/// branch at a time and records choice points as checkpoints whenever a lookahead encounters
-/// multiple valid CFG actions. If the active branch fails on a later token (or is explicitly
-/// discarded via [`Context::discard_branch`]), the context backtracks to the most recent
-/// checkpoint and replays buffered inputs from that point.
+/// Unlike the breadth-first [`super::BfsContext`], this
+/// context advances only one active parse branch at a time and records choice points as checkpoints
+/// whenever a lookahead encounters multiple valid CFG actions. If the active branch fails on a
+/// later token (or is explicitly discarded via [`Context::discard_branch`]), the context backtracks
+/// to the most recent checkpoint and replays buffered inputs from that point.
 ///
-/// When no checkpoint is live, stack segments, user data, and fed tokens are mutated or moved
-/// in place without cloning or buffering inputs.
+/// # Performance Characteristics
+///
+/// On deterministic spans with no live checkpoints, stack segments, `UserData`, and fed tokens are
+/// mutated or moved in place with **zero token buffering and zero cloning**, approaching
+/// deterministic parser performance. The trade-off is that if the active branch fails after a long
+/// ambiguous span, buffered tokens must be replayed from the checkpoint.
+///
+/// # Query Semantics
+///
+/// `&self` query methods ([`Context::can_feed`], [`Context::can_accept`], [`Context::can_panic`],
+/// and [`Context::expected_token`]) simulate unvisited checkpoints across buffered tokens using
+/// **pure CFG transitions only** without replaying `reduce_action`s. Consequently, an unvisited
+/// checkpoint that would be pruned by a semantic error (`Err` or `*shift = false`) on an earlier
+/// buffered token may temporarily still contribute to those query results until replay occurs
+/// during `feed()`/`accept()`.
 pub struct Context<
     P: Parser<Term = Data::Term, NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     Data: SemanticValue,
@@ -2131,7 +2144,7 @@ impl<
     ///
     /// On success, the context is consumed (remaining checkpoints and buffered inputs are freed).
     /// On failure, `NoAction` branches remain reusable and `ReduceAction` branches are consumed,
-    /// matching [`super::Context::accept`].
+    /// matching [`super::BfsContext::accept`].
     pub fn accept(
         &mut self,
     ) -> Result<
@@ -2596,10 +2609,11 @@ impl<
     /// Check if `term` can be fed to the current context according to CFG simulation.
     ///
     /// Note: Like deterministic and BFS GLR `can_feed`, this method performs pure CFG simulation
-    /// without executing reduce actions or panic-mode recovery. In DFS mode, unvisited checkpoints
-    /// are simulated across buffered tokens using CFG transitions only, so semantic pruning
-    /// (`Err` or `*shift = false`) that would happen on an unvisited checkpoint during replay is
-    /// not reflected here.
+    /// without executing reduce actions or panic-mode recovery. Because unvisited DFS checkpoints
+    /// have not replayed earlier buffered tokens yet, they are simulated across buffered tokens
+    /// using pure CFG transitions only; a checkpoint that would fail semantically (`Err` or
+    /// `*shift = false`) on an earlier token may temporarily still make `can_feed` return `true`
+    /// until replay occurs during `feed()`/`accept()`.
     pub fn can_feed(&self, term: &P::Term) -> bool {
         !self.is_consumed() && self.can_feed_class(P::TermClass::from_term(term))
     }
@@ -2701,7 +2715,10 @@ impl<
     /// Get next expected `(terminals, non-terminals)` reachable from the active branch and any
     /// CFG-viable unvisited checkpoints.
     ///
-    /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
+    /// Because unvisited checkpoints have not replayed earlier buffered tokens yet, they are
+    /// simulated using pure CFG transitions only (see [`Context::can_feed`]). Checkpoints that
+    /// would be pruned by a semantic error (`Err` or `*shift = false`) on an earlier token may
+    /// temporarily still contribute expected symbols here until replay occurs.
     pub fn expected_token(&self) -> (BTreeSet<P::TermClass>, BTreeSet<P::NonTerm>)
     where
         P::TermClass: Ord,

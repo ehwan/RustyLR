@@ -70,11 +70,16 @@ impl Grammar {
 
             if self.glr {
                 let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
+                let bfs_ctx_name = format_ident!("{}BfsContext", start_rule_name.value());
+                let ctx_doc = format!("Alias of [`{}`].", dfs_ctx_name);
                 context_structs.extend(quote! {
+                    #[doc = #ctx_doc]
                     #[allow(non_camel_case_types, dead_code)]
-                    pub type #ctx_name = #module_prefix::parser::nondeterministic::Context<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
+                    pub type #ctx_name = #dfs_ctx_name;
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #dfs_ctx_name = #module_prefix::parser::nondeterministic::DfsContext<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
+                    #[allow(non_camel_case_types, dead_code)]
+                    pub type #bfs_ctx_name = #module_prefix::parser::nondeterministic::BfsContext<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
                 });
             } else {
                 context_structs.extend(quote! {

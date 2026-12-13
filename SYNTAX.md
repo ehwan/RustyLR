@@ -185,9 +185,9 @@ RustyLR supports rich regular expression patterns on the right-hand side of prod
 - **`name`** : Matches the terminal or non-terminal symbol `name`.
 - **`[term1 term_start-term_last]`** : Matches any terminal symbol in the specified set.
 - **`[^term1 term_start-term_last]`** : Negated set. Matches any terminal symbol *not* in the specified set.
-- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS GLR mode (`<Start>DfsContext`), `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
-- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS GLR mode, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
-- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In DFS GLR mode, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
+- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In GLR mode (`<Start>Context`), `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
+- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In GLR mode, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
+- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In GLR mode, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
 - **`$sep(P, P_separator, repetition)`** : Matches repetitions of `P` separated by `P_separator`. The `repetition` argument can be `*`, `+`, `*?`, or `+?` (defaults to `*` when omitted). Binds as a `Vec<P>`.
 - **`(P1 P2 | P3)`** : Grouping and alternation. Use explicit parentheses such as `(P*)?` if you want an optional repetition (`Option<Vec<P>>`) rather than a lazy repetition (`P*?`).
 - **`'a'` / `b'a'`** : Character/byte literals (only valid if `%tokentype` is `char` or `u8`).
@@ -294,14 +294,14 @@ When matching regex patterns, the bindings yield the following Rust types:
 - **`$sep(P, Sep, Rep)`** : `Vec<P>`
 
 ### Greedy vs. Lazy Quantifiers in DFS GLR
-When `%glr;` is enabled and parsing with `<Start>DfsContext`, quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
+When `%glr;` is enabled (using the default `<Start>Context` / `<Start>DfsContext`), quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
 - **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
 - **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
 
-In deterministic LR and breadth-first GLR (`<Start>Context`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>Context::accept_all()` still yields all valid parse trees).
+In deterministic LR and breadth-first GLR (`<Start>BfsContext`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>BfsContext::accept_all()` still yields all valid parse trees).
 
 ```rust
-// In DFS GLR mode, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
+// In GLR mode, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
 Comment(Vec<char>) : "/*" body=.*? "*/" { body };
 ```
 
@@ -647,11 +647,11 @@ For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unles
 %glr;
 ```
 
-Enables Generalized LR (GLR) parser generation. With `%glr;` enabled, shift/reduce and reduce/reduce conflicts are not treated as compiler errors. Instead, the parser splits into parallel execution branches at runtime.
+Enables Generalized LR (GLR) parser generation. With `%glr;` enabled, shift/reduce and reduce/reduce conflicts are not treated as compiler errors. Instead, the parser explores alternative branches at runtime.
 
-When a GLR parser splits, it also clones the current user data for each branch. Each active branch owns and mutates its own `UserData`, and `accept_all()` returns the final user data for every successful branch.
+By default, `%glr;` generates `<Start>Context` as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), which uses **depth-first backtracking**: it advances one active branch at a time, creates lazy checkpoints at conflict points (cloning branch-local `UserData`), replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. On deterministic spans without live checkpoints it performs zero token buffering and zero `UserData`/stack cloning (approaching deterministic parser performance), while failing after a long ambiguous span replays buffered tokens from the checkpoint. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints across buffered tokens using pure CFG transitions without running reduce actions, so unvisited checkpoints that would fail semantically on an earlier buffered token may temporarily still appear in those queries until replayed.
 
-In addition to the breadth-first `<Start>Context`, `%glr;` also generates a depth-first backtracking `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`) sharing the same parsing tables. `<Start>DfsContext` advances one active branch at a time, creates checkpoints at conflict points, replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints using pure CFG transitions without running reduce actions.
+For cases where all ambiguous parse trees are needed simultaneously, `%glr;` also generates an optional breadth-first `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the same parsing tables, with `accept_all()` and `FeedSuccess::errors`.
 
 For the full GLR guide, see [GLR.md](GLR.md).
 

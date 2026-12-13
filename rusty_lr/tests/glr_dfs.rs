@@ -33,7 +33,7 @@ mod ambiguous_expr_and_discard_branch {
         let input = "1+2*3+4";
 
         // Collect all BFS results as reference.
-        let mut bfs = EContext::new(Vec::new());
+        let mut bfs = EBfsContext::new(Vec::new());
         for ch in input.chars() {
             bfs.feed(ch).unwrap();
         }
@@ -427,8 +427,8 @@ mod dynamic_precedence_and_semantic_pruning {
     #[test]
     fn dynamic_precedence_matches_bfs_exactly() {
         for input in ["1+2*3+4", "2*3+4*5", "1+2+3*4*5+6"] {
-            let mut bfs = EContext::new(Vec::new());
-            let mut dfs = EDfsContext::new(Vec::new());
+            let mut bfs = EBfsContext::new(Vec::new());
+            let mut dfs = EContext::new(Vec::new());
 
             for ch in input.chars() {
                 bfs.feed(ch).unwrap();
@@ -466,7 +466,7 @@ mod error_and_reuse_bfs_parity {
 
     #[test]
     fn no_action_failure_reports_all_branches_and_restores_both_for_future_feed() {
-        let mut bfs = SContext::new("init");
+        let mut bfs = SBfsContext::new("init");
         let mut dfs = SDfsContext::new("init");
 
         // Feed 'a': branches into A (expects ')') and B (expects ';').
@@ -515,7 +515,7 @@ mod error_and_reuse_bfs_parity {
 
         #[test]
         fn failed_feed_restores_all_no_action_branches_at_k_so_second_branch_succeeds_next() {
-            let mut bfs = SContext::new("init");
+            let mut bfs = SBfsContext::new("init");
             let mut dfs = SDfsContext::new("init");
 
             for ch in ['a', 'b'] {
@@ -604,7 +604,7 @@ mod error_and_reuse_bfs_parity {
 
         #[test]
         fn mixed_reduce_error_consumes_only_failed_branch_and_keeps_no_action_branch_alive() {
-            let mut bfs = SContext::new("init");
+            let mut bfs = SBfsContext::new("init");
             let mut dfs = SDfsContext::new("init");
 
             for ch in ['a', 'b'] {
@@ -675,7 +675,7 @@ mod error_and_reuse_bfs_parity {
 
         #[test]
         fn all_reduce_action_failures_consume_context_matching_bfs() {
-            let mut bfs = SContext::new("init");
+            let mut bfs = SBfsContext::new("init");
             let mut dfs = SDfsContext::new("init");
 
             for ch in ['a', 'b'] {
@@ -723,7 +723,7 @@ mod panic_mode_recovery {
 
         #[test]
         fn dfs_recovery_feeds_sync_token_through_reduce_chain_matching_bfs() {
-            let mut bfs = SContext::new(Vec::new());
+            let mut bfs = SBfsContext::new(Vec::new());
             let mut dfs = SDfsContext::new(Vec::new());
 
             bfs.feed_location('s', 0..1).unwrap();
@@ -767,7 +767,7 @@ mod panic_mode_recovery {
 
         #[test]
         fn lazy_panic_recovery_backtracks_to_second_recovery_candidate_matching_bfs() {
-            let mut bfs = SContext::new(Vec::new());
+            let mut bfs = SBfsContext::new(Vec::new());
             let mut dfs = SDfsContext::new(Vec::new());
 
             let tokens = [
@@ -814,7 +814,7 @@ mod panic_mode_recovery {
 
         #[test]
         fn semantic_failure_does_not_trigger_panic_mode_matching_bfs() {
-            let mut bfs = SContext::with_default_userdata();
+            let mut bfs = SBfsContext::with_default_userdata();
             let mut dfs = SDfsContext::with_default_userdata();
 
             bfs.feed('a').unwrap();
@@ -863,7 +863,7 @@ mod queries_can_feed_and_expected_token {
 
     #[test]
     fn can_feed_can_accept_and_expected_token_cover_unvisited_checkpoints_without_side_effects() {
-        let mut bfs = SContext::new(0);
+        let mut bfs = SBfsContext::new(0);
         let mut dfs = SDfsContext::new(0);
 
         for ch in ['a', 'b'] {
@@ -1021,7 +1021,7 @@ mod nested_checkpoints_and_shift_allowed_or {
 
         #[test]
         fn shift_remains_allowed_when_any_sibling_reduction_allows_shift_matching_bfs() {
-            let mut bfs = SContext::new(Vec::new());
+            let mut bfs = SBfsContext::new(Vec::new());
             let mut dfs = SDfsContext::new(Vec::new());
 
             for ch in ['a', 'b', 'z'] {
@@ -1056,7 +1056,7 @@ mod nested_checkpoints_and_shift_allowed_or {
 
         #[test]
         fn can_panic_checks_unvisited_checkpoints_matching_bfs() {
-            let mut bfs = SContext::with_default_userdata();
+            let mut bfs = SBfsContext::with_default_userdata();
             let mut dfs = SDfsContext::with_default_userdata();
 
             for ch in ['a', 'b'] {
@@ -1085,7 +1085,24 @@ mod multiple_start_symbols_and_traits {
 
     #[test]
     fn emits_dfs_context_for_every_start_symbol_with_debug_and_clone() {
-        let mut c1 = FirstDfsContext::with_default_userdata();
+        assert_eq!(
+            std::any::TypeId::of::<FirstContext>(),
+            std::any::TypeId::of::<FirstDfsContext>()
+        );
+        assert_eq!(
+            std::any::TypeId::of::<SecondContext>(),
+            std::any::TypeId::of::<SecondDfsContext>()
+        );
+
+        let mut bfs1 = FirstBfsContext::with_default_userdata();
+        bfs1.feed('a').unwrap();
+        assert_eq!(bfs1.accept().unwrap().0, "first");
+
+        let mut bfs2 = SecondBfsContext::with_default_userdata();
+        bfs2.feed('b').unwrap();
+        assert_eq!(bfs2.accept().unwrap().0, "second");
+
+        let mut c1: FirstDfsContext = FirstContext::with_default_userdata();
         let mut c1_clone = c1.clone();
         c1.feed('a').unwrap();
         let dbg_active = format!("{:?}", c1);
@@ -1097,7 +1114,7 @@ mod multiple_start_symbols_and_traits {
         c1_clone.feed('a').unwrap();
         assert_eq!(c1_clone.accept().unwrap().0, "first");
 
-        let mut c2 = SecondDfsContext::with_default_userdata();
+        let mut c2: SecondDfsContext = SecondContext::with_default_userdata();
         c2.feed('b').unwrap();
         assert_eq!(c2.accept().unwrap().0, "second");
     }
@@ -1129,10 +1146,10 @@ mod greedy_and_lazy_quantifiers {
         fn star_lazy_vs_greedy_and_bfs_equivalence() {
             let input = "/* a * b */ c /* d */";
 
-            let mut lazy_dfs = LazyCommentDfsContext::with_default_userdata();
-            let mut greedy_dfs = GreedyCommentDfsContext::with_default_userdata();
-            let mut lazy_bfs = LazyCommentContext::with_default_userdata();
-            let mut greedy_bfs = GreedyCommentContext::with_default_userdata();
+            let mut lazy_dfs = LazyCommentContext::with_default_userdata();
+            let mut greedy_dfs = GreedyCommentContext::with_default_userdata();
+            let mut lazy_bfs = LazyCommentBfsContext::with_default_userdata();
+            let mut greedy_bfs = GreedyCommentBfsContext::with_default_userdata();
 
             for ch in input.chars() {
                 lazy_dfs.feed(ch).unwrap();
@@ -1454,7 +1471,7 @@ mod greedy_and_lazy_quantifiers {
             #[test]
             fn shift_first_backtracks_on_reduce_error_and_preserves_queries() {
                 let mut dfs = SDfsContext::new(Vec::new());
-                let mut bfs = SContext::new(Vec::new());
+                let mut bfs = SBfsContext::new(Vec::new());
 
                 for ch in "aaaa".chars() {
                     dfs.feed(ch).unwrap();
@@ -1501,7 +1518,7 @@ mod greedy_and_lazy_quantifiers {
             #[test]
             fn shift_first_panic_recovery_and_can_panic_match_bfs() {
                 let mut dfs = SDfsContext::with_default_userdata();
-                let mut bfs = SContext::with_default_userdata();
+                let mut bfs = SBfsContext::with_default_userdata();
 
                 // Feed "aaa" (greedy shifts all 'a's), then invalid 'x' triggers panic recovery
                 // across the live ShiftFirst checkpoints, absorbing 'x' until ';'.
