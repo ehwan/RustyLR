@@ -97,6 +97,249 @@ fn test_parse_complex_grammar_directives_glr() {
 }
 
 #[test]
+fn test_shift_reduce_order_preservation_and_emit() {
+    use rusty_lr_core::production::ShiftReduceOrder;
+
+    let input = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : Rep 'a' | Unit;
+        Rep : 'a' | 'a' Rep;
+        Unit : 'b';
+    };
+
+    let grammar_args = Grammar::parse_args(input).expect("Failed to parse grammar");
+    let mut grammar = Grammar::from_grammar_args(grammar_args).expect("Failed to build grammar");
+
+    // Mark `Rep -> 'a'` as ShiftFirst and `Unit -> 'b'` as ReduceFirst (explicit order should
+    // prevent unit-production elimination during optimize()).
+    let rep_idx = *grammar.nonterminals_index.get("Rep").unwrap();
+    grammar.nonterminals[rep_idx].rules[0].shift_reduce_order = Some(ShiftReduceOrder::ShiftFirst);
+    let unit_idx = *grammar.nonterminals_index.get("Unit").unwrap();
+    grammar.nonterminals[unit_idx].rules[0].shift_reduce_order =
+        Some(ShiftReduceOrder::ReduceFirst);
+
+    grammar.optimize(10);
+    // Unit rule must be preserved because it carries an explicit shift_reduce_order.
+    assert!(grammar.nonterminals_index.contains_key("Unit"));
+
+    grammar.builder = grammar.create_builder().expect("Failed to create builder");
+    let _collector = grammar.build_grammar();
+
+    // Verify at least one state has `shift_first_terms` populated on the `'a'` conflict.
+    let a_term = *grammar
+        .terminals_index
+        .get(&TerminalName::CharRange('a', 'a'))
+        .unwrap();
+    let a_class = grammar.terminal_class_id[a_term];
+    let a_sym = TerminalSymbol::Terminal(a_class);
+    assert!(
+        grammar
+            .states
+            .iter()
+            .any(|s| s.shift_first_terms.binary_search(&a_sym).is_ok()),
+        "expected shift_first_terms to contain 'a'"
+    );
+
+    // Emit code and verify the packed shift_first bit (bit 31 -> 2147483648 + a_class) appears in REDUCE_DATA
+    // and the generated decoder reads `shift_first_terms`.
+    let emitted = grammar.emit_compiletime().to_string();
+    let expected_packed = ((a_class as u32) | (1u32 << 31)).to_string();
+    assert!(
+        emitted.contains(&expected_packed),
+        "expected emitted REDUCE_DATA to contain packed shift-first entry {expected_packed}"
+    );
+    assert!(emitted.contains("shift_first_terms"));
+}
+
+#[test]
+fn test_parse_lazy_quantifiers_and_parenthesized_optional_star() {
+    let input = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?) $sep('e', ',', +?) ('f'*)?;
+    };
+
+    let grammar_args = Grammar::parse_args(input).expect("Failed to parse lazy quantifiers");
+    assert!(grammar_args.error_recovered.is_empty());
+    let tokens = &grammar_args.rules[0].rule_lines[0].tokens;
+    assert_eq!(tokens.len(), 6);
+    assert!(matches!(tokens[0].1, PatternArgs::Star { lazy: true, .. }));
+    assert!(matches!(tokens[1].1, PatternArgs::Plus { lazy: true, .. }));
+    assert!(matches!(
+        tokens[2].1,
+        PatternArgs::Question { lazy: true, .. }
+    ));
+    assert!(matches!(
+        tokens[3].1,
+        PatternArgs::Sep {
+            at_least_one: false,
+            lazy: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        tokens[4].1,
+        PatternArgs::Sep {
+            at_least_one: true,
+            lazy: true,
+            ..
+        }
+    ));
+    // Explicit `('f'*)?` remains an optional around a greedy star group.
+    assert!(matches!(
+        tokens[5].1,
+        PatternArgs::Question { lazy: false, .. }
+    ));
+}
+
+#[test]
+fn test_lazy_quantifier_without_glr_warning_and_allow() {
+    // 1. Without %glr;, lazy quantifiers (including nested forms and $sep) emit warnings
+    //    with accurate spans, while greedy/parenthesized forms do not.
+    let input_det = quote! {
+        %tokentype char;
+        %start S;
+
+        S : A B C;
+        A : ('a'*? 'b')+? ';' 'c'*?!;
+        B : 'd'?? ';' $sep('e'*?, ',', *?) ';' $sep('f', ',', +?);
+        C : ('g'+)? ';' 'h'*??;
+    };
+    let args = Grammar::parse_args(input_det).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    let lazy_warnings: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter_map(|w| match w {
+            Warning::LazyQuantifierWithoutGlr {
+                nonterm_name,
+                location,
+                pattern,
+            } => Some((
+                w,
+                nonterm_name.value().as_str(),
+                *location,
+                pattern.as_str(),
+            )),
+            _ => None,
+        })
+        .collect();
+    // Expected 8 lazy quantifiers:
+    // A: ('a'*? 'b')+?, 'a'*?, 'c'*?
+    // B: 'd'??, $sep('e'*?, ',', *?), 'e'*?, $sep('f', ',', +?)
+    // C: 'h'*?  (note: `('g'+)?` and the outer `?` of `'h'*??` are greedy and must NOT warn)
+    assert_eq!(lazy_warnings.len(), 8);
+    assert!(
+        lazy_warnings
+            .iter()
+            .all(|(w, _, _, _)| !grammar.is_warning_allowed(w))
+    );
+    assert!(
+        lazy_warnings
+            .iter()
+            .all(|(_, _, loc, _)| grammar.span_manager.get_byterange(loc).is_some())
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "A")
+            .count(),
+        3
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "B")
+            .count(),
+        4
+    );
+    assert_eq!(
+        lazy_warnings
+            .iter()
+            .filter(|(_, nt, _, _)| *nt == "C")
+            .count(),
+        1
+    );
+
+    // 2. Targeted `%allow lazy_quantifier_without_glr(A);` suppresses A's nested warnings only.
+    let input_targeted = quote! {
+        %allow lazy_quantifier_without_glr(A);
+        %tokentype char;
+        %start S;
+
+        S : A B;
+        A : ('a'*? 'b')+? ';';
+        B : $sep('b', ',', +?);
+    };
+    let args = Grammar::parse_args(input_targeted).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    let a_warns: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter(|w| {
+            matches!(
+                w,
+                Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "A"
+            )
+        })
+        .collect();
+    let b_warns: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter(|w| {
+            matches!(
+                w,
+                Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } if nonterm_name.value() == "B"
+            )
+        })
+        .collect();
+    assert_eq!(a_warns.len(), 2);
+    assert_eq!(b_warns.len(), 1);
+    assert!(a_warns.iter().all(|w| grammar.is_warning_allowed(w)));
+    assert!(b_warns.iter().all(|w| !grammar.is_warning_allowed(w)));
+
+    // 3. Global `%allow lazy_quantifier_without_glr;` suppresses all occurrences.
+    let input_global = quote! {
+        %allow lazy_quantifier_without_glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? ';' $sep('b', ',', *?);
+    };
+    let args = Grammar::parse_args(input_global).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    assert!(
+        grammar
+            .warnings
+            .iter()
+            .filter(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+            .all(|w| grammar.is_warning_allowed(w))
+    );
+
+    // 4. With `%glr;`, no `lazy_quantifier_without_glr` warnings are emitted.
+    let input_glr = quote! {
+        %glr;
+        %tokentype char;
+        %start S;
+
+        S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?);
+    };
+    let args = Grammar::parse_args(input_glr).unwrap();
+    let grammar = Grammar::from_grammar_args(args).unwrap();
+    assert!(
+        !grammar
+            .warnings
+            .iter()
+            .any(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
+    );
+}
+
+#[test]
 fn test_parse_complex_grammar_rules() {
     let input = quote! {
         %tokentype char;

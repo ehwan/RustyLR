@@ -45,6 +45,7 @@ pub(crate) const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "unused_terminals",
+    "lazy_quantifier_without_glr",
     "terminals_merged",
     "redundant_rule_removed",
     "unit_production_eliminated",
@@ -409,6 +410,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "unused_nonterm_data"
+        | "lazy_quantifier_without_glr"
         | "unit_production_eliminated"
         | "redundant_rule_removed"
         | "reduce_reduce_conflict_resolved" => AllowTargetKind::NonTerminal,
@@ -1062,9 +1064,15 @@ fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
             .span_manager
             .get_byterange(&ident.location())
             .map_or(0, |range| range.end),
-        PatternArgs::Plus { base, op_location }
-        | PatternArgs::Star { base, op_location }
-        | PatternArgs::Question { base, op_location }
+        PatternArgs::Plus {
+            base, op_location, ..
+        }
+        | PatternArgs::Star {
+            base, op_location, ..
+        }
+        | PatternArgs::Question {
+            base, op_location, ..
+        }
         | PatternArgs::Exclamation { base, op_location } => pattern_end(args, base).max(
             args.span_manager
                 .get_byterange(op_location)
@@ -1391,7 +1399,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Reserved terminal used for panic-mode error recovery.\n\nExample:\n\n```rustylr\nBlock : lbrace error rbrace {{ recover() }};\n```\n\n[Panic-mode error recovery]({SYNTAX_URL}#panic-mode-error-recovery)"
         ),
         "$sep" => format!(
-            "Pattern helper for separated repetition.\n\nExample:\n\n```rustylr\nList : $sep(Item, comma, +) {{ Item }};\n```\n\n[Patterns]({SYNTAX_URL}#patterns)"
+            "Pattern helper for separated repetition (`*`, `+`, `*?`, `+?`).\n\nExample:\n\n```rustylr\nList : $sep(Item, comma, +) {{ Item }};\n```\n\n[Patterns]({SYNTAX_URL}#patterns)"
         ),
         "data" => format!(
             "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"

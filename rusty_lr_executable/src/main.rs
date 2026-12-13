@@ -118,6 +118,11 @@ fn main() {
             if !state.reduce_map.is_empty() {
                 println!("Reduce on Terminals: {{");
                 for (term, rules) in &state.reduce_map {
+                    let shift_first_tag = if state.shift_first_terms.binary_search(term).is_ok() {
+                        " [shift-first]"
+                    } else {
+                        ""
+                    };
                     let term = term_class_map(*term);
                     let preline = format!("    {term:>4} => {{ ");
                     let mut rules = rules
@@ -134,7 +139,7 @@ fn main() {
                         *r = format!("\n{}{}", " ".repeat(preline.len()), r);
                     }
 
-                    println!("{}{} }}", preline, rules.join(""));
+                    println!("{}{} }}{shift_first_tag}", preline, rules.join(""));
                 }
                 println!("}}");
             }

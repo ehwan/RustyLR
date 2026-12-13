@@ -592,7 +592,9 @@ impl Grammar {
                     "Terminal class index {} exceeds 15-bit limit (32768)",
                     term_idx
                 );
-                reduce_data.push(term_idx as u32);
+                let shift_first = state.shift_first_terms.binary_search(term).is_ok();
+                let term_val = (term_idx as u32) | ((shift_first as u32) << 31);
+                reduce_data.push(term_val);
                 reduce_data.push(rules.len() as u32);
                 for &rule in rules {
                     assert!(
@@ -676,7 +678,7 @@ impl Grammar {
                         // Serialized table row properties:
                         // - SHIFT_TERM_DATA & SHIFT_NONTERM_DATA: Packed transitions (push << 31) | (state_idx << 15) | (symbol_idx)
                         // - SHIFT_TERM_OFFSETS & SHIFT_NONTERM_OFFSETS: Boundaries separating transitions for each state
-                        // - REDUCE_DATA: Variable-length reduce map encoding (term_class, len, rules...)
+                        // - REDUCE_DATA: Variable-length reduce map encoding ((shift_first << 31) | term_class, len, rules...)
                         // - REDUCE_OFFSETS: Boundaries separating reduce maps for each state
                         static SHIFT_TERM_DATA: &[u32] = &[ #(#shift_term_data),* ];
                         static SHIFT_TERM_OFFSETS: &[u32] = &[ #(#shift_term_offsets),* ];
@@ -727,10 +729,14 @@ impl Grammar {
                             let reduce_start = REDUCE_OFFSETS[i] as usize;
                             let reduce_end = REDUCE_OFFSETS[i + 1] as usize;
                             let mut reduce_map = Vec::new();
+                            let mut shift_first_terms = Vec::new();
                             let mut idx = reduce_start;
                             while idx < reduce_end {
                                 let term_val = REDUCE_DATA[idx];
-                                let term_class = #termclass_typename::from_usize(term_val as usize);
+                                let term_class = #termclass_typename::from_usize((term_val & 0x7fff) as usize);
+                                if (term_val >> 31) != 0 {
+                                    shift_first_terms.push(term_class);
+                                }
                                 let len = REDUCE_DATA[idx + 1] as usize;
                                 let mut rules = Vec::with_capacity(len);
                                 for r_idx in 0..len {
@@ -744,6 +750,7 @@ impl Grammar {
                                 shift_goto_map_term,
                                 shift_goto_map_nonterm,
                                 reduce_map,
+                                shift_first_terms,
                                 ruleset: Vec::new(),
                             };
                             state_rows.push(intermediate);

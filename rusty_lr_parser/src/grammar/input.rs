@@ -1005,6 +1005,77 @@ impl Grammar {
         // pattern map for auto-generated rules
         let mut pattern_map: HashMap<Pattern, PatternToToken> = HashMap::default();
 
+        fn collect_lazy_quantifier_warnings(
+            pattern: &crate::parser::args::PatternArgs,
+            nonterm_name: &Located<String>,
+            warnings: &mut Vec<crate::error::Warning>,
+        ) {
+            use crate::parser::args::PatternArgs;
+            match pattern {
+                PatternArgs::Plus {
+                    base,
+                    lazy,
+                    op_location,
+                }
+                | PatternArgs::Star {
+                    base,
+                    lazy,
+                    op_location,
+                }
+                | PatternArgs::Question {
+                    base,
+                    lazy,
+                    op_location,
+                } => {
+                    if *lazy {
+                        warnings.push(crate::error::Warning::LazyQuantifierWithoutGlr {
+                            nonterm_name: nonterm_name.clone(),
+                            location: *op_location,
+                            pattern: pattern.to_string(),
+                        });
+                    }
+                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
+                }
+                PatternArgs::Exclamation { base, .. } => {
+                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
+                }
+                PatternArgs::Group { alternatives, .. } => {
+                    for alt in alternatives {
+                        for item in alt {
+                            collect_lazy_quantifier_warnings(item, nonterm_name, warnings);
+                        }
+                    }
+                }
+                PatternArgs::Minus { base, exclude } => {
+                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
+                    collect_lazy_quantifier_warnings(exclude, nonterm_name, warnings);
+                }
+                PatternArgs::Sep {
+                    base,
+                    delimiter,
+                    lazy,
+                    location,
+                    ..
+                } => {
+                    if *lazy {
+                        warnings.push(crate::error::Warning::LazyQuantifierWithoutGlr {
+                            nonterm_name: nonterm_name.clone(),
+                            location: *location,
+                            pattern: pattern.to_string(),
+                        });
+                    }
+                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
+                    collect_lazy_quantifier_warnings(delimiter, nonterm_name, warnings);
+                }
+                PatternArgs::Ident(_)
+                | PatternArgs::TerminalSet(_)
+                | PatternArgs::Byte(_)
+                | PatternArgs::ByteString(_)
+                | PatternArgs::Char(_)
+                | PatternArgs::String(_) => {}
+            }
+        }
+
         // insert production rules & auto-generated rules from regex pattern
         for (rule_idx, rules) in grammar_args.rules.into_iter().enumerate() {
             let mut rule_lines = Vec::new();
@@ -1012,6 +1083,13 @@ impl Grammar {
                 let mut tokens = Vec::with_capacity(rule.tokens.len());
                 let mut patterns = Vec::with_capacity(rule.tokens.len());
                 for (mapto, pattern) in std::mem::take(&mut rule.tokens) {
+                    if !grammar.glr {
+                        collect_lazy_quantifier_warnings(
+                            &pattern,
+                            &rules.name,
+                            &mut grammar.warnings,
+                        );
+                    }
                     let location = pattern.location();
                     let pattern = pattern.into_pattern(&mut grammar, false)?;
                     let pattern_rule =
@@ -1450,6 +1528,7 @@ impl Grammar {
                     separator_location: rule.separator_location,
                     prec,
                     dprec,
+                    shift_reduce_order: None,
                     is_used: true,
                 });
             }
@@ -1507,6 +1586,7 @@ impl Grammar {
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
+                    shift_reduce_order: None,
                     is_used: true,
                 };
                 augmented_rules.push(rule);
@@ -1580,6 +1660,7 @@ impl Grammar {
             "unused_nonterm_data",
             "nonterm_unproductive",
             "unused_terminals",
+            "lazy_quantifier_without_glr",
             "terminals_merged",
             "redundant_rule_removed",
             "unit_production_eliminated",

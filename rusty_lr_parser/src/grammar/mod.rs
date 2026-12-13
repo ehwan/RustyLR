@@ -191,13 +191,14 @@ impl Grammar {
                     .map(|token_mapped| token_mapped.symbol)
                     .collect();
 
-                grammar.add_rule(
+                grammar.add_rule_with_shift_reduce_order(
                     nonterm_id,
                     tokens,
                     rule.prec
                         .map(Located::into_value)
                         .unwrap_or(Precedence::None),
                     rule.dprec.map_or(0, Located::into_value),
+                    rule.shift_reduce_order,
                 );
             }
         }

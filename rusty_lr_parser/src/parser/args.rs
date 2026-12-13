@@ -279,14 +279,20 @@ pub enum PatternArgs {
     /// location of punctuation('+', '*', ...) after the pattern
     Plus {
         base: Box<PatternArgs>,
+        /// if true, lazy (`P+?`, reduce-first in DFS GLR); otherwise greedy (`P+`, shift-first in DFS GLR)
+        lazy: bool,
         op_location: Location,
     },
     Star {
         base: Box<PatternArgs>,
+        /// if true, lazy (`P*?`, reduce-first in DFS GLR); otherwise greedy (`P*`, shift-first in DFS GLR)
+        lazy: bool,
         op_location: Location,
     },
     Question {
         base: Box<PatternArgs>,
+        /// if true, lazy (`P??`, reduce-first in DFS GLR); otherwise greedy (`P?`, shift-first in DFS GLR)
+        lazy: bool,
         op_location: Location,
     },
     Exclamation {
@@ -326,6 +332,8 @@ pub enum PatternArgs {
         delimiter: Box<PatternArgs>,
         /// if true, use '+' (at least one); otherwise '*' (zero or more)
         at_least_one: bool,
+        /// if true, lazy (`+?` or `*?`, reduce-first in DFS GLR); otherwise greedy (`+` or `*`, shift-first in DFS GLR)
+        lazy: bool,
         /// location of the whole $sep(...)
         location: Location,
     },
@@ -335,9 +343,15 @@ impl std::fmt::Display for PatternArgs {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             PatternArgs::Ident(ident) => write!(f, "{}", ident),
-            PatternArgs::Plus { base, .. } => write!(f, "{}+", base),
-            PatternArgs::Star { base, .. } => write!(f, "{}*", base),
-            PatternArgs::Question { base, .. } => write!(f, "{}?", base),
+            PatternArgs::Plus { base, lazy, .. } => {
+                write!(f, "{}+{}", base, if *lazy { "?" } else { "" })
+            }
+            PatternArgs::Star { base, lazy, .. } => {
+                write!(f, "{}*{}", base, if *lazy { "?" } else { "" })
+            }
+            PatternArgs::Question { base, lazy, .. } => {
+                write!(f, "{}?{}", base, if *lazy { "?" } else { "" })
+            }
             PatternArgs::Exclamation { base, .. } => write!(f, "{}", base),
             PatternArgs::TerminalSet(terminal_set) => write!(f, "{}", terminal_set),
             PatternArgs::Group { alternatives, .. } => {
@@ -374,12 +388,14 @@ impl std::fmt::Display for PatternArgs {
                 base,
                 delimiter,
                 at_least_one,
+                lazy,
                 ..
             } => {
                 write!(
                     f,
-                    "$sep({base}, {delimiter}, {})",
-                    if *at_least_one { '+' } else { '*' }
+                    "$sep({base}, {delimiter}, {}{})",
+                    if *at_least_one { '+' } else { '*' },
+                    if *lazy { "?" } else { "" }
                 )
             }
         }
@@ -413,22 +429,25 @@ impl PatternArgs {
                     Ok(pattern)
                 }
             }
-            PatternArgs::Plus { base, .. } => Ok(Pattern {
-                internal: PatternInternal::Plus(Box::new(
-                    base.into_pattern(grammar, put_exclamation)?,
-                )),
+            PatternArgs::Plus { base, lazy, .. } => Ok(Pattern {
+                internal: PatternInternal::Plus(
+                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    lazy,
+                ),
                 pretty_name,
             }),
-            PatternArgs::Star { base, .. } => Ok(Pattern {
-                internal: PatternInternal::Star(Box::new(
-                    base.into_pattern(grammar, put_exclamation)?,
-                )),
+            PatternArgs::Star { base, lazy, .. } => Ok(Pattern {
+                internal: PatternInternal::Star(
+                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    lazy,
+                ),
                 pretty_name,
             }),
-            PatternArgs::Question { base, .. } => Ok(Pattern {
-                internal: PatternInternal::Question(Box::new(
-                    base.into_pattern(grammar, put_exclamation)?,
-                )),
+            PatternArgs::Question { base, lazy, .. } => Ok(Pattern {
+                internal: PatternInternal::Question(
+                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    lazy,
+                ),
                 pretty_name,
             }),
             PatternArgs::Exclamation { base, .. } => base.into_pattern(grammar, true),
@@ -557,6 +576,7 @@ impl PatternArgs {
                 base,
                 delimiter,
                 at_least_one,
+                lazy,
                 ..
             } => {
                 let base = base.into_pattern(grammar, put_exclamation)?;
@@ -566,6 +586,7 @@ impl PatternArgs {
                         Box::new(base),
                         Box::new(delimiter),
                         at_least_one,
+                        lazy,
                     ),
                     pretty_name: pretty_name.clone(),
                 };
@@ -652,14 +673,17 @@ impl PatternArgs {
             PatternArgs::Plus {
                 base,
                 op_location: op_span,
+                ..
             } => base.location().merge(op_span),
             PatternArgs::Star {
                 base,
                 op_location: op_span,
+                ..
             } => base.location().merge(op_span),
             PatternArgs::Question {
                 base,
                 op_location: op_span,
+                ..
             } => base.location().merge(op_span),
             PatternArgs::Exclamation {
                 base,

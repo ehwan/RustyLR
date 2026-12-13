@@ -6,6 +6,19 @@ use std::fmt::Display;
 
 use crate::symbol::Symbol;
 
+/// Preferred exploration order for an unresolved shift/reduce conflict in backtracking DFS parsing.
+///
+/// Unlike operator precedence (`%left`/`%right`), this does not prune any action from the parsing
+/// table; it only chooses whether shifting or reducing is attempted first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShiftReduceOrder {
+    /// Attempt reductions before shifting (default; also preserves `*shift = false` suppression).
+    #[default]
+    ReduceFirst,
+    /// Attempt shifting before reductions.
+    ShiftFirst,
+}
+
 /// For resolving shift/reduce conflict
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Associativity {

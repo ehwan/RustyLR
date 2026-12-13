@@ -318,6 +318,7 @@ TerminalSet(TerminalSet)
     ;
 
 %left minus;
+%left quantifier_reduce;
 %left star plus question exclamation;
 %precedence empty_action;
 %precedence error;
@@ -328,17 +329,26 @@ Pattern(PatternArgs): ident {
     };
     PatternArgs::Ident( Located::new(ident.to_string(), @ident) )
 }
-| Pattern plus {
+| Pattern plus %prec quantifier_reduce {
     let Lexed::Plus(plus) = plus else {
         unreachable!( "Pattern-Plus" );
     };
-    PatternArgs::Plus { base: Box::new(Pattern), op_location: @plus }
+    PatternArgs::Plus { base: Box::new(Pattern), lazy: false, op_location: @plus }
 }
-| Pattern star {
-    PatternArgs::Star { base: Box::new(Pattern), op_location: @star }
+| Pattern plus question {
+    PatternArgs::Plus { base: Box::new(Pattern), lazy: true, op_location: @plus.merge(&@question) }
 }
-| Pattern question {
-    PatternArgs::Question { base: Box::new(Pattern), op_location: @question }
+| Pattern star %prec quantifier_reduce {
+    PatternArgs::Star { base: Box::new(Pattern), lazy: false, op_location: @star }
+}
+| Pattern star question {
+    PatternArgs::Star { base: Box::new(Pattern), lazy: true, op_location: @star.merge(&@question) }
+}
+| Pattern question %prec quantifier_reduce {
+    PatternArgs::Question { base: Box::new(Pattern), lazy: false, op_location: @question }
+}
+| Pattern q1=question q2=question {
+    PatternArgs::Question { base: Box::new(Pattern), lazy: true, op_location: @q1.merge(&@q2) }
 }
 | Pattern exclamation {
     PatternArgs::Exclamation { base: Box::new(Pattern), op_location: @exclamation }
@@ -399,10 +409,11 @@ Pattern(PatternArgs): ident {
         base: Box::new(base),
         delimiter: Box::new(del),
         at_least_one: false, // default is '*'
+        lazy: false,
         location: *@$
     }
 }
-| dollar ident lparen base=Pattern comma del=Pattern comma plus rparen {
+| dollar ident lparen base=Pattern comma del=Pattern comma plus question? rparen {
     let $ident = ident else {
         unreachable!( "Pattern-Sep-Ident" );
     };
@@ -417,10 +428,11 @@ Pattern(PatternArgs): ident {
         base: Box::new(base),
         delimiter: Box::new(del),
         at_least_one: true,
+        lazy: question.is_some(),
         location: *@$
     }
 }
-| dollar ident lparen base=Pattern comma del=Pattern comma star rparen {
+| dollar ident lparen base=Pattern comma del=Pattern comma star question? rparen {
     let $ident = ident else {
         unreachable!( "Pattern-Sep-Ident" );
     };
@@ -435,6 +447,7 @@ Pattern(PatternArgs): ident {
         base: Box::new(base),
         delimiter: Box::new(del),
         at_least_one: false,
+        lazy: question.is_some(),
         location: *@$
     }
 }
@@ -459,6 +472,7 @@ Pattern(PatternArgs): ident {
         base: Box::new(base),
         delimiter: Box::new(del),
         at_least_one: false,
+        lazy: false,
         location: *@$
     }
 }
@@ -474,7 +488,7 @@ Pattern(PatternArgs): ident {
         });
     }
     data.error_recovered.push( RecoveredError {
-        message: "Expected '+' or '*' repetition".to_string(),
+        message: "Expected '+', '+?', '*', or '*?' repetition".to_string(),
         link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
         location: @error
     });
@@ -483,6 +497,7 @@ Pattern(PatternArgs): ident {
         base: Box::new(base),
         delimiter: Box::new(del),
         at_least_one: false,
+        lazy: false,
         location: *@$
     }
 }

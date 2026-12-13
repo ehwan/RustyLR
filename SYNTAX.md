@@ -185,11 +185,11 @@ RustyLR supports rich regular expression patterns on the right-hand side of prod
 - **`name`** : Matches the terminal or non-terminal symbol `name`.
 - **`[term1 term_start-term_last]`** : Matches any terminal symbol in the specified set.
 - **`[^term1 term_start-term_last]`** : Negated set. Matches any terminal symbol *not* in the specified set.
-- **`P*`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`).
-- **`P+`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`).
-- **`P?`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`).
-- **`$sep(P, P_separator, repetition)`** : Matches repetitions of `P` separated by `P_separator`. The `repetition` argument can be `*` (zero or more) or `+` (one or more). Binds as a `Vec<P>`.
-- **`(P1 P2 | P3)`** : Grouping and alternation.
+- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS GLR mode (`<Start>DfsContext`), `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
+- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS GLR mode, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
+- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In DFS GLR mode, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
+- **`$sep(P, P_separator, repetition)`** : Matches repetitions of `P` separated by `P_separator`. The `repetition` argument can be `*`, `+`, `*?`, or `+?` (defaults to `*` when omitted). Binds as a `Vec<P>`.
+- **`(P1 P2 | P3)`** : Grouping and alternation. Use explicit parentheses such as `(P*)?` if you want an optional repetition (`Option<Vec<P>>`) rather than a lazy repetition (`P*?`).
 - **`'a'` / `b'a'`** : Character/byte literals (only valid if `%tokentype` is `char` or `u8`).
 - **`"abcd"` / `b"abcd"`** : String/byte string literals (only valid if `%tokentype` is `char` or `u8`).
 - **`P - TerminalSet`** : Matches pattern `P` but excludes any terminal in the `TerminalSet`.
@@ -288,10 +288,22 @@ GLR parsers also expose advanced reduce-action controls for inspecting lookahead
 
 ### Variable Types for Patterns
 When matching regex patterns, the bindings yield the following Rust types:
-- **`P*`** : `Vec<P>`
-- **`P+`** : `Vec<P>`
-- **`P?`** : `Option<P>`
+- **`P*`** / **`P*?`** : `Vec<P>`
+- **`P+`** / **`P+?`** : `Vec<P>`
+- **`P?`** / **`P??`** : `Option<P>`
 - **`$sep(P, Sep, Rep)`** : `Vec<P>`
+
+### Greedy vs. Lazy Quantifiers in DFS GLR
+When `%glr;` is enabled and parsing with `<Start>DfsContext`, quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
+- **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
+- **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
+
+In deterministic LR and breadth-first GLR (`<Start>Context`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>Context::accept_all()` still yields all valid parse trees).
+
+```rust
+// In DFS GLR mode, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
+Comment(Vec<char>) : "/*" body=.*? "*/" { body };
+```
 
 ### Terminal Sets
 For terminal sets (like `[plus minus]`), no default variable name is generated. You must assign a variable name to capture the token value:
@@ -713,6 +725,7 @@ When a diagnostic is emitted, RustyLR will suggest the exact `%allow <name>(<tar
   - `unused_nonterm_data`: A non-terminal has a data type defined, but that data is never utilized in any reduce actions.
   - `nonterm_unproductive`: A non-terminal is defined but cannot derive any sequence of terminal symbols.
   - `unused_terminals`: Terminals that are defined but never used in any grammar rule.
+  - `lazy_quantifier_without_glr`: A lazy quantifier (`*?`, `+?`, `??`, `$sep(..., *?)`, or `$sep(..., +?)`) is used without `%glr;`, where it has no effect on deterministic LR parsing.
 - **Infos:**
   - `terminals_merged`: Info about terminals being merged into a terminal class.
   - `redundant_rule_removed`: Info about a production rule being optimized out due to terminal class rules merging.

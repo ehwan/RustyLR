@@ -27,6 +27,7 @@ use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ShiftTarget;
 use crate::parser::terminalclass::TerminalClass;
+use crate::production::ShiftReduceOrder;
 
 #[derive(Clone)]
 struct ActiveBranch<UserData> {
@@ -45,8 +46,10 @@ struct BufferedInput<Term, TermClass, Location> {
 enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     /// Choice point created mid-feed for a lookahead terminal at `input_index`.
     ///
-    /// Untried reductions are stored in plan order (`remaining_reduces`) and attempted before
+    /// For `ReduceFirst` conflicts, untried reductions (`remaining_reduces`) are attempted before
     /// `pending_shift` so reduce actions can dynamically suppress shifts via `*shift = false`.
+    /// For `ShiftFirst` conflicts, the shift is executed immediately and `pending_shift` is `None`
+    /// while all reductions are saved in `remaining_reduces`.
     PendingActions {
         remaining_reduces: ArrayVec<usize, MAX_REDUCE_RULES>,
         pending_shift: Option<ShiftTarget<StateIndex>>,
@@ -592,6 +595,74 @@ impl<
         shift_node
     }
 
+    /// Extract the initial DFS action from a freshly computed `GlrFeedPlan` and push a
+    /// `PendingActions` checkpoint whenever multiple alternatives exist.
+    fn enter_fresh_plan_actions(
+        &mut self,
+        plan_id: usize,
+        node: NodeId,
+        userdata: Data::UserData,
+        input_index: usize,
+    ) -> (Data::UserData, StepEntry<StateIndex>)
+    where
+        Data::UserData: Clone,
+    {
+        let plan = self.feed_plan_container.plans[plan_id];
+        let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
+        let mut cur_red = plan.first_reduction;
+        while let Some(rid) = cur_red {
+            let r = self.feed_plan_container.reductions[rid];
+            reduces.push(r.rule_index);
+            cur_red = r.next_sibling;
+        }
+        let shift = plan.shift;
+
+        if reduces.is_empty() {
+            (userdata, StepEntry::ResumeShift(shift.unwrap()))
+        } else if reduces.len() == 1 && shift.is_none() {
+            (userdata, StepEntry::SingleReduction(reduces[0]))
+        } else if let Some(shift_target) = shift
+            && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
+        {
+            let branch_userdata = userdata.clone();
+            self.pool.pin_node(node);
+            self.checkpoints.push(Checkpoint {
+                node,
+                userdata,
+                input_index,
+                kind: CheckpointKind::PendingActions {
+                    remaining_reduces: reduces,
+                    pending_shift: None,
+                    shift_allowed: false,
+                },
+            });
+            (branch_userdata, StepEntry::ResumeShift(shift_target))
+        } else {
+            let first_rule = reduces.remove(0);
+            let branch_userdata = userdata.clone();
+            self.pool.pin_node(node);
+            let cp_idx = self.checkpoints.len();
+            self.checkpoints.push(Checkpoint {
+                node,
+                userdata,
+                input_index,
+                kind: CheckpointKind::PendingActions {
+                    remaining_reduces: reduces,
+                    pending_shift: shift,
+                    shift_allowed: false,
+                },
+            });
+            (
+                branch_userdata,
+                StepEntry::BranchReduction {
+                    rule_index: first_rule,
+                    checkpoint_idx: cp_idx,
+                    has_shift: shift.is_some(),
+                },
+            )
+        }
+    }
+
     /// Run a single-token DFS step starting from `(node, userdata, entry)` using a buffered token
     /// at `input_index`.
     ///
@@ -619,42 +690,8 @@ impl<
                     let Some(plan_id) = self.plan_feed_for_node(node, class) else {
                         return StepOutcome::NoAction(ActiveBranch { node, userdata });
                     };
-                    let plan = self.feed_plan_container.plans[plan_id];
-                    let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-                    let mut cur_red = plan.first_reduction;
-                    while let Some(rid) = cur_red {
-                        let r = self.feed_plan_container.reductions[rid];
-                        reduces.push(r.rule_index);
-                        cur_red = r.next_sibling;
-                    }
-                    let shift = plan.shift;
-
-                    if reduces.is_empty() {
-                        entry = StepEntry::ResumeShift(shift.unwrap());
-                    } else if reduces.len() == 1 && shift.is_none() {
-                        entry = StepEntry::SingleReduction(reduces[0]);
-                    } else {
-                        let first_rule = reduces.remove(0);
-                        let branch_userdata = userdata.clone();
-                        self.pool.pin_node(node);
-                        let cp_idx = self.checkpoints.len();
-                        self.checkpoints.push(Checkpoint {
-                            node,
-                            userdata,
-                            input_index,
-                            kind: CheckpointKind::PendingActions {
-                                remaining_reduces: reduces,
-                                pending_shift: shift,
-                                shift_allowed: false,
-                            },
-                        });
-                        userdata = branch_userdata;
-                        entry = StepEntry::BranchReduction {
-                            rule_index: first_rule,
-                            checkpoint_idx: cp_idx,
-                            has_shift: shift.is_some(),
-                        };
-                    }
+                    (userdata, entry) =
+                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
                 }
                 StepEntry::SingleReduction(rule_index) => {
                     let mut pass = false;
@@ -767,42 +804,8 @@ impl<
                         return StepOutcome::NoAction(ActiveBranch { node, userdata });
                     };
                     *feedable_flag = true;
-                    let plan = self.feed_plan_container.plans[plan_id];
-                    let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-                    let mut cur_red = plan.first_reduction;
-                    while let Some(rid) = cur_red {
-                        let r = self.feed_plan_container.reductions[rid];
-                        reduces.push(r.rule_index);
-                        cur_red = r.next_sibling;
-                    }
-                    let shift = plan.shift;
-
-                    if reduces.is_empty() {
-                        entry = StepEntry::ResumeShift(shift.unwrap());
-                    } else if reduces.len() == 1 && shift.is_none() {
-                        entry = StepEntry::SingleReduction(reduces[0]);
-                    } else {
-                        let first_rule = reduces.remove(0);
-                        let branch_userdata = userdata.clone();
-                        self.pool.pin_node(node);
-                        let cp_idx = self.checkpoints.len();
-                        self.checkpoints.push(Checkpoint {
-                            node,
-                            userdata,
-                            input_index,
-                            kind: CheckpointKind::PendingActions {
-                                remaining_reduces: reduces,
-                                pending_shift: shift,
-                                shift_allowed: false,
-                            },
-                        });
-                        userdata = branch_userdata;
-                        entry = StepEntry::BranchReduction {
-                            rule_index: first_rule,
-                            checkpoint_idx: cp_idx,
-                            has_shift: shift.is_some(),
-                        };
-                    }
+                    (userdata, entry) =
+                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
                 }
                 StepEntry::SingleReduction(rule_index) => {
                     let term_ref = &input_slot.as_ref().unwrap().term;
@@ -910,42 +913,8 @@ impl<
                         return StepOutcome::NoAction(ActiveBranch { node, userdata });
                     };
                     *feedable_flag = true;
-                    let plan = self.feed_plan_container.plans[plan_id];
-                    let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-                    let mut cur_red = plan.first_reduction;
-                    while let Some(rid) = cur_red {
-                        let r = self.feed_plan_container.reductions[rid];
-                        reduces.push(r.rule_index);
-                        cur_red = r.next_sibling;
-                    }
-                    let shift = plan.shift;
-
-                    if reduces.is_empty() {
-                        entry = StepEntry::ResumeShift(shift.unwrap());
-                    } else if reduces.len() == 1 && shift.is_none() {
-                        entry = StepEntry::SingleReduction(reduces[0]);
-                    } else {
-                        let first_rule = reduces.remove(0);
-                        let branch_userdata = userdata.clone();
-                        self.pool.pin_node(node);
-                        let cp_idx = self.checkpoints.len();
-                        self.checkpoints.push(Checkpoint {
-                            node,
-                            userdata,
-                            input_index,
-                            kind: CheckpointKind::PendingActions {
-                                remaining_reduces: reduces,
-                                pending_shift: shift,
-                                shift_allowed: false,
-                            },
-                        });
-                        userdata = branch_userdata;
-                        entry = StepEntry::BranchReduction {
-                            rule_index: first_rule,
-                            checkpoint_idx: cp_idx,
-                            has_shift: shift.is_some(),
-                        };
-                    }
+                    (userdata, entry) =
+                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
                 }
                 StepEntry::SingleReduction(rule_index) => {
                     let mut pass = false;
@@ -1056,6 +1025,24 @@ impl<
                         entry = StepEntry::ResumeShift(shift.unwrap());
                     } else if reduces.len() == 1 && shift.is_none() {
                         entry = StepEntry::SingleReduction(reduces[0]);
+                    } else if let Some(shift_target) = shift
+                        && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
+                    {
+                        let branch_userdata = userdata.clone();
+                        self.pool.pin_node(node);
+                        self.checkpoints.push(Checkpoint {
+                            node,
+                            userdata,
+                            input_index,
+                            kind: CheckpointKind::PendingErrorActions {
+                                remaining_reduces: reduces,
+                                pending_shift: None,
+                                shift_allowed: false,
+                                error_location: error_location.clone(),
+                            },
+                        });
+                        userdata = branch_userdata;
+                        entry = StepEntry::ResumeShift(shift_target);
                     } else {
                         let first_rule = reduces.remove(0);
                         let branch_userdata = userdata.clone();
@@ -2848,5 +2835,498 @@ where
             s.field("consumed", &true);
         }
         s.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::OnceLock;
+
+    use super::*;
+    use crate::DefaultLocation;
+    use crate::builder::{DiagnosticCollector, Grammar as BuilderGrammar};
+    use crate::parser::state::IntermediateState;
+    use crate::parser::table::{
+        ArrayVec, DenseFlatTables, IntermediateTables, RuleInfo, SparseFlatTables,
+    };
+    use crate::production::Precedence;
+    use crate::symbol::Symbol;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum TestTerm {
+        A,
+        B,
+        Error,
+        Eof,
+        Start,
+    }
+
+    impl TerminalClass for TestTerm {
+        type Term = char;
+        const ERROR: Self = TestTerm::Error;
+        const EOF: Self = TestTerm::Eof;
+
+        fn from_term(term: &Self::Term) -> Self {
+            match term {
+                'a' => TestTerm::A,
+                'b' => TestTerm::B,
+                _ => TestTerm::Error,
+            }
+        }
+
+        fn from_virtual_start(_branch_idx: u32) -> Self {
+            TestTerm::Start
+        }
+
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                TestTerm::A => "'a'",
+                TestTerm::B => "'b'",
+                TestTerm::Error => "error",
+                TestTerm::Eof => "eof",
+                TestTerm::Start => "start",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum TestNonTerm {
+        Aug,
+        S,
+        Rep,
+        Tail,
+    }
+
+    impl NonTerminal for TestNonTerm {
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                TestNonTerm::Aug => "Aug",
+                TestNonTerm::S => "S",
+                TestNonTerm::Rep => "Rep",
+                TestNonTerm::Tail => "Tail",
+            }
+        }
+
+        fn nonterm_type(&self) -> Option<crate::parser::nonterminal::NonTerminalType> {
+            None
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum TestData {
+        Pair(usize, usize),
+        Count(usize),
+        Empty,
+    }
+
+    struct StartS;
+    impl StartExtractor<TestData> for StartS {
+        type StartType = (usize, usize);
+        const BRANCH_INDEX: u32 = 0;
+
+        fn extract(value: TestData) -> Option<Self::StartType> {
+            match value {
+                TestData::Pair(a, b) => Some((a, b)),
+                _ => None,
+            }
+        }
+    }
+
+    /// Grammar:
+    ///   0: Aug -> Start S Eof
+    ///   1: S -> Rep Tail          { (Rep, Tail) }
+    ///   2: Rep -> 'a'             { 1 }          <-- ShiftFirst or ReduceFirst
+    ///   3: Rep -> 'a' Rep         { Rep + 1 }
+    ///   4: Tail -> 'a'            { 1 }
+    ///   5: Tail -> 'a' Tail       { Tail + 1 }
+    ///   6: Tail -> 'b'            { 0 }          (forces Rep to take all 'a's before 'b')
+    ///   7: Rep -> 'a'             { Err("bad") } (extra reduce rule for multi-reduce test)
+    impl SemanticValue for TestData {
+        type Term = char;
+        type NonTerm = TestNonTerm;
+        type ReduceActionError = &'static str;
+        type UserData = Vec<&'static str>;
+        type Location = DefaultLocation;
+
+        fn new_empty() -> Self {
+            TestData::Empty
+        }
+
+        fn new_terminal(_term: Self::Term) -> Self {
+            TestData::Empty
+        }
+
+        fn reduce_action(
+            data_stack: &mut Vec<Self>,
+            location_stack: &mut Vec<Self::Location>,
+            _push_data: bool,
+            rule_index: usize,
+            _shift: &mut bool,
+            _lookahead: &TerminalSymbol<Self::Term>,
+            user_data: &mut Self::UserData,
+            _location0: &mut Self::Location,
+        ) -> Result<(), Self::ReduceActionError> {
+            match rule_index {
+                0 => {
+                    data_stack.truncate(data_stack.len() - 3);
+                    location_stack.truncate(location_stack.len() - 3);
+                    data_stack.push(TestData::Empty);
+                }
+                1 => {
+                    let TestData::Count(tail) = data_stack.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    let TestData::Count(rep) = data_stack.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    location_stack.truncate(location_stack.len() - 2);
+                    data_stack.push(TestData::Pair(rep, tail));
+                }
+                2 => {
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    user_data.push("rep_base");
+                    data_stack.push(TestData::Count(1));
+                }
+                3 => {
+                    let TestData::Count(rep) = data_stack.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    data_stack.pop().unwrap();
+                    location_stack.truncate(location_stack.len() - 2);
+                    user_data.push("rep_cons");
+                    data_stack.push(TestData::Count(rep + 1));
+                }
+                4 => {
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    data_stack.push(TestData::Count(1));
+                }
+                5 => {
+                    let TestData::Count(tail) = data_stack.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    data_stack.pop().unwrap();
+                    location_stack.truncate(location_stack.len() - 2);
+                    data_stack.push(TestData::Count(tail + 1));
+                }
+                6 => {
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    data_stack.push(TestData::Count(0));
+                }
+                7 => {
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    user_data.push("rep_fail");
+                    return Err("rep_fail");
+                }
+                _ => unreachable!(),
+            }
+            Ok(())
+        }
+    }
+
+    fn build_test_intermediate(
+        rep_base_order: Option<ShiftReduceOrder>,
+        include_failing_reduce: bool,
+    ) -> IntermediateTables<TestTerm, TestNonTerm> {
+        let mut g = BuilderGrammar::<TerminalSymbol<char>, TestNonTerm>::new();
+        let a = Symbol::Terminal(TerminalSymbol::Terminal('a'));
+        let b = Symbol::Terminal(TerminalSymbol::Terminal('b'));
+        let start = Symbol::Terminal(TerminalSymbol::VirtualStart(0));
+        let eof = Symbol::Terminal(TerminalSymbol::Eof);
+
+        g.add_rule(
+            TestNonTerm::Aug,
+            vec![start, Symbol::NonTerminal(TestNonTerm::S), eof],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(
+            TestNonTerm::S,
+            vec![
+                Symbol::NonTerminal(TestNonTerm::Rep),
+                Symbol::NonTerminal(TestNonTerm::Tail),
+            ],
+            Precedence::None,
+            0,
+        );
+        g.add_rule_with_shift_reduce_order(
+            TestNonTerm::Rep,
+            vec![a],
+            Precedence::None,
+            0,
+            rep_base_order,
+        );
+        g.add_rule(
+            TestNonTerm::Rep,
+            vec![a, Symbol::NonTerminal(TestNonTerm::Rep)],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(TestNonTerm::Tail, vec![a], Precedence::None, 0);
+        g.add_rule(
+            TestNonTerm::Tail,
+            vec![a, Symbol::NonTerminal(TestNonTerm::Tail)],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(TestNonTerm::Tail, vec![b], Precedence::None, 0);
+        if include_failing_reduce {
+            g.add_rule_with_shift_reduce_order(
+                TestNonTerm::Rep,
+                vec![a],
+                Precedence::None,
+                0,
+                rep_base_order,
+            );
+        }
+
+        let mut diags = DiagnosticCollector::new(true);
+        let states = g.build(TestNonTerm::Aug, &mut diags).unwrap().states;
+
+        let map_term = |t: TerminalSymbol<char>| match t {
+            TerminalSymbol::Terminal('a') => TestTerm::A,
+            TerminalSymbol::Terminal('b') => TestTerm::B,
+            TerminalSymbol::Terminal(_) | TerminalSymbol::Error => TestTerm::Error,
+            TerminalSymbol::Eof => TestTerm::Eof,
+            TerminalSymbol::VirtualStart(_) => TestTerm::Start,
+        };
+
+        let state_rows = states
+            .into_iter()
+            .map(|s| {
+                let raw: IntermediateState<_, _> = s.into();
+                IntermediateState {
+                    shift_goto_map_term: raw
+                        .shift_goto_map_term
+                        .into_iter()
+                        .map(|(t, target)| (map_term(t), target))
+                        .collect(),
+                    shift_goto_map_nonterm: raw.shift_goto_map_nonterm,
+                    reduce_map: raw
+                        .reduce_map
+                        .into_iter()
+                        .map(|(t, rules)| (map_term(t), rules))
+                        .collect(),
+                    shift_first_terms: raw.shift_first_terms.into_iter().map(map_term).collect(),
+                    ruleset: raw.ruleset,
+                }
+            })
+            .collect();
+
+        let rules = g
+            .rules
+            .iter()
+            .map(|r| RuleInfo {
+                lhs: r.rule.lhs,
+                len: r.rule.rhs.len(),
+            })
+            .collect();
+
+        IntermediateTables { state_rows, rules }
+    }
+
+    struct ReduceFirstSparseParser;
+    impl Parser for ReduceFirstSparseParser {
+        type Term = char;
+        type TermClass = TestTerm;
+        type NonTerm = TestNonTerm;
+        type StateIndex = u8;
+        type ReduceRules = ArrayVec<u8, 4>;
+        type Tables = SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>;
+        const ERROR_USED: bool = false;
+
+        fn get_tables() -> &'static Self::Tables {
+            static TABLES: OnceLock<SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>> =
+                OnceLock::new();
+            TABLES.get_or_init(|| {
+                build_test_intermediate(Some(ShiftReduceOrder::ReduceFirst), false).into()
+            })
+        }
+
+        fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+            crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+        }
+        fn __rustylr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION
+        }
+        fn __rusty_lr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+        }
+    }
+
+    struct ShiftFirstSparseParser;
+    impl Parser for ShiftFirstSparseParser {
+        type Term = char;
+        type TermClass = TestTerm;
+        type NonTerm = TestNonTerm;
+        type StateIndex = u8;
+        type ReduceRules = ArrayVec<u8, 4>;
+        type Tables = SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>;
+        const ERROR_USED: bool = false;
+
+        fn get_tables() -> &'static Self::Tables {
+            static TABLES: OnceLock<SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>> =
+                OnceLock::new();
+            TABLES.get_or_init(|| {
+                build_test_intermediate(Some(ShiftReduceOrder::ShiftFirst), false).into()
+            })
+        }
+
+        fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+            crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+        }
+        fn __rustylr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION
+        }
+        fn __rusty_lr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+        }
+    }
+
+    struct ShiftFirstDenseMultiReduceParser;
+    impl Parser for ShiftFirstDenseMultiReduceParser {
+        type Term = char;
+        type TermClass = TestTerm;
+        type NonTerm = TestNonTerm;
+        type StateIndex = u8;
+        type ReduceRules = ArrayVec<u8, 4>;
+        type Tables = DenseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>;
+        const ERROR_USED: bool = false;
+
+        fn get_tables() -> &'static Self::Tables {
+            static TABLES: OnceLock<DenseFlatTables<TestTerm, TestNonTerm, ArrayVec<u8, 4>, u8>> =
+                OnceLock::new();
+            TABLES.get_or_init(|| {
+                build_test_intermediate(Some(ShiftReduceOrder::ShiftFirst), true).into()
+            })
+        }
+
+        fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+            crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+        }
+        fn __rustylr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION
+        }
+        fn __rusty_lr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+        }
+    }
+
+    #[test]
+    fn shift_first_vs_reduce_first_order_and_discard_branch() {
+        // Input "aaaa": S -> Rep Tail has 4 mid-parse branches:
+        // - 3 branches that can accept EOF immediately: (1,3), (2,2), (3,1)
+        // - 1 branch that shifted all 4 'a's into Rep (accepts after 'b' as (4,0), NoAction on EOF).
+        //
+        // With ReduceFirst, DFS explores (1,3), then (2,2), then (3,1), then the 4-'a' Rep branch.
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for ch in ['a', 'a', 'a', 'a'] {
+            rf.feed(ch).unwrap();
+        }
+        let mut rf_results = Vec::new();
+        while !rf.is_empty() {
+            let mut probe = rf.clone();
+            if let Ok((val, _)) = probe.accept() {
+                rf_results.push(val);
+            } else {
+                // Only the final shifted-4-'a' Rep branch rejects EOF; it accepts 'b' as (4, 0).
+                let mut probe_b = rf.clone();
+                probe_b.feed('b').unwrap();
+                assert_eq!(probe_b.accept().unwrap().0, (4, 0));
+            }
+            rf.discard_branch();
+        }
+        assert_eq!(rf_results, vec![(1, 3), (2, 2), (3, 1)]);
+
+        // With ShiftFirst, DFS shifts greedily into Rep first:
+        // After feeding "aaaa", the active branch is the 4-'a' Rep branch (so feeding 'b' yields (4, 0)),
+        // while calling accept() backtracks one step to (3, 1), and discard_branch() visits (3, 1), (2, 2), (1, 3).
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for ch in ['a', 'a', 'a', 'a'] {
+            sf.feed(ch).unwrap();
+        }
+        // Pure-CFG queries must still see EOF as acceptable via the saved reduce checkpoints even
+        // though the active branch shifted all 4 'a's into Rep.
+        assert!(sf.can_accept());
+        assert!(sf.can_feed(&'a'));
+        assert!(sf.can_feed(&'b'));
+        let (exp_terms, _) = sf.expected_token();
+        assert!(exp_terms.contains(&TestTerm::A));
+        assert!(exp_terms.contains(&TestTerm::B));
+        assert!(exp_terms.contains(&TestTerm::Eof));
+
+        // Active branch itself is the greedy 4-'a' Rep branch:
+        let mut sf_b = sf.clone();
+        sf_b.feed('b').unwrap();
+        assert_eq!(sf_b.accept().unwrap().0, (4, 0));
+
+        // Direct accept() on "aaaa" backtracks from 4-'a' Rep to the greediest valid split (3, 1):
+        let (first_val, _) = sf.clone().accept().unwrap();
+        assert_eq!(first_val, (3, 1));
+
+        // Discard the 4-'a' active branch, then verify the remaining branches in exact order:
+        sf.discard_branch().unwrap();
+        let mut sf_results = Vec::new();
+        while !sf.is_empty() {
+            let mut probe = sf.clone();
+            sf_results.push(probe.accept().unwrap().0);
+            sf.discard_branch();
+        }
+        assert_eq!(sf_results, vec![(3, 1), (2, 2), (1, 3)]);
+    }
+
+    #[test]
+    fn shift_first_greedy_match_without_backtrack_before_b() {
+        // Input "aaab": only (3, 0) is valid.
+        // ShiftFirst greedily shifts all 3 'a's and directly reduces on 'b' without trying earlier reductions.
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for ch in ['a', 'a', 'a', 'b'] {
+            sf.feed(ch).unwrap();
+        }
+        let (val, log) = sf.accept().unwrap();
+        assert_eq!(val, (3, 0));
+        assert_eq!(log, vec!["rep_base", "rep_cons", "rep_cons"]);
+    }
+
+    #[test]
+    fn shift_first_backtracks_across_multiple_reduces_and_reports_errors() {
+        // DenseFlatTables + ShiftFirst + 2 reduce rules (rule 2 succeeds, rule 7 returns Err("rep_fail")).
+        // Input "aa": active branch shifts both 'a's; on EOF it fails with NoAction, backtracks to
+        // checkpoint at index 1 with remaining_reduces = [2, 7], tries rule 2 first and succeeds with (1, 1).
+        let mut sf =
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+        sf.feed('a').unwrap();
+        sf.feed('a').unwrap();
+        assert!(sf.can_accept());
+        let (val, log) = sf.accept().unwrap();
+        assert_eq!(val, (1, 1));
+        assert_eq!(log, vec!["rep_base"]);
+
+        // Now test failure on invalid token: feed 'a', 'a', then invalid 'c' (maps to Error -> NoAction).
+        // All branches reaching 'c' fail with NoAction (or ReduceError from rule 7) and reusable
+        // NoAction branches are restored so feeding 'b' afterwards still succeeds!
+        let mut sf_recover =
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+        sf_recover.feed('a').unwrap();
+        sf_recover.feed('a').unwrap();
+        let err = sf_recover.feed('c').unwrap_err();
+        assert!(!err.context_consumed);
+        assert!(!err.branch_errors.is_empty());
+
+        // Restored NoAction branches can still consume 'b' and accept (2, 0).
+        sf_recover.feed('b').unwrap();
+        let (val, _) = sf_recover.accept().unwrap();
+        assert_eq!(val, (2, 0));
     }
 }

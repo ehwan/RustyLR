@@ -66,6 +66,8 @@ pub struct Rule {
     pub prec: Option<Located<rusty_lr_core::production::Precedence>>,
     /// %dprec definition
     pub dprec: Option<Located<usize>>,
+    /// optional preferred shift/reduce exploration order for unresolved conflicts in DFS GLR
+    pub shift_reduce_order: Option<rusty_lr_core::production::ShiftReduceOrder>,
 
     /// in `Grammar::build_grammar()`, some production rules will be optimized out and deleted
     pub(crate) is_used: bool,

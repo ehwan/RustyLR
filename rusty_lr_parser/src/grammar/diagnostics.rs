@@ -84,7 +84,8 @@ impl Grammar {
                     Some(target) => match warning {
                         Warning::NonTermUnreachable { nonterm_name }
                         | Warning::UnusedNonTermData { nonterm_name }
-                        | Warning::NonTermUnproductive { nonterm_name } => {
+                        | Warning::NonTermUnproductive { nonterm_name }
+                        | Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } => {
                             if let ResolvedAllowTarget::Name(name) = target {
                                 if name == nonterm_name.value() {
                                     return true;
