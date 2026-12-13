@@ -96,15 +96,21 @@ fn clone_storage_context_implements_clone() {
     let (_cloned_value, _cloned_userdata) = cloned.accept().unwrap();
 
     assert!(implements_clone!(glr_clone_storage::SContext));
+    assert!(implements_clone!(glr_clone_storage::SBfsContext));
     assert!(implements_clone!(glr_clone_storage::SDfsContext));
+    assert_eq!(
+        std::any::TypeId::of::<glr_clone_storage::SContext>(),
+        std::any::TypeId::of::<glr_clone_storage::SDfsContext>()
+    );
 
-    let mut bfs = glr_clone_storage::SContext::with_default_userdata();
-    let mut bfs_cloned = bfs.clone();
-    let _ = bfs.accept().unwrap();
-    let _ = bfs_cloned.accept().unwrap();
-
-    let mut dfs = glr_clone_storage::SDfsContext::with_default_userdata();
+    let mut dfs: glr_clone_storage::SDfsContext =
+        glr_clone_storage::SContext::with_default_userdata();
     let mut dfs_cloned = dfs.clone();
     let _ = dfs.accept().unwrap();
     let _ = dfs_cloned.accept().unwrap();
+
+    let mut bfs = glr_clone_storage::SBfsContext::with_default_userdata();
+    let mut bfs_cloned = bfs.clone();
+    let _ = bfs.accept().unwrap();
+    let _ = bfs_cloned.accept().unwrap();
 }

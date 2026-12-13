@@ -26,10 +26,10 @@ use crate::parser::args::IdentOrLiteral;
 use crate::parser::location::Located;
 use crate::parser::location::Location;
 use crate::parser::location::SpanManager;
-#[cfg(not(rustylr_bootstrap_dfs))]
+#[cfg(rustylr_bootstrap_bfs)]
+use crate::parser::parser_expanded::GrammarBfsContext as GrammarContext;
+#[cfg(not(rustylr_bootstrap_bfs))]
 use crate::parser::parser_expanded::GrammarContext;
-#[cfg(rustylr_bootstrap_dfs)]
-use crate::parser::parser_expanded::GrammarDfsContext as GrammarContext;
 use crate::pattern::Pattern;
 use crate::pattern::PatternToToken;
 use crate::rangeresolver::RangeResolver;

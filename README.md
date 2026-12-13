@@ -11,13 +11,13 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 
 ![title](images/title.png)
 
-*Breadth-first GLR (`<Start>Context`) — shared-prefix branching, parallel shift, and dynamic pruning:*
-
-![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
-
-*Depth-first backtracking GLR (`<Start>DfsContext`) on the same grammar & input — single active branch, lazy checkpoints, backtracking, and buffered replay:*
+*GLR parsing (`<Start>Context`, depth-first backtracking by default) — single active branch, lazy checkpoints, backtracking, and buffered replay:*
 
 ![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
+
+*Optional breadth-first GLR (`<Start>BfsContext`) on the same grammar & input — shared-prefix branching, parallel shift, and dynamic pruning:*
+
+![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
 
 ## Features
 
@@ -159,8 +159,9 @@ fn main() {
 
 The generated parser module contains several generated components tailored to your start symbol:
 - **`Parser`**: A lightweight struct containing the static parsing tables. [(docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/trait.Parser.html)
-- **`<Start>Context`**: The parsing context for that start symbol. It initializes the correct start state, accepts input tokens, and returns the typed start value when `accept()` or `accept_all()` finalizes parsing. [(LR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/deterministic/struct.Context.html) [(GLR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/struct.Context.html)
-- **`<Start>DfsContext`** (`%glr;` only): A depth-first backtracking GLR context sharing the same generated parsing tables, advancing one active branch at a time with checkpointing, input replay, and explicit `discard_branch()` traversal. [(GLR DFS docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/dfs/struct.Context.html)
+- **`<Start>Context`**: The default parsing context for that start symbol. It initializes the correct start state, accepts input tokens (`feed()` / `feed_location()` returning `Result<(), ParseError>`), and returns the typed `(start_value, userdata)` pair when `accept()` finalizes parsing. For `%glr;` grammars, `<Start>Context` is an alias of `<Start>DfsContext` (depth-first backtracking GLR). [(LR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/deterministic/struct.Context.html) [(GLR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/dfs/struct.Context.html)
+- **`<Start>DfsContext`** (`%glr;` only): Explicit alias for the default depth-first backtracking GLR context.
+- **`<Start>BfsContext`** (`%glr;` only): Optional breadth-first GLR context sharing the same generated parsing tables, advancing all active branches in lockstep and supporting `accept_all()` and per-feed pruned-branch diagnostics via `FeedSuccess::errors`. [(GLR BFS docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/struct.BfsContext.html)
 
 The generated module also includes `Rule`, `Tables`, `ParseError`, `TerminalClasses`, `NonTerminals`, and `Data` types used by the runtime and debugging APIs. Contexts store parsed symbol values as a `Vec` of the generated `Data` semantic-value storage type.
 
@@ -182,13 +183,15 @@ Feed failures are classified by cause. `NoAction` means the CFG cannot consume t
 
 ## GLR Parsing
 
-RustyLR provides native support for Generalized LR (GLR) parsing. When you add the `%glr;` directive to a grammar, RustyLR generates a non-deterministic parser that forks state branches upon encountering shift/reduce or reduce/reduce conflicts. This is particularly useful for ambiguous grammars or complex programming languages.
+RustyLR provides native support for Generalized LR (GLR) parsing. When you add the `%glr;` directive to a grammar, RustyLR generates a non-deterministic parser that handles shift/reduce and reduce/reduce conflicts at runtime instead of rejecting them at compile time.
 
-GLR `feed()` and `feed_location()` return a success value that may contain errors from branches pruned while another branch survived. Treat the feed as failed only when the returned `Result` is `Err`; inspect the success value when branch-level diagnostics matter. GLR `ParseError::branch_errors` stores `ParseErrorBranch` values, each preserving the failed branch's state, branch-local user data, and, for semantic failures, its reduce-action error. Surviving GLR branches remain usable after a successful feed with pruned-branch errors. When no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported in the error; later operations return a consumed-context error only if no reusable branch remains. Successful `accept()`/`accept_all()` moves accepted branch results out and consumes the context.
+By default, `%glr;` uses **depth-first backtracking GLR** (`<Start>Context`, an alias of `<Start>DfsContext`):
+- It maintains **one active branch** at a time, recording lazy checkpoints at conflict points and automatically backtracking with buffered token replay if the active branch fails on a later token.
+- On deterministic spans with no live checkpoints, it performs **zero token buffering and zero `UserData`/stack cloning**, approaching deterministic parser performance (trade-off: failing after a long ambiguous span replays buffered tokens from the checkpoint).
+- `feed()` and `feed_location()` return `Result<(), ParseError>` (matching deterministic LR), `accept()` returns the first valid `(start_value, userdata)` pair and consumes the context, and `discard_branch()` lets you explicitly reject the current branch and advance to the next valid alternative.
+- `UserData` is branch-local and cloned at checkpoints so each branch owns independent state. When every branch reaching a token fails, `ParseError::branch_errors` reports each branch's failure; `NoAction` branches are restored for reuse, while `ReduceAction` branches are consumed.
 
-In GLR mode, user data is branch-local. When the parser forks, the current user data is cloned so each active branch owns and mutates an independent `UserData` value.
-
-`%glr;` also generates `<Start>DfsContext` for depth-first backtracking GLR parsing on the same tables: it tracks a single active branch, checkpoints conflict points lazily, replays buffered inputs on failure, returns `Result<(), ParseError>` from `feed()`/`feed_location()`, supports explicit branch rejection via `discard_branch()`, and returns one result from `accept()`.
+If you need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), `%glr;` also generates an optional breadth-first context **`<Start>BfsContext`** sharing the exact same parsing tables.
 
 For more details, see [GLR.md](GLR.md).
 

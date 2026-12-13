@@ -1175,7 +1175,7 @@ impl Builder {
                                 .with_message("lazy quantifier used in deterministic LR mode"),
                         ])
                         .with_notes(vec![
-                            "Lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?/+?)`) only control backtracking exploration order in DFS GLR (`<Start>DfsContext`).".to_string(),
+                            "Lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?/+?)`) only control backtracking exploration order in DFS GLR (`<Start>Context` / `<Start>DfsContext`).".to_string(),
                             "Add `%glr;` to enable GLR parsing or replace it with a greedy quantifier.".to_string(),
                         ])
                 }

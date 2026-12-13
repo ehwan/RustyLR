@@ -246,14 +246,14 @@ mod recovery_reduce_before_sync_token {
 
         #[test]
         fn glr_recovery_feeds_sync_token_through_reduce_chain() {
-            let mut ctx = SContext::new(Vec::new());
+            let mut ctx = SBfsContext::new(Vec::new());
             ctx.feed_location('s', 0..1).unwrap();
 
             let (value, recovered_spans) = ctx.accept().unwrap();
             assert_eq!(value, "recovered");
             assert_eq!(recovered_spans, [0..0]);
 
-            let mut dfs = SDfsContext::new(Vec::new());
+            let mut dfs = SContext::new(Vec::new());
             dfs.feed_location('s', 0..1).unwrap();
             dfs.debug_check();
             assert_eq!(dfs.accept().unwrap(), (value, recovered_spans));
@@ -356,7 +356,7 @@ mod glr_ambiguous_concatenation {
 
     #[test]
     fn ambiguous_non_lr_grammar_keeps_all_glr_parse_trees() {
-        let mut ctx = SContext::with_default_userdata();
+        let mut ctx = SBfsContext::with_default_userdata();
         for ch in "aaa".chars() {
             ctx.feed(ch).unwrap();
         }
@@ -373,7 +373,7 @@ mod glr_ambiguous_concatenation {
 
     #[test]
     fn glr_state_stack_reporting_starts_at_virtual_start_branch() {
-        let ctx = SContext::with_default_userdata();
+        let ctx = SBfsContext::with_default_userdata();
         let counts = ctx
             .state_stacks()
             .map(|state_stack| state_stack.count())
@@ -417,7 +417,7 @@ mod glr_can_feed_planning {
     #[test]
     fn repeated_glr_probes_preserve_branches_and_allow_commit() {
         for terminal in [None, Some('x'), Some('y')] {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
             let stacks = ctx
                 .state_stacks()
                 .map(|stack| stack.collect::<Vec<_>>())
@@ -456,14 +456,14 @@ mod glr_can_feed_planning {
 
     #[test]
     fn glr_can_feed_and_can_accept_reuse_feed_planning_through_reduce_chains() {
-        let ctx = SContext::with_default_userdata();
+        let ctx = SBfsContext::with_default_userdata();
 
         assert!(ctx.can_feed(&'x'));
         assert!(ctx.can_feed(&'y'));
         assert!(!ctx.can_feed(&'z'));
         assert!(ctx.can_accept());
 
-        let mut dfs = SDfsContext::with_default_userdata();
+        let mut dfs = SContext::with_default_userdata();
         assert!(dfs.can_feed(&'x'));
         assert!(dfs.can_feed(&'y'));
         assert!(!dfs.can_feed(&'z'));
@@ -490,11 +490,11 @@ mod glr_dynamic_precedence {
 
     #[test]
     fn dprec_selects_the_higher_priority_reduce_reduce_branch() {
-        let mut ctx = SContext::with_default_userdata();
+        let mut ctx = SBfsContext::with_default_userdata();
         ctx.feed('x').unwrap();
         assert_eq!(ctx.accept().unwrap(), (2, ()));
 
-        let mut dfs = SDfsContext::with_default_userdata();
+        let mut dfs = SContext::with_default_userdata();
         dfs.feed('x').unwrap();
         dfs.debug_check();
         assert_eq!(dfs.accept().unwrap(), (2, ()));
@@ -732,7 +732,7 @@ mod reduce_action_errors {
 
         #[test]
         fn glr_feed_success_reports_pruned_branch_errors() {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
             assert!(ctx.feed('x').unwrap().errors.is_none());
 
             // Feeding `y` succeeds through the direct shift branch, while the reduce branch reports
@@ -977,7 +977,7 @@ mod reduce_action_errors {
 
         #[test]
         fn glr_recovery_success_reports_pruned_recovery_branch_errors() {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
 
             let success = ctx.feed('x').unwrap();
             let errors = success
@@ -1032,7 +1032,7 @@ mod reduce_action_errors {
 
         #[test]
         fn glr_feed_cleans_failed_sibling_nodes_when_another_sibling_survives() {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
             let success = ctx.feed('x').unwrap();
 
             let errors = success
@@ -1077,7 +1077,7 @@ mod reduce_action_errors {
 
         #[test]
         fn glr_feed_cleans_no_action_sibling_nodes_when_another_branch_survives() {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
 
             ctx.feed('x').unwrap();
             ctx.feed('p').unwrap();
@@ -1115,7 +1115,7 @@ mod reduce_action_errors {
 
         #[test]
         fn glr_panic_mode_cleans_nodes_popped_during_recovery() {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
 
             ctx.feed('a').unwrap();
             ctx.feed('b').unwrap();
@@ -1129,7 +1129,7 @@ mod reduce_action_errors {
             ctx.debug_check();
             assert_eq!(ctx.accept().unwrap(), ("recovered", ()));
 
-            let mut dfs = SDfsContext::with_default_userdata();
+            let mut dfs = SContext::with_default_userdata();
             dfs.feed('a').unwrap();
             dfs.feed('b').unwrap();
             dfs.debug_check();
@@ -1203,7 +1203,7 @@ mod reduce_action_errors {
             DATA_CLONES.store(0, Ordering::SeqCst);
             WATCHED_LOCATION_CLONES.store(0, Ordering::SeqCst);
 
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SBfsContext::with_default_userdata();
             ctx.feed_location('a', CloneWatchedLocation { reduced: false })
                 .unwrap();
             ctx.feed_location('b', CloneWatchedLocation { reduced: false })
@@ -1216,7 +1216,7 @@ mod reduce_action_errors {
             assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
             assert_eq!(WATCHED_LOCATION_CLONES.load(Ordering::SeqCst), 0);
 
-            let mut dfs = SDfsContext::with_default_userdata();
+            let mut dfs = SContext::with_default_userdata();
             dfs.feed_location('a', CloneWatchedLocation { reduced: false })
                 .unwrap();
             dfs.feed_location('b', CloneWatchedLocation { reduced: false })
@@ -1313,7 +1313,7 @@ mod three_way_lr_bfs_dfs_equivalence {
         }
 
         fn parse_bfs(input: &str) -> Result<(i32, Vec<&'static str>), ()> {
-            let mut ctx = glr::ExprContext::new(Vec::new());
+            let mut ctx = glr::ExprBfsContext::new(Vec::new());
             for ch in input.chars() {
                 ctx.feed(ch).map_err(|_| ())?;
                 ctx.debug_check();
@@ -1322,7 +1322,7 @@ mod three_way_lr_bfs_dfs_equivalence {
         }
 
         fn parse_dfs(input: &str) -> Result<(i32, Vec<&'static str>), ()> {
-            let mut ctx = glr::ExprDfsContext::new(Vec::new());
+            let mut ctx = glr::ExprContext::new(Vec::new());
             for ch in input.chars() {
                 ctx.feed(ch).map_err(|_| ())?;
                 ctx.debug_check();
@@ -1433,7 +1433,7 @@ mod three_way_lr_bfs_dfs_equivalence {
                 ctx.accept().map_err(|_| ())
             })();
             let r_bfs = (|| {
-                let mut ctx = glr::ItemsContext::new(Vec::new());
+                let mut ctx = glr::ItemsBfsContext::new(Vec::new());
                 for (tok, loc) in tokens {
                     ctx.feed_location(tok.clone(), loc.clone())
                         .map_err(|_| ())?;
@@ -1442,7 +1442,7 @@ mod three_way_lr_bfs_dfs_equivalence {
                 ctx.accept().map_err(|_| ())
             })();
             let r_dfs = (|| {
-                let mut ctx = glr::ItemsDfsContext::new(Vec::new());
+                let mut ctx = glr::ItemsContext::new(Vec::new());
                 for (tok, loc) in tokens {
                     ctx.feed_location(tok.clone(), loc.clone())
                         .map_err(|_| ())?;
@@ -1520,7 +1520,7 @@ mod three_way_lr_bfs_dfs_equivalence {
                     ctx.accept().map_err(|_| ())
                 })();
                 let r_bfs = (|| {
-                    let mut ctx = glr::CsvContext::with_default_userdata();
+                    let mut ctx = glr::CsvBfsContext::with_default_userdata();
                     for ch in sample.chars() {
                         ctx.feed(ch).map_err(|_| ())?;
                         ctx.debug_check();
@@ -1528,7 +1528,7 @@ mod three_way_lr_bfs_dfs_equivalence {
                     ctx.accept().map_err(|_| ())
                 })();
                 let r_dfs = (|| {
-                    let mut ctx = glr::CsvDfsContext::with_default_userdata();
+                    let mut ctx = glr::CsvContext::with_default_userdata();
                     for ch in sample.chars() {
                         ctx.feed(ch).map_err(|_| ())?;
                         ctx.debug_check();
