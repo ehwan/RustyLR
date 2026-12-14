@@ -255,8 +255,8 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         pool: &NodePool<Data, StateIndex>,
         tables: &Tables,
         extra_state_stack: &mut Vec<StateIndex>,
-        node_range: Option<NodeSubRange>,
-        sub_offset: u16,
+        mut node_range: Option<NodeSubRange>,
+        mut sub_offset: u16,
         class: Tables::TermClass,
     ) -> Option<usize>
     where
@@ -265,111 +265,191 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         StateIndex: Index,
         Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
-        let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
-        if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
-            if class.to_usize() == step.expected.to_usize() {
-                let plan_id = self.plans.len();
-                self.plans.push(GlrFeedPlan {
-                    shift: Some(step.target),
-                    next_sub_offset: step.next_offset,
-                    first_reduction: None,
-                    shift_reduce_order: ShiftReduceOrder::ReduceFirst,
-                });
-                return Some(plan_id);
-            } else {
-                return None;
+        let entry_plan_id = self.plans.len();
+        let entry_reduction_id = self.reductions.len();
+
+        loop {
+            let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
+            if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
+                if class.to_usize() == step.expected.to_usize() {
+                    self.plans.push(GlrFeedPlan {
+                        shift: Some(step.target),
+                        next_sub_offset: step.next_offset,
+                        first_reduction: None,
+                        shift_reduce_order: ShiftReduceOrder::ReduceFirst,
+                    });
+                    return Some(entry_plan_id);
+                } else {
+                    self.plans.truncate(entry_plan_id);
+                    self.reductions.truncate(entry_reduction_id);
+                    return None;
+                }
             }
-        }
-        let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
-            Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
-            None => (None, None, ShiftReduceOrder::ReduceFirst),
-        };
 
-        let plan_id = self.plans.len();
-        self.plans.push(GlrFeedPlan {
-            shift,
-            next_sub_offset: 0,
-            first_reduction: None,
-            shift_reduce_order,
-        });
+            let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
+                Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
+                None => (None, None, ShiftReduceOrder::ReduceFirst),
+            };
 
-        let mut first_reduction: Option<usize> = None;
-        let mut previous_reduction: Option<usize> = None;
+            if let Some(reduce_rules) = reduce {
+                let mut reduce_iter = reduce_rules.to_iter();
+                let reduce_len = reduce_iter.len();
 
-        if let Some(reduce_rules) = reduce {
-            for reduce_rule in reduce_rules.to_iter() {
-                let rule_index = reduce_rule.into_usize();
-                let reduction_id = self.reductions.len();
-                self.reductions.push(PlannedGlrReduction {
-                    rule_index,
-                    tokens_len: 0,
-                    lhs: tables.rule(rule_index).lhs,
-                    next_nonterm_shift: ShiftTarget::new(
-                        StateIndex::from_usize_unchecked(0),
-                        false,
-                    ),
-                    next_plan: usize::MAX,
-                    next_sibling: None,
-                });
+                // Fast path: deterministic linear single-reduction step with no shift alternative.
+                // Advance in-place without recursion or copying `extra_state_stack`; the next
+                // iteration writes its continuation plan at `plan_id + 1` (or truncates the whole
+                // linear prefix back to `entry_plan_id` / `entry_reduction_id` on `NoAction`).
+                if shift.is_none() && reduce_len == 1 {
+                    let rule_index = reduce_iter.next().unwrap().into_usize();
+                    let plan_id = self.plans.len();
+                    let reduction_id = self.reductions.len();
 
-                let plan_checkpoint = self.plans.len();
-                let mut branch_extra_state_stack = self.take_extra_state_stack();
-                branch_extra_state_stack.extend_from_slice(extra_state_stack);
+                    let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
+                        Self::simulate_planned_reduction(
+                            pool,
+                            tables,
+                            extra_state_stack,
+                            node_range,
+                            rule_index,
+                        );
 
-                let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
-                    Self::simulate_planned_reduction(
-                        pool,
-                        tables,
-                        &mut branch_extra_state_stack,
-                        node_range,
-                        rule_index,
-                    );
-
-                let next_plan = self.plan_feed_impl(
-                    pool,
-                    tables,
-                    &mut branch_extra_state_stack,
-                    next_node_range,
-                    0,
-                    class,
-                );
-                self.put_extra_state_stack(branch_extra_state_stack);
-
-                if let Some(next_plan) = next_plan {
-                    self.reductions[reduction_id] = PlannedGlrReduction {
+                    self.plans.push(GlrFeedPlan {
+                        shift: None,
+                        next_sub_offset: 0,
+                        first_reduction: Some(reduction_id),
+                        shift_reduce_order,
+                    });
+                    self.reductions.push(PlannedGlrReduction {
                         rule_index,
                         tokens_len,
                         lhs,
                         next_nonterm_shift,
-                        next_plan,
+                        next_plan: plan_id + 1,
                         next_sibling: None,
-                    };
+                    });
 
-                    if let Some(previous_reduction) = previous_reduction {
-                        self.reductions[previous_reduction].next_sibling = Some(reduction_id);
-                    } else {
-                        first_reduction = Some(reduction_id);
+                    node_range = next_node_range;
+                    sub_offset = 0;
+                    continue;
+                }
+
+                // Genuine branch point: shift/reduce conflict or multiple reduce alternatives.
+                if reduce_len > 0 {
+                    let plan_id = self.plans.len();
+                    self.plans.push(GlrFeedPlan {
+                        shift,
+                        next_sub_offset: 0,
+                        first_reduction: None,
+                        shift_reduce_order,
+                    });
+
+                    let mut first_reduction: Option<usize> = None;
+                    let mut previous_reduction: Option<usize> = None;
+
+                    while let Some(reduce_rule) = reduce_iter.next() {
+                        let is_last = reduce_iter.len() == 0;
+                        let rule_index = reduce_rule.into_usize();
+                        let reduction_id = self.reductions.len();
+                        let plan_checkpoint = self.plans.len();
+
+                        let next_plan = if is_last {
+                            // No remaining siblings need the pre-reduction stack, so reuse
+                            // `extra_state_stack` in-place instead of cloning it.
+                            let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
+                                Self::simulate_planned_reduction(
+                                    pool,
+                                    tables,
+                                    extra_state_stack,
+                                    node_range,
+                                    rule_index,
+                                );
+                            self.reductions.push(PlannedGlrReduction {
+                                rule_index,
+                                tokens_len,
+                                lhs,
+                                next_nonterm_shift,
+                                next_plan: usize::MAX,
+                                next_sibling: None,
+                            });
+                            self.plan_feed_impl(
+                                pool,
+                                tables,
+                                extra_state_stack,
+                                next_node_range,
+                                0,
+                                class,
+                            )
+                        } else {
+                            let mut branch_extra_state_stack = self.take_extra_state_stack();
+                            branch_extra_state_stack.extend_from_slice(extra_state_stack);
+                            let (next_node_range, lhs, tokens_len, next_nonterm_shift) =
+                                Self::simulate_planned_reduction(
+                                    pool,
+                                    tables,
+                                    &mut branch_extra_state_stack,
+                                    node_range,
+                                    rule_index,
+                                );
+                            self.reductions.push(PlannedGlrReduction {
+                                rule_index,
+                                tokens_len,
+                                lhs,
+                                next_nonterm_shift,
+                                next_plan: usize::MAX,
+                                next_sibling: None,
+                            });
+                            let next_plan = self.plan_feed_impl(
+                                pool,
+                                tables,
+                                &mut branch_extra_state_stack,
+                                next_node_range,
+                                0,
+                                class,
+                            );
+                            self.put_extra_state_stack(branch_extra_state_stack);
+                            next_plan
+                        };
+
+                        if let Some(next_plan) = next_plan {
+                            self.reductions[reduction_id].next_plan = next_plan;
+
+                            if let Some(previous_reduction) = previous_reduction {
+                                self.reductions[previous_reduction].next_sibling =
+                                    Some(reduction_id);
+                            } else {
+                                first_reduction = Some(reduction_id);
+                            }
+                            previous_reduction = Some(reduction_id);
+                        } else {
+                            self.plans.truncate(plan_checkpoint);
+                            self.reductions.truncate(reduction_id);
+                        }
                     }
-                    previous_reduction = Some(reduction_id);
-                } else {
-                    self.plans.truncate(plan_checkpoint);
-                    self.reductions.truncate(reduction_id);
+
+                    if shift.is_none() && first_reduction.is_none() {
+                        self.plans.truncate(entry_plan_id);
+                        self.reductions.truncate(entry_reduction_id);
+                        return None;
+                    } else {
+                        self.plans[plan_id].first_reduction = first_reduction;
+                        return Some(entry_plan_id);
+                    }
                 }
             }
-        }
 
-        if shift.is_none() && first_reduction.is_none() {
-            debug_assert_eq!(self.plans.len(), plan_id + 1);
-            self.plans.pop();
-            None
-        } else {
-            self.plans[plan_id] = GlrFeedPlan {
-                shift,
-                next_sub_offset: 0,
-                first_reduction,
-                shift_reduce_order,
-            };
-            Some(plan_id)
+            if shift.is_some() {
+                self.plans.push(GlrFeedPlan {
+                    shift,
+                    next_sub_offset: 0,
+                    first_reduction: None,
+                    shift_reduce_order,
+                });
+                return Some(entry_plan_id);
+            } else {
+                self.plans.truncate(entry_plan_id);
+                self.reductions.truncate(entry_reduction_id);
+                return None;
+            }
         }
     }
 }
@@ -456,5 +536,629 @@ pub(super) fn expected_token_from_simulated_stack<Data, StateIndex, Tables>(
                 nonterms,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+    use crate::DefaultLocation;
+    use crate::parser::table::{ArrayVec, ChainStep, RuleInfo, TermAction, TermActionRef};
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum PlanTerm {
+        A,
+        B,
+        Error,
+        Eof,
+        Start,
+    }
+
+    impl TerminalClass for PlanTerm {
+        type Term = char;
+        const ERROR: Self = PlanTerm::Error;
+        const EOF: Self = PlanTerm::Eof;
+
+        fn from_term(term: &Self::Term) -> Self {
+            match term {
+                'a' => PlanTerm::A,
+                'b' => PlanTerm::B,
+                _ => PlanTerm::Error,
+            }
+        }
+
+        fn from_virtual_start(_branch_idx: u32) -> Self {
+            PlanTerm::Start
+        }
+
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                PlanTerm::A => "'a'",
+                PlanTerm::B => "'b'",
+                PlanTerm::Error => "error",
+                PlanTerm::Eof => "eof",
+                PlanTerm::Start => "start",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum PlanNonTerm {
+        N0,
+        N1,
+        N2,
+    }
+
+    impl NonTerminal for PlanNonTerm {
+        fn nonterm_type(&self) -> Option<crate::parser::nonterminal::NonTerminalType> {
+            None
+        }
+
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                PlanNonTerm::N0 => "N0",
+                PlanNonTerm::N1 => "N1",
+                PlanNonTerm::N2 => "N2",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone)]
+    struct PlanData;
+
+    impl SemanticValue for PlanData {
+        type Term = char;
+        type NonTerm = PlanNonTerm;
+        type Location = DefaultLocation;
+        type ReduceActionError = ();
+        type UserData = ();
+
+        fn new_empty() -> Self {
+            PlanData
+        }
+
+        fn new_terminal(_term: Self::Term) -> Self {
+            PlanData
+        }
+
+        fn reduce_action(
+            _data_stack: &mut Vec<Self>,
+            _location_stack: &mut Vec<Self::Location>,
+            _push_data: bool,
+            _rule_index: usize,
+            _shift: &mut bool,
+            _lookahead: &crate::TerminalSymbol<Self::Term>,
+            _userdata: &mut Self::UserData,
+            _location0: &mut Self::Location,
+        ) -> Result<(), Self::ReduceActionError> {
+            Ok(())
+        }
+    }
+
+    struct MockTables {
+        actions: HashMap<(usize, PlanTerm), TermAction<ArrayVec<u16, 4>, u16>>,
+        gotos: HashMap<(usize, PlanNonTerm), ShiftTarget<u16>>,
+        chains: HashMap<(usize, usize), ChainStep<PlanTerm, u16>>,
+        rules: Vec<RuleInfo<PlanNonTerm>>,
+        state_count: usize,
+    }
+
+    impl MockTables {
+        fn new(state_count: usize) -> Self {
+            Self {
+                actions: HashMap::new(),
+                gotos: HashMap::new(),
+                chains: HashMap::new(),
+                rules: Vec::new(),
+                state_count,
+            }
+        }
+    }
+
+    impl ParserTables for MockTables {
+        type TermClass = PlanTerm;
+        type NonTerm = PlanNonTerm;
+        type ReduceRules = ArrayVec<u16, 4>;
+        type StateIndex = u16;
+
+        fn term_action(
+            &self,
+            state: usize,
+            class: Self::TermClass,
+        ) -> Option<TermActionRef<'_, Self::ReduceRules, Self::StateIndex>> {
+            self.actions
+                .get(&(state, class))
+                .map(|action| match action {
+                    TermAction::Shift(target) => TermActionRef::Shift(*target),
+                    TermAction::ShiftFold(_) => unreachable!(),
+                    TermAction::Reduce(rules) => TermActionRef::Reduce(rules),
+                    TermAction::ReduceThenShift(target, rules) => {
+                        TermActionRef::ReduceThenShift(*target, rules)
+                    }
+                    TermAction::ShiftThenReduce(target, rules) => {
+                        TermActionRef::ShiftThenReduce(*target, rules)
+                    }
+                })
+        }
+
+        fn shift_goto_nonterm(
+            &self,
+            state: usize,
+            nonterm: Self::NonTerm,
+        ) -> Option<ShiftTarget<Self::StateIndex>> {
+            self.gotos.get(&(state, nonterm)).copied()
+        }
+
+        fn is_accept(&self, _state: usize) -> bool {
+            false
+        }
+
+        fn chain_step(
+            &self,
+            state: usize,
+            offset: usize,
+        ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
+            self.chains.get(&(state, offset)).copied()
+        }
+
+        fn expected_shift_term(&self, _state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+            std::iter::empty()
+        }
+
+        fn expected_shift_nonterm(
+            &self,
+            _state: usize,
+        ) -> impl Iterator<Item = Self::NonTerm> + '_ {
+            std::iter::empty()
+        }
+
+        fn expected_reduce_rule(&self, _state: usize) -> impl Iterator<Item = impl Index> + '_ {
+            std::iter::empty::<u16>()
+        }
+
+        fn rule(&self, rule: usize) -> &RuleInfo<Self::NonTerm> {
+            &self.rules[rule]
+        }
+
+        fn state_count(&self) -> usize {
+            self.state_count
+        }
+
+        fn rule_count(&self) -> usize {
+            self.rules.len()
+        }
+    }
+
+    fn single_rule(rule: u16) -> ArrayVec<u16, 4> {
+        let mut v = ArrayVec::new();
+        v.push(rule);
+        v
+    }
+
+    fn two_rules(r0: u16, r1: u16) -> ArrayVec<u16, 4> {
+        let mut v = ArrayVec::new();
+        v.push(r0);
+        v.push(r1);
+        v
+    }
+
+    #[test]
+    fn deep_linear_reduction_chain_runs_iteratively_without_stack_cloning() {
+        // Right-recursive-like chain of `DEPTH` single-rule reductions (each popping 2 states
+        // and pushing state 2), terminating with a shift once the base state 0 is reached.
+        const DEPTH: usize = 4096;
+        let mut tables = MockTables::new(4);
+        // Rule 0: N0 -> len 2
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N0,
+            len: 2,
+        });
+        // State 1 (pushed DEPTH times) reduces rule 0 on Eof; state 2 also reduces rule 0 on Eof;
+        // goto(1, N0) = 2, goto(0, N0) = 3; state 3 shifts Eof to 3.
+        tables
+            .actions
+            .insert((1, PlanTerm::Eof), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((2, PlanTerm::Eof), TermAction::Reduce(single_rule(0)));
+        tables.actions.insert(
+            (3, PlanTerm::Eof),
+            TermAction::Shift(ShiftTarget::new(3, true)),
+        );
+        tables
+            .gotos
+            .insert((1, PlanNonTerm::N0), ShiftTarget::new(2, false));
+        tables
+            .gotos
+            .insert((0, PlanNonTerm::N0), ShiftTarget::new(3, false));
+
+        // Stack has DEPTH+1 copies of state 1 so rule 0 reduces DEPTH times:
+        // DEPTH+1 -> DEPTH -> ... -> 2 -> 0 + goto(0, N0)=3.
+        let mut extra_state_stack = vec![1u16; DEPTH + 1];
+        let pool = NodePool::<PlanData, u16>::default();
+        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+
+        let root = container
+            .plan_feed(
+                &pool,
+                &tables,
+                &mut extra_state_stack,
+                None,
+                0,
+                PlanTerm::Eof,
+            )
+            .expect("deep linear chain should succeed");
+
+        assert_eq!(root, 0);
+        assert_eq!(container.plans.len(), DEPTH + 1);
+        assert_eq!(container.reductions.len(), DEPTH);
+        // No auxiliary stacks were ever needed because there were no branch points.
+        assert!(container.extra_state_stacks.is_empty());
+
+        for i in 0..DEPTH {
+            let plan = container.plans[i];
+            assert!(plan.shift.is_none());
+            assert_eq!(plan.first_reduction, Some(i));
+            assert_eq!(plan.next_sub_offset, 0);
+
+            let red = container.reductions[i];
+            assert_eq!(red.rule_index, 0);
+            assert_eq!(red.tokens_len, 2);
+            assert_eq!(red.lhs, PlanNonTerm::N0);
+            assert_eq!(red.next_plan, i + 1);
+            assert_eq!(red.next_sibling, None);
+        }
+
+        let terminal_plan = container.plans[DEPTH];
+        assert_eq!(terminal_plan.shift, Some(ShiftTarget::new(3, true)));
+        assert_eq!(terminal_plan.first_reduction, None);
+        assert_eq!(terminal_plan.next_sub_offset, 0);
+    }
+
+    #[test]
+    fn linear_chain_rolls_back_on_no_action_and_chain_mismatch() {
+        let mut tables = MockTables::new(5);
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N0,
+            len: 1,
+        });
+        // Stack [3, 1]: state 1 reduces rule 0 -> goto(3, N0) = 2 (NoAction on A).
+        // Stack [4, 1]: state 1 reduces rule 0 -> goto(4, N0) = 4 (chain expecting A, next_offset=2).
+        tables
+            .actions
+            .insert((1, PlanTerm::A), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((1, PlanTerm::B), TermAction::Reduce(single_rule(0)));
+        tables
+            .gotos
+            .insert((3, PlanNonTerm::N0), ShiftTarget::new(2, false));
+        tables
+            .gotos
+            .insert((4, PlanNonTerm::N0), ShiftTarget::new(4, false));
+        tables.chains.insert(
+            (4, 0),
+            ChainStep {
+                expected: PlanTerm::A,
+                target: ShiftTarget::new(4, false),
+                next_offset: 2,
+            },
+        );
+
+        let pool = NodePool::<PlanData, u16>::default();
+        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+
+        // Linear reduction ending in NoAction rolls back completely.
+        let mut extra = vec![3u16, 1u16];
+        let plan = container.plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::A);
+        assert_eq!(plan, None);
+        assert!(container.plans.is_empty());
+        assert!(container.reductions.is_empty());
+
+        // Linear reduction ending in chain_step mismatch rolls back completely.
+        let mut extra = vec![4u16, 1u16];
+        let plan = container.plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::B);
+        assert_eq!(plan, None);
+        assert!(container.plans.is_empty());
+        assert!(container.reductions.is_empty());
+
+        // Linear reduction ending in chain_step match preserves next_sub_offset.
+        let mut extra = vec![4u16, 1u16];
+        let plan = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::A)
+            .expect("chain step match after linear reduction should succeed");
+        assert_eq!(plan, 0);
+        assert_eq!(container.plans.len(), 2);
+        assert_eq!(container.reductions.len(), 1);
+        assert_eq!(container.plans[0].first_reduction, Some(0));
+        assert_eq!(container.reductions[0].next_plan, 1);
+        assert_eq!(container.plans[1].shift, Some(ShiftTarget::new(4, false)));
+        assert_eq!(container.plans[1].next_sub_offset, 2);
+        assert_eq!(container.plans[1].first_reduction, None);
+    }
+
+    #[test]
+    fn linear_chain_into_branch_point_preserves_siblings_and_rollback() {
+        let mut tables = MockTables::new(8);
+        // Rule 0: N0 -> len 1 (linear prefix step)
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N0,
+            len: 1,
+        });
+        // Rule 1: N1 -> len 1 (branch alternative 1)
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N1,
+            len: 1,
+        });
+        // Rule 2: N2 -> len 1 (branch alternative 2)
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N2,
+            len: 1,
+        });
+        // Rule 3: N0 -> len 2 (reduces inside branch alternative 2)
+        tables.rules.push(RuleInfo {
+            lhs: PlanNonTerm::N0,
+            len: 2,
+        });
+
+        // Stack [0, 5, 1]:
+        // - State 1 reduces rule 0 (linear, len 1) -> top=5 -> goto(5, N0) = 2.
+        // - State 2 has reduce/reduce conflict [1, 2]:
+        //   - On A: rule 1 -> goto(5, N1) = 3 (NoAction);
+        //           rule 2 -> goto(5, N2) = 4 (ShiftThenReduce(5, [3])) -> rule 3 -> goto(0, N0) = 6 (Shift 7).
+        //   - On B: both rule 1 and rule 2 lead to NoAction -> entire linear prefix rolls back.
+        //   - On Eof: both rule 1 (state 3 shifts 7) and rule 2 (state 4 shifts 6) succeed -> linked siblings.
+        tables
+            .actions
+            .insert((1, PlanTerm::A), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((1, PlanTerm::B), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((1, PlanTerm::Eof), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((2, PlanTerm::A), TermAction::Reduce(two_rules(1, 2)));
+        tables
+            .actions
+            .insert((2, PlanTerm::B), TermAction::Reduce(two_rules(1, 2)));
+        tables
+            .actions
+            .insert((2, PlanTerm::Eof), TermAction::Reduce(two_rules(1, 2)));
+        tables.actions.insert(
+            (3, PlanTerm::Eof),
+            TermAction::Shift(ShiftTarget::new(7, true)),
+        );
+        tables.actions.insert(
+            (4, PlanTerm::A),
+            TermAction::ShiftThenReduce(ShiftTarget::new(5, false), single_rule(3)),
+        );
+        tables.actions.insert(
+            (4, PlanTerm::Eof),
+            TermAction::Shift(ShiftTarget::new(6, true)),
+        );
+        tables.actions.insert(
+            (6, PlanTerm::A),
+            TermAction::Shift(ShiftTarget::new(7, false)),
+        );
+
+        tables
+            .gotos
+            .insert((5, PlanNonTerm::N0), ShiftTarget::new(2, false));
+        tables
+            .gotos
+            .insert((5, PlanNonTerm::N1), ShiftTarget::new(3, false));
+        tables
+            .gotos
+            .insert((5, PlanNonTerm::N2), ShiftTarget::new(4, false));
+        tables
+            .gotos
+            .insert((0, PlanNonTerm::N0), ShiftTarget::new(6, false));
+
+        let pool = NodePool::<PlanData, u16>::default();
+        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+
+        // Failing branch point rolls back the linear prefix too.
+        let mut extra = vec![0u16, 5u16, 1u16];
+        let plan = container.plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::B);
+        assert_eq!(plan, None);
+        assert!(container.plans.is_empty());
+        assert!(container.reductions.is_empty());
+
+        // Succeeding branch point preserves linear prefix, prunes failing sibling, and keeps
+        // shift_reduce_order on the nested shift/reduce node.
+        let mut extra = vec![0u16, 5u16, 1u16];
+        let root = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::A)
+            .expect("branch point after linear prefix should succeed");
+        assert_eq!(root, 0);
+
+        // Plan 0: linear reduction (rule 0) -> Plan 1
+        let p0 = container.plans[0];
+        assert_eq!(p0.shift, None);
+        let r0_id = p0.first_reduction.unwrap();
+        let r0 = container.reductions[r0_id];
+        assert_eq!(r0.rule_index, 0);
+        assert_eq!(r0.next_sibling, None);
+        assert_eq!(r0.next_plan, 1);
+
+        // Plan 1: branch point where rule 1 failed and rule 2 succeeded -> Plan 2
+        let p1 = container.plans[1];
+        assert_eq!(p1.shift, None);
+        let r2_id = p1.first_reduction.unwrap();
+        let r2 = container.reductions[r2_id];
+        assert_eq!(r2.rule_index, 2);
+        assert_eq!(r2.next_sibling, None);
+
+        // Plan 2: ShiftThenReduce(shift=5, reduce=[3]) -> Plan 3 (Shift 7)
+        let p2 = container.plans[r2.next_plan];
+        assert_eq!(p2.shift, Some(ShiftTarget::new(5, false)));
+        assert_eq!(p2.shift_reduce_order, ShiftReduceOrder::ShiftFirst);
+        let r3_id = p2.first_reduction.unwrap();
+        let r3 = container.reductions[r3_id];
+        assert_eq!(r3.rule_index, 3);
+        assert_eq!(r3.tokens_len, 2);
+        assert_eq!(r3.next_sibling, None);
+
+        let p3 = container.plans[r3.next_plan];
+        assert_eq!(p3.shift, Some(ShiftTarget::new(7, false)));
+        assert_eq!(p3.first_reduction, None);
+
+        // Both siblings succeeding after linear prefix links `next_sibling` properly.
+        let mut extra = vec![0u16, 5u16, 1u16];
+        let root = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::Eof)
+            .expect("two succeeding siblings after linear prefix should succeed");
+        assert_eq!(root, 0);
+        let branch_plan = container.plans
+            [container.reductions[container.plans[0].first_reduction.unwrap()].next_plan];
+        let sib1_id = branch_plan.first_reduction.unwrap();
+        let sib1 = container.reductions[sib1_id];
+        assert_eq!(sib1.rule_index, 1);
+        assert_eq!(
+            container.plans[sib1.next_plan].shift,
+            Some(ShiftTarget::new(7, true))
+        );
+        let sib2_id = sib1.next_sibling.unwrap();
+        let sib2 = container.reductions[sib2_id];
+        assert_eq!(sib2.rule_index, 2);
+        assert_eq!(sib2.next_sibling, None);
+        assert_eq!(
+            container.plans[sib2.next_plan].shift,
+            Some(ShiftTarget::new(6, true))
+        );
+    }
+
+    #[test]
+    fn plan_feed_empty_reduction_failing_last_sibling_and_shift_reduce_fallback() {
+        // Rules:
+        //   0: N0 -> (empty, len 0)
+        //   1: N1 -> len 1 (succeeds on 'a')
+        //   2: N2 -> len 1 (fails on 'a' via linear prefix into dead state 9)
+        //   3: N2 -> len 1 (linear prefix step 2 -> dead state 9)
+        let mut tables = MockTables::new(10);
+        tables.rules = vec![
+            RuleInfo {
+                lhs: PlanNonTerm::N0,
+                len: 0,
+            },
+            RuleInfo {
+                lhs: PlanNonTerm::N1,
+                len: 1,
+            },
+            RuleInfo {
+                lhs: PlanNonTerm::N2,
+                len: 1,
+            },
+            RuleInfo {
+                lhs: PlanNonTerm::N2,
+                len: 2,
+            },
+        ];
+
+        // State 1 on 'a': empty reduction (rule 0) -> goto(1, N0) = state 2.
+        // State 2 on 'a': Reduce([1, 2]) where sibling 1 succeeds (goto(1, N1)=3 -> shift 7),
+        // and final sibling 2 runs a failing linear chain (goto(1, N2)=4 -> rule 3 -> goto(1, N2)=9 -> None).
+        tables
+            .actions
+            .insert((1, PlanTerm::A), TermAction::Reduce(single_rule(0)));
+        tables
+            .actions
+            .insert((2, PlanTerm::A), TermAction::Reduce(two_rules(1, 2)));
+        tables.actions.insert(
+            (3, PlanTerm::A),
+            TermAction::Shift(ShiftTarget::new(7, true)),
+        );
+        tables
+            .actions
+            .insert((4, PlanTerm::A), TermAction::Reduce(single_rule(3)));
+
+        // State 5 on 'b': ReduceThenShift (ReduceFirst) where the sole reduction (rule 2)
+        // mutates `extra_state_stack` in-place and fails, leaving only the shift alternative.
+        tables.actions.insert(
+            (5, PlanTerm::B),
+            TermAction::ReduceThenShift(ShiftTarget::new(8, false), single_rule(2)),
+        );
+        // State 6 on 'b': ShiftThenReduce (ShiftFirst) with the same failing sole reduction.
+        tables.actions.insert(
+            (6, PlanTerm::B),
+            TermAction::ShiftThenReduce(ShiftTarget::new(8, true), single_rule(2)),
+        );
+
+        tables
+            .gotos
+            .insert((1, PlanNonTerm::N0), ShiftTarget::new(2, false));
+        tables
+            .gotos
+            .insert((1, PlanNonTerm::N1), ShiftTarget::new(3, false));
+        tables
+            .gotos
+            .insert((1, PlanNonTerm::N2), ShiftTarget::new(4, false));
+        tables
+            .gotos
+            .insert((0, PlanNonTerm::N2), ShiftTarget::new(9, false));
+
+        let pool = NodePool::<PlanData, u16>::default();
+        let mut container = FeedPlanContainer::<PlanNonTerm, u16>::default();
+
+        // 1. Empty reduction followed by failing final sibling truncates dead arena entries cleanly.
+        let mut extra = vec![0u16, 1u16];
+        let root = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::A)
+            .expect("empty reduction + surviving first sibling should succeed");
+        assert_eq!(root, 0);
+        assert_eq!(container.plans.len(), 3);
+        assert_eq!(container.reductions.len(), 2);
+        let r0 = container.reductions[container.plans[0].first_reduction.unwrap()];
+        assert_eq!(r0.rule_index, 0);
+        assert_eq!(r0.tokens_len, 0);
+        let r1 = container.reductions[container.plans[r0.next_plan].first_reduction.unwrap()];
+        assert_eq!(r1.rule_index, 1);
+        assert_eq!(r1.next_sibling, None);
+        assert_eq!(
+            container.plans[r1.next_plan].shift,
+            Some(ShiftTarget::new(7, true))
+        );
+
+        // 2. ReduceThenShift (ReduceFirst) fallback to shift after failing in-place last reduction.
+        let mut extra = vec![0u16, 5u16];
+        let root = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::B)
+            .expect("ReduceThenShift should keep shift when sole reduction fails");
+        assert_eq!(root, 0);
+        assert_eq!(container.plans.len(), 1);
+        assert!(container.reductions.is_empty());
+        assert_eq!(container.plans[0].shift, Some(ShiftTarget::new(8, false)));
+        assert_eq!(container.plans[0].first_reduction, None);
+        assert_eq!(
+            container.plans[0].shift_reduce_order,
+            ShiftReduceOrder::ReduceFirst
+        );
+
+        // 3. ShiftThenReduce (ShiftFirst) fallback to shift after failing in-place last reduction.
+        let mut extra = vec![0u16, 6u16];
+        let root = container
+            .plan_feed(&pool, &tables, &mut extra, None, 0, PlanTerm::B)
+            .expect("ShiftThenReduce should keep shift when sole reduction fails");
+        assert_eq!(root, 0);
+        assert_eq!(container.plans.len(), 1);
+        assert!(container.reductions.is_empty());
+        assert_eq!(container.plans[0].shift, Some(ShiftTarget::new(8, true)));
+        assert_eq!(container.plans[0].first_reduction, None);
+        assert_eq!(
+            container.plans[0].shift_reduce_order,
+            ShiftReduceOrder::ShiftFirst
+        );
     }
 }
