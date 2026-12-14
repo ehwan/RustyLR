@@ -1758,6 +1758,7 @@ impl Grammar {
                         fold_append_rules.insert(rule as usize);
                     }
                     rusty_lr_core::parser::table::FoldAction::None
+                    | rusty_lr_core::parser::table::FoldAction::InitEmpty { .. }
                     | rusty_lr_core::parser::table::FoldAction::AppendEmptyLoop { .. } => {}
                 }
             }

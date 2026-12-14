@@ -80,6 +80,12 @@ pub enum FoldAction {
     Init {
         rule: u16,
     },
+    /// Length-1 valueless pure pattern fold (`None` action with `ruletype == None`):
+    /// Push `target.state`, keep `Empty` on `data_stack` (`push == false`), merge 1 location,
+    /// and wrap 1 tree node.
+    InitEmpty {
+        rule: u16,
+    },
     /// Left-recursive valued loop (`VecPush`):
     /// Pop `pop_extra` states/data/locs/trees, keep top state as `target.state` (0 state push),
     /// append incoming data in-place into top `Vec` via `Data::fold_append`, merge `2 + pop_extra`
@@ -105,6 +111,7 @@ impl FoldAction {
         match self {
             FoldAction::None => None,
             FoldAction::Init { rule }
+            | FoldAction::InitEmpty { rule }
             | FoldAction::AppendLoop { rule, .. }
             | FoldAction::AppendEmptyLoop { rule, .. } => Some(rule),
         }
@@ -122,6 +129,7 @@ impl FoldAction {
             FoldAction::AppendEmptyLoop { rule, pop_extra } => {
                 (3 << 24) | ((pop_extra as u32) << 16) | (rule as u32)
             }
+            FoldAction::InitEmpty { rule } => (4 << 24) | (rule as u32),
         }
     }
 
@@ -136,6 +144,7 @@ impl FoldAction {
             1 => FoldAction::Init { rule },
             2 => FoldAction::AppendLoop { rule, pop_extra },
             3 => FoldAction::AppendEmptyLoop { rule, pop_extra },
+            4 => FoldAction::InitEmpty { rule },
             _ => panic!("invalid packed FoldAction tag"),
         }
     }
@@ -1519,6 +1528,8 @@ mod tests {
             FoldAction::None,
             FoldAction::Init { rule: 0 },
             FoldAction::Init { rule: u16::MAX },
+            FoldAction::InitEmpty { rule: 0 },
+            FoldAction::InitEmpty { rule: u16::MAX },
             FoldAction::AppendLoop {
                 rule: 42,
                 pop_extra: 0,

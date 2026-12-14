@@ -2267,6 +2267,7 @@ fn test_linear_shift_chain_protects_folded_shifts_and_coexists_with_pattern_fold
 
     for fold in [
         FoldAction::Init { rule: 1 },
+        FoldAction::InitEmpty { rule: 4 },
         FoldAction::AppendLoop {
             rule: 2,
             pop_extra: 2,
@@ -2387,4 +2388,155 @@ fn test_linear_shift_chain_protects_folded_shifts_and_coexists_with_pattern_fold
     let opt_code = opt.emit_compiletime().to_string();
     assert!(opt_code.contains("CHAIN_STATE_META"));
     assert!(opt_code.contains("SHIFT_TERM_FOLDS"));
+}
+
+#[test]
+fn test_deterministic_valueless_repetitions_use_plus_left_and_fold_while_glr_stays_plus_right() {
+    use rusty_lr_core::parser::nonterminal::NonTerminalType;
+    use rusty_lr_core::parser::table::FoldAction;
+
+    let build = |input: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+        let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        grammar.optimize(100);
+        grammar.builder = grammar.create_builder().expect("Failed to create builder");
+        grammar.build_grammar();
+        grammar
+    };
+
+    let det_opt = build(quote! {
+        %tokentype char;
+        %start Root;
+
+        Elem : '(' 'a' ')';
+
+        Root
+            : '1' 'a'!+ ';'
+            | '2' 'a'!* ';'
+            | '3' Elem+ ';'
+            | '4' Elem* ';'
+            | '5' $sep('a'!, ',', +) ';'
+            | '6' $sep('a'!, ':', *) ';'
+            | '7' $sep(Elem, ',', +) ';'
+            | '8' $sep(Elem, ':', *) ';'
+            ;
+    });
+
+    let det_nooptim = build(quote! {
+        %nooptim;
+        %tokentype char;
+        %start Root;
+
+        Elem : '(' 'a' ')';
+
+        Root
+            : '1' 'a'!+ ';'
+            | '2' 'a'!* ';'
+            | '3' Elem+ ';'
+            | '4' Elem* ';'
+            | '5' $sep('a'!, ',', +) ';'
+            | '6' $sep('a'!, ':', *) ';'
+            | '7' $sep(Elem, ',', +) ';'
+            | '8' $sep(Elem, ':', *) ';'
+            ;
+    });
+
+    let glr = build(quote! {
+        %glr;
+        %tokentype char;
+        %start Root;
+
+        Elem : '(' 'a' ')';
+
+        Root
+            : '1' 'a'!+ ';'
+            | '2' 'a'!* ';'
+            | '3' Elem+ ';'
+            | '4' Elem* ';'
+            | '5' $sep('a'!, ',', +) ';'
+            | '6' $sep('a'!, ':', *) ';'
+            | '7' $sep(Elem, ',', +) ';'
+            | '8' $sep(Elem, ':', *) ';'
+            ;
+    });
+
+    // Deterministic mode (both optimized and %nooptim) must emit PlusLeft and never PlusRight.
+    for (label, g) in [("det_opt", &det_opt), ("det_nooptim", &det_nooptim)] {
+        assert!(
+            g.nonterminals
+                .iter()
+                .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft)
+                    && nt.ruletype.is_none()),
+            "{label}: expected valueless PlusLeft non-terminals"
+        );
+        assert!(
+            !g.nonterminals
+                .iter()
+                .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight)),
+            "{label}: deterministic mode must not emit PlusRight"
+        );
+    }
+
+    // GLR mode must preserve PlusRight and never emit PlusLeft for valueless repetitions.
+    assert!(
+        glr.nonterminals
+            .iter()
+            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight) && nt.ruletype.is_none()),
+        "glr: expected valueless PlusRight non-terminals"
+    );
+    assert!(
+        !glr.nonterminals
+            .iter()
+            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft)),
+        "glr: valueless repetitions must remain PlusRight"
+    );
+
+    let collect_folds = |g: &Grammar| -> Vec<FoldAction> {
+        g.states
+            .iter()
+            .flat_map(|s| {
+                s.shift_goto_map_term
+                    .iter()
+                    .map(|(_, t)| t.fold)
+                    .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
+            })
+            .filter(|f| *f != FoldAction::None)
+            .collect()
+    };
+
+    let det_opt_folds = collect_folds(&det_opt);
+    assert!(
+        det_opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::InitEmpty { .. })),
+        "expected FoldAction::InitEmpty for deterministic valueless PlusLeft"
+    );
+    assert!(
+        det_opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })),
+        "expected FoldAction::AppendEmptyLoop(pop_extra=0) for valueless A+ / A*"
+    );
+    assert!(
+        det_opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 1, .. })),
+        "expected FoldAction::AppendEmptyLoop(pop_extra=1) for valueless $sep"
+    );
+    assert!(
+        det_opt.states.len() < det_nooptim.states.len(),
+        "folding valueless PlusLeft must reduce state count ({} vs {})",
+        det_opt.states.len(),
+        det_nooptim.states.len()
+    );
+
+    assert!(collect_folds(&det_nooptim).is_empty());
+    assert!(collect_folds(&glr).is_empty());
+
+    // Valueless folds must not emit fold_init / fold_append methods on SemanticValue.
+    let det_opt_code = det_opt.emit_compiletime().to_string();
+    assert!(!det_opt_code.contains("fn fold_init"));
+    assert!(!det_opt_code.contains("fn fold_append"));
+    assert!(det_opt_code.contains("SHIFT_TERM_FOLDS"));
+    assert!(det_opt_code.contains("SHIFT_NONTERM_FOLDS"));
 }

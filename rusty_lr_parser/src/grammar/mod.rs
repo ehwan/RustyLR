@@ -810,6 +810,10 @@ impl Grammar {
                 nonterm_idx: usize,
                 elem_symbol: Symbol<TerminalSymbol<TerminalClass>, usize>,
             },
+            InitEmpty {
+                rule_id: u16,
+                nonterm_idx: usize,
+            },
             AppendLoop {
                 rule_id: u16,
                 nonterm_idx: usize,
@@ -912,6 +916,18 @@ impl Grammar {
                     })
                 }
                 (None, false)
+                    if rule.tokens.len() == 1
+                        && nonterm.nonterm_type
+                            == Some(
+                                rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft,
+                            ) =>
+                {
+                    Some(PatternFoldCandidate::InitEmpty {
+                        rule_id: rule_id_u16,
+                        nonterm_idx,
+                    })
+                }
+                (None, false)
                     if rule.tokens.len() >= 2
                         && rule.tokens[0].symbol == Symbol::NonTerminal(nonterm_idx)
                         && rule.tokens.len() - 2 <= u8::MAX as usize =>
@@ -980,7 +996,10 @@ impl Grammar {
         > = vec![Vec::new(); states.len()];
         for (src, state) in states.iter().enumerate() {
             for &(term, target) in &state.shift_goto_map_term {
-                if matches!(target.fold, FoldAction::None | FoldAction::Init { .. }) {
+                if matches!(
+                    target.fold,
+                    FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. }
+                ) {
                     if !pushing_preds[target.state].contains(&src) {
                         pushing_preds[target.state].push(src);
                     }
@@ -988,7 +1007,10 @@ impl Grammar {
                 }
             }
             for &(nt, target) in &state.shift_goto_map_nonterm {
-                if matches!(target.fold, FoldAction::None | FoldAction::Init { .. }) {
+                if matches!(
+                    target.fold,
+                    FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. }
+                ) {
                     if !pushing_preds[target.state].contains(&src) {
                         pushing_preds[target.state].push(src);
                     }
@@ -1033,8 +1055,22 @@ impl Grammar {
                         rule_id,
                         nonterm_idx,
                         pop_extra,
-                    } => (rule_id, nonterm_idx, pop_extra, false),
-                    PatternFoldCandidate::Init { .. } => return None,
+                    } => {
+                        if matches!(
+                            sym,
+                            Symbol::Terminal(
+                                TerminalSymbol::Error
+                                    | TerminalSymbol::Eof
+                                    | TerminalSymbol::VirtualStart(_)
+                            )
+                        ) {
+                            return None;
+                        }
+                        (rule_id, nonterm_idx, pop_extra, false)
+                    }
+                    PatternFoldCandidate::Init { .. } | PatternFoldCandidate::InitEmpty { .. } => {
+                        return None;
+                    }
                 };
 
                 // Walk backwards `pop_extra` steps along unique pushing predecessors to `s_loop`.
@@ -1159,31 +1195,50 @@ impl Grammar {
             }
         }
 
-        // 4. Pass 2: Fold length-1 `Init` (`VecInit`, `OptionSome`) reduce-only states.
+        // 4. Pass 2: Fold length-1 `Init` (`VecInit`, `OptionSome`) and `InitEmpty`
+        //    (valueless `PlusLeft` base rule) reduce-only states.
         //    Update live (non-terminal gotos before terminal shifts) so we never double-fold
         //    onto a `next_target` that already carries a `FoldAction`.
         for s_prev in 0..states.len() {
             let nonterm_len = states[s_prev].shift_goto_map_nonterm.len();
             for entry_idx in 0..nonterm_len {
                 let (nt, orig_target) = states[s_prev].shift_goto_map_nonterm[entry_idx];
-                if orig_target.fold != FoldAction::None || !orig_target.push {
+                if orig_target.fold != FoldAction::None {
                     continue;
                 }
                 let s_r = orig_target.state;
-                let Some(PatternFoldCandidate::Init {
-                    rule_id,
-                    nonterm_idx,
-                    elem_symbol,
-                }) = candidates[s_r]
-                else {
-                    continue;
-                };
-                if nt == nonterm_idx
-                    || self.symbol_data_key(Symbol::NonTerminal(nt))
-                        != self.symbol_data_key(elem_symbol)
-                {
-                    continue;
-                }
+                let (nonterm_idx, require_next_push, rewritten_push, fold_action) =
+                    match candidates[s_r] {
+                        Some(PatternFoldCandidate::Init {
+                            rule_id,
+                            nonterm_idx,
+                            elem_symbol,
+                        }) => {
+                            if !orig_target.push
+                                || nt == nonterm_idx
+                                || self.symbol_data_key(Symbol::NonTerminal(nt))
+                                    != self.symbol_data_key(elem_symbol)
+                            {
+                                continue;
+                            }
+                            (nonterm_idx, true, true, FoldAction::Init { rule: rule_id })
+                        }
+                        Some(PatternFoldCandidate::InitEmpty {
+                            rule_id,
+                            nonterm_idx,
+                        }) => {
+                            if nt == nonterm_idx {
+                                continue;
+                            }
+                            (
+                                nonterm_idx,
+                                false,
+                                false,
+                                FoldAction::InitEmpty { rule: rule_id },
+                            )
+                        }
+                        _ => continue,
+                    };
                 let Ok(next_idx) = states[s_prev]
                     .shift_goto_map_nonterm
                     .binary_search_by_key(&nonterm_idx, |(k, _)| *k)
@@ -1192,7 +1247,7 @@ impl Grammar {
                 };
                 let next_target = states[s_prev].shift_goto_map_nonterm[next_idx].1;
                 if next_target.fold != FoldAction::None
-                    || !next_target.push
+                    || (require_next_push && !next_target.push)
                     || next_target.state == s_r
                 {
                     continue;
@@ -1200,35 +1255,45 @@ impl Grammar {
                 if !valid_next_subset_of_la(states, next_target.state, s_r) {
                     continue;
                 }
-                states[s_prev].shift_goto_map_nonterm[entry_idx].1 = IntermediateShift::with_fold(
-                    next_target.state,
-                    true,
-                    FoldAction::Init { rule: rule_id },
-                );
+                states[s_prev].shift_goto_map_nonterm[entry_idx].1 =
+                    IntermediateShift::with_fold(next_target.state, rewritten_push, fold_action);
             }
 
             let term_len = states[s_prev].shift_goto_map_term.len();
             for entry_idx in 0..term_len {
                 let (term, orig_target) = states[s_prev].shift_goto_map_term[entry_idx];
-                if orig_target.fold != FoldAction::None || !orig_target.push {
-                    continue;
-                }
-                if !matches!(term, TerminalSymbol::Terminal(_)) {
-                    continue;
-                }
-                let s_r = orig_target.state;
-                let Some(PatternFoldCandidate::Init {
-                    rule_id,
-                    nonterm_idx,
-                    elem_symbol,
-                }) = candidates[s_r]
-                else {
-                    continue;
-                };
-                if self.symbol_data_key(Symbol::Terminal(term)) != self.symbol_data_key(elem_symbol)
+                if orig_target.fold != FoldAction::None
+                    || !matches!(term, TerminalSymbol::Terminal(_))
                 {
                     continue;
                 }
+                let s_r = orig_target.state;
+                let (nonterm_idx, require_next_push, rewritten_push, fold_action) =
+                    match candidates[s_r] {
+                        Some(PatternFoldCandidate::Init {
+                            rule_id,
+                            nonterm_idx,
+                            elem_symbol,
+                        }) => {
+                            if !orig_target.push
+                                || self.symbol_data_key(Symbol::Terminal(term))
+                                    != self.symbol_data_key(elem_symbol)
+                            {
+                                continue;
+                            }
+                            (nonterm_idx, true, true, FoldAction::Init { rule: rule_id })
+                        }
+                        Some(PatternFoldCandidate::InitEmpty {
+                            rule_id,
+                            nonterm_idx,
+                        }) => (
+                            nonterm_idx,
+                            false,
+                            false,
+                            FoldAction::InitEmpty { rule: rule_id },
+                        ),
+                        _ => continue,
+                    };
                 let Ok(next_idx) = states[s_prev]
                     .shift_goto_map_nonterm
                     .binary_search_by_key(&nonterm_idx, |(k, _)| *k)
@@ -1237,7 +1302,7 @@ impl Grammar {
                 };
                 let next_target = states[s_prev].shift_goto_map_nonterm[next_idx].1;
                 if next_target.fold != FoldAction::None
-                    || !next_target.push
+                    || (require_next_push && !next_target.push)
                     || next_target.state == s_r
                 {
                     continue;
@@ -1245,11 +1310,8 @@ impl Grammar {
                 if !valid_next_subset_of_la(states, next_target.state, s_r) {
                     continue;
                 }
-                states[s_prev].shift_goto_map_term[entry_idx].1 = IntermediateShift::with_fold(
-                    next_target.state,
-                    true,
-                    FoldAction::Init { rule: rule_id },
-                );
+                states[s_prev].shift_goto_map_term[entry_idx].1 =
+                    IntermediateShift::with_fold(next_target.state, rewritten_push, fold_action);
             }
         }
     }

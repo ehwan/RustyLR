@@ -418,7 +418,7 @@ impl<
                 .shift_goto_nonterm_with_fold(parent_state, nonterm)
             {
                 match fold {
-                    FoldAction::None | FoldAction::Init { .. } => {
+                    FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
                         next_extra.push(next_state.state);
                     }
                     FoldAction::AppendLoop { pop_extra, .. }
@@ -699,7 +699,7 @@ impl<
                     next_nonterm_fold,
                 });
                 match next_nonterm_fold {
-                    FoldAction::None | FoldAction::Init { .. } => {
+                    FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
                         extra_state_stack.push(next_nonterm_shift.state);
                     }
                     FoldAction::AppendLoop { pop_extra, .. }
@@ -768,6 +768,21 @@ impl<
             FoldAction::Init { rule } => {
                 self.state_stack.push(target.state);
                 Data::fold_init(&mut self.data_stack, rule as usize);
+                let merged = Data::Location::new(self.location_stack.iter().rev(), 1);
+                *self.location_stack.last_mut().unwrap() = merged;
+                #[cfg(feature = "tree")]
+                {
+                    let child = self.tree_stack.pop().unwrap();
+                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        self.tables.rule(rule as usize).lhs,
+                        vec![child],
+                    ));
+                }
+            }
+            FoldAction::InitEmpty { rule } => {
+                #[cfg(not(feature = "tree"))]
+                let _ = rule;
+                self.state_stack.push(target.state);
                 let merged = Data::Location::new(self.location_stack.iter().rev(), 1);
                 *self.location_stack.last_mut().unwrap() = merged;
                 #[cfg(feature = "tree")]
