@@ -5,7 +5,7 @@ use crate::parser::location::Located;
 use crate::parser::location::Location;
 use proc_macro2::TokenStream;
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct CustomReduceAction {
     pub body: TokenStream,
     idents_used: BTreeSet<String>,
@@ -35,12 +35,24 @@ impl CustomReduceAction {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum ReduceAction {
-    /// reduce action that is function-like TokenStream
+    /// User-written reduce action as a TokenStream.
     Custom(CustomReduceAction),
-    /// reduce action that is auto-generated, and simply returns the i'th token itself
-    Identity(usize), // index of the token in the rule
+    /// Auto-generated or simplified action returning `tokens[idx]` unchanged.
+    Identity(usize),
+    /// Pattern-generated action constructing `vec![tokens[idx]]`.
+    VecInit(usize),
+    /// Pattern-generated action appending to a Vec: `{ tokens[vec_idx].push(tokens[elem_idx]); tokens[vec_idx] }`.
+    VecPush { vec_idx: usize, elem_idx: usize },
+    /// Pattern-generated action constructing an empty `vec![]`.
+    VecEmpty,
+    /// Pattern-generated action wrapping `tokens[idx]` in `Some(...)`.
+    OptionSome(usize),
+    /// Pattern-generated action producing `None`.
+    OptionNone,
+    /// Pattern-generated action constructing a tuple `(tokens[i1], tokens[i2], ...)`.
+    Tuple(Vec<usize>),
 }
 
 impl ReduceAction {
@@ -52,6 +64,9 @@ impl ReduceAction {
     }
     pub fn is_custom(&self) -> bool {
         matches!(self, ReduceAction::Custom(_))
+    }
+    pub fn is_pure_pattern(&self) -> bool {
+        !self.is_custom()
     }
 }
 
@@ -83,17 +98,37 @@ impl Rule {
             begin
         }
     }
+    fn token_matches_ident(&self, idx: usize, name: &str) -> bool {
+        match self.tokens.get(idx).and_then(|t| t.mapto.as_ref()) {
+            Some(mapto) => mapto.value().as_str() == name,
+            None => name == format!("__rustylr_data_{idx}"),
+        }
+    }
+
+    /// Returns the local variable identifier bound for `tokens[idx]` in emitted reduce functions.
+    pub(crate) fn token_binding_ident(&self, idx: usize) -> proc_macro2::Ident {
+        match &self.tokens[idx].mapto {
+            Some(mapto) => quote::format_ident!("{}", mapto.value()),
+            None => quote::format_ident!("__rustylr_data_{}", idx),
+        }
+    }
+
     pub fn reduce_action_contains_ident(&self, name: &str) -> bool {
         match self.reduce_action.as_ref() {
             Some(ReduceAction::Custom(custom)) => custom.contains_ident(name),
-            Some(ReduceAction::Identity(identity_idx)) => {
-                self.tokens[*identity_idx]
-                    .mapto
-                    .as_ref()
-                    .map(|m| m.value().as_str())
-                    == Some(name)
+            Some(
+                ReduceAction::Identity(idx)
+                | ReduceAction::VecInit(idx)
+                | ReduceAction::OptionSome(idx),
+            ) => self.token_matches_ident(*idx, name),
+            Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
+                self.token_matches_ident(*vec_idx, name)
+                    || self.token_matches_ident(*elem_idx, name)
             }
-            None => false,
+            Some(ReduceAction::Tuple(indices)) => indices
+                .iter()
+                .any(|&idx| self.token_matches_ident(idx, name)),
+            Some(ReduceAction::VecEmpty | ReduceAction::OptionNone) | None => false,
         }
     }
 }

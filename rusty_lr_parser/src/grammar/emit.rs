@@ -1388,11 +1388,36 @@ impl Grammar {
                             quote! { #body }
                         }
                         Some(ReduceAction::Identity(identity_idx)) => {
-                            let ith_ident = format_ident!(
-                                "{}",
-                                rule.tokens[*identity_idx].mapto.as_ref().unwrap().value()
-                            );
+                            let ith_ident = rule.token_binding_ident(*identity_idx);
                             quote! { #ith_ident }
+                        }
+                        Some(ReduceAction::VecInit(elem_idx)) => {
+                            let elem_ident = rule.token_binding_ident(*elem_idx);
+                            quote! { vec![#elem_ident] }
+                        }
+                        Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
+                            let vec_ident = rule.token_binding_ident(*vec_idx);
+                            let elem_ident = rule.token_binding_ident(*elem_idx);
+                            quote! {
+                                {
+                                    #vec_ident.push(#elem_ident);
+                                    #vec_ident
+                                }
+                            }
+                        }
+                        Some(ReduceAction::VecEmpty) => {
+                            quote! { vec![] }
+                        }
+                        Some(ReduceAction::OptionSome(elem_idx)) => {
+                            let elem_ident = rule.token_binding_ident(*elem_idx);
+                            quote! { Some(#elem_ident) }
+                        }
+                        Some(ReduceAction::OptionNone) => {
+                            quote! { None }
+                        }
+                        Some(ReduceAction::Tuple(indices)) => {
+                            let idents = indices.iter().map(|&idx| rule.token_binding_ident(idx));
+                            quote! { (#(#idents,)*) }
                         }
                         None => TokenStream::new(),
                     };

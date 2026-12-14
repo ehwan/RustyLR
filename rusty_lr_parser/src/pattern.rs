@@ -17,7 +17,6 @@ use std::collections::BTreeSet;
 
 use proc_macro2::TokenStream;
 
-use quote::format_ident;
 use quote::{ToTokens, quote};
 
 /// Some regex pattern
@@ -169,9 +168,7 @@ impl Pattern {
                         location: Location::CallSite,
                         reduce_action_chains: Vec::new(),
                     }],
-                    reduce_action: Some(ReduceAction::new_custom(quote! {
-                        { vec![A] }
-                    })),
+                    reduce_action: Some(ReduceAction::VecInit(0)),
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
@@ -193,9 +190,10 @@ impl Pattern {
                             reduce_action_chains: Vec::new(),
                         },
                     ],
-                    reduce_action: Some(ReduceAction::new_custom(quote! {
-                        { Ap.push(A); Ap }
-                    })),
+                    reduce_action: Some(ReduceAction::VecPush {
+                        vec_idx: 0,
+                        elem_idx: 1,
+                    }),
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
@@ -302,9 +300,7 @@ impl Pattern {
                                 location: Location::CallSite,
                                 reduce_action_chains: Vec::new(),
                             }],
-                            reduce_action: Some(ReduceAction::new_custom(quote! {
-                                { vec![A] }
-                            })),
+                            reduce_action: Some(ReduceAction::VecInit(0)),
                             separator_location: Location::CallSite,
                             prec: None,
                             dprec: None,
@@ -326,9 +322,10 @@ impl Pattern {
                                     reduce_action_chains: Vec::new(),
                                 },
                             ],
-                            reduce_action: Some(ReduceAction::new_custom(quote! {
-                                { Ap.push(A); Ap }
-                            })),
+                            reduce_action: Some(ReduceAction::VecPush {
+                                vec_idx: 0,
+                                elem_idx: 1,
+                            }),
                             separator_location: Location::CallSite,
                             prec: None,
                             dprec: None,
@@ -489,9 +486,7 @@ impl Pattern {
                     };
                     let line2 = Rule {
                         tokens: vec![],
-                        reduce_action: Some(ReduceAction::new_custom(quote! {
-                            { vec![] }
-                        })),
+                        reduce_action: Some(ReduceAction::VecEmpty),
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
@@ -595,7 +590,7 @@ impl Pattern {
                             location: Location::CallSite,
                             reduce_action_chains: Vec::new(),
                         }],
-                        reduce_action: Some(ReduceAction::new_custom(quote! { Some(A) })),
+                        reduce_action: Some(ReduceAction::OptionSome(0)),
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
@@ -604,9 +599,7 @@ impl Pattern {
                     };
                     let line2 = Rule {
                         tokens: vec![],
-                        reduce_action: Some(ReduceAction::new_custom(quote! {
-                            { None }
-                        })),
+                        reduce_action: Some(ReduceAction::OptionNone),
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,
@@ -820,19 +813,15 @@ impl Pattern {
 
                         _ => {
                             let mut typename = TokenStream::new();
-                            let mut initializer = TokenStream::new();
 
-                            for child_idx in ruletype_child_idxs {
+                            for &child_idx in &ruletype_child_idxs {
                                 let child_typename = elements[child_idx].ruletype.as_ref().unwrap();
-                                let child_mapto = format_ident!("__token{child_idx}");
                                 typename.extend(quote! { #child_typename, });
-                                initializer.extend(quote! { #child_mapto, });
                             }
                             let typename = quote! {(#typename)};
-                            let initializer = quote! {(#initializer)};
                             let rule = Rule {
                                 tokens,
-                                reduce_action: Some(ReduceAction::new_custom(initializer)),
+                                reduce_action: Some(ReduceAction::Tuple(ruletype_child_idxs)),
                                 separator_location: Location::CallSite,
                                 prec: None,
                                 dprec: None,
@@ -1031,9 +1020,7 @@ impl Pattern {
                         location: Location::CallSite,
                         reduce_action_chains: Vec::new(),
                     }],
-                    reduce_action: Some(ReduceAction::new_custom(quote! {
-                        { vec![__token0] }
-                    })),
+                    reduce_action: Some(ReduceAction::VecInit(0)),
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
@@ -1061,12 +1048,10 @@ impl Pattern {
                             reduce_action_chains: Vec::new(),
                         },
                     ],
-                    reduce_action: Some(ReduceAction::new_custom(quote! {
-                        {
-                        __token0.push(__token1);
-                        __token0
-                        }
-                    })),
+                    reduce_action: Some(ReduceAction::VecPush {
+                        vec_idx: 0,
+                        elem_idx: 2,
+                    }),
                     separator_location: Location::CallSite,
                     prec: None,
                     dprec: None,
@@ -1177,9 +1162,7 @@ impl Pattern {
                                 location: Location::CallSite,
                                 reduce_action_chains: Vec::new(),
                             }],
-                            reduce_action: Some(ReduceAction::new_custom(quote! {
-                                { vec![__token0] }
-                            })),
+                            reduce_action: Some(ReduceAction::VecInit(0)),
                             separator_location: Location::CallSite,
                             prec: None,
                             dprec: None,
@@ -1213,12 +1196,10 @@ impl Pattern {
                                     reduce_action_chains: Vec::new(),
                                 },
                             ],
-                            reduce_action: Some(ReduceAction::new_custom(quote! {
-                                {
-                                __token0.push(__token1);
-                                __token0
-                                }
-                            })),
+                            reduce_action: Some(ReduceAction::VecPush {
+                                vec_idx: 0,
+                                elem_idx: 2,
+                            }),
                             separator_location: Location::CallSite,
                             prec: None,
                             dprec: None,
@@ -1388,9 +1369,7 @@ impl Pattern {
                     };
                     let line2 = Rule {
                         tokens: vec![],
-                        reduce_action: Some(ReduceAction::new_custom(quote! {
-                            { vec![] }
-                        })),
+                        reduce_action: Some(ReduceAction::VecEmpty),
                         separator_location: Location::CallSite,
                         prec: None,
                         dprec: None,

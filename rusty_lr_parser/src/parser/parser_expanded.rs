@@ -5234,7 +5234,7 @@ impl Data {
             Data::__variant6(val) => *val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant12(__res));
         } else {
@@ -5327,7 +5327,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { vec![] };
+        let __res = vec![];
         if __push_data {
             __data_stack.push(Self::__variant12(__res));
         } else {
@@ -5358,7 +5358,7 @@ impl Data {
             Data::__variant5(val) => *val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant13(__res));
         } else {
@@ -5451,7 +5451,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { vec![] };
+        let __res = vec![];
         if __push_data {
             __data_stack.push(Self::__variant13(__res));
         } else {
@@ -5502,7 +5502,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { None };
+        let __res = None;
         if __push_data {
             __data_stack.push(Self::__variant14(__res));
         } else {
@@ -5533,7 +5533,7 @@ impl Data {
             Data::__variant7(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant15(__res));
         } else {
@@ -5626,7 +5626,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { vec![] };
+        let __res = vec![];
         if __push_data {
             __data_stack.push(Self::__variant15(__res));
         } else {
@@ -5657,7 +5657,7 @@ impl Data {
             Data::__variant9(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant16(__res));
         } else {
@@ -5750,7 +5750,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { vec![] };
+        let __res = vec![];
         if __push_data {
             __data_stack.push(Self::__variant16(__res));
         } else {
@@ -5781,7 +5781,7 @@ impl Data {
             Data::__variant16(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![__token0] };
+        let __res = vec![__token0];
         if __push_data {
             __data_stack.push(Self::__variant17(__res));
         } else {
@@ -5917,7 +5917,7 @@ impl Data {
         __rustylr_location0: &mut Location,
     ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
-        let __res = { None };
+        let __res = None;
         if __push_data {
             __data_stack.push(Self::__variant14(__res));
         } else {
@@ -5948,7 +5948,7 @@ impl Data {
             Data::__terminals(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant18(__res));
         } else {
@@ -6021,7 +6021,7 @@ impl Data {
             Data::__variant10(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant19(__res));
         } else {
