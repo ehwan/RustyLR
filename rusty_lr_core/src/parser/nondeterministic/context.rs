@@ -510,21 +510,42 @@ impl<
         node_.sub_offset = next_sub_offset;
         node_.location_stack.push(location);
         #[cfg(feature = "tree")]
-        node_
-            .tree_stack
-            .push(crate::tree::Tree::new_terminal(term.clone()));
-
-        if shift.push {
-            match term {
-                TerminalSymbol::Terminal(term) => {
-                    node_.data_stack.push(Data::new_terminal(term));
+        {
+            if shift.push {
+                node_
+                    .tree_stack
+                    .push(crate::tree::Tree::new_terminal(term.clone()));
+                match term {
+                    TerminalSymbol::Terminal(term) => {
+                        node_.data_stack.push(Data::new_terminal(term));
+                    }
+                    TerminalSymbol::Error
+                    | TerminalSymbol::Eof
+                    | TerminalSymbol::VirtualStart(_) => {
+                        node_.data_stack.push(Data::new_empty());
+                    }
                 }
-                TerminalSymbol::Error | TerminalSymbol::Eof | TerminalSymbol::VirtualStart(_) => {
-                    node_.data_stack.push(Data::new_empty());
-                }
+            } else {
+                node_.tree_stack.push(crate::tree::Tree::new_terminal(term));
+                node_.data_stack.push(Data::new_empty());
             }
-        } else {
-            node_.data_stack.push(Data::new_empty());
+        }
+        #[cfg(not(feature = "tree"))]
+        {
+            if shift.push {
+                match term {
+                    TerminalSymbol::Terminal(term) => {
+                        node_.data_stack.push(Data::new_terminal(term));
+                    }
+                    TerminalSymbol::Error
+                    | TerminalSymbol::Eof
+                    | TerminalSymbol::VirtualStart(_) => {
+                        node_.data_stack.push(Data::new_empty());
+                    }
+                }
+            } else {
+                node_.data_stack.push(Data::new_empty());
+            }
         }
 
         self.next_branches.push(Branch::new(shift_node, userdata));
@@ -533,11 +554,12 @@ impl<
     fn apply_feed_plan(
         &mut self,
         container: &FeedPlanContainer<P::NonTerm, StateIndex>,
-        plan_id: usize,
-        node: NodeId,
+        mut plan_id: usize,
+        mut node: NodeId,
         term: TerminalSymbol<P::Term>,
         location: Data::Location,
-        userdata: Data::UserData,
+        mut userdata: Data::UserData,
+        mut error_input: Option<&mut Option<(TerminalSymbol<P::Term>, Data::Location)>>,
     ) -> Result<(), FailedFeedPlan>
     where
         Data: Clone,
@@ -545,66 +567,180 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
-        let plan = container.plans[plan_id];
+        loop {
+            let plan = container.plans[plan_id];
 
-        if let Some(mut reduction_id) = plan.first_reduction {
+            let Some(mut reduction_id) = plan.first_reduction else {
+                let Some(shift) = plan.shift else {
+                    unreachable!("GLR feed plan must contain at least one shift or reduction")
+                };
+                self.shift_terminal_for_plan(
+                    node,
+                    shift,
+                    plan.next_sub_offset,
+                    term,
+                    location,
+                    userdata,
+                );
+                return Ok(());
+            };
+
+            // Linear reduction with no competing shift or sibling reductions: move `userdata`,
+            // `term`, and `location` directly and advance iteratively to avoid cloning and extra
+            // recursion frames.
+            let first_reduction = container.reductions[reduction_id];
+            if first_reduction.next_sibling.is_none() && plan.shift.is_none() {
+                let mut pass = false;
+                match self.reduce_planned(
+                    first_reduction,
+                    node,
+                    &term,
+                    &mut pass,
+                    true,
+                    &mut userdata,
+                ) {
+                    Ok(next_node) => {
+                        plan_id = first_reduction.next_plan;
+                        node = next_node;
+                        continue;
+                    }
+                    Err(err) => {
+                        self.branch_errors.push(ParseErrorBranch::reduce_action(
+                            err.state, err.source, userdata,
+                        ));
+                        if let Some(slot) = error_input {
+                            if slot.is_none() {
+                                *slot = Some((term, location));
+                            }
+                        }
+                        return Err(FailedFeedPlan::FailedAndAlreadyRemoved);
+                    }
+                }
+            }
+
             let mut shifted = false;
             let mut failed_branch = None;
             let mut shift_allowed = false;
             let mut node_removed = false;
             let mut reused_node_kept = false;
 
+            let mut term = Some(term);
+            let mut location = Some(location);
+            let mut userdata = Some(userdata);
+
             loop {
                 let reduction = container.reductions[reduction_id];
                 let mut pass = plan.shift.is_some();
-                let mut branch_userdata = userdata.clone();
                 let can_reuse_node_for_reduce =
                     reduction.next_sibling.is_none() && plan.shift.is_none();
 
-                match self.reduce_planned(
-                    reduction,
-                    node,
-                    &term,
-                    &mut pass,
-                    can_reuse_node_for_reduce,
-                    &mut branch_userdata,
-                ) {
-                    Ok(next_node) => {
-                        shift_allowed |= pass;
-                        let mut branch_accepted = false;
-                        match self.apply_feed_plan(
-                            container,
-                            reduction.next_plan,
-                            next_node,
-                            term.clone(),
-                            location.clone(),
-                            branch_userdata,
-                        ) {
-                            Ok(()) => {
-                                shifted = true;
-                                branch_accepted = true;
-                            }
-                            Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
-                                if let Some(previous) = failed_branch.replace(branch_to_remove) {
-                                    self.pool.try_remove_node_subtree_recursive(previous.node);
+                if can_reuse_node_for_reduce {
+                    // Last reduction alternative with no competing shift: move instead of cloning.
+                    let mut branch_userdata = userdata.take().unwrap();
+                    let branch_term = term.take().unwrap();
+                    let branch_location = location.take().unwrap();
+
+                    match self.reduce_planned(
+                        reduction,
+                        node,
+                        &branch_term,
+                        &mut pass,
+                        true,
+                        &mut branch_userdata,
+                    ) {
+                        Ok(next_node) => {
+                            shift_allowed |= pass;
+                            let mut branch_accepted = false;
+                            match self.apply_feed_plan(
+                                container,
+                                reduction.next_plan,
+                                next_node,
+                                branch_term,
+                                branch_location,
+                                branch_userdata,
+                                error_input.as_deref_mut(),
+                            ) {
+                                Ok(()) => {
+                                    shifted = true;
+                                    branch_accepted = true;
+                                }
+                                Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
+                                    if let Some(previous) = failed_branch.replace(branch_to_remove)
+                                    {
+                                        self.pool.try_remove_node_subtree_recursive(previous.node);
+                                    }
+                                }
+                                Err(FailedFeedPlan::FailedAndAlreadyRemoved) => {
+                                    node_removed = true;
                                 }
                             }
-                            Err(FailedFeedPlan::FailedAndAlreadyRemoved) => {}
-                        }
-                        if can_reuse_node_for_reduce {
                             reused_node_kept = branch_accepted;
                         }
-                    }
-                    Err(err) => {
-                        shift_allowed |= pass;
-                        if can_reuse_node_for_reduce {
+                        Err(err) => {
+                            shift_allowed |= pass;
                             node_removed = true;
+                            self.branch_errors.push(ParseErrorBranch::reduce_action(
+                                err.state,
+                                err.source,
+                                branch_userdata,
+                            ));
+                            if let Some(slot) = error_input.as_deref_mut() {
+                                if slot.is_none() {
+                                    *slot = Some((branch_term, branch_location));
+                                }
+                            }
                         }
-                        self.branch_errors.push(ParseErrorBranch::reduce_action(
-                            err.state,
-                            err.source,
-                            branch_userdata,
-                        ));
+                    }
+                } else {
+                    let mut branch_userdata = userdata.as_ref().unwrap().clone();
+
+                    match self.reduce_planned(
+                        reduction,
+                        node,
+                        term.as_ref().unwrap(),
+                        &mut pass,
+                        false,
+                        &mut branch_userdata,
+                    ) {
+                        Ok(next_node) => {
+                            shift_allowed |= pass;
+                            match self.apply_feed_plan(
+                                container,
+                                reduction.next_plan,
+                                next_node,
+                                term.as_ref().unwrap().clone(),
+                                location.as_ref().unwrap().clone(),
+                                branch_userdata,
+                                error_input.as_deref_mut(),
+                            ) {
+                                Ok(()) => {
+                                    shifted = true;
+                                }
+                                Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
+                                    if let Some(previous) = failed_branch.replace(branch_to_remove)
+                                    {
+                                        self.pool.try_remove_node_subtree_recursive(previous.node);
+                                    }
+                                }
+                                Err(FailedFeedPlan::FailedAndAlreadyRemoved) => {}
+                            }
+                        }
+                        Err(err) => {
+                            shift_allowed |= pass;
+                            self.branch_errors.push(ParseErrorBranch::reduce_action(
+                                err.state,
+                                err.source,
+                                branch_userdata,
+                            ));
+                            if let Some(slot) = error_input.as_deref_mut() {
+                                if slot.is_none() {
+                                    *slot = Some((
+                                        term.as_ref().unwrap().clone(),
+                                        location.as_ref().unwrap().clone(),
+                                    ));
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -616,12 +752,10 @@ impl<
             }
 
             let mut shift = plan.shift;
-            if !shift_allowed {
-                if shift.is_some() {
-                    self.pool.try_remove_node_recursive(node);
-                    node_removed = true;
-                    shift = None;
-                }
+            if !shift_allowed && shift.is_some() {
+                self.pool.try_remove_node_recursive(node);
+                node_removed = true;
+                shift = None;
             }
 
             if let Some(shift) = shift {
@@ -633,11 +767,11 @@ impl<
                     node,
                     shift,
                     plan.next_sub_offset,
-                    term,
-                    location,
-                    userdata,
+                    term.unwrap(),
+                    location.unwrap(),
+                    userdata.unwrap(),
                 );
-                Ok(())
+                return Ok(());
             } else if shifted {
                 if let Some(branch_to_remove) = failed_branch {
                     self.pool
@@ -650,9 +784,14 @@ impl<
                 {
                     self.pool.try_remove_node_recursive(node);
                 }
-                Ok(())
+                return Ok(());
             } else {
-                match failed_branch {
+                if let (Some(slot), Some(term), Some(location)) = (error_input, term, location) {
+                    if slot.is_none() {
+                        *slot = Some((term, location));
+                    }
+                }
+                return match failed_branch {
                     Some(failed_branch) => {
                         Err(FailedFeedPlan::FailedAndNeedsRemoval(failed_branch))
                     }
@@ -660,20 +799,8 @@ impl<
                     None => Err(FailedFeedPlan::FailedAndNeedsRemoval(
                         FailedBranchToRemove { node },
                     )),
-                }
+                };
             }
-        } else if let Some(shift) = plan.shift {
-            self.shift_terminal_for_plan(
-                node,
-                shift,
-                plan.next_sub_offset,
-                term,
-                location,
-                userdata,
-            );
-            Ok(())
-        } else {
-            unreachable!("GLR feed plan must contain at least one shift or reduction")
         }
     }
 
@@ -825,6 +952,7 @@ impl<
             TerminalSymbol::Error,
             error_location,
             userdata,
+            None,
         ) {
             Ok(()) => {}
             Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
@@ -873,20 +1001,90 @@ impl<
             return Err(self.context_consumed_error(TerminalSymbol::Terminal(term), location));
         }
 
+        let class = P::TermClass::from_term(&term);
+
+        // Fast path: single active exclusive branch with a pure terminal shift (no reductions).
+        // Shift directly onto the exclusive node by move without building a feed plan or cloning.
+        if self.current_branches.len() == 1 {
+            let branch_node = self.current_branches[0].node;
+            let node_ref = self.pool.node(branch_node);
+            if node_ref.is_exclusive() {
+                let (last_state, sub_offset) = if let Some(&top_state) = node_ref.state_stack.last()
+                {
+                    (top_state.into_usize(), node_ref.sub_offset)
+                } else {
+                    (
+                        self.pool.state(branch_node),
+                        self.pool.sub_offset(branch_node),
+                    )
+                };
+
+                let direct_shift =
+                    if let Some(step) = self.tables.chain_step(last_state, sub_offset as usize) {
+                        if class.to_usize() == step.expected.to_usize() {
+                            Some((step.target, step.next_offset))
+                        } else {
+                            None
+                        }
+                    } else if let Some(action) = self.tables.term_action(last_state, class) {
+                        if action.reduce().is_none() {
+                            action.shift().map(|shift| (shift, 0u16))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+
+                if let Some((shift, next_sub_offset)) = direct_shift {
+                    debug_assert!(self.branch_errors.is_empty());
+                    debug_assert!(self.fallback_branches.is_empty());
+                    debug_assert!(self.next_branches.is_empty());
+
+                    let node_ = self.pool.node_mut(branch_node);
+                    node_.state_stack.push(shift.state);
+                    node_.sub_offset = next_sub_offset;
+                    node_.location_stack.push(location);
+                    #[cfg(feature = "tree")]
+                    {
+                        if shift.push {
+                            node_.tree_stack.push(crate::tree::Tree::new_terminal(
+                                TerminalSymbol::Terminal(term.clone()),
+                            ));
+                            node_.data_stack.push(Data::new_terminal(term));
+                        } else {
+                            node_.tree_stack.push(crate::tree::Tree::new_terminal(
+                                TerminalSymbol::Terminal(term),
+                            ));
+                            node_.data_stack.push(Data::new_empty());
+                        }
+                    }
+                    #[cfg(not(feature = "tree"))]
+                    {
+                        if shift.push {
+                            node_.data_stack.push(Data::new_terminal(term));
+                        } else {
+                            node_.data_stack.push(Data::new_empty());
+                        }
+                    }
+
+                    return Ok(FeedSuccess { errors: None });
+                }
+            }
+        }
+
         self.branch_errors.clear();
         self.fallback_branches.clear();
         self.next_branches.clear();
-
-        let class = P::TermClass::from_term(&term);
 
         let mut feedable_branch_found = false;
         let mut accepted_branch_found = false;
         let mut container = std::mem::take(&mut self.feed_plan_container);
         let mut extra_state_stack = container.take_extra_state_stack();
-        while let Some(Branch { node, userdata }) = self.current_branches.pop() {
-            // Plan before mutating the graph-structured stack so syntax failures stay cleanly
-            // separated from semantic reduce-action failures.
-            extra_state_stack.clear();
+        if self.current_branches.len() == 1 {
+            // Single active branch: move `term` and `location` into `apply_feed_plan` without
+            // pre-cloning, recovering them only if a reduce action or branch failure needs them.
+            let Branch { node, userdata } = self.current_branches.pop().unwrap();
             let node_range =
                 FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
 
@@ -898,31 +1096,101 @@ impl<
                 self.pool.sub_offset(node),
                 class,
             ) {
-                feedable_branch_found = true;
-
-                // Once the CFG admits this terminal, later failures are semantic/runtime branch
-                // pruning and must not be reclassified as syntax recovery input.
-                match self.apply_feed_plan(
+                container.put_extra_state_stack(extra_state_stack);
+                let mut saved_error_input = None;
+                let applied = self.apply_feed_plan(
                     &container,
                     plan_id,
                     node,
-                    TerminalSymbol::Terminal(term.clone()),
-                    location.clone(),
+                    TerminalSymbol::Terminal(term),
+                    location,
                     userdata,
-                ) {
+                    Some(&mut saved_error_input),
+                );
+                self.feed_plan_container = container;
+
+                return match applied {
                     Ok(()) => {
-                        accepted_branch_found = true;
+                        debug_assert!(!self.next_branches.is_empty());
+                        let errors = if self.branch_errors.is_empty() {
+                            None
+                        } else {
+                            let (saved_term, saved_location) = saved_error_input.expect(
+                                "saved error input must be populated when branch_errors is non-empty",
+                            );
+                            Some(ParseError {
+                                term: saved_term,
+                                location: saved_location,
+                                branch_errors: self.take_branch_errors(),
+                                context_consumed: false,
+                            })
+                        };
+                        std::mem::swap(&mut self.current_branches, &mut self.next_branches);
+                        Ok(FeedSuccess { errors })
                     }
-                    Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
-                        self.pool
-                            .try_remove_node_subtree_recursive(branch_to_remove.node);
+                    Err(failed) => {
+                        if let FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove) = failed {
+                            self.pool
+                                .try_remove_node_subtree_recursive(branch_to_remove.node);
+                        }
+                        debug_assert!(self.next_branches.is_empty());
+                        self.consumed = true;
+                        let (saved_term, saved_location) = saved_error_input
+                            .expect("saved error input must be populated when feed plan fails");
+                        Err(ParseError {
+                            term: saved_term,
+                            location: saved_location,
+                            branch_errors: self.take_branch_errors(),
+                            context_consumed: false,
+                        })
                     }
-                    Err(FailedFeedPlan::FailedAndAlreadyRemoved) => {}
-                }
+                };
             } else {
-                // Keep grammatical `NoAction` branches only as recovery candidates; a surviving
-                // sibling branch makes recovery inappropriate for this lookahead.
                 self.fallback_branches.push(Branch::new(node, userdata));
+            }
+        } else {
+            while let Some(Branch { node, userdata }) = self.current_branches.pop() {
+                // Plan before mutating the graph-structured stack so syntax failures stay cleanly
+                // separated from semantic reduce-action failures.
+                extra_state_stack.clear();
+                let node_range =
+                    FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
+
+                if let Some(plan_id) = container.plan_feed(
+                    &self.pool,
+                    self.tables,
+                    &mut extra_state_stack,
+                    node_range,
+                    self.pool.sub_offset(node),
+                    class,
+                ) {
+                    feedable_branch_found = true;
+
+                    // Once the CFG admits this terminal, later failures are semantic/runtime branch
+                    // pruning and must not be reclassified as syntax recovery input.
+                    match self.apply_feed_plan(
+                        &container,
+                        plan_id,
+                        node,
+                        TerminalSymbol::Terminal(term.clone()),
+                        location.clone(),
+                        userdata,
+                        None,
+                    ) {
+                        Ok(()) => {
+                            accepted_branch_found = true;
+                        }
+                        Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
+                            self.pool
+                                .try_remove_node_subtree_recursive(branch_to_remove.node);
+                        }
+                        Err(FailedFeedPlan::FailedAndAlreadyRemoved) => {}
+                    }
+                } else {
+                    // Keep grammatical `NoAction` branches only as recovery candidates; a surviving
+                    // sibling branch makes recovery inappropriate for this lookahead.
+                    self.fallback_branches.push(Branch::new(node, userdata));
+                }
             }
         }
         container.put_extra_state_stack(extra_state_stack);
@@ -1004,6 +1272,7 @@ impl<
                             TerminalSymbol::Terminal(term.clone()),
                             location.clone(),
                             userdata,
+                            None,
                         ) {
                             Ok(()) => {}
                             Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
@@ -1227,6 +1496,7 @@ impl<
                     TerminalSymbol::Eof,
                     node_eof_location,
                     userdata,
+                    None,
                 ) {
                     Ok(()) => {}
                     Err(FailedFeedPlan::FailedAndNeedsRemoval(branch_to_remove)) => {
@@ -1355,5 +1625,520 @@ where
             .field("branch_count", &self.current_branches.len())
             .field("branches", &branches)
             .finish()
+    }
+}
+
+#[cfg(all(test, feature = "builder"))]
+mod tests {
+    use std::cell::Cell;
+    use std::sync::OnceLock;
+
+    use super::*;
+    use crate::builder::{DiagnosticCollector, Grammar as BuilderGrammar};
+    use crate::parser::state::IntermediateState;
+    use crate::parser::table::{ArrayVec, IntermediateTables, RuleInfo, SparseFlatTables};
+    use crate::production::Precedence;
+    use crate::symbol::Symbol;
+
+    thread_local! {
+        static TERM_CLONES: Cell<usize> = const { Cell::new(0) };
+        static LOCATION_CLONES: Cell<usize> = const { Cell::new(0) };
+        static USERDATA_CLONES: Cell<usize> = const { Cell::new(0) };
+        static DATA_CLONES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct CountedTerm(char);
+
+    impl Clone for CountedTerm {
+        fn clone(&self) -> Self {
+            TERM_CLONES.with(|c| c.set(c.get() + 1));
+            CountedTerm(self.0)
+        }
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct CountedLocation(u32);
+
+    impl Clone for CountedLocation {
+        fn clone(&self) -> Self {
+            LOCATION_CLONES.with(|c| c.set(c.get() + 1));
+            CountedLocation(self.0)
+        }
+    }
+
+    impl Location for CountedLocation {
+        fn new<'a>(mut stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
+        where
+            Self: 'a,
+        {
+            if len == 0 {
+                CountedLocation(0)
+            } else {
+                CountedLocation(stack.next().map(|l| l.0).unwrap_or(0))
+            }
+        }
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct CountedUserData {
+        fail_rule: Option<usize>,
+        suppress_shift: bool,
+        steps: Vec<usize>,
+    }
+
+    impl Clone for CountedUserData {
+        fn clone(&self) -> Self {
+            USERDATA_CLONES.with(|c| c.set(c.get() + 1));
+            CountedUserData {
+                fail_rule: self.fail_rule,
+                suppress_shift: self.suppress_shift,
+                steps: self.steps.clone(),
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum TestTerm {
+        A,
+        B,
+        C,
+        Error,
+        Eof,
+        Start,
+    }
+
+    impl TerminalClass for TestTerm {
+        type Term = CountedTerm;
+        const ERROR: Self = TestTerm::Error;
+        const EOF: Self = TestTerm::Eof;
+
+        fn from_term(term: &Self::Term) -> Self {
+            match term.0 {
+                'a' => TestTerm::A,
+                'b' => TestTerm::B,
+                'c' => TestTerm::C,
+                _ => TestTerm::Error,
+            }
+        }
+
+        fn from_virtual_start(_branch_idx: u32) -> Self {
+            TestTerm::Start
+        }
+
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                TestTerm::A => "'a'",
+                TestTerm::B => "'b'",
+                TestTerm::C => "'c'",
+                TestTerm::Error => "error",
+                TestTerm::Eof => "eof",
+                TestTerm::Start => "start",
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum TestNonTerm {
+        Aug,
+        S,
+        B,
+        A,
+    }
+
+    impl NonTerminal for TestNonTerm {
+        fn to_usize(&self) -> usize {
+            *self as usize
+        }
+
+        fn as_str(&self) -> &'static str {
+            match self {
+                TestNonTerm::Aug => "Aug",
+                TestNonTerm::S => "S",
+                TestNonTerm::B => "B",
+                TestNonTerm::A => "A",
+            }
+        }
+
+        fn nonterm_type(&self) -> Option<crate::parser::nonterminal::NonTerminalType> {
+            None
+        }
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum TestData {
+        Token(CountedTerm),
+        Tag(&'static str),
+        Empty,
+    }
+
+    impl Clone for TestData {
+        fn clone(&self) -> Self {
+            DATA_CLONES.with(|c| c.set(c.get() + 1));
+            match self {
+                TestData::Token(t) => TestData::Token(t.clone()),
+                TestData::Tag(s) => TestData::Tag(s),
+                TestData::Empty => TestData::Empty,
+            }
+        }
+    }
+
+    struct StartS;
+    impl StartExtractor<TestData> for StartS {
+        type StartType = &'static str;
+        const BRANCH_INDEX: u32 = 0;
+
+        fn extract(value: TestData) -> Option<Self::StartType> {
+            match value {
+                TestData::Tag(s) => Some(s),
+                _ => None,
+            }
+        }
+    }
+
+    impl SemanticValue for TestData {
+        type Term = CountedTerm;
+        type NonTerm = TestNonTerm;
+        type ReduceActionError = &'static str;
+        type UserData = CountedUserData;
+        type Location = CountedLocation;
+
+        fn new_empty() -> Self {
+            TestData::Empty
+        }
+
+        fn new_terminal(term: Self::Term) -> Self {
+            TestData::Token(term)
+        }
+
+        fn reduce_action(
+            data_stack: &mut Vec<Self>,
+            location_stack: &mut Vec<Self::Location>,
+            _push_data: bool,
+            rule_index: usize,
+            shift: &mut bool,
+            _lookahead: &TerminalSymbol<Self::Term>,
+            user_data: &mut Self::UserData,
+            _location0: &mut Self::Location,
+        ) -> Result<(), Self::ReduceActionError> {
+            user_data.steps.push(rule_index);
+            if user_data.suppress_shift {
+                *shift = false;
+            }
+            if user_data.fail_rule == Some(rule_index) {
+                return Err("forced_reduce_failure");
+            }
+            match rule_index {
+                0 => {
+                    data_stack.truncate(data_stack.len() - 3);
+                    location_stack.truncate(location_stack.len() - 3);
+                    data_stack.push(TestData::Empty);
+                }
+                1 => {
+                    // S -> B 'b' 'c'
+                    data_stack.truncate(data_stack.len() - 3);
+                    location_stack.truncate(location_stack.len() - 3);
+                    data_stack.push(TestData::Tag("linear"));
+                }
+                2 => {
+                    // B -> A
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    data_stack.push(TestData::Tag("b"));
+                }
+                3 => {
+                    // A -> 'a'
+                    data_stack.pop().unwrap();
+                    location_stack.pop().unwrap();
+                    data_stack.push(TestData::Tag("a"));
+                }
+                4 => {
+                    // S -> 'a' 'b' 'c' (shift/reduce or fork alternative)
+                    data_stack.truncate(data_stack.len() - 3);
+                    location_stack.truncate(location_stack.len() - 3);
+                    data_stack.push(TestData::Tag("shift_branch"));
+                }
+                _ => unreachable!(),
+            }
+            Ok(())
+        }
+    }
+
+    fn build_tables(
+        with_sr_conflict: bool,
+    ) -> SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<usize, 4>, usize> {
+        let mut g = BuilderGrammar::<TerminalSymbol<char>, TestNonTerm>::new();
+        let a = Symbol::Terminal(TerminalSymbol::Terminal('a'));
+        let b = Symbol::Terminal(TerminalSymbol::Terminal('b'));
+        let c = Symbol::Terminal(TerminalSymbol::Terminal('c'));
+        let start = Symbol::Terminal(TerminalSymbol::VirtualStart(0));
+        let eof = Symbol::Terminal(TerminalSymbol::Eof);
+
+        g.add_rule(
+            TestNonTerm::Aug,
+            vec![start, Symbol::NonTerminal(TestNonTerm::S), eof],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(
+            TestNonTerm::S,
+            vec![Symbol::NonTerminal(TestNonTerm::B), b, c],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(
+            TestNonTerm::B,
+            vec![Symbol::NonTerminal(TestNonTerm::A)],
+            Precedence::None,
+            0,
+        );
+        g.add_rule(TestNonTerm::A, vec![a], Precedence::None, 0);
+        if with_sr_conflict {
+            g.add_rule(TestNonTerm::S, vec![a, b, c], Precedence::None, 0);
+        }
+
+        let mut diags = DiagnosticCollector::new(true);
+        let states = g.build(TestNonTerm::Aug, &mut diags).unwrap().states;
+
+        let map_term = |t: TerminalSymbol<char>| match t {
+            TerminalSymbol::Terminal('a') => TestTerm::A,
+            TerminalSymbol::Terminal('b') => TestTerm::B,
+            TerminalSymbol::Terminal('c') => TestTerm::C,
+            TerminalSymbol::Terminal(_) | TerminalSymbol::Error => TestTerm::Error,
+            TerminalSymbol::Eof => TestTerm::Eof,
+            TerminalSymbol::VirtualStart(_) => TestTerm::Start,
+        };
+
+        let state_rows = states
+            .into_iter()
+            .map(|s| {
+                let raw: IntermediateState<_, _> = s.into();
+                IntermediateState {
+                    shift_goto_map_term: raw
+                        .shift_goto_map_term
+                        .into_iter()
+                        .map(|(t, target)| (map_term(t), target))
+                        .collect(),
+                    shift_goto_map_nonterm: raw.shift_goto_map_nonterm,
+                    reduce_map: raw
+                        .reduce_map
+                        .into_iter()
+                        .map(|(t, rules)| (map_term(t), rules))
+                        .collect(),
+                    shift_first_terms: raw.shift_first_terms.into_iter().map(map_term).collect(),
+                    chain: raw.chain.map(|ch| crate::parser::state::IntermediateChain {
+                        steps: ch
+                            .steps
+                            .into_iter()
+                            .map(|(t, p)| (map_term(t), p))
+                            .collect(),
+                        target: ch.target,
+                    }),
+                    ruleset: raw.ruleset,
+                }
+            })
+            .collect();
+
+        let rules = g
+            .rules
+            .iter()
+            .map(|r| RuleInfo {
+                lhs: r.rule.lhs,
+                len: r.rule.rhs.len(),
+            })
+            .collect();
+
+        SparseFlatTables::from(IntermediateTables { state_rows, rules })
+    }
+
+    struct LinearParser;
+    impl Parser for LinearParser {
+        type Term = CountedTerm;
+        type TermClass = TestTerm;
+        type NonTerm = TestNonTerm;
+        type StateIndex = usize;
+        type ReduceRules = ArrayVec<usize, 4>;
+        type Tables = SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<usize, 4>, usize>;
+        const ERROR_USED: bool = false;
+
+        fn get_tables() -> &'static Self::Tables {
+            static TABLES: OnceLock<
+                SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<usize, 4>, usize>,
+            > = OnceLock::new();
+            TABLES.get_or_init(|| build_tables(false))
+        }
+
+        fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+            crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+        }
+        fn __rustylr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION
+        }
+        fn __rusty_lr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+        }
+    }
+
+    struct ConflictParser;
+    impl Parser for ConflictParser {
+        type Term = CountedTerm;
+        type TermClass = TestTerm;
+        type NonTerm = TestNonTerm;
+        type StateIndex = usize;
+        type ReduceRules = ArrayVec<usize, 4>;
+        type Tables = SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<usize, 4>, usize>;
+        const ERROR_USED: bool = false;
+
+        fn get_tables() -> &'static Self::Tables {
+            static TABLES: OnceLock<
+                SparseFlatTables<TestTerm, TestNonTerm, ArrayVec<usize, 4>, usize>,
+            > = OnceLock::new();
+            TABLES.get_or_init(|| build_tables(true))
+        }
+
+        fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+            crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+        }
+        fn __rustylr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION
+        }
+        fn __rusty_lr_version() -> (usize, usize, usize) {
+            crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+        }
+    }
+
+    #[test]
+    fn single_branch_direct_shift_and_linear_reduce_perform_zero_clones() {
+        let mut ctx = Context::<LinearParser, TestData, StartS, usize, 4>::new(CountedUserData {
+            fail_rule: None,
+            suppress_shift: false,
+            steps: Vec::new(),
+        });
+
+        TERM_CLONES.with(|c| c.set(0));
+        LOCATION_CLONES.with(|c| c.set(0));
+        USERDATA_CLONES.with(|c| c.set(0));
+        DATA_CLONES.with(|c| c.set(0));
+
+        // Pure shift on 'a' (direct-shift fast path).
+        let r = ctx
+            .feed_location(CountedTerm('a'), CountedLocation(1))
+            .unwrap();
+        assert!(r.errors.is_none());
+        ctx.debug_check();
+
+        // Linear 2-step reduction (A -> 'a', B -> A) followed by shift on 'b'.
+        let r = ctx
+            .feed_location(CountedTerm('b'), CountedLocation(2))
+            .unwrap();
+        assert!(r.errors.is_none());
+        ctx.debug_check();
+
+        // Pure shift on 'c' (direct-shift fast path).
+        let r = ctx
+            .feed_location(CountedTerm('c'), CountedLocation(3))
+            .unwrap();
+        assert!(r.errors.is_none());
+        ctx.debug_check();
+
+        let (val, userdata) = ctx.accept().unwrap();
+        assert_eq!(val, "linear");
+        assert_eq!(userdata.steps, vec![3, 2, 1]);
+
+        #[cfg(not(feature = "tree"))]
+        assert_eq!(TERM_CLONES.with(Cell::get), 0);
+        assert_eq!(LOCATION_CLONES.with(Cell::get), 0);
+        assert_eq!(USERDATA_CLONES.with(Cell::get), 0);
+        assert_eq!(DATA_CLONES.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn single_branch_move_recovers_error_input_on_linear_reduce_failure_and_no_action() {
+        let mut ctx = Context::<LinearParser, TestData, StartS, usize, 4>::new(CountedUserData {
+            fail_rule: Some(2),
+            suppress_shift: false,
+            steps: Vec::new(),
+        });
+
+        // NoAction on single branch preserves term/location and restores the branch.
+        let no_act = ctx
+            .feed_location(CountedTerm('c'), CountedLocation(99))
+            .unwrap_err();
+        assert_eq!(no_act.term, TerminalSymbol::Terminal(CountedTerm('c')));
+        assert_eq!(no_act.location, CountedLocation(99));
+        assert!(!no_act.context_consumed);
+        assert_eq!(ctx.len_paths(), 1);
+        ctx.debug_check();
+
+        ctx.feed_location(CountedTerm('a'), CountedLocation(1))
+            .unwrap();
+
+        // Linear reduction fails on rule 2 (B -> A): must return moved term & location and consume.
+        let err = ctx
+            .feed_location(CountedTerm('b'), CountedLocation(42))
+            .unwrap_err();
+        assert_eq!(err.term, TerminalSymbol::Terminal(CountedTerm('b')));
+        assert_eq!(err.location, CountedLocation(42));
+        assert!(!err.context_consumed);
+        assert_eq!(err.branch_errors.len(), 1);
+
+        let consumed = ctx
+            .feed_location(CountedTerm('c'), CountedLocation(43))
+            .unwrap_err();
+        assert!(consumed.context_consumed);
+    }
+
+    #[test]
+    fn single_branch_move_recovers_error_input_on_fork_partial_error_and_shift_suppress() {
+        // 1. Shift/reduce conflict where reduction fails on rule 3 (A -> 'a'), shift survives:
+        //    must return Ok(FeedSuccess { errors: Some(ParseError) }) with exact term/location.
+        let mut ctx = Context::<ConflictParser, TestData, StartS, usize, 4>::new(CountedUserData {
+            fail_rule: Some(3),
+            suppress_shift: false,
+            steps: Vec::new(),
+        });
+        ctx.feed_location(CountedTerm('a'), CountedLocation(1))
+            .unwrap();
+        let res = ctx
+            .feed_location(CountedTerm('b'), CountedLocation(77))
+            .unwrap();
+        let partial = res
+            .errors
+            .expect("pruned failing reduction must be reported in FeedSuccess::errors");
+        assert_eq!(partial.term, TerminalSymbol::Terminal(CountedTerm('b')));
+        assert_eq!(partial.location, CountedLocation(77));
+        assert_eq!(partial.branch_errors.len(), 1);
+        ctx.debug_check();
+
+        ctx.feed_location(CountedTerm('c'), CountedLocation(78))
+            .unwrap();
+        let (val, _) = ctx.accept().unwrap();
+        assert_eq!(val, "shift_branch");
+
+        // 2. Shift/reduce conflict where reduction sets `*shift = false` and fails on rule 3:
+        //    both reduction and suppressed shift fail, returning Err(ParseError) with exact term/location.
+        let mut ctx = Context::<ConflictParser, TestData, StartS, usize, 4>::new(CountedUserData {
+            fail_rule: Some(3),
+            suppress_shift: true,
+            steps: Vec::new(),
+        });
+        ctx.feed_location(CountedTerm('a'), CountedLocation(1))
+            .unwrap();
+        let err = ctx
+            .feed_location(CountedTerm('b'), CountedLocation(88))
+            .unwrap_err();
+        assert_eq!(err.term, TerminalSymbol::Terminal(CountedTerm('b')));
+        assert_eq!(err.location, CountedLocation(88));
+        assert!(!err.context_consumed);
+        assert_eq!(err.branch_errors.len(), 1);
+        assert!(
+            ctx.feed_location(CountedTerm('c'), CountedLocation(89))
+                .unwrap_err()
+                .context_consumed
+        );
     }
 }
