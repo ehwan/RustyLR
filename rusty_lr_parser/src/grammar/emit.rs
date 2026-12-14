@@ -1083,6 +1083,8 @@ impl Grammar {
         };
 
         let mut reduce_action_case_streams = quote! {};
+        let mut empty_noop_rules_by_len: std::collections::BTreeMap<usize, Vec<usize>> =
+            std::collections::BTreeMap::new();
 
         // TokenStream to define reduce function for each production rule
         let mut fn_reduce_for_each_rule_stream = TokenStream::new();
@@ -1152,6 +1154,23 @@ impl Grammar {
                 use crate::nonterminal_info::ReduceAction;
 
                 if rule.is_used {
+                    let variant_name = &variant_names_for_nonterm[nonterm_idx];
+                    let has_chains = rule
+                        .tokens
+                        .iter()
+                        .any(|t| !t.reduce_action_chains.is_empty());
+                    if variant_name == &empty_variant_name
+                        && rule.reduce_action.is_none()
+                        && !has_chains
+                    {
+                        empty_noop_rules_by_len
+                            .entry(rule.tokens.len())
+                            .or_default()
+                            .push(rule_index);
+                        rule_index += 1;
+                        continue;
+                    }
+
                     // Generate debug assertions to verify that the variants on the data stack
                     // match the expected token/non-terminal variants in the production rule.
                     let mut debug_tag_check_stream = TokenStream::new();
@@ -1628,6 +1647,34 @@ impl Grammar {
                 }
                 rule_index += 1;
             }
+        }
+
+        for (rhs_len, rule_indices) in empty_noop_rules_by_len {
+            let body = if rhs_len == 0 {
+                quote! {
+                    data_stack.push(Self::Empty);
+                    Ok(())
+                }
+            } else if rhs_len == 1 {
+                quote! {
+                    location_stack.pop();
+                    *data_stack.last_mut().unwrap() = Self::Empty;
+                    Ok(())
+                }
+            } else {
+                quote! {
+                    location_stack.truncate(location_stack.len() - #rhs_len);
+                    let new_len = data_stack.len() - #rhs_len;
+                    data_stack.truncate(new_len + 1);
+                    data_stack[new_len] = Self::Empty;
+                    Ok(())
+                }
+            };
+            reduce_action_case_streams.extend(quote! {
+                #(#rule_indices)|* => {
+                    #body
+                }
+            });
         }
 
         let mut start_extracter_impls = TokenStream::new();

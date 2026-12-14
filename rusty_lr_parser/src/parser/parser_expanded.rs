@@ -5213,29 +5213,6 @@ impl Data {
         __data_stack.push(Self::Empty);
         Ok(())
     }
-    ///Grammar -> GrammarLine+
-    #[inline]
-    fn reduce_Grammar_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<Location>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
-            );
-        }
-        __location_stack.pop();
-        __data_stack.pop();
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
     ///MappedSymbol* -> MappedSymbol+
     #[inline]
     fn reduce__MappedSymbolStar17_0(
@@ -5531,44 +5508,6 @@ impl Data {
         } else {
             __data_stack.push(Self::Empty);
         }
-        Ok(())
-    }
-    ///comma? -> comma
-    #[inline]
-    fn reduce__commaQuestion26_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<Location>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_) | & Data::Empty))
-            );
-        }
-        __location_stack.pop();
-        __data_stack.pop();
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
-    ///comma? ->
-    #[inline]
-    fn reduce__commaQuestion26_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<Location>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
-        #[cfg(debug_assertions)] {}
-        __data_stack.push(Self::Empty);
         Ok(())
     }
     ///question? ->
@@ -6646,17 +6585,6 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            94usize => {
-                Self::reduce_Grammar_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
             97usize => {
                 Self::reduce__MappedSymbolStar17_0(
                     data_stack,
@@ -6778,28 +6706,6 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            115usize => {
-                Self::reduce__commaQuestion26_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            116usize => {
-                Self::reduce__commaQuestion26_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
             118usize => {
                 Self::reduce__questionQuestion27_1(
                     data_stack,
@@ -6810,6 +6716,15 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     user_data,
                     location0,
                 )
+            }
+            116usize => {
+                data_stack.push(Self::Empty);
+                Ok(())
+            }
+            94usize | 115usize => {
+                location_stack.pop();
+                *data_stack.last_mut().unwrap() = Self::Empty;
+                Ok(())
             }
             _ => {
                 unreachable!("Invalid Rule: {}", rule_index);
