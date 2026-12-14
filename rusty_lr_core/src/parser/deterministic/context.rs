@@ -411,9 +411,11 @@ impl<
         use crate::parser::table::FoldAction;
 
         let state = self.simulated_state(extra_state_stack, stack_len);
-        if let Some(step) = self.tables.chain_step(state, sub_offset as usize) {
-            terms.insert(step.expected);
-            return;
+        if P::HAS_CHAINS {
+            if let Some(step) = self.tables.chain_step(state, sub_offset as usize) {
+                terms.insert(step.expected);
+                return;
+            }
         }
 
         let visit_key = (
@@ -616,22 +618,24 @@ impl<
 
         // Direct-shift fast path: commit pure terminal shifts (or fail immediately on syntax
         // error) without touching scratch buffers or planning state.
-        if let Some(step) = self.tables.chain_step(state, self.sub_offset as usize) {
-            if class.to_usize() == step.expected.to_usize() {
-                self.commit_terminal_shift(
+        if P::HAS_CHAINS {
+            if let Some(step) = self.tables.chain_step(state, self.sub_offset as usize) {
+                if class.to_usize() == step.expected.to_usize() {
+                    self.commit_terminal_shift(
+                        term,
+                        location,
+                        step.target,
+                        FoldAction::None,
+                        step.next_offset,
+                    );
+                    return Ok(());
+                }
+                return Err(FeedLocationError::NoAction(NoActionFailure {
                     term,
                     location,
-                    step.target,
-                    FoldAction::None,
-                    step.next_offset,
-                );
-                return Ok(());
+                    state,
+                }));
             }
-            return Err(FeedLocationError::NoAction(NoActionFailure {
-                term,
-                location,
-                state,
-            }));
         }
 
         let first_rule_index = match self.tables.term_action(state, class) {
@@ -640,8 +644,23 @@ impl<
                 return Ok(());
             }
             Some(TermActionRef::ShiftFold(target, fold)) => {
-                self.commit_terminal_shift(term, location, target, fold, 0);
-                return Ok(());
+                if P::HAS_FOLDS {
+                    #[cfg(not(feature = "tree"))]
+                    if P::HAS_EMPTY_LOOP_FOLDS {
+                        if let FoldAction::AppendEmptyLoop { pop_extra, .. } = fold {
+                            self.commit_append_empty_loop(
+                                location,
+                                target.state,
+                                pop_extra as usize,
+                            );
+                            return Ok(());
+                        }
+                    }
+                    self.commit_terminal_shift(term, location, target, fold, 0);
+                    return Ok(());
+                } else {
+                    unreachable!("ShiftFold encountered when Parser::HAS_FOLDS is false");
+                }
             }
             Some(
                 TermActionRef::Reduce(reduce_rules)
@@ -779,8 +798,10 @@ impl<
             .saturating_sub(pop_count.min(u16::MAX as usize) as u16);
 
         let state = Self::state_from_slice(&self.state_stack, stack_len);
-        if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
-            return class.to_usize() == step.expected.to_usize();
+        if P::HAS_CHAINS {
+            if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
+                return class.to_usize() == step.expected.to_usize();
+            }
         }
         let first_rule_index = match self.tables.term_action(state, class) {
             Some(TermActionRef::Shift(_) | TermActionRef::ShiftFold(_, _)) => return true,
@@ -835,14 +856,24 @@ impl<
 
         let parent_state =
             Self::simulated_state_from_slices(state_stack, extra_state_stack, *stack_len);
-        let Some((next_nonterm_shift, next_nonterm_fold)) =
-            tables.shift_goto_nonterm_with_fold(parent_state, rule.lhs)
-        else {
-            unreachable!(
-                "Failed to shift nonterminal: {} in state {}",
-                rule.lhs.as_str(),
-                parent_state
-            );
+        let (next_nonterm_shift, next_nonterm_fold) = if P::HAS_FOLDS {
+            let Some(res) = tables.shift_goto_nonterm_with_fold(parent_state, rule.lhs) else {
+                unreachable!(
+                    "Failed to shift nonterminal: {} in state {}",
+                    rule.lhs.as_str(),
+                    parent_state
+                );
+            };
+            res
+        } else {
+            let Some(shift) = tables.shift_goto_nonterm(parent_state, rule.lhs) else {
+                unreachable!(
+                    "Failed to shift nonterminal: {} in state {}",
+                    rule.lhs.as_str(),
+                    parent_state
+                );
+            };
+            (shift, FoldAction::None)
         };
 
         // Record the reduce and goto decision now so commit can replay it without
@@ -856,17 +887,25 @@ impl<
                 next_nonterm_fold,
             });
         }
-        match next_nonterm_fold {
-            FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
-                extra_state_stack.push(next_nonterm_shift.state);
-            }
-            FoldAction::AppendLoop { pop_extra, .. }
-            | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
-                Self::pop_simulated_states(extra_state_stack, stack_len, pop_extra as usize);
-                debug_assert_eq!(
-                    Self::simulated_state_from_slices(state_stack, extra_state_stack, *stack_len),
-                    next_nonterm_shift.state.into_usize()
-                );
+        if !P::HAS_FOLDS {
+            extra_state_stack.push(next_nonterm_shift.state);
+        } else {
+            match next_nonterm_fold {
+                FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
+                    extra_state_stack.push(next_nonterm_shift.state);
+                }
+                FoldAction::AppendLoop { pop_extra, .. }
+                | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
+                    Self::pop_simulated_states(extra_state_stack, stack_len, pop_extra as usize);
+                    debug_assert_eq!(
+                        Self::simulated_state_from_slices(
+                            state_stack,
+                            extra_state_stack,
+                            *stack_len
+                        ),
+                        next_nonterm_shift.state.into_usize()
+                    );
+                }
             }
         }
     }
@@ -890,15 +929,17 @@ impl<
         let terminal_shift = loop {
             let state =
                 Self::simulated_state_from_slices(state_stack, extra_state_stack, stack_len);
-            if let Some(step) = tables.chain_step(state, sim_offset as usize) {
-                if class.to_usize() == step.expected.to_usize() {
-                    break Some(PlannedTerminalShift {
-                        terminal_shift: step.target,
-                        terminal_fold: FoldAction::None,
-                        next_sub_offset: step.next_offset,
-                    });
-                } else {
-                    break None;
+            if P::HAS_CHAINS {
+                if let Some(step) = tables.chain_step(state, sim_offset as usize) {
+                    if class.to_usize() == step.expected.to_usize() {
+                        break Some(PlannedTerminalShift {
+                            terminal_shift: step.target,
+                            terminal_fold: FoldAction::None,
+                            next_sub_offset: step.next_offset,
+                        });
+                    } else {
+                        break None;
+                    }
                 }
             }
             match tables.term_action(state, class) {
@@ -982,7 +1023,7 @@ impl<
     ) {
         use crate::parser::table::FoldAction;
 
-        if matches!(fold, FoldAction::None) {
+        if !P::HAS_FOLDS || matches!(fold, FoldAction::None) {
             state_stack.push(target.state);
             return;
         }
@@ -1124,8 +1165,74 @@ impl<
         debug_assert!(
             terminal_fold == crate::parser::table::FoldAction::None || next_sub_offset == 0
         );
-        self.sub_offset = next_sub_offset;
+        if P::HAS_CHAINS {
+            self.sub_offset = next_sub_offset;
+        }
         self.apply_shift_fold(terminal_shift, terminal_fold);
+    }
+
+    /// Zero-stack-traffic fast path for `FoldAction::AppendEmptyLoop` when `tree` is disabled.
+    ///
+    /// Called *instead of* [`Self::commit_terminal_shift`]: nothing has been pushed onto
+    /// `state_stack`, `data_stack`, or `location_stack` yet, and `FoldAction::AppendEmptyLoop`
+    /// guarantees `target.push == false` with `Data::Empty` already sitting on top of the loop
+    /// state's `data_stack`. Compiled only for parsers with `P::HAS_EMPTY_LOOP_FOLDS == true`.
+    #[cfg(not(feature = "tree"))]
+    #[inline(always)]
+    fn commit_append_empty_loop(
+        &mut self,
+        location: Data::Location,
+        target_state: StateIndex,
+        pop_extra: usize,
+    ) {
+        use crate::Location;
+
+        debug_assert_eq!(self.sub_offset, 0);
+        if pop_extra == 0 && Data::Location::IS_NOOP {
+            debug_assert_eq!(
+                Self::state_from_slice(&self.state_stack, self.state_stack.len()),
+                target_state.into_usize()
+            );
+            return;
+        }
+        self.commit_append_empty_loop_slow(location, target_state, pop_extra);
+    }
+
+    #[cfg(not(feature = "tree"))]
+    #[inline(never)]
+    fn commit_append_empty_loop_slow(
+        &mut self,
+        location: Data::Location,
+        target_state: StateIndex,
+        pop_extra: usize,
+    ) {
+        use crate::Location;
+
+        if pop_extra > 0 {
+            self.state_stack
+                .truncate(self.state_stack.len() - pop_extra);
+            self.data_stack.truncate(self.data_stack.len() - pop_extra);
+        }
+        debug_assert_eq!(
+            Self::state_from_slice(&self.state_stack, self.state_stack.len()),
+            target_state.into_usize()
+        );
+        if Data::Location::IS_NOOP {
+            if pop_extra > 0 {
+                self.location_stack
+                    .truncate(self.location_stack.len() - pop_extra);
+            }
+        } else {
+            let merged = Data::Location::new(
+                std::iter::once(&location).chain(self.location_stack.iter().rev()),
+                2 + pop_extra,
+            );
+            if pop_extra > 0 {
+                self.location_stack
+                    .truncate(self.location_stack.len() - pop_extra);
+            }
+            *self.location_stack.last_mut().unwrap() = merged;
+        }
     }
 
     /// Apply previously simulated reductions in `self.planned_reductions` and commit the final
@@ -1755,5 +1862,186 @@ mod tests {
         let cloned = ctx.clone();
         assert_eq!(cloned.planned_reductions.capacity(), 0);
         assert_eq!(cloned.feed_extra_state_stack.borrow().capacity(), 0);
+    }
+
+    #[test]
+    fn append_empty_loop_fast_path_preserves_stacks_and_custom_locations() {
+        use crate::parser::table::FoldAction;
+
+        struct EmptyLoopTables;
+        impl ParserTables for EmptyLoopTables {
+            type TermClass = TestTermClass;
+            type NonTerm = TestNonTerm;
+            type ReduceRules = usize;
+            type StateIndex = usize;
+
+            fn term_action(
+                &self,
+                state: usize,
+                class: Self::TermClass,
+            ) -> Option<TermActionRef<'_, Self::ReduceRules, Self::StateIndex>> {
+                match (state, class) {
+                    (0, TestTermClass::Start) => {
+                        Some(TermActionRef::Shift(ShiftTarget::new(1, false)))
+                    }
+                    // InitEmpty into loop state 2 on first 'a'
+                    (1, TestTermClass::A) => Some(TermActionRef::ShiftFold(
+                        ShiftTarget::new(2, false),
+                        FoldAction::InitEmpty { rule: 0 },
+                    )),
+                    // pop_extra == 0 self-loop on 'a'
+                    (2, TestTermClass::A) => Some(TermActionRef::ShiftFold(
+                        ShiftTarget::new(2, false),
+                        FoldAction::AppendEmptyLoop {
+                            rule: 0,
+                            pop_extra: 0,
+                        },
+                    )),
+                    // Separator 'b' moves to intermediate state 3, then 'a' folds with pop_extra == 1
+                    (2, TestTermClass::B) => Some(TermActionRef::Shift(ShiftTarget::new(3, false))),
+                    (3, TestTermClass::A) => Some(TermActionRef::ShiftFold(
+                        ShiftTarget::new(2, false),
+                        FoldAction::AppendEmptyLoop {
+                            rule: 0,
+                            pop_extra: 1,
+                        },
+                    )),
+                    _ => None,
+                }
+            }
+
+            fn shift_goto_nonterm(
+                &self,
+                _state: usize,
+                _nonterm: Self::NonTerm,
+            ) -> Option<ShiftTarget<Self::StateIndex>> {
+                None
+            }
+            fn is_accept(&self, _state: usize) -> bool {
+                false
+            }
+            fn expected_shift_term(
+                &self,
+                _state: usize,
+            ) -> impl Iterator<Item = Self::TermClass> + '_ {
+                std::iter::empty()
+            }
+            fn expected_shift_nonterm(
+                &self,
+                _state: usize,
+            ) -> impl Iterator<Item = Self::NonTerm> + '_ {
+                std::iter::empty()
+            }
+            fn expected_reduce_rule(&self, _state: usize) -> impl Iterator<Item = impl Index> + '_ {
+                std::iter::empty::<usize>()
+            }
+            fn rule(&self, _rule: usize) -> &crate::parser::table::RuleInfo<Self::NonTerm> {
+                static RULES: [crate::parser::table::RuleInfo<TestNonTerm>; 1] =
+                    [crate::parser::table::RuleInfo {
+                        lhs: TestNonTerm::N,
+                        len: 1,
+                    }];
+                &RULES[0]
+            }
+            fn state_count(&self) -> usize {
+                4
+            }
+            fn rule_count(&self) -> usize {
+                1
+            }
+        }
+
+        struct EmptyLoopParser;
+        impl Parser for EmptyLoopParser {
+            const ERROR_USED: bool = false;
+            const HAS_CHAINS: bool = false;
+            const HAS_FOLDS: bool = true;
+            const HAS_EMPTY_LOOP_FOLDS: bool = true;
+
+            type Term = char;
+            type TermClass = TestTermClass;
+            type NonTerm = TestNonTerm;
+            type StateIndex = usize;
+            type ReduceRules = usize;
+            type Tables = EmptyLoopTables;
+
+            fn get_tables() -> &'static Self::Tables {
+                &EmptyLoopTables
+            }
+            fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+                crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+            }
+            fn __rustylr_version() -> (usize, usize, usize) {
+                crate::versions::COMPATIBLE_RUSTYLR_VERSION
+            }
+            fn __rusty_lr_version() -> (usize, usize, usize) {
+                crate::versions::COMPATIBLE_RUSTY_LR_VERSION
+            }
+        }
+
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        struct RangeData;
+        impl SemanticValue for RangeData {
+            type Term = char;
+            type NonTerm = TestNonTerm;
+            type ReduceActionError = ();
+            type UserData = ();
+            type Location = std::ops::Range<usize>;
+
+            fn new_empty() -> Self {
+                RangeData
+            }
+            fn new_terminal(_term: Self::Term) -> Self {
+                RangeData
+            }
+            fn reduce_action(
+                _data_stack: &mut Vec<Self>,
+                _location_stack: &mut Vec<Self::Location>,
+                _push_data: bool,
+                _rule_index: usize,
+                _shift: &mut bool,
+                _lookahead: &TerminalSymbol<Self::Term>,
+                _user_data: &mut Self::UserData,
+                _location0: &mut Self::Location,
+            ) -> Result<(), Self::ReduceActionError> {
+                Ok(())
+            }
+        }
+        struct RangeStart;
+        impl StartExtractor<RangeData> for RangeStart {
+            type StartType = ();
+            const BRANCH_INDEX: u32 = 0;
+            fn extract(_: RangeData) -> Option<()> {
+                Some(())
+            }
+        }
+
+        // 1. DefaultLocation (IS_NOOP == true): pop_extra == 0 and pop_extra == 1 keep exact stack lengths.
+        let mut noop_ctx = Context::<EmptyLoopParser, TestData, TestStart, usize>::new(Vec::new());
+        noop_ctx.feed('a').unwrap();
+        noop_ctx.feed('a').unwrap();
+        noop_ctx.feed('a').unwrap();
+        noop_ctx.feed('b').unwrap();
+        noop_ctx.feed('a').unwrap();
+        assert_eq!(noop_ctx.state_stack, vec![1, 2]);
+        assert_eq!(noop_ctx.data_stack.len(), 2);
+        assert_eq!(noop_ctx.location_stack.len(), 2);
+
+        // 2. Range<usize> (IS_NOOP == false): merges exact span without double-merging incoming loc.
+        let mut range_ctx = Context::<EmptyLoopParser, RangeData, RangeStart, usize>::new(());
+        range_ctx.feed_location('a', 10..11).unwrap();
+        assert_eq!(range_ctx.location_stack.last(), Some(&(10..11)));
+        range_ctx.feed_location('a', 11..13).unwrap();
+        assert_eq!(range_ctx.state_stack, vec![1, 2]);
+        assert_eq!(range_ctx.data_stack.len(), 2);
+        assert_eq!(range_ctx.location_stack.len(), 2);
+        assert_eq!(range_ctx.location_stack.last(), Some(&(10..13)));
+        range_ctx.feed_location('b', 13..15).unwrap();
+        assert_eq!(range_ctx.location_stack.len(), 3);
+        range_ctx.feed_location('a', 15..20).unwrap();
+        assert_eq!(range_ctx.state_stack, vec![1, 2]);
+        assert_eq!(range_ctx.data_stack.len(), 2);
+        assert_eq!(range_ctx.location_stack.len(), 2);
+        assert_eq!(range_ctx.location_stack.last(), Some(&(10..20)));
     }
 }

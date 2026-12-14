@@ -239,8 +239,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         StateIndex: Index,
         Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
-        self.clear_plans();
-        self.plan_feed_impl(
+        self.plan_feed_with::<true, Data, Tables>(
             pool,
             tables,
             extra_state_stack,
@@ -250,7 +249,34 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         )
     }
 
-    fn plan_feed_impl<Data, Tables>(
+    #[inline]
+    pub(super) fn plan_feed_with<const HAS_CHAINS: bool, Data, Tables>(
+        &mut self,
+        pool: &NodePool<Data, StateIndex>,
+        tables: &Tables,
+        extra_state_stack: &mut Vec<StateIndex>,
+        node_range: Option<NodeSubRange>,
+        sub_offset: u16,
+        class: Tables::TermClass,
+    ) -> Option<usize>
+    where
+        Data: SemanticValue<NonTerm = NonTerm>,
+        NonTerm: NonTerminal,
+        StateIndex: Index,
+        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+    {
+        self.clear_plans();
+        self.plan_feed_impl::<HAS_CHAINS, Data, Tables>(
+            pool,
+            tables,
+            extra_state_stack,
+            node_range,
+            sub_offset,
+            class,
+        )
+    }
+
+    fn plan_feed_impl<const HAS_CHAINS: bool, Data, Tables>(
         &mut self,
         pool: &NodePool<Data, StateIndex>,
         tables: &Tables,
@@ -270,19 +296,21 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
 
         loop {
             let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
-            if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
-                if class.to_usize() == step.expected.to_usize() {
-                    self.plans.push(GlrFeedPlan {
-                        shift: Some(step.target),
-                        next_sub_offset: step.next_offset,
-                        first_reduction: None,
-                        shift_reduce_order: ShiftReduceOrder::ReduceFirst,
-                    });
-                    return Some(entry_plan_id);
-                } else {
-                    self.plans.truncate(entry_plan_id);
-                    self.reductions.truncate(entry_reduction_id);
-                    return None;
+            if HAS_CHAINS {
+                if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
+                    if class.to_usize() == step.expected.to_usize() {
+                        self.plans.push(GlrFeedPlan {
+                            shift: Some(step.target),
+                            next_sub_offset: step.next_offset,
+                            first_reduction: None,
+                            shift_reduce_order: ShiftReduceOrder::ReduceFirst,
+                        });
+                        return Some(entry_plan_id);
+                    } else {
+                        self.plans.truncate(entry_plan_id);
+                        self.reductions.truncate(entry_reduction_id);
+                        return None;
+                    }
                 }
             }
 
@@ -371,7 +399,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                                 next_plan: usize::MAX,
                                 next_sibling: None,
                             });
-                            self.plan_feed_impl(
+                            self.plan_feed_impl::<HAS_CHAINS, Data, Tables>(
                                 pool,
                                 tables,
                                 extra_state_stack,
@@ -398,7 +426,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                                 next_plan: usize::MAX,
                                 next_sibling: None,
                             });
-                            let next_plan = self.plan_feed_impl(
+                            let next_plan = self.plan_feed_impl::<HAS_CHAINS, Data, Tables>(
                                 pool,
                                 tables,
                                 &mut branch_extra_state_stack,

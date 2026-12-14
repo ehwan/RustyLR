@@ -469,15 +469,30 @@ impl<
         let mut extra_state_stack = container.take_extra_state_stack();
         let node_range =
             FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
-        let sub_offset = self.pool.sub_offset(node);
-        let plan_id = container.plan_feed(
-            &self.pool,
-            self.tables,
-            &mut extra_state_stack,
-            node_range,
-            sub_offset,
-            class,
-        );
+        let sub_offset = if P::HAS_CHAINS {
+            self.pool.sub_offset(node)
+        } else {
+            0
+        };
+        let plan_id = if P::HAS_CHAINS {
+            container.plan_feed_with::<true, _, _>(
+                &self.pool,
+                self.tables,
+                &mut extra_state_stack,
+                node_range,
+                sub_offset,
+                class,
+            )
+        } else {
+            container.plan_feed_with::<false, _, _>(
+                &self.pool,
+                self.tables,
+                &mut extra_state_stack,
+                node_range,
+                0,
+                class,
+            )
+        };
         container.put_extra_state_stack(extra_state_stack);
         self.feed_plan_container = container;
         plan_id

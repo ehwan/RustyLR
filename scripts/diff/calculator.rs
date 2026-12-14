@@ -80,7 +80,7 @@ impl TerminalClasses {
             value < 9usize, "Terminal class index {} is out of bounds (max {})", value,
             9usize
         );
-        unsafe { ::std::mem::transmute(value) }
+        unsafe { ::std::mem::transmute(value as usize) }
     }
 }
 impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -161,7 +161,7 @@ impl NonTerminals {
             value < 5usize, "Non-terminal index {} is out of bounds (max {})", value,
             5usize
         );
-        unsafe { ::std::mem::transmute(value) }
+        unsafe { ::std::mem::transmute(value as usize) }
     }
 }
 impl std::fmt::Display for NonTerminals {
@@ -622,6 +622,9 @@ impl ::rusty_lr::parser::Parser for Parser {
     type ReduceRules = u8;
     type Tables = Tables;
     const ERROR_USED: bool = false;
+    const HAS_CHAINS: bool = false;
+    const HAS_FOLDS: bool = false;
+    const HAS_EMPTY_LOOP_FOLDS: bool = false;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES

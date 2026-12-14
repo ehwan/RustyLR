@@ -2879,3 +2879,80 @@ fn test_valueless_noop_reduce_rules_are_deduplicated_by_rhs_len() {
         "rule with reduce_action_chains must keep its dedicated reducer"
     );
 }
+
+#[test]
+fn test_conditional_specialization_repr_and_parser_capability_consts() {
+    let build = |input: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+        let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        grammar.optimize(100);
+        grammar.builder = grammar.create_builder().expect("Failed to create builder");
+        grammar.build_grammar();
+        grammar
+    };
+
+    // 1. Sparse layout emits compact #[repr(u8)] while dense layout keeps #[repr(usize)].
+    let mut sparse_grammar = build(quote! {
+        %tokentype u8;
+        %start Root;
+
+        Root : b'a'!+ b"hello" ;
+    });
+    sparse_grammar.emit_dense = false;
+    let sparse_code = sparse_grammar.emit_compiletime().to_string();
+    assert!(
+        sparse_code.contains("# [repr (u8)] pub enum TerminalClasses"),
+        "sparse layout should emit compact #[repr(u8)] for TerminalClasses"
+    );
+    assert!(
+        sparse_code.contains("# [repr (u8)] pub enum NonTerminals"),
+        "sparse layout should emit compact #[repr(u8)] for NonTerminals"
+    );
+    assert!(sparse_code.contains("const HAS_CHAINS : bool = true"));
+    assert!(sparse_code.contains("const HAS_FOLDS : bool = true"));
+    assert!(sparse_code.contains("const HAS_EMPTY_LOOP_FOLDS : bool = true"));
+
+    // Dense layout keeps #[repr(usize)].
+    sparse_grammar.emit_dense = true;
+    let dense_code = sparse_grammar.emit_compiletime().to_string();
+    assert!(
+        dense_code.contains("# [repr (usize)] pub enum TerminalClasses"),
+        "dense layout should keep #[repr(usize)] for TerminalClasses"
+    );
+    assert!(
+        dense_code.contains("# [repr (usize)] pub enum NonTerminals"),
+        "dense layout should keep #[repr(usize)] for NonTerminals"
+    );
+
+    // Sparse layout widens to #[repr(u16)] once variant count exceeds 256.
+    sparse_grammar.emit_dense = false;
+    while sparse_grammar.terminal_classes.len() < 260 {
+        sparse_grammar
+            .terminal_classes
+            .push(TerminalClassDefinition {
+                terminals: Vec::new(),
+                multiterm_counter: 0,
+                ranges: Vec::new(),
+                data_used: false,
+            });
+    }
+    let sparse_u16_code = sparse_grammar.emit_compiletime().to_string();
+    assert!(
+        sparse_u16_code.contains("# [repr (u16)] pub enum TerminalClasses"),
+        "sparse layout should widen to #[repr(u16)] above 256 variants"
+    );
+
+    // 2. Grammar without chains or folds emits all capability flags as false.
+    let plain_code = build(quote! {
+        %nooptim;
+        %tokentype u8;
+        %start Root;
+
+        Root : b'a' b'b' ;
+    })
+    .emit_compiletime()
+    .to_string();
+    assert!(plain_code.contains("const HAS_CHAINS : bool = false"));
+    assert!(plain_code.contains("const HAS_FOLDS : bool = false"));
+    assert!(plain_code.contains("const HAS_EMPTY_LOOP_FOLDS : bool = false"));
+}

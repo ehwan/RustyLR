@@ -75,6 +75,12 @@ pub fn __assert_rusty_lr_parser_version_compatible(
 pub trait Parser {
     /// whether the `error` token was used in the grammar.
     const ERROR_USED: bool;
+    /// Whether any state in this parser's table is a compressed linear terminal-shift chain.
+    const HAS_CHAINS: bool = true;
+    /// Whether any transition in this parser's table carries a compile-time [`table::FoldAction`].
+    const HAS_FOLDS: bool = true;
+    /// Whether any transition in this parser's table carries [`table::FoldAction::AppendEmptyLoop`].
+    const HAS_EMPTY_LOOP_FOLDS: bool = true;
 
     /// The type of terminal symbols.
     type Term: 'static;
