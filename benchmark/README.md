@@ -48,6 +48,14 @@ cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_main.tsv
 
 The comparison output prints `states`, `Δstates`, `base_med`, `curr_med`, `speedup`, `Δ%`, `Mtok/s`, `peak_stk`, plus geometric mean speedup summaries overall and per mode.
 
+You can also automate two-ref comparisons (including comparing branches or historical commits that do not yet contain `benchmark/`) via the bundled workspace skill helper:
+
+```bash
+./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main <feature-branch> --quick
+```
+
+See [`.agents/skills/rustylr-benchmark/SKILL.md`](../.agents/skills/rustylr-benchmark/SKILL.md) for the agent skill workflow.
+
 ## CLI Flags
 
 - `--iters <N>`: measured iterations per case (default: `30`)
