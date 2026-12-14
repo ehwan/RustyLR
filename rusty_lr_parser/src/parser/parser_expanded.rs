@@ -23,7 +23,7 @@ use std::boxed::Box;
 ====================================Grammar=====================================
 
 # of terminal classes: 43
-# of states: 183
+# of states: 182
 
 0: Rule -> ident RuleType colon RuleLines semicolon
 1: Rule -> ident RuleType colon RuleLines error semicolon
@@ -191,7 +191,7 @@ use std::boxed::Box;
 163: IdentOrLiteral+ -> IdentOrLiteral
 164: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
 165: GrammarLine+ -> GrammarLine
-166: GrammarLine+ -> GrammarLine GrammarLine+
+166: GrammarLine+ -> GrammarLine+ GrammarLine
 167: Augmented -> VirtualStart(0) Grammar eof
 
 */
@@ -577,7 +577,7 @@ impl ::rusty_lr_core::parser::nonterminal::NonTerminal for NonTerminals {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
             NonTerminals::_GrammarLinePlus31 => {
-                Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusRight)
+                Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
             NonTerminals::Augmented => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Augmented)
@@ -5211,6 +5211,29 @@ impl Data {
         __data_stack.push(Self::Empty);
         Ok(())
     }
+    ///Grammar -> GrammarLine+
+    #[inline]
+    fn reduce_Grammar_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<Location>,
+        __push_data: bool,
+        shift: &mut bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::Empty))
+            );
+        }
+        __location_stack.pop();
+        __data_stack.pop();
+        __data_stack.push(Self::Empty);
+        Ok(())
+    }
     ///MappedSymbol* -> MappedSymbol+
     #[inline]
     fn reduce__MappedSymbolStar17_0(
@@ -5564,56 +5587,6 @@ impl Data {
         } else {
             __data_stack.push(Self::Empty);
         }
-        Ok(())
-    }
-    ///GrammarLine+ -> GrammarLine
-    #[inline]
-    fn reduce__GrammarLinePlus31_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<Location>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
-            );
-        }
-        __location_stack.pop();
-        __data_stack.pop();
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
-    ///GrammarLine+ -> GrammarLine GrammarLine+
-    #[inline]
-    fn reduce__GrammarLinePlus31_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<Location>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
-            );
-        }
-        __location_stack.truncate(__location_stack.len() - 2);
-        __data_stack.truncate(__data_stack.len() - 2);
-        __data_stack.push(Self::Empty);
         Ok(())
     }
 }
@@ -6671,6 +6644,17 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
+            94usize => {
+                Self::reduce_Grammar_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    shift,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
             97usize => {
                 Self::reduce__MappedSymbolStar17_0(
                     data_stack,
@@ -6816,28 +6800,6 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
             }
             118usize => {
                 Self::reduce__questionQuestion27_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            165usize => {
-                Self::reduce__GrammarLinePlus31_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            166usize => {
-                Self::reduce__GrammarLinePlus31_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -7214,8 +7176,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2152595495, 2152595496, 2152595497, 2152595498, 2152693760,
                     2153185323, 2152726545, 5668901, 2152759296, 2147778567, 2152792075,
                     2152890381, 2148040723, 2152988715, 2152824874, 2152857611,
-                    2152923178, 2152955917, 5734437, 5799973, 2147549184, 2150694916,
-                    2153447468,
+                    2152923178, 2152955917, 5734437, 5799973, 2153381932, 2147549184,
+                    2150694916,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
                     0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45,
@@ -7230,10 +7192,10 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     657, 659, 659, 660, 660, 662, 662, 663, 663, 667, 668, 668, 672, 672,
                     674, 674, 675, 675, 718, 718, 761, 761, 763, 765, 771, 771, 772, 773,
                     773, 774, 775, 775, 775, 775, 775, 775, 775, 775, 776, 776, 777, 777,
-                    777, 779, 779, 780, 780,
+                    777, 778, 778, 780,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
-                    2153316352, 5865484, 2153349133, 2153414670, 5931038, 2147614721,
+                    2153316352, 5931020, 5931021, 2153349134, 2153414686, 2147614721,
                     2149842946, 2150662147, 2149974021, 2148663303, 2149941256,
                     2149974031, 2150006800, 2148663303, 2149810184, 2148663303,
                     2148696072, 2148663303, 2148827144, 2149154838, 2149220375,
@@ -7249,8 +7211,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2151514139, 2151645211, 2151645212, 2151645211, 2151776283,
                     2151776284, 2151776283, 2151907355, 2151907356, 2151907355,
                     2152333322, 2152333341, 2152333322, 2152595483, 2152595484,
-                    2152595483, 2153054215, 2153086987, 2153316352, 5865484, 2153349133,
-                    2153381918,
+                    2152595483, 2153054215, 2153086987, 2153316352, 5931020, 5931021,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
                     0, 0, 5, 6, 6, 6, 13, 13, 15, 15, 15, 15, 17, 17, 17, 17, 17, 22, 23,
@@ -7263,7 +7224,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     64, 66, 66, 67, 67, 69, 69, 70, 70, 72, 72, 73, 73, 75, 75, 76, 76,
                     76, 76, 76, 76, 76, 76, 76, 76, 78, 78, 78, 79, 79, 79, 79, 79, 79,
                     81, 81, 82, 82, 82, 82, 84, 84, 84, 84, 84, 84, 84, 84, 84, 84, 84,
-                    84, 84, 84, 84, 84, 84, 84, 84, 88, 88, 88, 88,
+                    84, 84, 84, 84, 84, 84, 84, 84, 84, 84, 87,
                 ];
                 static REDUCE_DATA: &[u32] = &[
                     2, 1, 3, 2, 1, 2, 3, 1, 98, 4, 1, 98, 16, 1, 98, 37, 1, 98, 43, 1,
@@ -7395,7 +7356,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     18, 1, 58, 18, 1, 56, 18, 1, 57, 0, 1, 89, 4, 1, 89, 44, 1, 89, 18,
                     1, 59, 0, 1, 88, 4, 1, 88, 44, 1, 88, 0, 1, 87, 4, 1, 87, 44, 1, 87,
                     0, 1, 90, 4, 1, 90, 44, 1, 90, 0, 1, 91, 4, 1, 91, 44, 1, 91, 0, 1,
-                    92, 4, 1, 92, 44, 1, 92, 44, 1, 165, 44, 1, 166,
+                    92, 4, 1, 92, 44, 1, 92, 44, 1, 94,
                 ];
                 static REDUCE_OFFSETS: &[u32] = &[
                     0, 0, 0, 3, 6, 6, 21, 78, 78, 141, 204, 204, 204, 267, 330, 393, 456,
@@ -7413,7 +7374,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2370, 2379, 2379, 2379, 2388, 2388, 2397, 2397, 2406, 2406, 2415,
                     2415, 2424, 2424, 2433, 2433, 2433, 2433, 2436, 2439, 2439, 2442,
                     2445, 2445, 2448, 2448, 2457, 2460, 2460, 2469, 2478, 2478, 2487,
-                    2487, 2496, 2505, 2508, 2511, 2511, 2511,
+                    2487, 2496, 2505, 2505, 2505, 2508,
                 ];
                 static SHIFT_TERM_FOLDS: &[u32] = &[
                     44, 16777319, 135, 16777333, 137, 16777333, 222, 16777377, 223,
@@ -7532,12 +7493,13 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                 ];
                 let mut shift_term_fold_cursor = 0usize;
                 static SHIFT_NONTERM_FOLDS: &[u32] = &[
-                    8, 16777311, 20, 16777329, 23, 16777321, 26, 33554538, 36, 33620082,
-                    41, 16777311, 46, 33554528, 49, 16777315, 53, 33554532, 55, 16777379,
-                    57, 33554596, 58, 16777379, 60, 33554596, 61, 16777377, 63, 33554594,
-                    64, 16777377, 66, 33554594, 67, 16777377, 69, 33554594, 70, 16777377,
-                    72, 33554594, 73, 16777377, 75, 33554594, 76, 16777379, 78, 33554596,
-                    79, 16777377, 81, 33554594,
+                    1, 67109029, 2, 67109029, 8, 16777311, 20, 16777329, 23, 16777321,
+                    26, 33554538, 36, 33620082, 41, 16777311, 46, 33554528, 49, 16777315,
+                    53, 33554532, 55, 16777379, 57, 33554596, 58, 16777379, 60, 33554596,
+                    61, 16777377, 63, 33554594, 64, 16777377, 66, 33554594, 67, 16777377,
+                    69, 33554594, 70, 16777377, 72, 33554594, 73, 16777377, 75, 33554594,
+                    76, 16777379, 78, 33554596, 79, 16777377, 81, 33554594, 85, 50331814,
+                    86, 50331814,
                 ];
                 let mut shift_nonterm_fold_cursor = 0usize;
                 let num_rules = 168usize;
@@ -7550,7 +7512,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 183usize;
+                let num_states = 182usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;

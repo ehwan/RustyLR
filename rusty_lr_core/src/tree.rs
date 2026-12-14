@@ -20,6 +20,19 @@ pub struct TreeNonTerminal<Term, NonTerm> {
     pub tokens: Vec<Tree<Term, NonTerm>>,
 }
 
+impl<Term, NonTerm> Drop for TreeNonTerminal<Term, NonTerm> {
+    fn drop(&mut self) {
+        // Drop deep repetition trees iteratively so O(1)-stack left-recursive parses
+        // do not overflow the Rust call stack when `Tree` is dropped under `feature = "tree"`.
+        let mut stack = std::mem::take(&mut self.tokens);
+        while let Some(tree) = stack.pop() {
+            if let Tree::NonTerminal(mut nt) = tree {
+                stack.append(&mut nt.tokens);
+            }
+        }
+    }
+}
+
 impl<Term, NonTerm> TreeNonTerminal<Term, NonTerm> {
     pub fn new(nonterm: NonTerm, tokens: Vec<Tree<Term, NonTerm>>) -> Self {
         Self { nonterm, tokens }

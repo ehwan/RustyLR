@@ -121,6 +121,14 @@ fn main() {
                         .to_string();
                     format!(" [fold: Init({rule_str})]")
                 }
+                rusty_lr_core::parser::table::FoldAction::InitEmpty { rule } => {
+                    let rule_str = out.grammar.builder.rules[rule as usize]
+                        .rule
+                        .clone()
+                        .map(&term_class_map, &nonterm_map)
+                        .to_string();
+                    format!(" [fold: InitEmpty({rule_str})]")
+                }
                 rusty_lr_core::parser::table::FoldAction::AppendLoop { rule, pop_extra } => {
                     let rule_str = out.grammar.builder.rules[rule as usize]
                         .rule
