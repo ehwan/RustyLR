@@ -1,0 +1,171 @@
+// Token-based mini-language grammar featuring multi-token keyword chains
+// (CREATE OR REPLACE TABLE, DROP IF EXISTS VIEW, PUB ASYNC UNSAFE FN),
+// valued quantifiers (A+, A*, A?, $sep), and nested statements/blocks.
+
+use crate::tokens::LangToken;
+
+%%
+
+%tokentype LangToken;
+%start Program;
+
+%token create   LangToken::Create;
+%token or_kw    LangToken::Or;
+%token replace  LangToken::Replace;
+%token table    LangToken::Table;
+%token drop_kw  LangToken::Drop;
+%token if_kw    LangToken::If;
+%token exists   LangToken::Exists;
+%token view     LangToken::View;
+%token pub_kw   LangToken::Pub;
+%token async_kw LangToken::Async;
+%token unsafe_kw LangToken::Unsafe;
+%token fn_kw    LangToken::Fn;
+%token let_kw   LangToken::Let;
+%token mut_kw   LangToken::Mut;
+%token return_kw LangToken::Return;
+%token else_kw  LangToken::Else;
+
+%token ident    LangToken::Ident(_);
+%token int_lit  LangToken::Int(_);
+%token ty       LangToken::TypeName(_);
+
+%token lparen   LangToken::LParen;
+%token rparen   LangToken::RParen;
+%token lbrace   LangToken::LBrace;
+%token rbrace   LangToken::RBrace;
+%token lbracket LangToken::LBracket;
+%token rbracket LangToken::RBracket;
+%token comma    LangToken::Comma;
+%token semi     LangToken::Semi;
+%token colon    LangToken::Colon;
+%token arrow    LangToken::Arrow;
+%token eq       LangToken::Eq;
+%token plus     LangToken::Plus;
+%token minus    LangToken::Minus;
+%token star     LangToken::Star;
+%token slash    LangToken::Slash;
+%token hash     LangToken::Hash;
+
+%left plus minus;
+%left star slash;
+
+Program(u64)
+    : items=Item+ {
+        items.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+    }
+    ;
+
+Item(u64)
+    : create! or_kw! replace! table! name=ident lparen! cols=$sep(Column, comma, +) rparen! semi! {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let col_sum = cols.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v));
+        (id as u64).wrapping_mul(17).wrapping_add(col_sum).wrapping_add(101)
+    }
+    | drop_kw! if_kw! exists! view! name=ident semi! {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        (id as u64).wrapping_mul(19).wrapping_add(202)
+    }
+    | attrs=Attr+ pub_kw! async_kw! unsafe_kw! fn_kw! name=ident lparen! params=$sep(Param, comma, *) rparen! ret=(arrow! ty)? body=Block {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let attr_sum = attrs.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v));
+        let param_sum = params.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v));
+        let ret_val = match ret {
+            Some(LangToken::TypeName(t)) => t as u64,
+            _ => 0,
+        };
+        (id as u64)
+            .wrapping_add(attr_sum)
+            .wrapping_add(param_sum)
+            .wrapping_add(ret_val)
+            .wrapping_add(body)
+            .wrapping_add(303)
+    }
+    | p=pub_kw? a=async_kw? u=unsafe_kw? fn_kw! name=ident lparen! params=$sep(Param, comma, *) rparen! ret=(arrow! ty)? body=Block {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let flags = (p.is_some() as u64) + ((a.is_some() as u64) << 1) + ((u.is_some() as u64) << 2);
+        let param_sum = params.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v));
+        let ret_val = match ret {
+            Some(LangToken::TypeName(t)) => t as u64,
+            _ => 0,
+        };
+        (id as u64)
+            .wrapping_add(flags)
+            .wrapping_add(param_sum)
+            .wrapping_add(ret_val)
+            .wrapping_add(body)
+            .wrapping_add(404)
+    }
+    ;
+
+Attr(u64)
+    : hash! lbracket! name=ident rbracket! {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        (id as u64).wrapping_add(7)
+    }
+    ;
+
+Column(u64)
+    : name=ident colon! t=ty {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let LangToken::TypeName(tid) = t else { unreachable!() };
+        (id as u64).wrapping_mul(3).wrapping_add(tid as u64)
+    }
+    ;
+
+Param(u64)
+    : name=ident colon! t=ty {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let LangToken::TypeName(tid) = t else { unreachable!() };
+        (id as u64).wrapping_mul(5).wrapping_add(tid as u64)
+    }
+    ;
+
+Block(u64)
+    : lbrace! stmts=Stmt* rbrace! {
+        stmts.into_iter().fold(1u64, |acc, v| acc.wrapping_mul(13).wrapping_add(v))
+    }
+    ;
+
+Stmt(u64)
+    : let_kw! m=mut_kw? name=ident ann=(colon! ty)? eq! val=Expr semi! {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let ann_val = match ann {
+            Some(LangToken::TypeName(t)) => t as u64,
+            _ => 0,
+        };
+        (id as u64)
+            .wrapping_add(m.is_some() as u64)
+            .wrapping_add(ann_val)
+            .wrapping_add(val)
+    }
+    | return_kw! val=Expr? semi! {
+        val.unwrap_or(0).wrapping_add(53)
+    }
+    | if_kw! cond=Expr then_blk=Block else_blk=(else_kw! Block)? {
+        cond.wrapping_add(then_blk).wrapping_add(else_blk.unwrap_or(0)).wrapping_add(71)
+    }
+    | e=Expr semi! { e.wrapping_add(11) }
+    | b=Block { b.wrapping_add(23) }
+    ;
+
+Expr(u64)
+    : a=Expr plus! b=Expr { a.wrapping_add(b) }
+    | a=Expr minus! b=Expr { a.wrapping_sub(b) }
+    | a=Expr star! b=Expr { a.wrapping_mul(b) }
+    | a=Expr slash! b=Expr { if b == 0 { a } else { a / b } }
+    | name=ident lparen! args=$sep(Expr, comma, *) rparen! {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        let arg_sum = args.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v));
+        (id as u64).wrapping_mul(29).wrapping_add(arg_sum)
+    }
+    | name=ident {
+        let LangToken::Ident(id) = name else { unreachable!() };
+        id as u64
+    }
+    | n=int_lit {
+        let LangToken::Int(v) = n else { unreachable!() };
+        v
+    }
+    | lparen! e=Expr rparen! { e }
+    ;

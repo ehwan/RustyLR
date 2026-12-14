@@ -1,0 +1,42 @@
+// GLR-only ambiguous grammar that cannot be parsed deterministically:
+// 1. Ambiguous arithmetic expression (E -> E + E | E * E | num) with Catalan ambiguity.
+// 2. Greedy (tok_a+) and lazy (tok_a*?) quantifier backtracking segments exercising
+//    DFS backtracking vs BFS lockstep exploration.
+
+use crate::tokens::GlrToken;
+
+%%
+
+%glr;
+%tokentype GlrToken;
+%start Start;
+
+%token tag_expr      GlrToken::TagExpr;
+%token tag_backtrack GlrToken::TagBacktrack;
+%token num           GlrToken::Num(_);
+%token plus          GlrToken::Plus;
+%token star          GlrToken::Star;
+%token tok_a         GlrToken::TokA;
+%token tok_b         GlrToken::TokB;
+%token tok_c         GlrToken::TokC;
+
+Start(u64)
+    : tag_expr! e=AmbigExpr { e }
+    | tag_backtrack! segs=BacktrackSeg+ {
+        segs.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+    }
+    ;
+
+AmbigExpr(u64)
+    : a=AmbigExpr plus! b=AmbigExpr { a.wrapping_add(b).wrapping_add(1) }
+    | a=AmbigExpr star! b=AmbigExpr { a.wrapping_mul(b).wrapping_add(3) }
+    | n=num {
+        let GlrToken::Num(v) = n else { unreachable!() };
+        v
+    }
+    ;
+
+BacktrackSeg(u64)
+    : a=tok_a+ tok_a! tok_b! { (a.len() as u64).wrapping_mul(10).wrapping_add(1) }
+    | a=tok_a*? tok_a! tok_c! { (a.len() as u64).wrapping_mul(10).wrapping_add(2) }
+    ;

@@ -1,0 +1,12 @@
+[package]
+name = "rusty_lr_bench"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+rusty_lr = { path = "../rusty_lr", features = ["build", "derive"] }
+
+[build-dependencies]
+rusty_lr = { path = "../rusty_lr", features = ["build"] }
