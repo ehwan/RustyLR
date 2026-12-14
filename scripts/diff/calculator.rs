@@ -37,11 +37,13 @@ pub type EContext = ::rusty_lr::parser::deterministic::Context<
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-pub type Tables = ::rusty_lr::parser::table::DenseFlatTables<
+pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
     TerminalClasses,
     NonTerminals,
     u8,
     u8,
+    9usize,
+    5usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type ParseError = ::rusty_lr::parser::deterministic::ParseError<

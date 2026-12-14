@@ -6,6 +6,7 @@ use quote::format_ident;
 use quote::quote;
 
 use crate::grammar::Grammar;
+use crate::grammar::ResolvedTableLayout;
 use crate::terminal_info::TerminalName;
 use crate::utils;
 
@@ -25,11 +26,8 @@ impl Grammar {
         let reduce_error_typename = &self.error_typename;
         let user_data_typename = &self.userdata_typename;
 
-        let table_structname = if self.emit_dense {
-            format_ident!("DenseFlatTables")
-        } else {
-            format_ident!("SparseFlatTables")
-        };
+        let term_stride = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+        let nonterm_stride = self.nonterminals.len();
         let token_typename = &self.token_typename;
 
         let state_index_typename = if self.states.len() <= u8::MAX as usize {
@@ -90,12 +88,24 @@ impl Grammar {
         }
         stream.extend(context_structs);
 
+        let tables_type_expr = match self.resolved_layout {
+            ResolvedTableLayout::DirectDense => {
+                quote! { #module_prefix::parser::table::DirectDenseTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename, #term_stride, #nonterm_stride> }
+            }
+            ResolvedTableLayout::DenseFlat => {
+                quote! { #module_prefix::parser::table::DenseFlatTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename> }
+            }
+            ResolvedTableLayout::SparseFlat => {
+                quote! { #module_prefix::parser::table::SparseFlatTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename> }
+            }
+        };
+
         if self.glr {
             stream.extend(quote! {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
                 #[allow(non_camel_case_types,dead_code)]
-                pub type #tables_typename = #module_prefix::parser::table::#table_structname<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename>;
+                pub type #tables_typename = #tables_type_expr;
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #parse_error_typename = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
             });
@@ -104,7 +114,7 @@ impl Grammar {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
                 #[allow(non_camel_case_types,dead_code)]
-                pub type #tables_typename = #module_prefix::parser::table::#table_structname<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename>;
+                pub type #tables_typename = #tables_type_expr;
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #parse_error_typename = #module_prefix::parser::deterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
             });
@@ -318,9 +328,9 @@ impl Grammar {
         let max_variants = self.terminal_classes.len() + 2 + virtual_start_variants.len();
         // SparseFlatTables stores `(TermClass, TermAction)` pairs directly inside sorted rows,
         // so compact integer repr cuts sparse table memory 2x and improves cache locality.
-        // DenseFlatTables indexes directly by `TermClass::to_usize()` without storing keys,
-        // where `repr(usize)` avoids repeated zero-extension.
-        let repr_ty = if self.emit_dense {
+        // DirectDenseTables and DenseFlatTables index directly by `TermClass::to_usize()` without
+        // storing keys, where `repr(usize)` avoids repeated zero-extension.
+        let repr_ty = if self.resolved_layout.is_dense() {
             quote! { usize }
         } else if max_variants <= (u8::MAX as usize) + 1 {
             quote! { u8 }
@@ -443,7 +453,7 @@ impl Grammar {
         }
 
         let max_variants = self.nonterminals.len();
-        let repr_ty = if self.emit_dense {
+        let repr_ty = if self.resolved_layout.is_dense() {
             quote! { usize }
         } else if max_variants <= (u8::MAX as usize) + 1 {
             quote! { u8 }
