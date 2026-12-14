@@ -2650,24 +2650,63 @@ fn test_u8_grammar_emits_byte_to_class_lut_and_char_keeps_match() {
         "257+ terminal classes must widen LUT to [u16; 256]"
     );
 
-    // 3. char grammars remain on the match-based path without BYTE_TO_CLASS.
-    let char_code = build(quote! {
+    // 3. ASCII-only char grammars emit a 128-byte ASCII_TO_CLASS LUT with direct Other fallback.
+    let mut char_grammar = build(quote! {
         %tokentype char;
         %start Root;
 
         Digit : ['0'-'9'];
         Alpha : ['a'-'z'];
         Root : Digit+ '+' Alpha+ ;
-    })
-    .emit_compiletime()
-    .to_string();
+    });
+    let char_code = char_grammar.emit_compiletime().to_string();
     assert!(
         !char_code.contains("BYTE_TO_CLASS"),
         "char grammar must not emit u8 BYTE_TO_CLASS LUT"
     );
     assert!(
-        char_code.contains("match terminal"),
-        "char grammar should keep range match in from_term"
+        char_code.contains("static ASCII_TO_CLASS : [u8 ; 128]"),
+        "char grammar should emit 128-byte ASCII_TO_CLASS LUT"
+    );
+    assert!(
+        !char_code.contains("match terminal"),
+        "ASCII-only char grammar should avoid match fallback for non-ASCII codepoints"
+    );
+
+    // 4. char grammar with non-ASCII Unicode ranges keeps a non-ASCII match fallback alongside ASCII_TO_CLASS.
+    let unicode_char_code = build(quote! {
+        %tokentype char;
+        %start Root;
+
+        Digit : ['0'-'9'];
+        Hangul : ['가'-'힣'];
+        Mixed : ['a'-'é'];
+        Root : Digit Hangul Mixed ;
+    })
+    .emit_compiletime()
+    .to_string();
+    assert!(
+        unicode_char_code.contains("static ASCII_TO_CLASS : [u8 ; 128]"),
+        "mixed Unicode char grammar should still emit 128-byte ASCII_TO_CLASS LUT"
+    );
+    assert!(
+        unicode_char_code.contains("match terminal"),
+        "mixed Unicode char grammar should emit non-ASCII range match fallback"
+    );
+
+    // 5. char LUT widens to [u16; 128] above 256 terminal classes.
+    while char_grammar.terminal_classes.len() < 257 {
+        char_grammar.terminal_classes.push(TerminalClassDefinition {
+            terminals: Vec::new(),
+            multiterm_counter: 0,
+            ranges: Vec::new(),
+            data_used: false,
+        });
+    }
+    let char_code_257 = char_grammar.emit_compiletime().to_string();
+    assert!(
+        char_code_257.contains("static ASCII_TO_CLASS : [u16 ; 128]"),
+        "257+ terminal classes must widen char LUT to [u16; 128]"
     );
 }
 
@@ -2955,4 +2994,8 @@ fn test_conditional_specialization_repr_and_parser_capability_consts() {
     assert!(plain_code.contains("const HAS_CHAINS : bool = false"));
     assert!(plain_code.contains("const HAS_FOLDS : bool = false"));
     assert!(plain_code.contains("const HAS_EMPTY_LOOP_FOLDS : bool = false"));
+    assert!(
+        plain_code.contains("const ELIDE_NOOP_LOCATION_STACK : bool = <"),
+        "generated SemanticValue impl must forward Location::IS_NOOP to ELIDE_NOOP_LOCATION_STACK"
+    );
 }

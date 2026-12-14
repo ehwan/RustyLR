@@ -146,8 +146,10 @@ impl<
         });
         self.state_stack.push(shift_to.state);
         self.data_stack.push(Data::new_empty());
-        self.location_stack
-            .push(Data::Location::new(std::iter::empty(), 0));
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            self.location_stack
+                .push(Data::Location::new(std::iter::empty(), 0));
+        }
         #[cfg(feature = "tree")]
         {
             self.tree_stack.push(crate::tree::Tree::new_terminal(
@@ -164,7 +166,11 @@ impl<
             sub_offset: 0,
 
             data_stack: Vec::with_capacity(capacity),
-            location_stack: Vec::with_capacity(capacity),
+            location_stack: if Data::ELIDE_NOOP_LOCATION_STACK {
+                Vec::new()
+            } else {
+                Vec::with_capacity(capacity)
+            },
             userdata: Some(userdata),
             tables: P::get_tables(),
             feed_extra_state_stack: RefCell::new(Vec::with_capacity(capacity)),
@@ -552,9 +558,14 @@ impl<
             return Err(Self::no_action_error(err));
         };
 
-        let error_location = Data::Location::new(self.location_stack.iter().rev(), pop_count);
-        self.location_stack
-            .truncate(self.location_stack.len() - pop_count);
+        let error_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+            Data::Location::new(std::iter::empty(), 0)
+        } else {
+            let loc = Data::Location::new(self.location_stack.iter().rev(), pop_count);
+            self.location_stack
+                .truncate(self.location_stack.len() - pop_count);
+            loc
+        };
         self.data_stack.truncate(self.data_stack.len() - pop_count);
         self.state_stack
             .truncate(self.state_stack.len() - pop_count);
@@ -582,14 +593,16 @@ impl<
             Err(FeedLocationError::NoAction(err)) => {
                 // The terminal symbol is still not feedable, so it belongs to the `error` token.
                 // merge term with previous error
-                let error_location = Data::Location::new(
-                    std::iter::once(&err.location).chain(self.location_stack.iter().rev()),
-                    2, // error node
-                );
-                if let Some(err_loc) = self.location_stack.last_mut() {
-                    *err_loc = error_location;
-                } else {
-                    unreachable!("location stack must have at least one element");
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let error_location = Data::Location::new(
+                        std::iter::once(&err.location).chain(self.location_stack.iter().rev()),
+                        2, // error node
+                    );
+                    if let Some(err_loc) = self.location_stack.last_mut() {
+                        *err_loc = error_location;
+                    } else {
+                        unreachable!("location stack must have at least one element");
+                    }
                 }
                 Ok(())
             }
@@ -618,26 +631,9 @@ impl<
 
         // Direct-shift fast path: commit pure terminal shifts (or fail immediately on syntax
         // error) without touching scratch buffers or planning state.
-        if P::HAS_CHAINS {
-            if let Some(step) = self.tables.chain_step(state, self.sub_offset as usize) {
-                if class.to_usize() == step.expected.to_usize() {
-                    self.commit_terminal_shift(
-                        term,
-                        location,
-                        step.target,
-                        FoldAction::None,
-                        step.next_offset,
-                    );
-                    return Ok(());
-                }
-                return Err(FeedLocationError::NoAction(NoActionFailure {
-                    term,
-                    location,
-                    state,
-                }));
-            }
-        }
-
+        // Chain states always have empty terminal action rows (`term_action` returns `None`),
+        // so deferring `chain_step` to the `None` arm avoids an extra per-token lookup on all
+        // non-chain states.
         let first_rule_index = match self.tables.term_action(state, class) {
             Some(TermActionRef::Shift(target)) => {
                 self.commit_terminal_shift(term, location, target, FoldAction::None, 0);
@@ -668,6 +664,20 @@ impl<
                 | TermActionRef::ShiftThenReduce(_, reduce_rules),
             ) => reduce_rules.to_iter().next().unwrap().into_usize(),
             None => {
+                if P::HAS_CHAINS {
+                    if let Some(step) = self.tables.chain_step(state, self.sub_offset as usize) {
+                        if class.to_usize() == step.expected.to_usize() {
+                            self.commit_terminal_shift(
+                                term,
+                                location,
+                                step.target,
+                                FoldAction::None,
+                                step.next_offset,
+                            );
+                            return Ok(());
+                        }
+                    }
+                }
                 return Err(FeedLocationError::NoAction(NoActionFailure {
                     term,
                     location,
@@ -798,11 +808,6 @@ impl<
             .saturating_sub(pop_count.min(u16::MAX as usize) as u16);
 
         let state = Self::state_from_slice(&self.state_stack, stack_len);
-        if P::HAS_CHAINS {
-            if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
-                return class.to_usize() == step.expected.to_usize();
-            }
-        }
         let first_rule_index = match self.tables.term_action(state, class) {
             Some(TermActionRef::Shift(_) | TermActionRef::ShiftFold(_, _)) => return true,
             Some(
@@ -810,7 +815,14 @@ impl<
                 | TermActionRef::ReduceThenShift(_, reduce_rules)
                 | TermActionRef::ShiftThenReduce(_, reduce_rules),
             ) => reduce_rules.to_iter().next().unwrap().into_usize(),
-            None => return false,
+            None => {
+                if P::HAS_CHAINS {
+                    if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
+                        return class.to_usize() == step.expected.to_usize();
+                    }
+                }
+                return false;
+            }
         };
 
         let mut extra_state_stack = self.feed_extra_state_stack.borrow_mut();
@@ -929,19 +941,6 @@ impl<
         let terminal_shift = loop {
             let state =
                 Self::simulated_state_from_slices(state_stack, extra_state_stack, stack_len);
-            if P::HAS_CHAINS {
-                if let Some(step) = tables.chain_step(state, sim_offset as usize) {
-                    if class.to_usize() == step.expected.to_usize() {
-                        break Some(PlannedTerminalShift {
-                            terminal_shift: step.target,
-                            terminal_fold: FoldAction::None,
-                            next_sub_offset: step.next_offset,
-                        });
-                    } else {
-                        break None;
-                    }
-                }
-            }
             match tables.term_action(state, class) {
                 Some(TermActionRef::Shift(target)) => {
                     break Some(PlannedTerminalShift {
@@ -974,6 +973,17 @@ impl<
                     sim_offset = 0;
                 }
                 None => {
+                    if P::HAS_CHAINS {
+                        if let Some(step) = tables.chain_step(state, sim_offset as usize) {
+                            if class.to_usize() == step.expected.to_usize() {
+                                break Some(PlannedTerminalShift {
+                                    terminal_shift: step.target,
+                                    terminal_fold: FoldAction::None,
+                                    next_sub_offset: step.next_offset,
+                                });
+                            }
+                        }
+                    }
                     break None;
                 }
             }
@@ -1059,8 +1069,10 @@ impl<
             FoldAction::Init { rule } => {
                 state_stack.push(target.state);
                 Data::fold_init(data_stack, rule as usize);
-                let merged = Data::Location::new(location_stack.iter().rev(), 1);
-                *location_stack.last_mut().unwrap() = merged;
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let merged = Data::Location::new(location_stack.iter().rev(), 1);
+                    *location_stack.last_mut().unwrap() = merged;
+                }
                 #[cfg(feature = "tree")]
                 {
                     let child = tree_stack.pop().unwrap();
@@ -1074,8 +1086,10 @@ impl<
                 #[cfg(not(feature = "tree"))]
                 let _ = rule;
                 state_stack.push(target.state);
-                let merged = Data::Location::new(location_stack.iter().rev(), 1);
-                *location_stack.last_mut().unwrap() = merged;
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let merged = Data::Location::new(location_stack.iter().rev(), 1);
+                    *location_stack.last_mut().unwrap() = merged;
+                }
                 #[cfg(feature = "tree")]
                 {
                     let child = tree_stack.pop().unwrap();
@@ -1093,10 +1107,12 @@ impl<
                     target.state.into_usize()
                 );
                 Data::fold_append(data_stack, rule as usize, pop_extra);
-                let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
-                let new_loc_len = location_stack.len() - (1 + pop_extra);
-                location_stack.truncate(new_loc_len);
-                *location_stack.last_mut().unwrap() = merged;
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
+                    let new_loc_len = location_stack.len() - (1 + pop_extra);
+                    location_stack.truncate(new_loc_len);
+                    *location_stack.last_mut().unwrap() = merged;
+                }
                 #[cfg(feature = "tree")]
                 {
                     let split_at = tree_stack.len() - (2 + pop_extra);
@@ -1118,10 +1134,12 @@ impl<
                 );
                 let new_data_len = data_stack.len() - (1 + pop_extra);
                 data_stack.truncate(new_data_len);
-                let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
-                let new_loc_len = location_stack.len() - (1 + pop_extra);
-                location_stack.truncate(new_loc_len);
-                *location_stack.last_mut().unwrap() = merged;
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
+                    let new_loc_len = location_stack.len() - (1 + pop_extra);
+                    location_stack.truncate(new_loc_len);
+                    *location_stack.last_mut().unwrap() = merged;
+                }
                 #[cfg(feature = "tree")]
                 {
                     let split_at = tree_stack.len() - (2 + pop_extra);
@@ -1161,7 +1179,9 @@ impl<
             self.data_stack.push(Data::new_empty());
         }
 
-        self.location_stack.push(location);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            self.location_stack.push(location);
+        }
         debug_assert!(
             terminal_fold == crate::parser::table::FoldAction::None || next_sub_offset == 0
         );
@@ -1217,6 +1237,9 @@ impl<
             Self::state_from_slice(&self.state_stack, self.state_stack.len()),
             target_state.into_usize()
         );
+        if Data::ELIDE_NOOP_LOCATION_STACK {
+            return;
+        }
         if Data::Location::IS_NOOP {
             if pop_extra > 0 {
                 self.location_stack
@@ -1276,8 +1299,11 @@ impl<
                 state_stack.truncate(state_stack.len() - reduction.tokens_len);
 
                 let mut shift = false;
-                let mut new_location =
-                    Data::Location::new(location_stack.iter().rev(), reduction.tokens_len);
+                let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+                    Data::Location::new(std::iter::empty(), 0)
+                } else {
+                    Data::Location::new(location_stack.iter().rev(), reduction.tokens_len)
+                };
 
                 match Data::reduce_action(
                     data_stack,
@@ -1296,7 +1322,9 @@ impl<
                         break;
                     }
                 };
-                location_stack.push(new_location);
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.push(new_location);
+                }
 
                 #[cfg(feature = "tree")]
                 {

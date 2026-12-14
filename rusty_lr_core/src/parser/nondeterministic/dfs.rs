@@ -278,9 +278,11 @@ impl<
         let root_node = self.pool.node_mut(root_node_idx);
         root_node.state_stack.push(shift_to.state);
         root_node.data_stack.push(Data::new_empty());
-        root_node
-            .location_stack
-            .push(Data::Location::new(std::iter::empty(), 0));
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            root_node
+                .location_stack
+                .push(Data::Location::new(std::iter::empty(), 0));
+        }
         #[cfg(feature = "tree")]
         {
             root_node.tree_stack.push(crate::tree::Tree::new_terminal(
@@ -514,7 +516,11 @@ impl<
     {
         let rule_info = *tables.rule(rule_index);
         let count = rule_info.len;
-        let mut new_location = Data::Location::new(pool.location_iter(node), count);
+        let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+            Data::Location::new(std::iter::empty(), 0)
+        } else {
+            Data::Location::new(pool.location_iter(node), count)
+        };
 
         let node_to_shift = pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce);
 
@@ -546,7 +552,9 @@ impl<
             Ok(_) => {
                 node_mut.state_stack.push(next_nonterm_shift.state);
                 node_mut.sub_offset = 0;
-                node_mut.location_stack.push(new_location);
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    node_mut.location_stack.push(new_location);
+                }
                 #[cfg(feature = "tree")]
                 {
                     node_mut
@@ -610,7 +618,9 @@ impl<
         let node_ = self.pool.node_mut(shift_node);
         node_.state_stack.push(shift.state);
         node_.sub_offset = next_sub_offset;
-        node_.location_stack.push(location);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            node_.location_stack.push(location);
+        }
 
         if shift.push {
             let term = term.expect("term required when shift.push is true");
@@ -1052,7 +1062,11 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
-        let eof_location = Data::Location::new(self.pool.location_iter(node), 0);
+        let eof_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+            Data::Location::new(std::iter::empty(), 0)
+        } else {
+            Data::Location::new(self.pool.location_iter(node), 0)
+        };
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Eof;
         loop {
             match entry {
@@ -1366,7 +1380,9 @@ impl<
             // always pops strictly past any active chain before `ERROR` can shift.
             node_.sub_offset = 0;
             node_.data_stack.truncate(retained_len);
-            node_.location_stack.truncate(retained_len);
+            if !Data::ELIDE_NOOP_LOCATION_STACK {
+                node_.location_stack.truncate(retained_len);
+            }
             #[cfg(feature = "tree")]
             node_.tree_stack.truncate(retained_len);
             debug_assert!(
@@ -1396,20 +1412,28 @@ impl<
 
             let mut parent_data = node_.data_stack.split_off(retained_len);
             let mut parent_state = node_.state_stack.split_off(retained_len);
-            let mut parent_loc = node_.location_stack.split_off(retained_len);
+            let mut parent_loc = if Data::ELIDE_NOOP_LOCATION_STACK {
+                Vec::new()
+            } else {
+                node_.location_stack.split_off(retained_len)
+            };
             #[cfg(feature = "tree")]
             let mut parent_tree = node_.tree_stack.split_off(retained_len);
 
             std::mem::swap(&mut parent_data, &mut node_.data_stack);
             std::mem::swap(&mut parent_state, &mut node_.state_stack);
-            std::mem::swap(&mut parent_loc, &mut node_.location_stack);
+            if !Data::ELIDE_NOOP_LOCATION_STACK {
+                std::mem::swap(&mut parent_loc, &mut node_.location_stack);
+            }
             #[cfg(feature = "tree")]
             std::mem::swap(&mut parent_tree, &mut node_.tree_stack);
 
             let parent_node = self.pool.node_mut(new_parent);
             parent_node.data_stack = parent_data;
             parent_node.state_stack = parent_state;
-            parent_node.location_stack = parent_loc;
+            if !Data::ELIDE_NOOP_LOCATION_STACK {
+                parent_node.location_stack = parent_loc;
+            }
             #[cfg(feature = "tree")]
             {
                 parent_node.tree_stack = parent_tree;
@@ -1479,25 +1503,27 @@ impl<
             StepOutcome::Shifted(branch) => Ok(branch),
             StepOutcome::NoAction(branch) => {
                 // Lookahead is absorbed into the `error` symbol's location.
-                let loc_ref = if is_target_index {
-                    match target {
-                        ReplayTarget::Terminal { input } => &input.as_ref().unwrap().location,
-                        _ => unreachable!(),
-                    }
-                } else {
-                    let buf_pos = input_index - self.buffer_start_index;
-                    &self.input_buffer[buf_pos].location
-                };
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    let loc_ref = if is_target_index {
+                        match target {
+                            ReplayTarget::Terminal { input } => &input.as_ref().unwrap().location,
+                            _ => unreachable!(),
+                        }
+                    } else {
+                        let buf_pos = input_index - self.buffer_start_index;
+                        &self.input_buffer[buf_pos].location
+                    };
 
-                let new_location = Data::Location::new(
-                    std::iter::once(loc_ref).chain(self.pool.location_iter(branch.node)),
-                    2,
-                );
-                // If `branch.node` is exclusive (standard case right after shifting `error`),
-                // update its top location in place; otherwise clone only that top slot into a child.
-                debug_assert!(self.pool.node(branch.node).is_exclusive());
-                let node_mut = self.pool.node_mut(branch.node);
-                *node_mut.location_stack.last_mut().unwrap() = new_location;
+                    let new_location = Data::Location::new(
+                        std::iter::once(loc_ref).chain(self.pool.location_iter(branch.node)),
+                        2,
+                    );
+                    // If `branch.node` is exclusive (standard case right after shifting `error`),
+                    // update its top location in place; otherwise clone only that top slot into a child.
+                    debug_assert!(self.pool.node(branch.node).is_exclusive());
+                    let node_mut = self.pool.node_mut(branch.node);
+                    *node_mut.location_stack.last_mut().unwrap() = new_location;
+                }
 
                 // If we were at the front of `input_buffer` with no checkpoints left, drop the absorbed token.
                 if !is_target_index

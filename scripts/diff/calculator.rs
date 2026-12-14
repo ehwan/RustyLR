@@ -279,7 +279,9 @@ impl Data {
                 Data::__variant1(_)))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         let mut a2 = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
             _ => unreachable!(),
@@ -322,7 +324,9 @@ impl Data {
                 Data::__variant1(_)))
             );
         }
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         let mut M = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
             _ => unreachable!(),
@@ -361,7 +365,9 @@ impl Data {
                 Data::__variant1(_)))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         let mut __rustylr_data_2 = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
             _ => unreachable!(),
@@ -409,7 +415,9 @@ impl Data {
                 Data::__terminals(_)))
             );
         }
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         let mut num = match __data_stack.pop().unwrap() {
             Data::__terminals(val) => val,
             _ => unreachable!(),
@@ -454,7 +462,9 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         __data_stack.pop();
         let mut E = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
@@ -487,7 +497,9 @@ impl Data {
                 Data::__variant1(_)))
             );
         }
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         let mut A = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
             _ => unreachable!(),
@@ -515,6 +527,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type ReduceActionError = String;
     type UserData = i32;
     type Location = ::rusty_lr::DefaultLocation;
+    const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
         Self::Empty
     }

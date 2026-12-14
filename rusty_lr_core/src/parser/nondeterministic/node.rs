@@ -139,7 +139,11 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             sub_offset: 0,
             alive: false,
             data_stack: Vec::with_capacity(capacity),
-            location_stack: Vec::with_capacity(capacity),
+            location_stack: if Data::ELIDE_NOOP_LOCATION_STACK {
+                Vec::new()
+            } else {
+                Vec::with_capacity(capacity)
+            },
             #[cfg(feature = "tree")]
             tree_stack: Vec::with_capacity(capacity),
         }
@@ -147,7 +151,9 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
     pub fn reserve(&mut self, additional: usize) {
         self.state_stack.reserve(additional);
         self.data_stack.reserve(additional);
-        self.location_stack.reserve(additional);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            self.location_stack.reserve(additional);
+        }
         #[cfg(feature = "tree")]
         self.tree_stack.reserve(additional);
     }
@@ -495,7 +501,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
 
                 if i == 0 {
                     let node_data_stack = node.data_stack.clone();
-                    let node_location_stack = node.location_stack.clone();
+                    let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
+                        Vec::new()
+                    } else {
+                        node.location_stack.clone()
+                    };
                     #[cfg(feature = "tree")]
                     let node_tree_stack = node.tree_stack.clone();
 
@@ -505,7 +515,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                     }
                     let new_node = self.node_mut(new_node_idx);
                     new_node.data_stack = node_data_stack;
-                    new_node.location_stack = node_location_stack;
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        new_node.location_stack = node_location_stack;
+                    }
                     #[cfg(feature = "tree")]
                     {
                         new_node.tree_stack = node_tree_stack;
@@ -525,25 +537,37 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
 
                     let mut parent_data_stack = node.data_stack.split_off(i);
                     let mut parent_state_stack = node.state_stack.split_off(i);
-                    let mut parent_location_stack = node.location_stack.split_off(i);
+                    let mut parent_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
+                        Vec::new()
+                    } else {
+                        node.location_stack.split_off(i)
+                    };
                     #[cfg(feature = "tree")]
                     let mut parent_tree_stack = node.tree_stack.split_off(i);
 
                     std::mem::swap(&mut parent_data_stack, &mut node.data_stack);
                     std::mem::swap(&mut parent_state_stack, &mut node.state_stack);
-                    std::mem::swap(&mut parent_location_stack, &mut node.location_stack);
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        std::mem::swap(&mut parent_location_stack, &mut node.location_stack);
+                    }
                     #[cfg(feature = "tree")]
                     std::mem::swap(&mut parent_tree_stack, &mut node.tree_stack);
 
                     let node_data_stack = node.data_stack.clone();
-                    let node_location_stack = node.location_stack.clone();
+                    let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
+                        Vec::new()
+                    } else {
+                        node.location_stack.clone()
+                    };
                     #[cfg(feature = "tree")]
                     let node_tree_stack = node.tree_stack.clone();
 
                     let parent_node = self.node_mut(new_parent);
                     parent_node.data_stack = parent_data_stack;
                     parent_node.state_stack = parent_state_stack;
-                    parent_node.location_stack = parent_location_stack;
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        parent_node.location_stack = parent_location_stack;
+                    }
                     #[cfg(feature = "tree")]
                     {
                         parent_node.tree_stack = parent_tree_stack;
@@ -559,7 +583,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                     {
                         let new_node = self.node_mut(new_node);
                         new_node.data_stack = node_data_stack;
-                        new_node.location_stack = node_location_stack;
+                        if !Data::ELIDE_NOOP_LOCATION_STACK {
+                            new_node.location_stack = node_location_stack;
+                        }
                         #[cfg(feature = "tree")]
                         {
                             new_node.tree_stack = node_tree_stack;
@@ -575,7 +601,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             let node_stack = if can_reuse_node_for_reduce && node.is_exclusive() {
                 let node = self.node_mut(node_idx);
                 let node_data_stack = std::mem::take(&mut node.data_stack);
-                let node_location_stack = std::mem::take(&mut node.location_stack);
+                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
+                    Vec::new()
+                } else {
+                    std::mem::take(&mut node.location_stack)
+                };
                 #[cfg(feature = "tree")]
                 let node_tree_stack = std::mem::take(&mut node.tree_stack);
 
@@ -590,7 +620,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 ret
             } else {
                 let node_data_stack = node.data_stack.clone();
-                let node_location_stack = node.location_stack.clone();
+                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
+                    Vec::new()
+                } else {
+                    node.location_stack.clone()
+                };
                 #[cfg(feature = "tree")]
                 let node_tree_stack = node.tree_stack.clone();
 
@@ -616,7 +650,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             );
             let reduce_node = self.node_mut(reduce_node_idx);
             reduce_node.data_stack.append(&mut node_data_stack);
-            reduce_node.location_stack.append(&mut node_location_stack);
+            if !Data::ELIDE_NOOP_LOCATION_STACK {
+                reduce_node.location_stack.append(&mut node_location_stack);
+            }
             #[cfg(feature = "tree")]
             reduce_node.tree_stack.append(&mut node_tree_stack);
 

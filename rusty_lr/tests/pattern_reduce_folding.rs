@@ -940,3 +940,97 @@ mod chain_and_fold_interaction_differential {
         }
     }
 }
+
+/// Verify `%tokentype char` 128-byte ASCII LUT + non-ASCII fallback (including ranges
+/// crossing the 0x7F/0x80 boundary) and explicit `@name`/`@$` bindings when `DefaultLocation`
+/// elides `location_stack` operations across deterministic, GLR DFS, and GLR BFS contexts.
+mod char_ascii_lut_and_noop_location_elision {
+    use super::*;
+
+    mod det {
+        use super::*;
+
+        lr1! {
+            %tokentype char;
+            %start Root;
+
+            Digit(char): d=['0'-'9'] { let _ = @d; d };
+            Mixed(char): m=['a'-'é'] { let _ = @$; m };
+            Hangul(char): h=['가'-'힣'] { let _ = @h; h };
+
+            Root(String):
+                Digit Mixed Hangul ';' { let _ = @1; format!("{}{}{}", $1, $2, $3) }
+                | "kw" error ';' { let _ = @error; "recovered".to_string() }
+                ;
+        }
+    }
+
+    mod glr {
+        use super::*;
+
+        lr1! {
+            %glr;
+            %tokentype char;
+            %start Root;
+
+            Digit(char): d=['0'-'9'] { let _ = @d; d };
+            Mixed(char): m=['a'-'é'] { let _ = @$; m };
+            Hangul(char): h=['가'-'힣'] { let _ = @h; h };
+
+            Root(String):
+                Digit Mixed Hangul ';' { let _ = @1; format!("{}{}{}", $1, $2, $3) }
+                | "kw" error ';' { let _ = @error; "recovered".to_string() }
+                ;
+        }
+    }
+
+    #[test]
+    fn char_ascii_lut_unicode_fallback_and_noop_location_bindings_work() {
+        let valid_inputs = [
+            ("5a가;", "5a가"),
+            ("9~힣;", "9~힣"),
+            ("0\u{0080}한;", "0\u{0080}한"),
+            ("3é글;", "3é글"),
+            ("kw€!;", "recovered"),
+        ];
+
+        for (input, expected) in valid_inputs {
+            let mut det_ctx = det::RootContext::with_default_userdata();
+            let mut dfs_ctx = glr::RootDfsContext::with_default_userdata();
+            let mut bfs_ctx = glr::RootBfsContext::with_default_userdata();
+            for ch in input.chars() {
+                det_ctx
+                    .feed(ch)
+                    .unwrap_or_else(|e| panic!("det {input:?} {ch:?}: {e:?}"));
+                dfs_ctx
+                    .feed(ch)
+                    .unwrap_or_else(|e| panic!("dfs {input:?} {ch:?}: {e:?}"));
+                bfs_ctx
+                    .feed(ch)
+                    .unwrap_or_else(|e| panic!("bfs {input:?} {ch:?}: {e:?}"));
+            }
+            assert_eq!(det_ctx.accept().unwrap().0, expected);
+            assert_eq!(dfs_ctx.accept().unwrap().0, expected);
+            let bfs_res: Vec<String> = bfs_ctx
+                .accept_all()
+                .unwrap()
+                .into_iter()
+                .map(|(v, _)| v)
+                .collect();
+            assert_eq!(bfs_res, vec![expected.to_string()]);
+        }
+
+        // Non-matching non-ASCII codepoint ('€', U+20AC) must fall through to Other and fail.
+        for bad in ["5€가;", "5a€;", "€a가;"] {
+            let mut det_ctx = det::RootContext::with_default_userdata();
+            let mut failed = false;
+            for ch in bad.chars() {
+                if det_ctx.feed(ch).is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            assert!(failed, "expected {bad:?} to fail");
+        }
+    }
+}

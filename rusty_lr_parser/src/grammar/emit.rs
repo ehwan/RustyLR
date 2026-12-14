@@ -176,95 +176,129 @@ impl Grammar {
                     Self::from_usize(BYTE_TO_CLASS[*terminal as usize] as usize)
                 }
             }
+        } else if self.is_char {
+            // 128-byte ASCII fast-path LUT (= 2 cache lines on all modern CPUs) with range match
+            // fallback only for non-ASCII Unicode codepoints (>= 0x80).
+            let mut ascii_lut = vec![other_class_id; 128];
+            for (class_id, class_def) in self.terminal_classes.iter().enumerate().rev() {
+                if class_id == other_class_id {
+                    continue;
+                }
+                for &(s, e) in &class_def.ranges {
+                    if s < 128 {
+                        let start = s as usize;
+                        let end = (e.min(127)) as usize;
+                        for b in start..=end {
+                            ascii_lut[b] = class_id;
+                        }
+                    }
+                }
+            }
+            let lut_decl = if self.terminal_classes.len() <= (u8::MAX as usize) + 1 {
+                let lut_u8: Vec<u8> = ascii_lut.into_iter().map(|id| id as u8).collect();
+                quote! {
+                    static ASCII_TO_CLASS: [u8; 128] = [#(#lut_u8),*];
+                }
+            } else if self.terminal_classes.len() <= (u16::MAX as usize) + 1 {
+                let lut_u16: Vec<u16> = ascii_lut.into_iter().map(|id| id as u16).collect();
+                quote! {
+                    static ASCII_TO_CLASS: [u16; 128] = [#(#lut_u16),*];
+                }
+            } else {
+                quote! {
+                    static ASCII_TO_CLASS: [usize; 128] = [#(#ascii_lut),*];
+                }
+            };
+
+            let mut non_ascii_arms = TokenStream::new();
+            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
+                if class_id == other_class_id {
+                    continue;
+                }
+                let mut match_case_stream = TokenStream::new();
+                let mut arm_count = 0usize;
+                for &(s, e) in &class_def.ranges {
+                    if e < 128 {
+                        continue;
+                    }
+                    let s = unsafe { char::from_u32_unchecked(s.max(128)) };
+                    let e = unsafe { char::from_u32_unchecked(e) };
+                    let stream = if s == e {
+                        quote! { #s }
+                    } else {
+                        quote! { #s..=#e }
+                    };
+                    if arm_count > 0 {
+                        match_case_stream.extend(quote! { | });
+                    }
+                    match_case_stream.extend(stream);
+                    arm_count += 1;
+                }
+                if arm_count > 0 {
+                    let class_variant = &class_variants[class_id];
+                    non_ascii_arms.extend(quote! {
+                        #match_case_stream => #termclass_typename::#class_variant,
+                    });
+                }
+            }
+            let other_variant = &class_variants[other_class_id];
+            let non_ascii_fallback = if non_ascii_arms.is_empty() {
+                quote! { #termclass_typename::#other_variant }
+            } else {
+                quote! {
+                    #[allow(unreachable_patterns)]
+                    match terminal {
+                        #non_ascii_arms
+                        _ => #termclass_typename::#other_variant,
+                    }
+                }
+            };
+            quote! {
+                #lut_decl
+                let code = *terminal as u32;
+                if code < 128 {
+                    Self::from_usize(ASCII_TO_CLASS[code as usize] as usize)
+                } else {
+                    #non_ascii_fallback
+                }
+            }
         } else {
             let mut from_term_match_stream = TokenStream::new();
 
-            // building terminal-class_id map
-            if self.is_char {
-                // range-compressed Vec based terminal-class_id map
+            // match based terminal-class_id map
 
-                // for terminal -> terminal_class_id map to_terminal_class()
-                for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                    if class_id == self.other_terminal_class_id {
-                        continue;
-                    }
-                    let mut match_case_stream = TokenStream::new();
-                    for (i, &(s, e)) in class_def.ranges.iter().enumerate() {
-                        let s = unsafe { char::from_u32_unchecked(s) };
-                        let e = unsafe { char::from_u32_unchecked(e) };
-
-                        let stream = if s == e {
-                            quote! { #s }
-                        } else {
-                            quote! { #s..=#e }
-                        };
-
-                        if i > 0 {
-                            match_case_stream.extend(quote! {|});
-                        }
-                        match_case_stream.extend(quote! { #stream });
-                    }
-                    let class_variant = &class_variants[class_id];
-                    from_term_match_stream.extend(quote! {
-                        #match_case_stream => #termclass_typename::#class_variant,
-                    });
+            // for terminal -> terminal_class_id map to_terminal_class()
+            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
+                if class_id == self.other_terminal_class_id {
+                    continue;
                 }
-                let other_variant = &class_variants[other_class_id];
-                from_term_match_stream.extend(quote! {
-                    _ => #termclass_typename::#other_variant,
-                });
-            } else {
-                // match based terminal-class_id map
-
-                // for terminal -> terminal_class_id map to_terminal_class()
-                for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                    if class_id == self.other_terminal_class_id {
-                        continue;
-                    }
-                    let mut match_case_stream = TokenStream::new();
-                    for (i, &term) in class_def.terminals.iter().enumerate() {
-                        // check if this term is range-based character
-                        let case_stream = match &self.terminals[term].name {
-                            TerminalName::CharRange(s, l) => {
-                                if self.is_char {
-                                    if s == l {
-                                        quote! {#s}
-                                    } else {
-                                        quote! {#s..=#l}
-                                    }
-                                } else if self.is_u8 {
-                                    let s = *s as u8;
-                                    let l = *l as u8;
-                                    if s == l {
-                                        quote! {#s}
-                                    } else {
-                                        quote! {#s..=#l}
-                                    }
-                                } else {
-                                    unreachable!("unexpected char type")
-                                }
-                            }
-                            TerminalName::Ident(_) => {
-                                let term_stream = &self.terminals[term].body;
-                                quote! {#term_stream}
-                            }
-                        };
-
-                        if i > 0 {
-                            match_case_stream.extend(quote! { | });
+                let mut match_case_stream = TokenStream::new();
+                for (i, &term) in class_def.terminals.iter().enumerate() {
+                    // check if this term is range-based character
+                    let case_stream = match &self.terminals[term].name {
+                        TerminalName::CharRange(_, _) => {
+                            unreachable!("unexpected char range in non-char/u8 grammar")
                         }
-                        match_case_stream.extend(case_stream);
+                        TerminalName::Ident(_) => {
+                            let term_stream = &self.terminals[term].body;
+                            quote! {#term_stream}
+                        }
+                    };
+
+                    if i > 0 {
+                        match_case_stream.extend(quote! { | });
                     }
-                    let class_variant = &class_variants[class_id];
-                    from_term_match_stream.extend(quote! {
-                        #match_case_stream => #termclass_typename::#class_variant,
-                    });
+                    match_case_stream.extend(case_stream);
                 }
-                let other_class_variant = &class_variants[other_class_id];
+                let class_variant = &class_variants[class_id];
                 from_term_match_stream.extend(quote! {
-                    _ => #termclass_typename::#other_class_variant,
+                    #match_case_stream => #termclass_typename::#class_variant,
                 });
             }
+            let other_class_variant = &class_variants[other_class_id];
+            from_term_match_stream.extend(quote! {
+                _ => #termclass_typename::#other_class_variant,
+            });
 
             quote! {
                 #[allow(unreachable_patterns, unused_variables)]
@@ -1361,7 +1395,7 @@ impl Grammar {
                         }
                     }
 
-                    // 1. Generate location pops/truncates
+                    // 1. Generate location pops/truncates (elided at compile time when `Location::IS_NOOP`)
                     {
                         let mut consecutive_unneeded = 0;
                         for loc_mapto in &location_maptos {
@@ -1369,19 +1403,27 @@ impl Grammar {
                                 if consecutive_unneeded > 0 {
                                     if consecutive_unneeded == 1 {
                                         extract_data_stream.extend(quote! {
-                                            __location_stack.pop();
+                                            if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                                __location_stack.pop();
+                                            }
                                         });
                                     } else {
                                         let consecutive_unneeded =
                                             syn::Index::from(consecutive_unneeded);
                                         extract_data_stream.extend(quote! {
-                                            __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                            if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                                __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                            }
                                         });
                                     }
                                     consecutive_unneeded = 0;
                                 }
                                 extract_data_stream.extend(quote! {
-                                    let mut #loc_mapto = __location_stack.pop().unwrap();
+                                    let mut #loc_mapto = if <Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                        <#location_typename as #module_prefix::Location>::new(::std::iter::empty(), 0)
+                                    } else {
+                                        __location_stack.pop().unwrap()
+                                    };
                                 });
                             } else {
                                 consecutive_unneeded += 1;
@@ -1390,12 +1432,16 @@ impl Grammar {
                         if consecutive_unneeded > 0 {
                             if consecutive_unneeded == 1 {
                                 extract_data_stream.extend(quote! {
-                                    __location_stack.pop();
+                                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                        __location_stack.pop();
+                                    }
                                 });
                             } else {
                                 let consecutive_unneeded = syn::Index::from(consecutive_unneeded);
                                 extract_data_stream.extend(quote! {
-                                    __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                        __location_stack.truncate(__location_stack.len() - #consecutive_unneeded);
+                                    }
                                 });
                             }
                         }
@@ -1698,13 +1744,17 @@ impl Grammar {
                 }
             } else if rhs_len == 1 {
                 quote! {
-                    location_stack.pop();
+                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                        location_stack.pop();
+                    }
                     *data_stack.last_mut().unwrap() = Self::Empty;
                     Ok(())
                 }
             } else {
                 quote! {
-                    location_stack.truncate(location_stack.len() - #rhs_len);
+                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                        location_stack.truncate(location_stack.len() - #rhs_len);
+                    }
                     let new_len = data_stack.len() - #rhs_len;
                     data_stack.truncate(new_len + 1);
                     data_stack[new_len] = Self::Empty;
@@ -2017,6 +2067,7 @@ impl Grammar {
             type ReduceActionError = #reduce_error_typename;
             type UserData = #user_data_typename;
             type Location = #location_typename;
+            const ELIDE_NOOP_LOCATION_STACK: bool = <#location_typename as #module_prefix::Location>::IS_NOOP;
 
             fn new_empty() -> Self {
                 #push_empty_body_stream
