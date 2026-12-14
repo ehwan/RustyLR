@@ -18,7 +18,8 @@ use crate::TerminalSymbol;
 ///
 /// This stores the production and goto decision so the commit phase does not re-query the LR table
 /// for the same reduce step.
-struct PlannedReduction<NonTerm, StateIndex> {
+#[derive(Clone, Copy)]
+pub(crate) struct PlannedReduction<NonTerm, StateIndex> {
     rule_index: usize,
     tokens_len: usize,
     #[allow(dead_code)]
@@ -27,12 +28,12 @@ struct PlannedReduction<NonTerm, StateIndex> {
     next_nonterm_fold: crate::parser::table::FoldAction,
 }
 
-/// Commit record produced by the deterministic pre-feed CFG simulation.
+/// Terminal shift decision produced by deterministic pre-feed CFG simulation.
 ///
-/// `feed_location` builds this before mutating semantic stacks. If terminal shift is impossible,
-/// no reduce action has run and the parser stack is left unchanged.
-struct FeedPlan<NonTerm, StateIndex> {
-    reductions: Vec<PlannedReduction<NonTerm, StateIndex>>,
+/// Reductions discovered before this shift are recorded in `Context::planned_reductions` so
+/// planning reuses heap capacity across feeds without per-token allocations.
+#[derive(Clone, Copy)]
+struct PlannedTerminalShift<StateIndex> {
     terminal_shift: crate::parser::table::ShiftTarget<StateIndex>,
     terminal_fold: crate::parser::table::FoldAction,
     next_sub_offset: u16,
@@ -85,8 +86,14 @@ pub struct Context<
     /// Reusable simulation stack for deterministic pre-feed planning.
     ///
     /// `can_feed` only has `&self`, so this scratch buffer uses interior mutability to avoid
-    /// allocating a fresh `Vec` for each grammatical simulation.
+    /// allocating a fresh `Vec` for each grammatical simulation; `&mut self` feed paths access it
+    /// via `RefCell::get_mut()` with zero runtime borrow checking.
     pub(crate) feed_extra_state_stack: RefCell<Vec<StateIndex>>,
+    /// Reusable reduction commit log for deterministic pre-feed planning.
+    ///
+    /// Kept on `Context` so tokens that trigger reductions reuse heap capacity across feeds
+    /// instead of allocating a fresh `Vec` per token.
+    pub(crate) planned_reductions: Vec<PlannedReduction<P::NonTerm, StateIndex>>,
     /// Tree stack for tree representation of the parse.
     #[cfg(feature = "tree")]
     pub(crate) tree_stack: crate::tree::TreeList<Data::Term, Data::NonTerm>,
@@ -113,6 +120,7 @@ impl<
             userdata: Some(userdata),
             tables: P::get_tables(),
             feed_extra_state_stack: RefCell::new(Vec::new()),
+            planned_reductions: Vec::new(),
 
             #[cfg(feature = "tree")]
             tree_stack: crate::tree::TreeList::new(),
@@ -160,6 +168,7 @@ impl<
             userdata: Some(userdata),
             tables: P::get_tables(),
             feed_extra_state_stack: RefCell::new(Vec::with_capacity(capacity)),
+            planned_reductions: Vec::new(),
 
             #[cfg(feature = "tree")]
             tree_stack: crate::tree::TreeList::new(),
@@ -217,20 +226,36 @@ impl<
         self.userdata.iter_mut()
     }
 
-    fn state_from_len(&self, stack_len: usize) -> usize {
+    #[inline]
+    fn state_from_slice(state_stack: &[StateIndex], stack_len: usize) -> usize {
         if stack_len == 0 {
             0
         } else {
-            self.state_stack[stack_len - 1].into_usize()
+            state_stack[stack_len - 1].into_usize()
         }
     }
 
-    fn simulated_state(&self, extra_state_stack: &[StateIndex], stack_len: usize) -> usize {
+    #[inline]
+    fn state_from_len(&self, stack_len: usize) -> usize {
+        Self::state_from_slice(&self.state_stack, stack_len)
+    }
+
+    #[inline]
+    fn simulated_state_from_slices(
+        state_stack: &[StateIndex],
+        extra_state_stack: &[StateIndex],
+        stack_len: usize,
+    ) -> usize {
         extra_state_stack
             .last()
             .copied()
             .map(Index::into_usize)
-            .unwrap_or_else(|| self.state_from_len(stack_len))
+            .unwrap_or_else(|| Self::state_from_slice(state_stack, stack_len))
+    }
+
+    #[inline]
+    fn simulated_state(&self, extra_state_stack: &[StateIndex], stack_len: usize) -> usize {
+        Self::simulated_state_from_slices(&self.state_stack, extra_state_stack, stack_len)
     }
 
     #[inline]
@@ -301,7 +326,7 @@ impl<
         if self.is_consumed() {
             return false;
         }
-        self.plan_feed(P::TermClass::EOF).is_ok()
+        self.can_feed_from_stack_len(self.state_stack.len(), P::TermClass::EOF)
     }
 
     /// Get current state index
@@ -475,7 +500,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
-        use crate::Location;
         if self.is_consumed() {
             return Err(self.consumed_context_error(TerminalSymbol::Terminal(term), location));
         }
@@ -485,79 +509,92 @@ impl<
         match self.feed_location_impl(TerminalSymbol::Terminal(term), class, location) {
             Ok(()) => Ok(()),
             Err(FeedLocationError::NoAction(err)) => {
-                // nothing shifted; enters panic mode
-
                 // if `error` token was not used in the grammar, early return here
                 if !P::ERROR_USED {
                     return Err(Self::no_action_error(err));
                 }
-
-                let mut pop_count = 0;
-                let mut error_plan = None;
-                for _ in self.state_stack.iter().rev() {
-                    // try feeding `error` token to check if we can go to panic mode
-                    if let Ok(plan) = self.plan_feed_from_stack_len(
-                        self.state_stack.len() - pop_count,
-                        P::TermClass::ERROR,
-                    ) {
-                        error_plan = Some(plan);
-                        break;
-                    }
-
-                    pop_count += 1;
-                }
-
-                let Some(error_plan) = error_plan else {
-                    return Err(Self::no_action_error(err));
-                };
-
-                let error_location =
-                    Data::Location::new(self.location_stack.iter().rev(), pop_count);
-                self.location_stack
-                    .truncate(self.location_stack.len() - pop_count);
-                self.data_stack.truncate(self.data_stack.len() - pop_count);
-                self.state_stack
-                    .truncate(self.state_stack.len() - pop_count);
-                // Chain states have no `ERROR` transition or reductions, so panic unwinding
-                // always pops strictly past any active chain before `error_plan` can succeed.
-                self.sub_offset = 0;
-                debug_assert!(
-                    !self.tables.is_chain_state(self.state()),
-                    "panic-mode unwind stopped on chain state {}",
-                    self.state()
-                );
-
-                #[cfg(feature = "tree")]
-                {
-                    let l = self.tree_stack.len() - pop_count;
-                    self.tree_stack.truncate(l);
-                }
-
-                self.apply_feed_plan(error_plan, TerminalSymbol::Error, error_location)?;
-                // `error` was feed, now check with the original terminal symbol again.
-                // If the original terminal is still not accepted, it is part of the `error`.
-                match self.plan_feed(class) {
-                    Ok(term_plan) => self.apply_feed_plan(term_plan, err.term, err.location),
-                    Err(_) => {
-                        // The terminal symbol is still not feedable, so it belongs to the `error` token.
-                        // merge term with previous error
-                        let error_location = Data::Location::new(
-                            std::iter::once(&err.location).chain(self.location_stack.iter().rev()),
-                            2, // error node
-                        );
-                        if let Some(err_loc) = self.location_stack.last_mut() {
-                            *err_loc = error_location;
-                        } else {
-                            unreachable!("location stack must have at least one element");
-                        }
-                        Ok(())
-                    }
-                }
+                self.recover_from_no_action(err, class)
             }
             Err(FeedLocationError::ReduceAction(err)) => Err(err),
         }
     }
 
+    #[cold]
+    fn recover_from_no_action(
+        &mut self,
+        err: NoActionFailure<P::Term, Data::Location>,
+        class: P::TermClass,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        use crate::Location;
+
+        let initial_stack_len = self.state_stack.len();
+        let mut pop_count = 0;
+        let mut error_shift = None;
+        while pop_count < initial_stack_len {
+            // try feeding `error` token to check if we can go to panic mode
+            if let Ok(shift) = self
+                .plan_feed_from_stack_len_mut(initial_stack_len - pop_count, P::TermClass::ERROR)
+            {
+                error_shift = Some(shift);
+                break;
+            }
+
+            pop_count += 1;
+        }
+
+        let Some(error_shift) = error_shift else {
+            return Err(Self::no_action_error(err));
+        };
+
+        let error_location = Data::Location::new(self.location_stack.iter().rev(), pop_count);
+        self.location_stack
+            .truncate(self.location_stack.len() - pop_count);
+        self.data_stack.truncate(self.data_stack.len() - pop_count);
+        self.state_stack
+            .truncate(self.state_stack.len() - pop_count);
+        // Chain states have no `ERROR` transition or reductions, so panic unwinding
+        // always pops strictly past any active chain before `error_shift` can succeed.
+        self.sub_offset = 0;
+        debug_assert!(
+            !self.tables.is_chain_state(self.state()),
+            "panic-mode unwind stopped on chain state {}",
+            self.state()
+        );
+
+        #[cfg(feature = "tree")]
+        {
+            let l = self.tree_stack.len() - pop_count;
+            self.tree_stack.truncate(l);
+        }
+
+        self.apply_planned_feed(error_shift, TerminalSymbol::Error, error_location)?;
+        // `error` was fed, now check with the original terminal symbol again.
+        // If the original terminal is still not accepted, it is part of the `error`.
+        match self.feed_location_impl(err.term, class, err.location) {
+            Ok(()) => Ok(()),
+            Err(FeedLocationError::ReduceAction(err)) => Err(err),
+            Err(FeedLocationError::NoAction(err)) => {
+                // The terminal symbol is still not feedable, so it belongs to the `error` token.
+                // merge term with previous error
+                let error_location = Data::Location::new(
+                    std::iter::once(&err.location).chain(self.location_stack.iter().rev()),
+                    2, // error node
+                );
+                if let Some(err_loc) = self.location_stack.last_mut() {
+                    *err_loc = error_location;
+                } else {
+                    unreachable!("location stack must have at least one element");
+                }
+                Ok(())
+            }
+        }
+    }
+
+    #[inline]
     fn feed_location_impl(
         &mut self,
         term: TerminalSymbol<P::Term>,
@@ -571,10 +608,100 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
-        // First build a complete grammatical feed plan. No semantic action runs until this
-        // succeeds, so late `NoAction` cannot leave partially reduced stacks behind.
-        let plan = match self.plan_feed(class) {
-            Ok(plan) => plan,
+        use super::super::table::FoldAction;
+        use super::super::table::ReduceRules;
+        use super::super::table::TermActionRef;
+
+        let state = self.state();
+
+        // Direct-shift fast path: commit pure terminal shifts (or fail immediately on syntax
+        // error) without touching scratch buffers or planning state.
+        if let Some(step) = self.tables.chain_step(state, self.sub_offset as usize) {
+            if class.to_usize() == step.expected.to_usize() {
+                self.commit_terminal_shift(
+                    term,
+                    location,
+                    step.target,
+                    FoldAction::None,
+                    step.next_offset,
+                );
+                return Ok(());
+            }
+            return Err(FeedLocationError::NoAction(NoActionFailure {
+                term,
+                location,
+                state,
+            }));
+        }
+
+        let first_rule_index = match self.tables.term_action(state, class) {
+            Some(TermActionRef::Shift(target)) => {
+                self.commit_terminal_shift(term, location, target, FoldAction::None, 0);
+                return Ok(());
+            }
+            Some(TermActionRef::ShiftFold(target, fold)) => {
+                self.commit_terminal_shift(term, location, target, fold, 0);
+                return Ok(());
+            }
+            Some(
+                TermActionRef::Reduce(reduce_rules)
+                | TermActionRef::ReduceThenShift(_, reduce_rules)
+                | TermActionRef::ShiftThenReduce(_, reduce_rules),
+            ) => reduce_rules.to_iter().next().unwrap().into_usize(),
+            None => {
+                return Err(FeedLocationError::NoAction(NoActionFailure {
+                    term,
+                    location,
+                    state,
+                }));
+            }
+        };
+
+        // At least one reduction is required: plan the complete reduce chain into reusable scratch
+        // buffers before mutating semantic stacks, so late `NoAction` cannot leave partially
+        // reduced stacks behind.
+        self.feed_with_reductions(term, class, location, first_rule_index)
+    }
+
+    fn feed_with_reductions(
+        &mut self,
+        term: TerminalSymbol<P::Term>,
+        class: P::TermClass,
+        location: Data::Location,
+        first_rule_index: usize,
+    ) -> Result<
+        (),
+        FeedLocationError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        let mut stack_len = self.state_stack.len();
+        let extra_state_stack = self.feed_extra_state_stack.get_mut();
+        extra_state_stack.clear();
+        let planned_reductions = &mut self.planned_reductions;
+        planned_reductions.clear();
+
+        Self::simulate_reduction_step(
+            self.tables,
+            &self.state_stack,
+            extra_state_stack,
+            &mut stack_len,
+            first_rule_index,
+            Some(planned_reductions),
+        );
+
+        let planned_shift = match Self::simulate_feed_loop(
+            self.tables,
+            &self.state_stack,
+            stack_len,
+            0,
+            class,
+            extra_state_stack,
+            Some(planned_reductions),
+        ) {
+            Ok(shift) => shift,
             Err(err) => {
                 return Err(FeedLocationError::NoAction(NoActionFailure {
                     term,
@@ -583,7 +710,8 @@ impl<
                 }));
             }
         };
-        self.apply_feed_plan(plan, term, location)
+
+        self.apply_planned_feed(planned_shift, term, location)
             .map_err(FeedLocationError::ReduceAction)
     }
 
@@ -611,127 +739,211 @@ impl<
         })
     }
 
-    /// Simulate the deterministic LR stack operations needed to feed one terminal.
-    ///
-    /// The returned plan is a commit log: every reduction records its production, pop length, and
-    /// non-terminal goto, followed by the final terminal shift.
-    /// Returning `NoAction` if the terminal cannot be shifted after all reductions.
-    fn plan_feed(
-        &self,
-        class: P::TermClass,
-    ) -> Result<FeedPlan<P::NonTerm, StateIndex>, FeedPlanError> {
-        self.plan_feed_from_stack_len(self.state_stack.len(), class)
-    }
-
-    /// Same as `plan_feed`, but simulates on a prefix of the current stack.
-    fn plan_feed_from_stack_len(
-        &self,
+    /// Plan feeding `class` on a prefix of the current stack into `self.planned_reductions`,
+    /// accessing `self.feed_extra_state_stack` via `RefCell::get_mut()` with zero borrow overhead.
+    fn plan_feed_from_stack_len_mut(
+        &mut self,
         stack_len: usize,
         class: P::TermClass,
-    ) -> Result<FeedPlan<P::NonTerm, StateIndex>, FeedPlanError> {
-        let mut extra_state_stack = self.feed_extra_state_stack.borrow_mut();
+    ) -> Result<PlannedTerminalShift<StateIndex>, FeedPlanError> {
+        let extra_state_stack = self.feed_extra_state_stack.get_mut();
         extra_state_stack.clear();
+        let planned_reductions = &mut self.planned_reductions;
+        planned_reductions.clear();
 
         let pop_count = self.state_stack.len() - stack_len;
         let sim_offset = self
             .sub_offset
             .saturating_sub(pop_count.min(u16::MAX as usize) as u16);
 
-        self.plan_feed_with_extra_stack(stack_len, sim_offset, class, &mut extra_state_stack)
+        Self::simulate_feed_loop(
+            self.tables,
+            &self.state_stack,
+            stack_len,
+            sim_offset,
+            class,
+            extra_state_stack,
+            Some(planned_reductions),
+        )
     }
 
-    fn plan_feed_with_extra_stack(
-        &self,
+    /// Check grammatically whether `class` can be fed from a prefix of the current stack without
+    /// recording planned reductions.
+    fn can_feed_from_stack_len(&self, stack_len: usize, class: P::TermClass) -> bool {
+        use super::super::table::ReduceRules;
+        use super::super::table::TermActionRef;
+
+        let pop_count = self.state_stack.len() - stack_len;
+        let sim_offset = self
+            .sub_offset
+            .saturating_sub(pop_count.min(u16::MAX as usize) as u16);
+
+        let state = Self::state_from_slice(&self.state_stack, stack_len);
+        if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
+            return class.to_usize() == step.expected.to_usize();
+        }
+        let first_rule_index = match self.tables.term_action(state, class) {
+            Some(TermActionRef::Shift(_) | TermActionRef::ShiftFold(_, _)) => return true,
+            Some(
+                TermActionRef::Reduce(reduce_rules)
+                | TermActionRef::ReduceThenShift(_, reduce_rules)
+                | TermActionRef::ShiftThenReduce(_, reduce_rules),
+            ) => reduce_rules.to_iter().next().unwrap().into_usize(),
+            None => return false,
+        };
+
+        let mut extra_state_stack = self.feed_extra_state_stack.borrow_mut();
+        extra_state_stack.clear();
+        let mut sim_stack_len = stack_len;
+        Self::simulate_reduction_step(
+            self.tables,
+            &self.state_stack,
+            &mut extra_state_stack,
+            &mut sim_stack_len,
+            first_rule_index,
+            None,
+        );
+        Self::simulate_feed_loop(
+            self.tables,
+            &self.state_stack,
+            sim_stack_len,
+            0,
+            class,
+            &mut extra_state_stack,
+            None,
+        )
+        .is_ok()
+    }
+
+    #[inline]
+    fn simulate_reduction_step(
+        tables: &P::Tables,
+        state_stack: &[StateIndex],
+        extra_state_stack: &mut Vec<StateIndex>,
+        stack_len: &mut usize,
+        rule_index: usize,
+        planned_reductions: Option<&mut Vec<PlannedReduction<P::NonTerm, StateIndex>>>,
+    ) {
+        use super::super::table::FoldAction;
+
+        let rule = *tables.rule(rule_index);
+        let tokens_len = rule.len;
+
+        // Simulate popping the RHS of the production across already-simulated states and
+        // the original stack prefix.
+        Self::pop_simulated_states(extra_state_stack, stack_len, tokens_len);
+
+        let parent_state =
+            Self::simulated_state_from_slices(state_stack, extra_state_stack, *stack_len);
+        let Some((next_nonterm_shift, next_nonterm_fold)) =
+            tables.shift_goto_nonterm_with_fold(parent_state, rule.lhs)
+        else {
+            unreachable!(
+                "Failed to shift nonterminal: {} in state {}",
+                rule.lhs.as_str(),
+                parent_state
+            );
+        };
+
+        // Record the reduce and goto decision now so commit can replay it without
+        // re-running table selection.
+        if let Some(reductions) = planned_reductions {
+            reductions.push(PlannedReduction {
+                rule_index,
+                tokens_len,
+                lhs: rule.lhs,
+                next_nonterm_shift,
+                next_nonterm_fold,
+            });
+        }
+        match next_nonterm_fold {
+            FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
+                extra_state_stack.push(next_nonterm_shift.state);
+            }
+            FoldAction::AppendLoop { pop_extra, .. }
+            | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
+                Self::pop_simulated_states(extra_state_stack, stack_len, pop_extra as usize);
+                debug_assert_eq!(
+                    Self::simulated_state_from_slices(state_stack, extra_state_stack, *stack_len),
+                    next_nonterm_shift.state.into_usize()
+                );
+            }
+        }
+    }
+
+    /// Walk the deterministic reduce chain in `extra_state_stack` until a terminal shift or
+    /// `NoAction` is reached, leaving the real parser stack untouched.
+    #[inline]
+    fn simulate_feed_loop(
+        tables: &P::Tables,
+        state_stack: &[StateIndex],
         mut stack_len: usize,
         mut sim_offset: u16,
         class: P::TermClass,
         extra_state_stack: &mut Vec<StateIndex>,
-    ) -> Result<FeedPlan<P::NonTerm, StateIndex>, FeedPlanError> {
+        mut planned_reductions: Option<&mut Vec<PlannedReduction<P::NonTerm, StateIndex>>>,
+    ) -> Result<PlannedTerminalShift<StateIndex>, FeedPlanError> {
         use super::super::table::FoldAction;
         use super::super::table::ReduceRules;
+        use super::super::table::TermActionRef;
 
-        let mut reductions = Vec::new();
-
-        // Walk the same reduce chain that a real feed would perform, but keep all new states in
-        // `extra_state_stack` so the real parser stack remains untouched.
         let terminal_shift = loop {
-            let state = self.simulated_state(&extra_state_stack, stack_len);
-            if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
+            let state =
+                Self::simulated_state_from_slices(state_stack, extra_state_stack, stack_len);
+            if let Some(step) = tables.chain_step(state, sim_offset as usize) {
                 if class.to_usize() == step.expected.to_usize() {
-                    break Some((step.target, FoldAction::None, step.next_offset));
+                    break Some(PlannedTerminalShift {
+                        terminal_shift: step.target,
+                        terminal_fold: FoldAction::None,
+                        next_sub_offset: step.next_offset,
+                    });
                 } else {
                     break None;
                 }
             }
-            let (shift, reduce) = match self.tables.term_action(state, class) {
-                Some(action) => (action.shift_with_fold(), action.reduce()),
-                None => (None, None),
-            };
-            if let Some(reduce_rule) = reduce {
-                let reduce_rule = reduce_rule.to_iter().next().unwrap();
-                let rule = *self.tables.rule(reduce_rule.into_usize());
-                let tokens_len = rule.len;
-
-                // Simulate popping the RHS of the production across already-simulated states and
-                // the original stack prefix.
-                Self::pop_simulated_states(extra_state_stack, &mut stack_len, tokens_len);
-
-                let Some((next_nonterm_shift, next_nonterm_fold)) =
-                    self.tables.shift_goto_nonterm_with_fold(
-                        self.simulated_state(&extra_state_stack, stack_len),
-                        rule.lhs,
-                    )
-                else {
-                    unreachable!(
-                        "Failed to shift nonterminal: {} in state {}",
-                        rule.lhs.as_str(),
-                        self.simulated_state(&extra_state_stack, stack_len)
-                    );
-                };
-
-                // Record the reduce and goto decision now so commit can replay it without
-                // re-running table selection.
-                reductions.push(PlannedReduction {
-                    rule_index: reduce_rule.into_usize(),
-                    tokens_len,
-                    lhs: rule.lhs,
-                    next_nonterm_shift,
-                    next_nonterm_fold,
-                });
-                match next_nonterm_fold {
-                    FoldAction::None | FoldAction::Init { .. } | FoldAction::InitEmpty { .. } => {
-                        extra_state_stack.push(next_nonterm_shift.state);
-                    }
-                    FoldAction::AppendLoop { pop_extra, .. }
-                    | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
-                        Self::pop_simulated_states(
-                            extra_state_stack,
-                            &mut stack_len,
-                            pop_extra as usize,
-                        );
-                        debug_assert_eq!(
-                            self.simulated_state(extra_state_stack, stack_len),
-                            next_nonterm_shift.state.into_usize()
-                        );
-                    }
+            match tables.term_action(state, class) {
+                Some(TermActionRef::Shift(target)) => {
+                    break Some(PlannedTerminalShift {
+                        terminal_shift: target,
+                        terminal_fold: FoldAction::None,
+                        next_sub_offset: 0,
+                    });
                 }
-                sim_offset = 0;
-            } else {
-                break shift.map(|(target, fold)| (target, fold, 0));
+                Some(TermActionRef::ShiftFold(target, fold)) => {
+                    break Some(PlannedTerminalShift {
+                        terminal_shift: target,
+                        terminal_fold: fold,
+                        next_sub_offset: 0,
+                    });
+                }
+                Some(
+                    TermActionRef::Reduce(reduce_rules)
+                    | TermActionRef::ReduceThenShift(_, reduce_rules)
+                    | TermActionRef::ShiftThenReduce(_, reduce_rules),
+                ) => {
+                    let rule_index = reduce_rules.to_iter().next().unwrap().into_usize();
+                    Self::simulate_reduction_step(
+                        tables,
+                        state_stack,
+                        extra_state_stack,
+                        &mut stack_len,
+                        rule_index,
+                        planned_reductions.as_deref_mut(),
+                    );
+                    sim_offset = 0;
+                }
+                None => {
+                    break None;
+                }
             }
         };
 
         // A feed is grammatically possible only if the simulated reduce chain reaches a terminal
         // shift. Otherwise this is a syntax `NoAction`, not a semantic failure.
         match terminal_shift {
-            Some((terminal_shift, terminal_fold, next_sub_offset)) => Ok(FeedPlan {
-                reductions,
-                terminal_shift,
-                terminal_fold,
-                next_sub_offset,
-            }),
+            Some(shift) => Ok(shift),
             None => Err(FeedPlanError {
-                state: self.simulated_state(&extra_state_stack, stack_len),
+                state: Self::simulated_state_from_slices(state_stack, extra_state_stack, stack_len),
             }),
         }
     }
@@ -746,35 +958,73 @@ impl<
         target: crate::parser::table::ShiftTarget<StateIndex>,
         fold: crate::parser::table::FoldAction,
     ) {
-        use crate::parser::table::FoldAction;
-
-        if matches!(fold, FoldAction::None) {
-            self.state_stack.push(target.state);
-            return;
-        }
-        self.apply_shift_fold_action(target, fold);
+        Self::apply_shift_fold_fields(
+            &mut self.state_stack,
+            &mut self.data_stack,
+            &mut self.location_stack,
+            self.tables,
+            #[cfg(feature = "tree")]
+            &mut self.tree_stack,
+            target,
+            fold,
+        );
     }
 
-    #[inline]
-    fn apply_shift_fold_action(
-        &mut self,
+    #[inline(always)]
+    fn apply_shift_fold_fields(
+        state_stack: &mut Vec<StateIndex>,
+        data_stack: &mut Vec<Data>,
+        location_stack: &mut Vec<Data::Location>,
+        tables: &P::Tables,
+        #[cfg(feature = "tree")] tree_stack: &mut crate::tree::TreeList<Data::Term, Data::NonTerm>,
         target: crate::parser::table::ShiftTarget<StateIndex>,
         fold: crate::parser::table::FoldAction,
     ) {
         use crate::parser::table::FoldAction;
 
+        if matches!(fold, FoldAction::None) {
+            state_stack.push(target.state);
+            return;
+        }
+        Self::apply_shift_fold_action_fields(
+            state_stack,
+            data_stack,
+            location_stack,
+            tables,
+            #[cfg(feature = "tree")]
+            tree_stack,
+            target,
+            fold,
+        );
+    }
+
+    #[inline]
+    fn apply_shift_fold_action_fields(
+        state_stack: &mut Vec<StateIndex>,
+        data_stack: &mut Vec<Data>,
+        location_stack: &mut Vec<Data::Location>,
+        tables: &P::Tables,
+        #[cfg(feature = "tree")] tree_stack: &mut crate::tree::TreeList<Data::Term, Data::NonTerm>,
+        target: crate::parser::table::ShiftTarget<StateIndex>,
+        fold: crate::parser::table::FoldAction,
+    ) {
+        use crate::parser::table::FoldAction;
+
+        #[cfg(not(feature = "tree"))]
+        let _ = tables;
+
         match fold {
             FoldAction::None => unreachable!(),
             FoldAction::Init { rule } => {
-                self.state_stack.push(target.state);
-                Data::fold_init(&mut self.data_stack, rule as usize);
-                let merged = Data::Location::new(self.location_stack.iter().rev(), 1);
-                *self.location_stack.last_mut().unwrap() = merged;
+                state_stack.push(target.state);
+                Data::fold_init(data_stack, rule as usize);
+                let merged = Data::Location::new(location_stack.iter().rev(), 1);
+                *location_stack.last_mut().unwrap() = merged;
                 #[cfg(feature = "tree")]
                 {
-                    let child = self.tree_stack.pop().unwrap();
-                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        self.tables.rule(rule as usize).lhs,
+                    let child = tree_stack.pop().unwrap();
+                    tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        tables.rule(rule as usize).lhs,
                         vec![child],
                     ));
                 }
@@ -782,34 +1032,36 @@ impl<
             FoldAction::InitEmpty { rule } => {
                 #[cfg(not(feature = "tree"))]
                 let _ = rule;
-                self.state_stack.push(target.state);
-                let merged = Data::Location::new(self.location_stack.iter().rev(), 1);
-                *self.location_stack.last_mut().unwrap() = merged;
+                state_stack.push(target.state);
+                let merged = Data::Location::new(location_stack.iter().rev(), 1);
+                *location_stack.last_mut().unwrap() = merged;
                 #[cfg(feature = "tree")]
                 {
-                    let child = self.tree_stack.pop().unwrap();
-                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        self.tables.rule(rule as usize).lhs,
+                    let child = tree_stack.pop().unwrap();
+                    tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        tables.rule(rule as usize).lhs,
                         vec![child],
                     ));
                 }
             }
             FoldAction::AppendLoop { rule, pop_extra } => {
                 let pop_extra = pop_extra as usize;
-                self.state_stack
-                    .truncate(self.state_stack.len() - pop_extra);
-                debug_assert_eq!(self.state(), target.state.into_usize());
-                Data::fold_append(&mut self.data_stack, rule as usize, pop_extra);
-                let merged = Data::Location::new(self.location_stack.iter().rev(), 2 + pop_extra);
-                let new_loc_len = self.location_stack.len() - (1 + pop_extra);
-                self.location_stack.truncate(new_loc_len);
-                *self.location_stack.last_mut().unwrap() = merged;
+                state_stack.truncate(state_stack.len() - pop_extra);
+                debug_assert_eq!(
+                    Self::state_from_slice(state_stack, state_stack.len()),
+                    target.state.into_usize()
+                );
+                Data::fold_append(data_stack, rule as usize, pop_extra);
+                let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
+                let new_loc_len = location_stack.len() - (1 + pop_extra);
+                location_stack.truncate(new_loc_len);
+                *location_stack.last_mut().unwrap() = merged;
                 #[cfg(feature = "tree")]
                 {
-                    let split_at = self.tree_stack.len() - (2 + pop_extra);
-                    let children = self.tree_stack.split_off(split_at);
-                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        self.tables.rule(rule as usize).lhs,
+                    let split_at = tree_stack.len() - (2 + pop_extra);
+                    let children = tree_stack.split_off(split_at);
+                    tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        tables.rule(rule as usize).lhs,
                         children,
                     ));
                 }
@@ -818,21 +1070,23 @@ impl<
                 #[cfg(not(feature = "tree"))]
                 let _ = rule;
                 let pop_extra = pop_extra as usize;
-                self.state_stack
-                    .truncate(self.state_stack.len() - pop_extra);
-                debug_assert_eq!(self.state(), target.state.into_usize());
-                let new_data_len = self.data_stack.len() - (1 + pop_extra);
-                self.data_stack.truncate(new_data_len);
-                let merged = Data::Location::new(self.location_stack.iter().rev(), 2 + pop_extra);
-                let new_loc_len = self.location_stack.len() - (1 + pop_extra);
-                self.location_stack.truncate(new_loc_len);
-                *self.location_stack.last_mut().unwrap() = merged;
+                state_stack.truncate(state_stack.len() - pop_extra);
+                debug_assert_eq!(
+                    Self::state_from_slice(state_stack, state_stack.len()),
+                    target.state.into_usize()
+                );
+                let new_data_len = data_stack.len() - (1 + pop_extra);
+                data_stack.truncate(new_data_len);
+                let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
+                let new_loc_len = location_stack.len() - (1 + pop_extra);
+                location_stack.truncate(new_loc_len);
+                *location_stack.last_mut().unwrap() = merged;
                 #[cfg(feature = "tree")]
                 {
-                    let split_at = self.tree_stack.len() - (2 + pop_extra);
-                    let children = self.tree_stack.split_off(split_at);
-                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        self.tables.rule(rule as usize).lhs,
+                    let split_at = tree_stack.len() - (2 + pop_extra);
+                    let children = tree_stack.split_off(split_at);
+                    tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        tables.rule(rule as usize).lhs,
                         children,
                     ));
                 }
@@ -840,80 +1094,22 @@ impl<
         }
     }
 
-    /// Apply a previously simulated deterministic feed plan to the real parser stacks.
-    ///
-    /// At this point CFG-level success is known.
-    /// Remaining errors can only come from user reduce actions, so they are reported as semantic reduce-action failures
-    fn apply_feed_plan(
+    #[inline(always)]
+    fn commit_terminal_shift(
         &mut self,
-        plan: FeedPlan<P::NonTerm, StateIndex>,
         term: TerminalSymbol<P::Term>,
         location: Data::Location,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
-    where
+        terminal_shift: crate::parser::table::ShiftTarget<StateIndex>,
+        terminal_fold: crate::parser::table::FoldAction,
+        next_sub_offset: u16,
+    ) where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
     {
-        use crate::Location;
-
-        for reduction in plan.reductions {
-            // Replay the simulated RHS pop before invoking the generated reduce action, matching
-            // the stack shape that the generated action expects.
-            self.state_stack
-                .truncate(self.state_stack.len() - reduction.tokens_len);
-
-            let mut shift = false;
-            let mut new_location =
-                Data::Location::new(self.location_stack.iter().rev(), reduction.tokens_len);
-
-            match Data::reduce_action(
-                &mut self.data_stack,
-                &mut self.location_stack,
-                reduction.next_nonterm_shift.push,
-                reduction.rule_index,
-                &mut shift,
-                &term,
-                self.userdata.as_mut().expect(
-                    "parser context userdata was moved into a previous reduce-action parse error",
-                ),
-                &mut new_location,
-            ) {
-                Ok(_) => {}
-                Err(err) => {
-                    let state = self.state();
-                    // A user reduce action may have mutated stacks or user data before failing.
-                    // Move user data into the error and leave the context unusable.
-                    let userdata = self.take_userdata();
-                    return Err(ParseError::ReduceAction(super::error::ReduceActionError {
-                        term,
-                        location,
-                        state,
-                        source: err,
-                        userdata,
-                    }));
-                }
-            };
-            self.location_stack.push(new_location);
-
-            #[cfg(feature = "tree")]
-            {
-                // Mirror the same reduction in the optional syntax tree stack.
-                let l = self.tree_stack.len() - reduction.tokens_len;
-                let children = self.tree_stack.split_off(l);
-
-                self.tree_stack
-                    .push(crate::tree::Tree::new_nonterminal(reduction.lhs, children));
-            }
-
-            self.apply_shift_fold(reduction.next_nonterm_shift, reduction.next_nonterm_fold);
-        }
-
-        // Commit the terminal shift only after all planned reductions have been replayed.
         #[cfg(feature = "tree")]
         self.tree_stack
             .push(crate::tree::Tree::new_terminal(term.clone()));
 
-        if plan.terminal_shift.push {
+        if terminal_shift.push {
             match term {
                 TerminalSymbol::Terminal(t) => self.data_stack.push(Data::new_terminal(t)),
                 TerminalSymbol::Error | TerminalSymbol::Eof | TerminalSymbol::VirtualStart(_) => {
@@ -926,11 +1122,118 @@ impl<
 
         self.location_stack.push(location);
         debug_assert!(
-            plan.terminal_fold == crate::parser::table::FoldAction::None
-                || plan.next_sub_offset == 0
+            terminal_fold == crate::parser::table::FoldAction::None || next_sub_offset == 0
         );
-        self.sub_offset = plan.next_sub_offset;
-        self.apply_shift_fold(plan.terminal_shift, plan.terminal_fold);
+        self.sub_offset = next_sub_offset;
+        self.apply_shift_fold(terminal_shift, terminal_fold);
+    }
+
+    /// Apply previously simulated reductions in `self.planned_reductions` and commit the final
+    /// terminal shift to the real parser stacks.
+    ///
+    /// At this point CFG-level success is known.
+    /// Remaining errors can only come from user reduce actions, so they are reported as semantic reduce-action failures.
+    fn apply_planned_feed(
+        &mut self,
+        planned_shift: PlannedTerminalShift<StateIndex>,
+        term: TerminalSymbol<P::Term>,
+        location: Data::Location,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        use crate::Location;
+
+        let mut reduce_err = None;
+        {
+            let Context {
+                state_stack,
+                data_stack,
+                location_stack,
+                userdata: userdata_slot,
+                tables,
+                planned_reductions,
+                #[cfg(feature = "tree")]
+                tree_stack,
+                ..
+            } = self;
+
+            let userdata = userdata_slot.as_mut().expect(
+                "parser context userdata was moved into a previous reduce-action parse error",
+            );
+
+            for &reduction in planned_reductions.iter() {
+                // Replay the simulated RHS pop before invoking the generated reduce action, matching
+                // the stack shape that the generated action expects.
+                state_stack.truncate(state_stack.len() - reduction.tokens_len);
+
+                let mut shift = false;
+                let mut new_location =
+                    Data::Location::new(location_stack.iter().rev(), reduction.tokens_len);
+
+                match Data::reduce_action(
+                    data_stack,
+                    location_stack,
+                    reduction.next_nonterm_shift.push,
+                    reduction.rule_index,
+                    &mut shift,
+                    &term,
+                    userdata,
+                    &mut new_location,
+                ) {
+                    Ok(_) => {}
+                    Err(err) => {
+                        reduce_err =
+                            Some((Self::state_from_slice(state_stack, state_stack.len()), err));
+                        break;
+                    }
+                };
+                location_stack.push(new_location);
+
+                #[cfg(feature = "tree")]
+                {
+                    // Mirror the same reduction in the optional syntax tree stack.
+                    let l = tree_stack.len() - reduction.tokens_len;
+                    let children = tree_stack.split_off(l);
+
+                    tree_stack.push(crate::tree::Tree::new_nonterminal(reduction.lhs, children));
+                }
+
+                Self::apply_shift_fold_fields(
+                    state_stack,
+                    data_stack,
+                    location_stack,
+                    tables,
+                    #[cfg(feature = "tree")]
+                    tree_stack,
+                    reduction.next_nonterm_shift,
+                    reduction.next_nonterm_fold,
+                );
+            }
+        }
+
+        if let Some((state, source)) = reduce_err {
+            // A user reduce action may have mutated stacks or user data before failing.
+            // Move user data into the error and leave the context unusable.
+            let userdata = self.take_userdata();
+            return Err(ParseError::ReduceAction(super::error::ReduceActionError {
+                term,
+                location,
+                state,
+                source,
+                userdata,
+            }));
+        }
+
+        // Commit the terminal shift only after all planned reductions have been replayed.
+        self.commit_terminal_shift(
+            term,
+            location,
+            planned_shift.terminal_shift,
+            planned_shift.terminal_fold,
+            planned_shift.next_sub_offset,
+        );
 
         Ok(())
     }
@@ -945,7 +1248,7 @@ impl<
         }
         let class = P::TermClass::from_term(term);
 
-        self.plan_feed(class).is_ok()
+        self.can_feed_from_stack_len(self.state_stack.len(), class)
     }
 
     /// Check if current context can enter panic mode
@@ -962,15 +1265,13 @@ impl<
         let mut stack_len = self.state_stack.len();
 
         loop {
-            match self.plan_feed_from_stack_len(stack_len, error) {
-                Ok(_) => break true, // successfully shifted `error`
-                Err(_) => {
-                    if stack_len == 0 {
-                        break false;
-                    } else {
-                        stack_len -= 1;
-                    }
-                }
+            if self.can_feed_from_stack_len(stack_len, error) {
+                break true; // successfully shifted `error`
+            }
+            if stack_len == 0 {
+                break false;
+            } else {
+                stack_len -= 1;
             }
         }
     }
@@ -1033,6 +1334,7 @@ where
             #[cfg(feature = "tree")]
             tree_stack: self.tree_stack.clone(),
             feed_extra_state_stack: RefCell::new(Vec::new()),
+            planned_reductions: Vec::new(),
             _phantom: std::marker::PhantomData,
         }
     }
@@ -1410,5 +1712,48 @@ mod tests {
                 TestData::Terminal('b')
             ]
         );
+    }
+
+    #[test]
+    fn direct_shift_and_immediate_no_action_skip_planning_buffers() {
+        let mut ctx = Context::<TestParser, TestData, TestStart, usize>::new(Vec::new());
+
+        // Immediate `NoAction` on state 1 (`b`) and direct shift (`a`) should never allocate
+        // planning buffers.
+        assert!(!ctx.can_feed(&'b'));
+        assert!(ctx.can_feed(&'a'));
+        assert_eq!(ctx.feed('b').unwrap_err().state(), 1);
+        assert_eq!(ctx.planned_reductions.capacity(), 0);
+        assert_eq!(ctx.feed_extra_state_stack.borrow().capacity(), 0);
+
+        ctx.feed('a').unwrap();
+        assert_eq!(ctx.planned_reductions.capacity(), 0);
+        assert_eq!(ctx.feed_extra_state_stack.borrow().capacity(), 0);
+
+        // `can_feed` on a reducing lookahead does not allocate `planned_reductions`.
+        assert!(!ctx.can_feed(&'b'));
+        assert_eq!(ctx.planned_reductions.capacity(), 0);
+    }
+
+    #[test]
+    fn planned_reductions_buffer_is_reused_and_cloned_empty() {
+        let mut ctx = Context::<TestParser, TestData, TestStart, usize>::new(Vec::new());
+        ctx.feed('a').unwrap();
+
+        // First reducing lookahead allocates the reusable planning buffer.
+        assert_eq!(ctx.feed('b').unwrap_err().state(), 3);
+        let first_cap = ctx.planned_reductions.capacity();
+        let first_ptr = ctx.planned_reductions.as_ptr();
+        assert!(first_cap > 0);
+
+        // Repeated reducing lookaheads reuse the same allocation without reallocating.
+        assert_eq!(ctx.feed('b').unwrap_err().state(), 3);
+        assert_eq!(ctx.planned_reductions.capacity(), first_cap);
+        assert_eq!(ctx.planned_reductions.as_ptr(), first_ptr);
+
+        // Cloned contexts start with empty scratch buffers.
+        let cloned = ctx.clone();
+        assert_eq!(cloned.planned_reductions.capacity(), 0);
+        assert_eq!(cloned.feed_extra_state_stack.borrow().capacity(), 0);
     }
 }
