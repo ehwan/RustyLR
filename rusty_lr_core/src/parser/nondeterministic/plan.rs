@@ -296,27 +296,26 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
 
         loop {
             let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
-            if HAS_CHAINS {
-                if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
-                    if class.to_usize() == step.expected.to_usize() {
-                        self.plans.push(GlrFeedPlan {
-                            shift: Some(step.target),
-                            next_sub_offset: step.next_offset,
-                            first_reduction: None,
-                            shift_reduce_order: ShiftReduceOrder::ReduceFirst,
-                        });
-                        return Some(entry_plan_id);
-                    } else {
-                        self.plans.truncate(entry_plan_id);
-                        self.reductions.truncate(entry_reduction_id);
-                        return None;
-                    }
-                }
-            }
-
             let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
                 Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
-                None => (None, None, ShiftReduceOrder::ReduceFirst),
+                None => {
+                    if HAS_CHAINS {
+                        if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
+                            if class.to_usize() == step.expected.to_usize() {
+                                self.plans.push(GlrFeedPlan {
+                                    shift: Some(step.target),
+                                    next_sub_offset: step.next_offset,
+                                    first_reduction: None,
+                                    shift_reduce_order: ShiftReduceOrder::ReduceFirst,
+                                });
+                                return Some(entry_plan_id);
+                            }
+                        }
+                    }
+                    self.plans.truncate(entry_plan_id);
+                    self.reductions.truncate(entry_reduction_id);
+                    return None;
+                }
             };
 
             if let Some(reduce_rules) = reduce {

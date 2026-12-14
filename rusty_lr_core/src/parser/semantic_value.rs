@@ -15,6 +15,11 @@ pub trait SemanticValue: Sized {
     /// Type for location of the token.
     type Location: crate::Location;
 
+    /// True when generated `reduce_action` skips touching `location_stack` because `Location::IS_NOOP`
+    /// is true, allowing parser contexts to elide all `location_stack` pushes, pops, clones, and merges.
+    /// Defaults to `false` for backward compatibility with older generated parsers and hand-written mocks.
+    const ELIDE_NOOP_LOCATION_STACK: bool = false;
+
     fn new_empty() -> Self;
     fn new_terminal(term: Self::Term) -> Self;
 

@@ -173,9 +173,11 @@ impl<
         let root_node = self.pool.node_mut(root_node_idx);
         root_node.state_stack.push(shift_to.state);
         root_node.data_stack.push(Data::new_empty());
-        root_node
-            .location_stack
-            .push(Data::Location::new(std::iter::empty(), 0));
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            root_node
+                .location_stack
+                .push(Data::Location::new(std::iter::empty(), 0));
+        }
         #[cfg(feature = "tree")]
         {
             root_node.tree_stack.push(crate::tree::Tree::new_terminal(
@@ -257,7 +259,11 @@ impl<
     {
         use crate::Location;
         let count = reduction.tokens_len;
-        let mut new_location = Data::Location::new(self.pool.location_iter(node), count);
+        let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+            Data::Location::new(std::iter::empty(), 0)
+        } else {
+            Data::Location::new(self.pool.location_iter(node), count)
+        };
 
         let node_to_shift =
             self.pool
@@ -280,7 +286,9 @@ impl<
             Ok(_) => {
                 node.state_stack.push(reduction.next_nonterm_shift.state);
                 node.sub_offset = 0;
-                node.location_stack.push(new_location);
+                if !Data::ELIDE_NOOP_LOCATION_STACK {
+                    node.location_stack.push(new_location);
+                }
                 #[cfg(feature = "tree")]
                 {
                     node.tree_stack
@@ -508,7 +516,9 @@ impl<
         let node_ = self.pool.node_mut(shift_node);
         node_.state_stack.push(shift.state);
         node_.sub_offset = next_sub_offset;
-        node_.location_stack.push(location);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            node_.location_stack.push(location);
+        }
         #[cfg(feature = "tree")]
         {
             if shift.push {
@@ -919,7 +929,9 @@ impl<
             }
         };
 
-        let error_location = if let Some(prev) = error_location_preserved {
+        let error_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+            Data::Location::new(std::iter::empty(), 0)
+        } else if let Some(prev) = error_location_preserved {
             Data::Location::new(
                 std::iter::once(&prev).chain(self.pool.location_iter(node)),
                 pop_count + 1,
@@ -929,7 +941,9 @@ impl<
         };
         let node_ = self.pool.node_mut(node);
         let l = node_.len() - pop_count;
-        node_.location_stack.truncate(l);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            node_.location_stack.truncate(l);
+        }
         node_.state_stack.truncate(l);
         // Chain states have no `ERROR` transition or reductions, so panic unwinding
         // always pops strictly past any active chain before `plan_id` can succeed.
@@ -1019,30 +1033,31 @@ impl<
                     )
                 };
 
-                let direct_shift = if P::HAS_CHAINS {
-                    if let Some(step) = self.tables.chain_step(last_state, sub_offset as usize) {
-                        if class.to_usize() == step.expected.to_usize() {
-                            Some((step.target, step.next_offset))
-                        } else {
-                            None
-                        }
-                    } else if let Some(action) = self.tables.term_action(last_state, class) {
+                let direct_shift = match self.tables.term_action(last_state, class) {
+                    Some(action) => {
                         if action.reduce().is_none() {
                             action.shift().map(|shift| (shift, 0u16))
                         } else {
                             None
                         }
-                    } else {
-                        None
                     }
-                } else if let Some(action) = self.tables.term_action(last_state, class) {
-                    if action.reduce().is_none() {
-                        action.shift().map(|shift| (shift, 0u16))
-                    } else {
-                        None
+                    None => {
+                        if P::HAS_CHAINS {
+                            if let Some(step) =
+                                self.tables.chain_step(last_state, sub_offset as usize)
+                            {
+                                if class.to_usize() == step.expected.to_usize() {
+                                    Some((step.target, step.next_offset))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
                     }
-                } else {
-                    None
                 };
 
                 if let Some((shift, next_sub_offset)) = direct_shift {
@@ -1053,7 +1068,9 @@ impl<
                     let node_ = self.pool.node_mut(branch_node);
                     node_.state_stack.push(shift.state);
                     node_.sub_offset = next_sub_offset;
-                    node_.location_stack.push(location);
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        node_.location_stack.push(location);
+                    }
                     #[cfg(feature = "tree")]
                     {
                         if shift.push {
@@ -1317,12 +1334,15 @@ impl<
                     } else {
                         // Otherwise the lookahead is part of the `error`; merge it so
                         // diagnostics report the full discarded range.
-                        let new_location = Data::Location::new(
-                            std::iter::once(&location).chain(self.pool.location_iter(error_node)),
-                            2, // error node + fed token
-                        );
-                        let node = self.pool.node_mut(error_node);
-                        *node.location_stack.last_mut().unwrap() = new_location;
+                        if !Data::ELIDE_NOOP_LOCATION_STACK {
+                            let new_location = Data::Location::new(
+                                std::iter::once(&location)
+                                    .chain(self.pool.location_iter(error_node)),
+                                2, // error node + fed token
+                            );
+                            let node = self.pool.node_mut(error_node);
+                            *node.location_stack.last_mut().unwrap() = new_location;
+                        }
 
                         self.next_branches.push(Branch::new(error_node, userdata));
                     }

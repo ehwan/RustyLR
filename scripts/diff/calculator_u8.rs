@@ -112,17 +112,22 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
     }
     #[inline]
     fn from_term(terminal: &Self::Term) -> Self {
-        #[allow(unreachable_patterns, unused_variables)]
-        match terminal {
-            ' ' => TerminalClasses::TermClass0,
-            '(' => TerminalClasses::TermClass2,
-            ')' => TerminalClasses::TermClass3,
-            '-' => TerminalClasses::TermClass4,
-            '0' => TerminalClasses::TermClass5,
-            '1'..='9' => TerminalClasses::TermClass6,
-            '*' => TerminalClasses::TermClass7,
-            '+' => TerminalClasses::TermClass8,
-            _ => TerminalClasses::TermClass1,
+        static ASCII_TO_CLASS: [u8; 128] = [
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 2u8, 3u8, 7u8, 8u8, 1u8,
+            4u8, 1u8, 1u8, 5u8, 6u8, 6u8, 6u8, 6u8, 6u8, 6u8, 6u8, 6u8, 6u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+            1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+        ];
+        let code = *terminal as u32;
+        if code < 128 {
+            Self::from_usize(ASCII_TO_CLASS[code as usize] as usize)
+        } else {
+            TerminalClasses::TermClass1
         }
     }
     fn from_virtual_start(branch_idx: u32) -> Self {
@@ -292,7 +297,9 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         __data_stack.pop();
         let __res = { '0' };
         if __push_data {
@@ -328,7 +335,9 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         __data_stack.pop();
         let mut Digit = match __data_stack.pop().unwrap() {
             Data::__variant3(val) => val,
@@ -361,7 +370,9 @@ impl Data {
                 Data::__variant1(_)))
             );
         }
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         let mut Number = match __data_stack.pop().unwrap() {
             Data::__variant1(val) => val,
             _ => unreachable!(),
@@ -408,7 +419,9 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 5);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 5);
+        }
         __data_stack.truncate(__data_stack.len() - 2);
         let mut E = match __data_stack.pop().unwrap() {
             Data::__variant2(val) => val,
@@ -449,7 +462,9 @@ impl Data {
                 Data::__variant2(_)))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         let mut e2 = match __data_stack.pop().unwrap() {
             Data::__variant2(val) => val,
             _ => unreachable!(),
@@ -497,7 +512,9 @@ impl Data {
                 Data::__variant2(_)))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         let mut e2 = match __data_stack.pop().unwrap() {
             Data::__variant2(val) => val,
             _ => unreachable!(),
@@ -545,7 +562,9 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.truncate(__location_stack.len() - 3);
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
         let mut E = match __data_stack.pop().unwrap() {
             Data::__variant2(val) => val,
             _ => unreachable!(),
@@ -574,6 +593,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = i32;
     type Location = ::rusty_lr::DefaultLocation;
+    const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
         Self::Empty
     }
@@ -673,7 +693,9 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 Ok(())
             }
             11usize => {
-                location_stack.pop();
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.pop();
+                }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }

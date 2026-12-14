@@ -239,49 +239,26 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
     }
     #[inline]
     fn from_term(terminal: &Self::Term) -> Self {
-        #[allow(unreachable_patterns, unused_variables)]
-        match terminal {
-            '\t'..='\n' | '\r' => TerminalClasses::TermClass0,
-            ' ' => TerminalClasses::TermClass1,
-            '!'
-            | '#'..='*'
-            | ';'..='@'
-            | 'G'..='Z'
-            | '^'..='`'
-            | 'g'..='k'
-            | 'm'
-            | 'o'..='q'
-            | 'v'..='z'
-            | '|'
-            | '~'..='\u{10ffff}' => TerminalClasses::TermClass3,
-            '/' => TerminalClasses::TermClass4,
-            'b' => TerminalClasses::TermClass5,
-            'f' => TerminalClasses::TermClass6,
-            'n' => TerminalClasses::TermClass7,
-            'r' => TerminalClasses::TermClass8,
-            't' => TerminalClasses::TermClass9,
-            '+' => TerminalClasses::TermClass10,
-            '-' => TerminalClasses::TermClass11,
-            ',' => TerminalClasses::TermClass12,
-            '.' => TerminalClasses::TermClass13,
-            '0' => TerminalClasses::TermClass14,
-            '1'..='9' => TerminalClasses::TermClass15,
-            ':' => TerminalClasses::TermClass16,
-            'A'..='D' | 'F' => TerminalClasses::TermClass17,
-            'E' => TerminalClasses::TermClass18,
-            'e' => TerminalClasses::TermClass19,
-            '[' => TerminalClasses::TermClass20,
-            ']' => TerminalClasses::TermClass21,
-            'a' => TerminalClasses::TermClass22,
-            'c'..='d' => TerminalClasses::TermClass23,
-            'l' => TerminalClasses::TermClass24,
-            's' => TerminalClasses::TermClass25,
-            'u' => TerminalClasses::TermClass26,
-            '{' => TerminalClasses::TermClass27,
-            '}' => TerminalClasses::TermClass28,
-            '"' => TerminalClasses::TermClass29,
-            '\\' => TerminalClasses::TermClass30,
-            _ => TerminalClasses::TermClass2,
+        static ASCII_TO_CLASS: [u8; 128] = [
+            2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 0u8, 0u8, 2u8, 2u8, 0u8, 2u8,
+            2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8,
+            2u8, 2u8, 1u8, 3u8, 29u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 10u8, 12u8,
+            11u8, 13u8, 4u8, 14u8, 15u8, 15u8, 15u8, 15u8, 15u8, 15u8, 15u8, 15u8, 15u8,
+            16u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 17u8, 17u8, 17u8, 17u8, 18u8, 17u8, 3u8,
+            3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8, 3u8,
+            3u8, 3u8, 3u8, 3u8, 20u8, 30u8, 21u8, 3u8, 3u8, 3u8, 22u8, 5u8, 23u8, 23u8,
+            19u8, 6u8, 3u8, 3u8, 3u8, 3u8, 3u8, 24u8, 3u8, 7u8, 3u8, 3u8, 3u8, 8u8, 25u8,
+            9u8, 26u8, 3u8, 3u8, 3u8, 3u8, 3u8, 27u8, 3u8, 28u8, 3u8, 3u8,
+        ];
+        let code = *terminal as u32;
+        if code < 128 {
+            Self::from_usize(ASCII_TO_CLASS[code as usize] as usize)
+        } else {
+            #[allow(unreachable_patterns)]
+            match terminal {
+                '\u{80}'..='\u{10ffff}' => TerminalClasses::TermClass3,
+                _ => TerminalClasses::TermClass2,
+            }
         }
     }
     fn from_virtual_start(branch_idx: u32) -> Self {
@@ -547,9 +524,19 @@ impl Data {
                 Data::Empty))
             );
         }
-        __location_stack.pop();
-        let mut __rustylr_location_error = __location_stack.pop().unwrap();
-        __location_stack.pop();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __rustylr_location_error = if <Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <std::ops::Range<
+                usize,
+            > as ::rusty_lr::Location>::new(::std::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
         __data_stack.truncate(__data_stack.len() - 3);
         {
             data.push(__rustylr_location_error.clone());
@@ -572,6 +559,9 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = Vec<std::ops::Range<usize>>;
     type Location = std::ops::Range<usize>;
+    const ELIDE_NOOP_LOCATION_STACK: bool = <std::ops::Range<
+        usize,
+    > as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
         Self::Empty
     }
@@ -605,12 +595,16 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 Ok(())
             }
             11usize | 50usize | 54usize | 93usize => {
-                location_stack.pop();
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.pop();
+                }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             17usize | 33usize | 34usize | 43usize | 44usize | 94usize => {
-                location_stack.truncate(location_stack.len() - 2usize);
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 2usize);
+                }
                 let new_len = data_stack.len() - 2usize;
                 data_stack.truncate(new_len + 1);
                 data_stack[new_len] = Self::Empty;
@@ -618,21 +612,27 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             8usize | 9usize | 12usize | 14usize | 15usize | 16usize | 31usize | 35usize
             | 37usize | 38usize => {
-                location_stack.truncate(location_stack.len() - 3usize);
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 3usize);
+                }
                 let new_len = data_stack.len() - 3usize;
                 data_stack.truncate(new_len + 1);
                 data_stack[new_len] = Self::Empty;
                 Ok(())
             }
             45usize | 47usize => {
-                location_stack.truncate(location_stack.len() - 4usize);
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 4usize);
+                }
                 let new_len = data_stack.len() - 4usize;
                 data_stack.truncate(new_len + 1);
                 data_stack[new_len] = Self::Empty;
                 Ok(())
             }
             13usize | 27usize | 46usize => {
-                location_stack.truncate(location_stack.len() - 5usize);
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 5usize);
+                }
                 let new_len = data_stack.len() - 5usize;
                 data_stack.truncate(new_len + 1);
                 data_stack[new_len] = Self::Empty;
