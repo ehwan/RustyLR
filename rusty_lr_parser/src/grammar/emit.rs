@@ -149,107 +149,130 @@ impl Grammar {
 
         let other_class_id = self.other_terminal_class_id;
 
-        let mut from_term_match_stream = TokenStream::new();
-
-        // building terminal-class_id map
-        if self.is_char || self.is_u8 {
-            // range-compressed Vec based terminal-class_id map
-
-            // for terminal -> terminal_class_id map to_terminal_class()
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                if class_id == self.other_terminal_class_id {
+        let from_term_body = if self.is_u8 {
+            let mut byte_lut = vec![other_class_id; 256];
+            for (class_id, class_def) in self.terminal_classes.iter().enumerate().rev() {
+                if class_id == other_class_id {
                     continue;
                 }
-                let mut match_case_stream = TokenStream::new();
-                for (i, &(s, e)) in class_def.ranges.iter().enumerate() {
-                    let stream = if self.is_char {
+                for &(s, e) in &class_def.ranges {
+                    let start = (s as u8) as usize;
+                    let end = (e as u8) as usize;
+                    for b in start..=end {
+                        byte_lut[b] = class_id;
+                    }
+                }
+            }
+            if self.terminal_classes.len() <= (u8::MAX as usize) + 1 {
+                let lut_u8: Vec<u8> = byte_lut.into_iter().map(|id| id as u8).collect();
+                quote! {
+                    static BYTE_TO_CLASS: [u8; 256] = [#(#lut_u8),*];
+                    Self::from_usize(BYTE_TO_CLASS[*terminal as usize] as usize)
+                }
+            } else {
+                let lut_u16: Vec<u16> = byte_lut.into_iter().map(|id| id as u16).collect();
+                quote! {
+                    static BYTE_TO_CLASS: [u16; 256] = [#(#lut_u16),*];
+                    Self::from_usize(BYTE_TO_CLASS[*terminal as usize] as usize)
+                }
+            }
+        } else {
+            let mut from_term_match_stream = TokenStream::new();
+
+            // building terminal-class_id map
+            if self.is_char {
+                // range-compressed Vec based terminal-class_id map
+
+                // for terminal -> terminal_class_id map to_terminal_class()
+                for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
+                    if class_id == self.other_terminal_class_id {
+                        continue;
+                    }
+                    let mut match_case_stream = TokenStream::new();
+                    for (i, &(s, e)) in class_def.ranges.iter().enumerate() {
                         let s = unsafe { char::from_u32_unchecked(s) };
                         let e = unsafe { char::from_u32_unchecked(e) };
 
-                        if s == e {
+                        let stream = if s == e {
                             quote! { #s }
                         } else {
                             quote! { #s..=#e }
-                        }
-                    } else if self.is_u8 {
-                        let s = s as u8;
-                        let e = e as u8;
+                        };
 
-                        if s == e {
-                            quote! { #s }
-                        } else {
-                            quote! { #s..=#e }
+                        if i > 0 {
+                            match_case_stream.extend(quote! {|});
                         }
-                    } else {
-                        unreachable!("unexpected char type")
-                    };
-
-                    if i > 0 {
-                        match_case_stream.extend(quote! {|});
+                        match_case_stream.extend(quote! { #stream });
                     }
-                    match_case_stream.extend(quote! { #stream });
+                    let class_variant = &class_variants[class_id];
+                    from_term_match_stream.extend(quote! {
+                        #match_case_stream => #termclass_typename::#class_variant,
+                    });
                 }
-                let class_variant = &class_variants[class_id];
+                let other_variant = &class_variants[other_class_id];
                 from_term_match_stream.extend(quote! {
-                    #match_case_stream => #termclass_typename::#class_variant,
+                    _ => #termclass_typename::#other_variant,
                 });
-            }
-            let other_variant = &class_variants[other_class_id];
-            from_term_match_stream.extend(quote! {
-                _ => #termclass_typename::#other_variant,
-            });
-        } else {
-            // match based terminal-class_id map
+            } else {
+                // match based terminal-class_id map
 
-            // for terminal -> terminal_class_id map to_terminal_class()
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                if class_id == self.other_terminal_class_id {
-                    continue;
-                }
-                let mut match_case_stream = TokenStream::new();
-                for (i, &term) in class_def.terminals.iter().enumerate() {
-                    // check if this term is range-based character
-                    let case_stream = match &self.terminals[term].name {
-                        TerminalName::CharRange(s, l) => {
-                            if self.is_char {
-                                if s == l {
-                                    quote! {#s}
+                // for terminal -> terminal_class_id map to_terminal_class()
+                for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
+                    if class_id == self.other_terminal_class_id {
+                        continue;
+                    }
+                    let mut match_case_stream = TokenStream::new();
+                    for (i, &term) in class_def.terminals.iter().enumerate() {
+                        // check if this term is range-based character
+                        let case_stream = match &self.terminals[term].name {
+                            TerminalName::CharRange(s, l) => {
+                                if self.is_char {
+                                    if s == l {
+                                        quote! {#s}
+                                    } else {
+                                        quote! {#s..=#l}
+                                    }
+                                } else if self.is_u8 {
+                                    let s = *s as u8;
+                                    let l = *l as u8;
+                                    if s == l {
+                                        quote! {#s}
+                                    } else {
+                                        quote! {#s..=#l}
+                                    }
                                 } else {
-                                    quote! {#s..=#l}
+                                    unreachable!("unexpected char type")
                                 }
-                            } else if self.is_u8 {
-                                let s = *s as u8;
-                                let l = *l as u8;
-                                if s == l {
-                                    quote! {#s}
-                                } else {
-                                    quote! {#s..=#l}
-                                }
-                            } else {
-                                unreachable!("unexpected char type")
                             }
-                        }
-                        TerminalName::Ident(_) => {
-                            let term_stream = &self.terminals[term].body;
-                            quote! {#term_stream}
-                        }
-                    };
+                            TerminalName::Ident(_) => {
+                                let term_stream = &self.terminals[term].body;
+                                quote! {#term_stream}
+                            }
+                        };
 
-                    if i > 0 {
-                        match_case_stream.extend(quote! { | });
+                        if i > 0 {
+                            match_case_stream.extend(quote! { | });
+                        }
+                        match_case_stream.extend(case_stream);
                     }
-                    match_case_stream.extend(case_stream);
+                    let class_variant = &class_variants[class_id];
+                    from_term_match_stream.extend(quote! {
+                        #match_case_stream => #termclass_typename::#class_variant,
+                    });
                 }
-                let class_variant = &class_variants[class_id];
+                let other_class_variant = &class_variants[other_class_id];
                 from_term_match_stream.extend(quote! {
-                    #match_case_stream => #termclass_typename::#class_variant,
+                    _ => #termclass_typename::#other_class_variant,
                 });
             }
-            let other_class_variant = &class_variants[other_class_id];
-            from_term_match_stream.extend(quote! {
-                _ => #termclass_typename::#other_class_variant,
-            });
-        }
+
+            quote! {
+                #[allow(unreachable_patterns, unused_variables)]
+                match terminal {
+                    #from_term_match_stream
+                }
+            }
+        };
 
         let mut virtual_start_variants = Vec::new();
         let mut branch_indices = Vec::new();
@@ -296,15 +319,14 @@ impl Grammar {
                         #( #termclass_typename::#virtual_start_variants => "virtual_start", )*
                     }
                 }
+                #[inline]
                 fn to_usize(&self) -> usize {
                     *self as usize
                 }
 
+                #[inline]
                 fn from_term(terminal: &Self::Term) -> Self {
-                    #[allow(unreachable_patterns, unused_variables)]
-                    match terminal {
-                        #from_term_match_stream
-                    }
+                    #from_term_body
                 }
 
                 fn from_virtual_start(branch_idx: u32) -> Self {

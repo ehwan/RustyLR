@@ -2540,3 +2540,133 @@ fn test_deterministic_valueless_repetitions_use_plus_left_and_fold_while_glr_sta
     assert!(det_opt_code.contains("SHIFT_TERM_FOLDS"));
     assert!(det_opt_code.contains("SHIFT_NONTERM_FOLDS"));
 }
+
+#[test]
+fn test_u8_grammar_emits_byte_to_class_lut_and_char_keeps_match() {
+    let build = |input: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+        let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        grammar.optimize(100);
+        grammar.builder = grammar.create_builder().expect("Failed to create builder");
+        grammar.build_grammar();
+        grammar
+    };
+
+    // 1. u8 grammar including boundary bytes 0x00 and 0xFF, ranges, and uncovered fallback bytes.
+    let mut u8_grammar = build(quote! {
+        %tokentype u8;
+        %start Root;
+
+        Digit : [b'0'-b'9'];
+        Alpha : [b'a'-b'z'];
+
+        Root
+            : b'\x00' Digit+ b'+' Alpha+ b'\xff'
+            | b"true"
+            ;
+    });
+    let u8_code = u8_grammar.emit_compiletime().to_string();
+    assert!(
+        u8_code.contains("static BYTE_TO_CLASS : [u8 ; 256]"),
+        "expected 256-byte static LUT for u8 grammar"
+    );
+    assert!(
+        u8_code.contains("Self :: from_usize (BYTE_TO_CLASS [* terminal as usize] as usize)"),
+        "expected direct LUT lookup in from_term for u8 grammar"
+    );
+
+    // Parse the emitted 256-entry LUT and assert exact mapping for every byte 0..=255.
+    let lut_prefix = "static BYTE_TO_CLASS : [u8 ; 256] = [";
+    let start = u8_code
+        .find(lut_prefix)
+        .expect("missing BYTE_TO_CLASS definition")
+        + lut_prefix.len();
+    let end = u8_code[start..]
+        .find(']')
+        .expect("unterminated BYTE_TO_CLASS array")
+        + start;
+    let lut: Vec<usize> = u8_code[start..end]
+        .split(',')
+        .map(|entry| {
+            entry
+                .trim()
+                .trim_end_matches("u8")
+                .parse::<usize>()
+                .expect("valid u8 LUT entry")
+        })
+        .collect();
+    assert_eq!(lut.len(), 256);
+
+    for b in 0u8..=255u8 {
+        let expected = u8_grammar
+            .terminal_classes
+            .iter()
+            .enumerate()
+            .find(|(id, def)| {
+                *id != u8_grammar.other_terminal_class_id
+                    && def
+                        .ranges
+                        .iter()
+                        .any(|&(s, e)| (b as u32) >= s && (b as u32) <= e)
+            })
+            .map(|(id, _)| id)
+            .unwrap_or(u8_grammar.other_terminal_class_id);
+        assert_eq!(
+            lut[b as usize], expected,
+            "LUT mismatch for byte 0x{:02x}",
+            b
+        );
+    }
+    // Uncovered byte (e.g. 0x01) must map to `other_terminal_class_id`.
+    assert_eq!(lut[0x01], u8_grammar.other_terminal_class_id);
+    // Boundary bytes 0x00 and 0xFF must map to their dedicated non-other classes.
+    assert_ne!(lut[0x00], u8_grammar.other_terminal_class_id);
+    assert_ne!(lut[0xff], u8_grammar.other_terminal_class_id);
+
+    // 2. Verify u8 -> u16 LUT width threshold at 256 vs 257 terminal classes.
+    while u8_grammar.terminal_classes.len() < 256 {
+        u8_grammar.terminal_classes.push(TerminalClassDefinition {
+            terminals: Vec::new(),
+            multiterm_counter: 0,
+            ranges: Vec::new(),
+            data_used: false,
+        });
+    }
+    let code_256 = u8_grammar.emit_compiletime().to_string();
+    assert!(
+        code_256.contains("static BYTE_TO_CLASS : [u8 ; 256]"),
+        "256 terminal classes must still emit [u8; 256] LUT"
+    );
+
+    u8_grammar.terminal_classes.push(TerminalClassDefinition {
+        terminals: Vec::new(),
+        multiterm_counter: 0,
+        ranges: Vec::new(),
+        data_used: false,
+    });
+    let code_257 = u8_grammar.emit_compiletime().to_string();
+    assert!(
+        code_257.contains("static BYTE_TO_CLASS : [u16 ; 256]"),
+        "257+ terminal classes must widen LUT to [u16; 256]"
+    );
+
+    // 3. char grammars remain on the match-based path without BYTE_TO_CLASS.
+    let char_code = build(quote! {
+        %tokentype char;
+        %start Root;
+
+        Digit : ['0'-'9'];
+        Alpha : ['a'-'z'];
+        Root : Digit+ '+' Alpha+ ;
+    })
+    .emit_compiletime()
+    .to_string();
+    assert!(
+        !char_code.contains("BYTE_TO_CLASS"),
+        "char grammar must not emit u8 BYTE_TO_CLASS LUT"
+    );
+    assert!(
+        char_code.contains("match terminal"),
+        "char grammar should keep range match in from_term"
+    );
+}

@@ -337,9 +337,11 @@ impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
             TerminalClasses::VirtualStart0 => "virtual_start",
         }
     }
+    #[inline]
     fn to_usize(&self) -> usize {
         *self as usize
     }
+    #[inline]
     fn from_term(terminal: &Self::Term) -> Self {
         #[allow(unreachable_patterns, unused_variables)]
         match terminal {
