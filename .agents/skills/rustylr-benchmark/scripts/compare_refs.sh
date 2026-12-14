@@ -95,9 +95,10 @@ prepare_worktree() {
 
 run_bench_in() {
     local wt_dir="$1"
-    shift
+    local target_dir="$2"
+    shift 2
     local manifest="$wt_dir/benchmark/Cargo.toml"
-    CARGO_TARGET_DIR="$REPO_ROOT/target" \
+    CARGO_TARGET_DIR="$target_dir" \
         cargo run --quiet --release "${CARGO_EXTRA[@]}" --manifest-path "$manifest" -- "$@"
 }
 
@@ -106,7 +107,7 @@ prepare_worktree "$BASE_REF" "$TMP_DIR/wt-base"
 BASE_WT="$PREPARED_WT"
 
 echo "==> Running baseline benchmark on $BASE_REF ..."
-run_bench_in "$BASE_WT" "${BASE_ARGS[@]}" --save "$BASE_TSV" >/dev/null
+run_bench_in "$BASE_WT" "$TMP_DIR/target-base" "${BASE_ARGS[@]}" --save "$BASE_TSV" >/dev/null
 
 echo "==> Preparing head ref: $HEAD_REF"
 prepare_worktree "$HEAD_REF" "$TMP_DIR/wt-head"
@@ -114,4 +115,4 @@ HEAD_WT="$PREPARED_WT"
 
 echo "==> Comparing $HEAD_REF against $BASE_REF ..."
 echo
-run_bench_in "$HEAD_WT" "${HEAD_ARGS[@]}" --compare "$BASE_TSV"
+run_bench_in "$HEAD_WT" "$TMP_DIR/target-head" "${HEAD_ARGS[@]}" --compare "$BASE_TSV"
