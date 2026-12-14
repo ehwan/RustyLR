@@ -34,6 +34,9 @@ pub struct Node<Data: SemanticValue, StateIndex> {
     pub(super) checkpoint_refs: usize,
 
     pub(super) state_stack: Vec<StateIndex>,
+    /// Offset cursor inside a compressed linear terminal-shift chain state (`0` for normal states
+    /// and when freshly entering a chain state).
+    pub(super) sub_offset: u16,
     pub(super) data_stack: Vec<Data>,
     pub(super) location_stack: Vec<Data::Location>,
     #[cfg(feature = "tree")]
@@ -47,6 +50,7 @@ impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
             child_count: 0,
             checkpoint_refs: 0,
             state_stack: Vec::new(),
+            sub_offset: 0,
             data_stack: Vec::new(),
             location_stack: Vec::new(),
             #[cfg(feature = "tree")]
@@ -62,6 +66,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         self.child_count = 0;
         self.checkpoint_refs = 0;
         self.state_stack.clear();
+        self.sub_offset = 0;
         self.data_stack.clear();
         self.location_stack.clear();
         #[cfg(feature = "tree")]
@@ -111,6 +116,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             child_count: 0,
             checkpoint_refs: 0,
             state_stack: Vec::with_capacity(capacity),
+            sub_offset: 0,
             data_stack: Vec::with_capacity(capacity),
             location_stack: Vec::with_capacity(capacity),
             #[cfg(feature = "tree")]
@@ -414,6 +420,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             if can_reuse_node_for_reduce && node.is_exclusive() {
                 let node = self.node_mut(node_idx);
                 node.state_stack.truncate(i);
+                node.sub_offset = 0;
                 node_idx
             } else {
                 let parent = node.parent;
@@ -644,5 +651,16 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
             }
         }
         self.node(node).state_stack.last().unwrap().into_usize()
+    }
+
+    pub(super) fn sub_offset(&self, mut node: NodeId) -> u16 {
+        while self.node(node).state_stack.is_empty() {
+            if let Some(parent) = self.node(node).parent {
+                node = parent;
+            } else {
+                return 0;
+            }
+        }
+        self.node(node).sub_offset
     }
 }

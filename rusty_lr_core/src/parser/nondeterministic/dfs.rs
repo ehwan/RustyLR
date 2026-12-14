@@ -93,7 +93,7 @@ enum StepEntry<StateIndex> {
         checkpoint_idx: usize,
         has_shift: bool,
     },
-    ResumeShift(ShiftTarget<StateIndex>),
+    ResumeShift(ShiftTarget<StateIndex>, u16),
 }
 
 enum StepOutcome<UserData, ReduceActionError> {
@@ -127,11 +127,13 @@ enum ReplayTarget<'a, Term, TermClass, Location> {
 struct SimStack<StateIndex> {
     node_range: Option<NodeSubRange>,
     extra: Vec<StateIndex>,
+    sub_offset: u16,
 }
 
 impl<StateIndex: Index> PartialEq for SimStack<StateIndex> {
     fn eq(&self, other: &Self) -> bool {
         self.node_range == other.node_range
+            && self.sub_offset == other.sub_offset
             && self.extra.len() == other.extra.len()
             && self
                 .extra
@@ -146,6 +148,7 @@ impl<StateIndex: Index> Eq for SimStack<StateIndex> {}
 impl<StateIndex: Index> Hash for SimStack<StateIndex> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.node_range.hash(state);
+        self.sub_offset.hash(state);
         self.extra.len().hash(state);
         for s in &self.extra {
             s.into_usize().hash(state);
@@ -457,11 +460,13 @@ impl<
         let mut extra_state_stack = container.take_extra_state_stack();
         let node_range =
             FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
+        let sub_offset = self.pool.sub_offset(node);
         let plan_id = container.plan_feed(
             &self.pool,
             self.tables,
             &mut extra_state_stack,
             node_range,
+            sub_offset,
             class,
         );
         container.put_extra_state_stack(extra_state_stack);
@@ -516,6 +521,7 @@ impl<
         ) {
             Ok(_) => {
                 node_mut.state_stack.push(next_nonterm_shift.state);
+                node_mut.sub_offset = 0;
                 node_mut.location_stack.push(new_location);
                 #[cfg(feature = "tree")]
                 {
@@ -562,6 +568,7 @@ impl<
         &mut self,
         node: NodeId,
         shift: ShiftTarget<StateIndex>,
+        next_sub_offset: u16,
         term: Option<TerminalSymbol<P::Term>>,
         location: Data::Location,
     ) -> NodeId
@@ -578,6 +585,7 @@ impl<
 
         let node_ = self.pool.node_mut(shift_node);
         node_.state_stack.push(shift.state);
+        node_.sub_offset = next_sub_offset;
         node_.location_stack.push(location);
 
         if shift.push {
@@ -631,12 +639,16 @@ impl<
         let shift = plan.shift;
 
         if reduces.is_empty() {
-            (userdata, StepEntry::ResumeShift(shift.unwrap()))
+            (
+                userdata,
+                StepEntry::ResumeShift(shift.unwrap(), plan.next_sub_offset),
+            )
         } else if reduces.len() == 1 && shift.is_none() {
             (userdata, StepEntry::SingleReduction(reduces[0]))
         } else if let Some(shift_target) = shift
             && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
         {
+            debug_assert_eq!(plan.next_sub_offset, 0);
             let branch_userdata = userdata.clone();
             self.pool.pin_node(node);
             self.checkpoints.push(Checkpoint {
@@ -649,8 +661,12 @@ impl<
                     shift_allowed: false,
                 },
             });
-            (branch_userdata, StepEntry::ResumeShift(shift_target))
+            (
+                branch_userdata,
+                StepEntry::ResumeShift(shift_target, plan.next_sub_offset),
+            )
         } else {
+            debug_assert_eq!(plan.next_sub_offset, 0);
             let first_rule = reduces.remove(0);
             let branch_userdata = userdata.clone();
             self.pool.pin_node(node);
@@ -762,7 +778,7 @@ impl<
                         }
                     }
                 }
-                StepEntry::ResumeShift(shift_target) => {
+                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
                     let can_move_from_front =
                         self.checkpoints.is_empty() && input_index == self.buffer_start_index;
                     let (term_opt, location) = if can_move_from_front {
@@ -779,8 +795,13 @@ impl<
                         };
                         (term_opt, buffered.location.clone())
                     };
-                    let shift_node =
-                        self.shift_node_for_terminal(node, shift_target, term_opt, location);
+                    let shift_node = self.shift_node_for_terminal(
+                        node,
+                        shift_target,
+                        next_sub_offset,
+                        term_opt,
+                        location,
+                    );
                     return StepOutcome::Shifted(ActiveBranch {
                         node: shift_node,
                         userdata,
@@ -878,7 +899,7 @@ impl<
                         }
                     }
                 }
-                StepEntry::ResumeShift(shift_target) => {
+                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
                     let (term_opt, location) = if self.checkpoints.is_empty() {
                         let owned = input_slot.take().unwrap();
                         (Some(owned.term), owned.location)
@@ -892,8 +913,13 @@ impl<
                         };
                         (term_opt, borrowed.location.clone())
                     };
-                    let shift_node =
-                        self.shift_node_for_terminal(node, shift_target, term_opt, location);
+                    let shift_node = self.shift_node_for_terminal(
+                        node,
+                        shift_target,
+                        next_sub_offset,
+                        term_opt,
+                        location,
+                    );
                     return StepOutcome::Shifted(ActiveBranch {
                         node: shift_node,
                         userdata,
@@ -985,10 +1011,11 @@ impl<
                         }
                     }
                 }
-                StepEntry::ResumeShift(shift_target) => {
+                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
                     let shift_node = self.shift_node_for_terminal(
                         node,
                         shift_target,
+                        next_sub_offset,
                         Some(TerminalSymbol::Eof),
                         eof_location,
                     );
@@ -1035,12 +1062,13 @@ impl<
                     let shift = plan.shift;
 
                     if reduces.is_empty() {
-                        entry = StepEntry::ResumeShift(shift.unwrap());
+                        entry = StepEntry::ResumeShift(shift.unwrap(), plan.next_sub_offset);
                     } else if reduces.len() == 1 && shift.is_none() {
                         entry = StepEntry::SingleReduction(reduces[0]);
                     } else if let Some(shift_target) = shift
                         && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
                     {
+                        debug_assert_eq!(plan.next_sub_offset, 0);
                         let branch_userdata = userdata.clone();
                         self.pool.pin_node(node);
                         self.checkpoints.push(Checkpoint {
@@ -1055,8 +1083,9 @@ impl<
                             },
                         });
                         userdata = branch_userdata;
-                        entry = StepEntry::ResumeShift(shift_target);
+                        entry = StepEntry::ResumeShift(shift_target, plan.next_sub_offset);
                     } else {
+                        debug_assert_eq!(plan.next_sub_offset, 0);
                         let first_rule = reduces.remove(0);
                         let branch_userdata = userdata.clone();
                         self.pool.pin_node(node);
@@ -1136,10 +1165,11 @@ impl<
                         }
                     }
                 }
-                StepEntry::ResumeShift(shift_target) => {
+                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
                     let shift_node = self.shift_node_for_terminal(
                         node,
                         shift_target,
+                        next_sub_offset,
                         Some(TerminalSymbol::Error),
                         error_location,
                     );
@@ -1159,6 +1189,7 @@ impl<
         let mut extra_state_stack = container.take_extra_state_stack();
 
         let mut node = start_node;
+        let start_sub_offset = self.pool.sub_offset(start_node);
         let mut total_popped = 0usize;
         let mut found = None;
 
@@ -1166,6 +1197,8 @@ impl<
             let node_len = self.pool.node(node).len();
             for retained_len in (1..=node_len).rev() {
                 extra_state_stack.clear();
+                let eff_offset =
+                    start_sub_offset.saturating_sub(total_popped.min(u16::MAX as usize) as u16);
                 if container
                     .plan_feed(
                         &self.pool,
@@ -1175,6 +1208,7 @@ impl<
                             node,
                             NonZeroUsize::new(retained_len).unwrap(),
                         )),
+                        eff_offset,
                         P::TermClass::ERROR,
                     )
                     .is_some()
@@ -1229,12 +1263,28 @@ impl<
         if self.pool.node(target_node).is_exclusive() {
             let node_ = self.pool.node_mut(target_node);
             node_.state_stack.truncate(retained_len);
+            // Chain states have no `ERROR` transition or reductions, so panic unwinding
+            // always pops strictly past any active chain before `ERROR` can shift.
+            node_.sub_offset = 0;
             node_.data_stack.truncate(retained_len);
             node_.location_stack.truncate(retained_len);
             #[cfg(feature = "tree")]
             node_.tree_stack.truncate(retained_len);
+            debug_assert!(
+                !self.tables.is_chain_state(self.pool.state(target_node)),
+                "panic-mode unwind stopped on chain state {}",
+                self.pool.state(target_node)
+            );
             target_node
         } else if retained_len == target_len {
+            // `target_node` itself accepted `ERROR`, so it cannot be a chain state
+            // and its `sub_offset` must already be `0`.
+            debug_assert!(
+                !self.tables.is_chain_state(self.pool.state(target_node)),
+                "panic-mode unwind stopped on chain state {}",
+                self.pool.state(target_node)
+            );
+            debug_assert_eq!(self.pool.sub_offset(target_node), 0);
             let new_child = self.pool.new_node_with_capacity(1);
             self.pool.add_child(target_node, new_child);
             new_child
@@ -1276,6 +1326,11 @@ impl<
 
             let new_child = self.pool.new_node_with_capacity(1);
             self.pool.add_child(new_parent, new_child);
+            debug_assert!(
+                !self.tables.is_chain_state(self.pool.state(new_child)),
+                "panic-mode unwind stopped on chain state {}",
+                self.pool.state(new_child)
+            );
             new_child
         }
     }
@@ -1613,7 +1668,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::ResumeShift(shift),
+                                entry: StepEntry::ResumeShift(shift, 0),
                             }
                         } else {
                             self.pool.unpin_and_release(cp.node);
@@ -1680,7 +1735,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::ResumeShift(shift),
+                                entry: StepEntry::ResumeShift(shift, 0),
                                 error_location,
                             }
                         } else {
@@ -2285,6 +2340,7 @@ impl<
             out.insert(SimStack {
                 node_range,
                 extra: shifted_extra,
+                sub_offset: plan.next_sub_offset,
             });
         }
         let mut cur_red = plan.first_reduction;
@@ -2324,6 +2380,7 @@ impl<
                 self.tables,
                 &mut plan_extra,
                 stack.node_range,
+                stack.sub_offset,
                 class,
             ) {
                 self.collect_shifted_sim_stacks(
@@ -2353,6 +2410,7 @@ impl<
                 frontier.insert(SimStack {
                     node_range: base_range,
                     extra: Vec::new(),
+                    sub_offset: self.pool.sub_offset(cp.node),
                 });
                 start_replay_idx = cp.input_index;
             }
@@ -2378,6 +2436,7 @@ impl<
                         self.tables,
                         &mut plan_extra,
                         next_range,
+                        0,
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
@@ -2394,6 +2453,7 @@ impl<
                         frontier.insert(SimStack {
                             node_range: base_range,
                             extra: vec![shift.state],
+                            sub_offset: 0,
                         });
                     }
                 }
@@ -2404,6 +2464,8 @@ impl<
                 let mut error_frontier = FxHashSet::default();
                 // Read-only unwind scan for `ERROR`.
                 let mut node = cp.node;
+                let start_sub_offset = self.pool.sub_offset(cp.node);
+                let mut total_popped = 0usize;
                 let mut extra_scratch = container.take_extra_state_stack();
                 'unwind: loop {
                     let len = self.pool.node(node).len();
@@ -2413,11 +2475,14 @@ impl<
                             node,
                             NonZeroUsize::new(retained_len).unwrap(),
                         ));
+                        let eff_offset = start_sub_offset
+                            .saturating_sub(total_popped.min(u16::MAX as usize) as u16);
                         if let Some(plan_id) = container.plan_feed(
                             &self.pool,
                             self.tables,
                             &mut extra_scratch,
                             range,
+                            eff_offset,
                             P::TermClass::ERROR,
                         ) {
                             let mut empty = Vec::new();
@@ -2430,6 +2495,7 @@ impl<
                             );
                             break 'unwind;
                         }
+                        total_popped += 1;
                     }
                     if let Some(parent) = self.pool.node(node).parent {
                         node = parent;
@@ -2446,6 +2512,7 @@ impl<
                         self.tables,
                         &mut plan_extra,
                         stack.node_range,
+                        stack.sub_offset,
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
@@ -2486,6 +2553,7 @@ impl<
                         self.tables,
                         &mut plan_extra,
                         next_range,
+                        0,
                         P::TermClass::ERROR,
                     ) {
                         self.collect_shifted_sim_stacks(
@@ -2502,6 +2570,7 @@ impl<
                         error_frontier.insert(SimStack {
                             node_range: base_range,
                             extra: vec![shift.state],
+                            sub_offset: 0,
                         });
                     }
                 }
@@ -2512,6 +2581,7 @@ impl<
                         self.tables,
                         &mut plan_extra,
                         stack.node_range,
+                        stack.sub_offset,
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
@@ -2546,22 +2616,28 @@ impl<
         stack: &SimStack<StateIndex>,
         extra_scratch: &mut Vec<StateIndex>,
     ) -> bool {
+        let mut total_popped = 0usize;
         // First try prefixes inside `stack.extra` (descending length down to 1).
         for extra_len in (1..=stack.extra.len()).rev() {
             extra_scratch.clear();
             extra_scratch.extend_from_slice(&stack.extra[..extra_len]);
+            let eff_offset = stack
+                .sub_offset
+                .saturating_sub(total_popped.min(u16::MAX as usize) as u16);
             if container
                 .plan_feed(
                     &self.pool,
                     self.tables,
                     extra_scratch,
                     stack.node_range,
+                    eff_offset,
                     P::TermClass::ERROR,
                 )
                 .is_some()
             {
                 return true;
             }
+            total_popped += 1;
         }
         // Then try concrete node prefixes down through parents.
         let Some(range) = stack.node_range else {
@@ -2571,12 +2647,16 @@ impl<
         let mut len = range.len();
         loop {
             extra_scratch.clear();
+            let eff_offset = stack
+                .sub_offset
+                .saturating_sub(total_popped.min(u16::MAX as usize) as u16);
             if container
                 .plan_feed(
                     &self.pool,
                     self.tables,
                     extra_scratch,
                     Some(NodeSubRange::new(node, NonZeroUsize::new(len).unwrap())),
+                    eff_offset,
                     P::TermClass::ERROR,
                 )
                 .is_some()
@@ -2584,6 +2664,7 @@ impl<
                 return true;
             }
             len -= 1;
+            total_popped += 1;
             if len == 0 {
                 if let Some(parent) = self.pool.node(node).parent {
                     node = parent;
@@ -2634,6 +2715,7 @@ impl<
                 self.tables,
                 &mut extra_state_stack,
                 active_range,
+                self.pool.sub_offset(active.node),
                 class,
             )
             .is_some()
@@ -2654,6 +2736,7 @@ impl<
                         self.tables,
                         &mut extra_state_stack,
                         stack.node_range,
+                        stack.sub_offset,
                         class,
                     )
                     .is_some()
@@ -2692,6 +2775,7 @@ impl<
                 active.node,
             ),
             extra: Vec::new(),
+            sub_offset: self.pool.sub_offset(active.node),
         };
         if self.sim_stack_can_panic(&mut container, &active_stack, &mut extra_scratch) {
             container.put_extra_state_stack(extra_scratch);
@@ -2737,6 +2821,7 @@ impl<
                 active.node,
             ),
             extra: Vec::new(),
+            sub_offset: self.pool.sub_offset(active.node),
         });
 
         if !self.checkpoints.is_empty() {
@@ -2753,6 +2838,7 @@ impl<
                 self.tables,
                 &mut stack.extra,
                 stack.node_range,
+                stack.sub_offset,
                 &mut terms,
                 &mut nonterms,
             );
@@ -3136,6 +3222,7 @@ mod tests {
                         .map(|(t, rules)| (map_term(t), rules))
                         .collect(),
                     shift_first_terms: raw.shift_first_terms.into_iter().map(map_term).collect(),
+                    chain: None,
                     ruleset: raw.ruleset,
                 }
             })

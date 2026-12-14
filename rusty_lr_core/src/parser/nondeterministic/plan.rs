@@ -10,11 +10,14 @@ use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ReduceRules;
 use crate::parser::table::ShiftTarget;
+use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
 #[derive(Clone, Copy)]
 pub(super) struct GlrFeedPlan<StateIndex> {
     pub(super) shift: Option<ShiftTarget<StateIndex>>,
+    /// Next chain cursor offset to store when executing `shift` (`0` for non-chain shifts or chain exits).
+    pub(super) next_sub_offset: u16,
     /// Head of the reduction alternatives for this plan.
     ///
     /// Reductions are stored in `FeedPlanContainer::reductions` as a sibling-linked list instead
@@ -227,6 +230,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         tables: &Tables,
         extra_state_stack: &mut Vec<StateIndex>,
         node_range: Option<NodeSubRange>,
+        sub_offset: u16,
         class: Tables::TermClass,
     ) -> Option<usize>
     where
@@ -236,7 +240,14 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
         self.clear_plans();
-        self.plan_feed_impl(pool, tables, extra_state_stack, node_range, class)
+        self.plan_feed_impl(
+            pool,
+            tables,
+            extra_state_stack,
+            node_range,
+            sub_offset,
+            class,
+        )
     }
 
     fn plan_feed_impl<Data, Tables>(
@@ -245,6 +256,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         tables: &Tables,
         extra_state_stack: &mut Vec<StateIndex>,
         node_range: Option<NodeSubRange>,
+        sub_offset: u16,
         class: Tables::TermClass,
     ) -> Option<usize>
     where
@@ -254,6 +266,20 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
         let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
+        if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
+            if class.to_usize() == step.expected.to_usize() {
+                let plan_id = self.plans.len();
+                self.plans.push(GlrFeedPlan {
+                    shift: Some(step.target),
+                    next_sub_offset: step.next_offset,
+                    first_reduction: None,
+                    shift_reduce_order: ShiftReduceOrder::ReduceFirst,
+                });
+                return Some(plan_id);
+            } else {
+                return None;
+            }
+        }
         let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
             Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
             None => (None, None, ShiftReduceOrder::ReduceFirst),
@@ -262,6 +288,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         let plan_id = self.plans.len();
         self.plans.push(GlrFeedPlan {
             shift,
+            next_sub_offset: 0,
             first_reduction: None,
             shift_reduce_order,
         });
@@ -303,6 +330,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     tables,
                     &mut branch_extra_state_stack,
                     next_node_range,
+                    0,
                     class,
                 );
                 self.put_extra_state_stack(branch_extra_state_stack);
@@ -337,6 +365,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         } else {
             self.plans[plan_id] = GlrFeedPlan {
                 shift,
+                next_sub_offset: 0,
                 first_reduction,
                 shift_reduce_order,
             };
@@ -352,6 +381,7 @@ pub(super) fn expected_token_from_simulated_stack<Data, StateIndex, Tables>(
     tables: &Tables,
     extra_state_stack: &mut Vec<StateIndex>,
     node_range: Option<NodeSubRange>,
+    sub_offset: u16,
     terms: &mut BTreeSet<Tables::TermClass>,
     nonterms: &mut BTreeSet<Data::NonTerm>,
 ) where
@@ -366,6 +396,10 @@ pub(super) fn expected_token_from_simulated_stack<Data, StateIndex, Tables>(
         extra_state_stack,
         node_range,
     );
+    if let Some(step) = tables.chain_step(state, sub_offset as usize) {
+        terms.insert(step.expected);
+        return;
+    }
     terms.extend(tables.expected_shift_term(state));
     nonterms.extend(tables.expected_shift_nonterm(state));
 
@@ -417,6 +451,7 @@ pub(super) fn expected_token_from_simulated_stack<Data, StateIndex, Tables>(
                 tables,
                 &mut next_extra_state_stack,
                 next_node_range,
+                0,
                 terms,
                 nonterms,
             );

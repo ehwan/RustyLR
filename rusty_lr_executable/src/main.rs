@@ -76,6 +76,7 @@ fn main() {
                     || s.shift_goto_map_nonterm
                         .iter()
                         .any(|(_, t)| t.state == state_idx)
+                    || s.chain.as_ref().is_some_and(|c| c.target == state_idx)
                 {
                     from_states.push(i);
                 }
@@ -99,6 +100,17 @@ fn main() {
                 println!("    {}", rule);
             }
             println!("}}");
+            if let Some(chain) = &state.chain {
+                let steps = chain
+                    .steps
+                    .iter()
+                    .map(|(term, _)| term_class_map(*term))
+                    .collect::<Vec<_>>()
+                    .join(" -> ");
+                println!("Linear Shift Chain: {{");
+                println!("    {steps} => State {}", chain.target);
+                println!("}}");
+            }
             if !state.shift_goto_map_term.is_empty() {
                 println!("Shift/Goto on Terminals: {{");
                 for (term, target) in &state.shift_goto_map_term {
