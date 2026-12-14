@@ -1,16 +1,20 @@
+use std::num::NonZeroUsize;
+
 use crate::parser::semantic_value::SemanticValue;
 use crate::parser::table::Index;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct NodeId(usize);
+pub(crate) struct NodeId(NonZeroUsize);
 
 impl NodeId {
+    #[inline]
     pub(crate) fn new(index: usize) -> Self {
-        NodeId(index)
+        NodeId(NonZeroUsize::new(index + 1).expect("NodeId index overflow"))
     }
 
+    #[inline]
     pub(crate) fn index(self) -> usize {
-        self.0
+        self.0.get() - 1
     }
 }
 
@@ -24,6 +28,9 @@ impl NodeId {
 #[derive(Clone)]
 pub struct Node<Data: SemanticValue, StateIndex> {
     pub(super) parent: Option<NodeId>,
+    pub(super) first_child: Option<NodeId>,
+    pub(super) next_sibling: Option<NodeId>,
+    pub(super) prev_sibling: Option<NodeId>,
 
     pub(super) child_count: usize,
 
@@ -37,6 +44,8 @@ pub struct Node<Data: SemanticValue, StateIndex> {
     /// Offset cursor inside a compressed linear terminal-shift chain state (`0` for normal states
     /// and when freshly entering a chain state).
     pub(super) sub_offset: u16,
+    /// `true` while this slot is allocated in `NodePool`, `false` when queued in `empty_indices`.
+    pub(super) alive: bool,
     pub(super) data_stack: Vec<Data>,
     pub(super) location_stack: Vec<Data::Location>,
     #[cfg(feature = "tree")]
@@ -47,10 +56,14 @@ impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
     fn default() -> Self {
         Node {
             parent: None,
+            first_child: None,
+            next_sibling: None,
+            prev_sibling: None,
             child_count: 0,
             checkpoint_refs: 0,
             state_stack: Vec::new(),
             sub_offset: 0,
+            alive: false,
             data_stack: Vec::new(),
             location_stack: Vec::new(),
             #[cfg(feature = "tree")]
@@ -63,10 +76,14 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
     /// Clear this node to `Default::default()`.
     pub fn clear(&mut self) {
         self.parent = None;
+        self.first_child = None;
+        self.next_sibling = None;
+        self.prev_sibling = None;
         self.child_count = 0;
         self.checkpoint_refs = 0;
         self.state_stack.clear();
         self.sub_offset = 0;
+        self.alive = false;
         self.data_stack.clear();
         self.location_stack.clear();
         #[cfg(feature = "tree")]
@@ -113,10 +130,14 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
     pub fn with_capacity(capacity: usize) -> Self {
         Node {
             parent: None,
+            first_child: None,
+            next_sibling: None,
+            prev_sibling: None,
             child_count: 0,
             checkpoint_refs: 0,
             state_stack: Vec::with_capacity(capacity),
             sub_offset: 0,
+            alive: false,
             data_stack: Vec::with_capacity(capacity),
             location_stack: Vec::with_capacity(capacity),
             #[cfg(feature = "tree")]
@@ -190,53 +211,135 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         self.empty_indices.clear();
     }
 
+    #[inline]
     pub(super) fn node(&self, node: NodeId) -> &Node<Data, StateIndex> {
         debug_assert!(
-            !self.empty_indices.contains(&node) && node.index() < self.nodes.len(),
-            "accessed invalid or freed node {:?}",
-            node
+            self.node_is_live(node),
+            "accessed invalid or freed node {}",
+            node.index()
         );
         &self.nodes[node.index()]
     }
 
+    #[inline]
     pub(super) fn node_mut(&mut self, node: NodeId) -> &mut Node<Data, StateIndex> {
         debug_assert!(
-            !self.empty_indices.contains(&node) && node.index() < self.nodes.len(),
-            "accessed invalid or freed node {:?}",
-            node
+            self.node_is_live(node),
+            "accessed invalid or freed node {}",
+            node.index()
         );
         &mut self.nodes[node.index()]
     }
 
+    #[inline]
     pub(super) fn node_is_live(&self, node: NodeId) -> bool {
-        node.index() < self.nodes.len() && !self.empty_indices.contains(&node)
+        self.nodes
+            .get(node.index())
+            .is_some_and(|node_data| node_data.alive)
     }
 
     pub(super) fn new_node_with_capacity(&mut self, capacity: usize) -> NodeId {
         if let Some(idx) = self.empty_indices.pop() {
-            self.node_mut(idx).reserve(capacity);
+            let node = &mut self.nodes[idx.index()];
+            debug_assert!(!node.alive);
+            node.alive = true;
+            node.reserve(capacity);
             idx
         } else {
             let idx = NodeId::new(self.nodes.len());
-            self.nodes.push(Node::with_capacity(capacity));
+            let mut node = Node::with_capacity(capacity);
+            node.alive = true;
+            self.nodes.push(node);
             idx
         }
     }
 
     pub(super) fn new_node(&mut self) -> NodeId {
         if let Some(idx) = self.empty_indices.pop() {
+            let node = &mut self.nodes[idx.index()];
+            debug_assert!(!node.alive);
+            node.alive = true;
             idx
         } else {
             let idx = NodeId::new(self.nodes.len());
-            self.nodes.push(Node::default());
+            let mut node = Node::default();
+            node.alive = true;
+            self.nodes.push(node);
             idx
         }
     }
 
     pub(super) fn add_child(&mut self, parent: NodeId, child: NodeId) {
+        debug_assert_ne!(parent, child);
         debug_assert!(self.node(child).parent.is_none());
-        self.node_mut(parent).child_count += 1;
-        self.node_mut(child).parent = Some(parent);
+        debug_assert!(self.node(child).prev_sibling.is_none());
+        debug_assert!(self.node(child).next_sibling.is_none());
+
+        let old_first = self.node(parent).first_child;
+        {
+            let parent_node = self.node_mut(parent);
+            parent_node.child_count += 1;
+            parent_node.first_child = Some(child);
+        }
+        if let Some(old_first) = old_first {
+            let old_first_node = self.node_mut(old_first);
+            debug_assert!(old_first_node.prev_sibling.is_none());
+            old_first_node.prev_sibling = Some(child);
+        }
+        let child_node = self.node_mut(child);
+        child_node.parent = Some(parent);
+        child_node.prev_sibling = None;
+        child_node.next_sibling = old_first;
+    }
+
+    /// Unlink `child` from its parent's intrusive child list and decrement the parent's `child_count`.
+    pub(super) fn detach_from_parent(&mut self, child: NodeId) -> Option<NodeId> {
+        let (parent, prev, next) = {
+            let child_node = self.node_mut(child);
+            let Some(parent) = child_node.parent.take() else {
+                debug_assert!(child_node.prev_sibling.is_none());
+                debug_assert!(child_node.next_sibling.is_none());
+                return None;
+            };
+            let prev = child_node.prev_sibling.take();
+            let next = child_node.next_sibling.take();
+            (parent, prev, next)
+        };
+
+        if let Some(prev) = prev {
+            let prev_node = self.node_mut(prev);
+            debug_assert_eq!(prev_node.next_sibling, Some(child));
+            prev_node.next_sibling = next;
+        } else {
+            let parent_node = self.node_mut(parent);
+            debug_assert_eq!(parent_node.first_child, Some(child));
+            parent_node.first_child = next;
+        }
+
+        if let Some(next) = next {
+            let next_node = self.node_mut(next);
+            debug_assert_eq!(next_node.prev_sibling, Some(child));
+            next_node.prev_sibling = prev;
+        }
+
+        let parent_node = self.node_mut(parent);
+        debug_assert!(parent_node.child_count > 0);
+        parent_node.child_count -= 1;
+
+        Some(parent)
+    }
+
+    /// Clear `node` (retaining its stack `Vec` capacities) and return its slot to `empty_indices`.
+    #[inline]
+    fn recycle_node(&mut self, node: NodeId) {
+        let node_ = self.node_mut(node);
+        debug_assert!(node_.is_exclusive());
+        debug_assert!(node_.parent.is_none());
+        debug_assert!(node_.first_child.is_none());
+        debug_assert!(node_.prev_sibling.is_none());
+        debug_assert!(node_.next_sibling.is_none());
+        node_.clear();
+        self.empty_indices.push(node);
     }
 
     pub(super) fn pin_node(&mut self, node: NodeId) {
@@ -255,20 +358,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         self.release_node_recursive(node);
     }
 
-    fn free_exclusive_node(&mut self, node: NodeId) -> Option<NodeId> {
+    pub(super) fn free_exclusive_node(&mut self, node: NodeId) -> Option<NodeId> {
         debug_assert!(self.node(node).is_exclusive());
-        let parent = self.node(node).parent;
-        if node.index() == self.nodes.len() - 1 {
-            self.nodes.pop();
-        } else {
-            self.node_mut(node).clear();
-            self.empty_indices.push(node);
-        }
-        if let Some(parent) = parent {
-            let parent_node = self.node_mut(parent);
-            debug_assert!(parent_node.child_count > 0);
-            parent_node.child_count -= 1;
-        }
+        let parent = self.detach_from_parent(node);
+        self.recycle_node(node);
         parent
     }
 
@@ -286,23 +379,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     pub(super) fn try_remove_node(&mut self, node: NodeId) -> Option<NodeId> {
-        let node_ = self.node_mut(node);
-        let parent = node_.parent;
-
-        if node_.is_exclusive() {
-            if node.index() == self.nodes.len() - 1 {
-                self.nodes.pop();
-            } else {
-                self.node_mut(node).clear();
-                self.empty_indices.push(node);
-            }
-        } else {
-            node_.parent = None;
-        }
-
-        if let Some(parent) = parent {
-            let parent_node = self.node_mut(parent);
-            parent_node.child_count -= 1;
+        let parent = self.detach_from_parent(node);
+        if self.node(node).is_exclusive() {
+            self.recycle_node(node);
         }
         parent
     }
@@ -321,29 +400,18 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     pub(super) fn try_remove_node_subtree_recursive(&mut self, node: NodeId) -> Option<NodeId> {
-        let children = self
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, child)| {
-                let child_id = NodeId::new(idx);
-                if !self.empty_indices.contains(&child_id) && child.parent == Some(node) {
-                    Some(child_id)
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
+        if !self.node_is_live(node) {
+            return None;
+        }
 
-        for child in children {
+        while let Some(child) = self.node(node).first_child {
             self.try_remove_node_subtree_recursive(child);
+            if !self.node_is_live(node) {
+                return None;
+            }
         }
 
-        if self.node_is_live(node) {
-            self.try_remove_node_recursive(node)
-        } else {
-            None
-        }
+        self.try_remove_node_recursive(node)
     }
 
     pub(super) fn node_iter(&self, node: NodeId) -> PoolNodeRefIterator<'_, Data, StateIndex> {
@@ -481,10 +549,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                         parent_node.tree_stack = parent_tree_stack;
                     }
 
-                    if let Some(parent) = parent {
-                        self.node_mut(node_idx).parent = None;
-                        self.node_mut(parent).child_count -= 1;
-
+                    if let Some(parent) = self.detach_from_parent(node_idx) {
                         self.add_child(parent, new_parent);
                     }
                     self.add_child(new_parent, node_idx);
@@ -560,7 +625,8 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     /// Verify that all live nodes are reachable from `roots`, no freed node is reachable,
-    /// `child_count` matches live parent links, and `checkpoint_refs` matches `checkpoint_nodes`.
+    /// `alive` matches `empty_indices`, `child_count` and intrusive child lists match live
+    /// parent links, and `checkpoint_refs` matches `checkpoint_nodes`.
     pub(super) fn debug_check(
         &self,
         roots: impl IntoIterator<Item = NodeId>,
@@ -580,6 +646,27 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             }
         }
 
+        let mut in_empty_indices = vec![false; self.nodes.len()];
+        for &empty_node in &self.empty_indices {
+            let idx = empty_node.index();
+            assert!(
+                idx < self.nodes.len(),
+                "empty_indices contains out-of-bounds node {}",
+                idx
+            );
+            assert!(
+                !in_empty_indices[idx],
+                "empty_indices contains duplicate node {}",
+                idx
+            );
+            assert!(
+                !self.nodes[idx].alive,
+                "empty_indices contains node {} marked alive",
+                idx
+            );
+            in_empty_indices[idx] = true;
+        }
+
         let mut expected_child_counts = vec![0usize; self.nodes.len()];
         let mut expected_checkpoint_refs = vec![0usize; self.nodes.len()];
         for cp_node in checkpoint_nodes {
@@ -593,10 +680,38 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
 
         for (idx, node_data) in self.nodes.iter().enumerate() {
             let node = NodeId::new(idx);
-            if self.empty_indices.contains(&node) {
+            assert_eq!(
+                node_data.alive, !in_empty_indices[idx],
+                "node {} alive flag disagrees with empty_indices",
+                idx
+            );
+            if !node_data.alive {
                 if active_nodes.contains(&node) {
                     panic!("empty node {} is in active nodes", node.index());
                 }
+                assert!(
+                    node_data.parent.is_none()
+                        && node_data.first_child.is_none()
+                        && node_data.prev_sibling.is_none()
+                        && node_data.next_sibling.is_none()
+                        && node_data.child_count == 0
+                        && node_data.checkpoint_refs == 0,
+                    "freed node {} has stale metadata",
+                    idx
+                );
+                assert!(
+                    node_data.state_stack.is_empty()
+                        && node_data.data_stack.is_empty()
+                        && node_data.location_stack.is_empty(),
+                    "freed node {} has non-empty stacks",
+                    idx
+                );
+                #[cfg(feature = "tree")]
+                assert!(
+                    node_data.tree_stack.is_empty(),
+                    "freed node {} has non-empty tree_stack",
+                    idx
+                );
                 continue;
             } else {
                 if !active_nodes.contains(&node) {
@@ -604,7 +719,19 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 }
                 active_nodes.remove(&node);
                 if let Some(parent) = node_data.parent {
+                    assert!(
+                        self.node_is_live(parent),
+                        "live node {} has dead parent {}",
+                        idx,
+                        parent.index()
+                    );
                     expected_child_counts[parent.index()] += 1;
+                } else {
+                    assert!(
+                        node_data.prev_sibling.is_none() && node_data.next_sibling.is_none(),
+                        "root node {} has sibling links",
+                        idx
+                    );
                 }
             }
         }
@@ -612,11 +739,12 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             panic!("active nodes are not empty: {:?}", active_nodes);
         }
 
+        let mut visited_in_child_list = vec![false; self.nodes.len()];
         for (idx, node_data) in self.nodes.iter().enumerate() {
-            let node = NodeId::new(idx);
-            if self.empty_indices.contains(&node) {
+            if !node_data.alive {
                 continue;
             }
+            let parent_id = NodeId::new(idx);
             assert_eq!(
                 node_data.child_count, expected_child_counts[idx],
                 "node {} child_count mismatch",
@@ -627,6 +755,57 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 "node {} checkpoint_refs mismatch",
                 idx
             );
+
+            let mut list_count = 0usize;
+            let mut prev = None;
+            let mut cur = node_data.first_child;
+            while let Some(child_id) = cur {
+                assert!(
+                    self.node_is_live(child_id),
+                    "node {} child list references dead node {}",
+                    idx,
+                    child_id.index()
+                );
+                assert!(
+                    !visited_in_child_list[child_id.index()],
+                    "child node {} appears multiple times in child lists",
+                    child_id.index()
+                );
+                visited_in_child_list[child_id.index()] = true;
+
+                let child = &self.nodes[child_id.index()];
+                assert_eq!(
+                    child.parent,
+                    Some(parent_id),
+                    "child {} in node {} child list has mismatched parent",
+                    child_id.index(),
+                    idx
+                );
+                assert_eq!(
+                    child.prev_sibling,
+                    prev,
+                    "child {} prev_sibling mismatch",
+                    child_id.index()
+                );
+                prev = Some(child_id);
+                cur = child.next_sibling;
+                list_count += 1;
+            }
+            assert_eq!(
+                list_count, node_data.child_count,
+                "node {} intrusive child list length mismatch",
+                idx
+            );
+        }
+
+        for (idx, node_data) in self.nodes.iter().enumerate() {
+            if node_data.alive && node_data.parent.is_some() {
+                assert!(
+                    visited_in_child_list[idx],
+                    "live child {} missing from its parent's intrusive child list",
+                    idx
+                );
+            }
         }
     }
 }
@@ -662,5 +841,185 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
             }
         }
         self.node(node).sub_offset
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DefaultLocation;
+    use crate::parser::nonterminal::{NonTerminal, NonTerminalType};
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    struct DummyNonTerm;
+
+    impl NonTerminal for DummyNonTerm {
+        fn to_usize(&self) -> usize {
+            0
+        }
+        fn as_str(&self) -> &'static str {
+            "S"
+        }
+        fn nonterm_type(&self) -> Option<NonTerminalType> {
+            None
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct DummyData(usize);
+
+    impl SemanticValue for DummyData {
+        type Term = char;
+        type NonTerm = DummyNonTerm;
+        type ReduceActionError = ();
+        type UserData = ();
+        type Location = DefaultLocation;
+
+        fn new_empty() -> Self {
+            DummyData(0)
+        }
+
+        fn new_terminal(_term: Self::Term) -> Self {
+            DummyData(0)
+        }
+
+        fn reduce_action(
+            _data_stack: &mut Vec<Self>,
+            _location_stack: &mut Vec<Self::Location>,
+            _push_data: bool,
+            _rule_index: usize,
+            _shift: &mut bool,
+            _lookahead: &crate::TerminalSymbol<Self::Term>,
+            _userdata: &mut Self::UserData,
+            _location0: &mut Self::Location,
+        ) -> Result<(), Self::ReduceActionError> {
+            Ok(())
+        }
+    }
+
+    fn push_entry(pool: &mut NodePool<DummyData, u16>, node: NodeId, state: u16, val: usize) {
+        let n = pool.node_mut(node);
+        n.state_stack.push(state);
+        n.data_stack.push(DummyData(val));
+        n.location_stack.push(DefaultLocation);
+        #[cfg(feature = "tree")]
+        n.tree_stack
+            .push(crate::tree::Tree::Terminal(crate::TerminalSymbol::Error));
+    }
+
+    #[test]
+    fn tail_node_recycling_retains_vec_capacities_and_o1_liveness() {
+        let mut pool = NodePool::<DummyData, u16>::default();
+        let root = pool.new_node_with_capacity(16);
+        let child = pool.new_node_with_capacity(32);
+        pool.add_child(root, child);
+        push_entry(&mut pool, child, 1, 10);
+        push_entry(&mut pool, child, 2, 20);
+        assert!(pool.node_is_live(root));
+        assert!(pool.node_is_live(child));
+        pool.debug_check([child], []);
+
+        let state_cap = pool.node(child).state_stack.capacity();
+        let data_cap = pool.node(child).data_stack.capacity();
+        let loc_cap = pool.node(child).location_stack.capacity();
+        #[cfg(feature = "tree")]
+        let tree_cap = pool.node(child).tree_stack.capacity();
+        assert!(state_cap >= 32);
+
+        // Tail node is recycled rather than popped, retaining its heap buffers.
+        let parent = pool.free_exclusive_node(child);
+        assert_eq!(parent, Some(root));
+        assert!(!pool.node_is_live(child));
+        assert_eq!(pool.nodes.len(), 2);
+        assert_eq!(pool.empty_indices, vec![child]);
+        pool.debug_check([root], []);
+
+        let reused = pool.new_node();
+        assert_eq!(reused, child);
+        assert!(pool.node_is_live(reused));
+        assert!(pool.node(reused).state_stack.is_empty());
+        assert!(pool.node(reused).data_stack.is_empty());
+        assert!(pool.node(reused).location_stack.is_empty());
+        #[cfg(feature = "tree")]
+        assert!(pool.node(reused).tree_stack.is_empty());
+        assert!(pool.node(reused).state_stack.capacity() >= state_cap);
+        assert!(pool.node(reused).data_stack.capacity() >= data_cap);
+        assert!(pool.node(reused).location_stack.capacity() >= loc_cap);
+        #[cfg(feature = "tree")]
+        assert!(pool.node(reused).tree_stack.capacity() >= tree_cap);
+        pool.add_child(root, reused);
+        pool.debug_check([reused], []);
+    }
+
+    #[test]
+    fn intrusive_child_list_detach_and_subtree_removal() {
+        let mut pool = NodePool::<DummyData, u16>::default();
+        let root = pool.new_node();
+        let c1 = pool.new_node();
+        let c2 = pool.new_node();
+        let c3 = pool.new_node();
+        let c2a = pool.new_node();
+        let c2b = pool.new_node();
+        pool.add_child(root, c1);
+        pool.add_child(root, c2);
+        pool.add_child(root, c3);
+        pool.add_child(c2, c2a);
+        pool.add_child(c2, c2b);
+        pool.debug_check([c1, c2a, c2b, c3], []);
+
+        // Clone preserves live flags, intrusive links, and passes debug_check.
+        let mut cloned = pool.clone();
+        cloned.debug_check([c1, c2a, c2b, c3], []);
+
+        // Remove middle subtree `c2` (cascades to free `c2a`, `c2b`, and `c2`, leaving `c1` and `c3`).
+        pool.try_remove_node_subtree_recursive(c2);
+        assert!(!pool.node_is_live(c2));
+        assert!(!pool.node_is_live(c2a));
+        assert!(!pool.node_is_live(c2b));
+        assert!(pool.node_is_live(root));
+        assert!(pool.node_is_live(c1));
+        assert!(pool.node_is_live(c3));
+        pool.debug_check([c1, c3], []);
+
+        // Removing an already-dead node is an O(1) no-op.
+        assert_eq!(pool.try_remove_node_subtree_recursive(c2), None);
+        pool.debug_check([c1, c3], []);
+
+        // Pinned descendant inside subtree stays live and detached while rest is freed.
+        cloned.pin_node(c2a);
+        cloned.try_remove_node_subtree_recursive(c2);
+        assert!(cloned.node_is_live(c2a));
+        assert_eq!(cloned.node(c2a).parent, None);
+        assert!(!cloned.node_is_live(c2b));
+        assert!(!cloned.node_is_live(c2));
+        cloned.debug_check([c1, c3, c2a], [c2a]);
+    }
+
+    #[test]
+    fn prepare_reduce_node_split_maintains_intrusive_child_list() {
+        let mut pool = NodePool::<DummyData, u16>::default();
+        let root = pool.new_node();
+        let mid = pool.new_node();
+        let sibling = pool.new_node();
+        pool.add_child(root, mid);
+        pool.add_child(root, sibling);
+        push_entry(&mut pool, mid, 1, 1);
+        push_entry(&mut pool, mid, 2, 2);
+        push_entry(&mut pool, mid, 3, 3);
+        pool.pin_node(mid);
+        pool.debug_check([mid, sibling], [mid]);
+
+        // Split `mid` at offset 1 (reduce_token_count = 2 out of 3).
+        let reduced = pool.prepare_reduce_node(mid, 2, 2, true);
+        pool.debug_check([mid, reduced, sibling], [mid]);
+        assert_eq!(
+            pool.node(reduced).data_stack,
+            vec![DummyData(2), DummyData(3)]
+        );
+        assert_eq!(pool.node(mid).data_stack, vec![DummyData(2), DummyData(3)]);
+        let split_parent = pool.node(mid).parent.unwrap();
+        assert_eq!(pool.node(reduced).parent, Some(split_parent));
+        assert_eq!(pool.node(split_parent).parent, Some(root));
+        assert_eq!(pool.node(split_parent).data_stack, vec![DummyData(1)]);
     }
 }
