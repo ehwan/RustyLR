@@ -1,0 +1,461 @@
+// Large multi-construct SQL + Systems-DSL grammar engineered to exceed 256 LR states
+// (forcing u16 StateIndex and large/sparse tables) and 140+ production rules to stress
+// table cache footprint, enum repr width, RowMeta layout, and reduce_action I-cache.
+
+use crate::tokens::DslToken;
+
+%%
+
+%tokentype DslToken;
+%start Script;
+
+%token kw_select   DslToken::Select;
+%token kw_distinct DslToken::Distinct;
+%token kw_from     DslToken::From;
+%token kw_where    DslToken::Where;
+%token kw_join     DslToken::Join;
+%token kw_inner    DslToken::Inner;
+%token kw_left     DslToken::Left;
+%token kw_right    DslToken::Right;
+%token kw_outer    DslToken::Outer;
+%token kw_on       DslToken::On;
+%token kw_group    DslToken::Group;
+%token kw_by       DslToken::By;
+%token kw_having   DslToken::Having;
+%token kw_order    DslToken::Order;
+%token kw_asc      DslToken::Asc;
+%token kw_desc     DslToken::Desc;
+%token kw_limit    DslToken::Limit;
+%token kw_offset   DslToken::Offset;
+%token kw_as       DslToken::As;
+%token kw_insert   DslToken::Insert;
+%token kw_into     DslToken::Into;
+%token kw_values   DslToken::Values;
+%token kw_update   DslToken::Update;
+%token kw_set      DslToken::Set;
+%token kw_delete   DslToken::Delete;
+%token kw_create   DslToken::Create;
+%token kw_table    DslToken::Table;
+%token kw_index    DslToken::Index;
+%token kw_unique   DslToken::Unique;
+%token kw_primary  DslToken::Primary;
+%token kw_key      DslToken::Key;
+%token kw_not      DslToken::Not;
+%token kw_null     DslToken::Null;
+%token kw_default  DslToken::Default;
+%token kw_and      DslToken::And;
+%token kw_or       DslToken::Or;
+%token kw_in       DslToken::In;
+%token kw_is       DslToken::Is;
+%token kw_case     DslToken::Case;
+%token kw_when     DslToken::When;
+%token kw_then     DslToken::Then;
+%token kw_else     DslToken::Else;
+%token kw_end      DslToken::End;
+%token kw_fn       DslToken::Fn;
+%token kw_struct   DslToken::Struct;
+%token kw_enum     DslToken::Enum;
+%token kw_let      DslToken::Let;
+%token kw_mut      DslToken::Mut;
+%token kw_if       DslToken::If;
+%token kw_while    DslToken::While;
+%token kw_for      DslToken::For;
+%token kw_return   DslToken::Return;
+%token kw_match    DslToken::Match;
+%token kw_true     DslToken::True;
+%token kw_false    DslToken::False;
+
+%token ident       DslToken::Ident(_);
+%token int_lit     DslToken::Int(_);
+%token str_lit     DslToken::Str(_);
+
+%token lparen      DslToken::LParen;
+%token rparen      DslToken::RParen;
+%token lbrace      DslToken::LBrace;
+%token rbrace      DslToken::RBrace;
+%token lbracket    DslToken::LBracket;
+%token rbracket    DslToken::RBracket;
+%token comma       DslToken::Comma;
+%token semi        DslToken::Semi;
+%token colon       DslToken::Colon;
+%token dot         DslToken::Dot;
+%token arrow       DslToken::Arrow;
+%token fat_arrow   DslToken::FatArrow;
+%token eq          DslToken::Eq;
+%token eqeq        DslToken::EqEq;
+%token neq         DslToken::Neq;
+%token lt          DslToken::Lt;
+%token le          DslToken::Le;
+%token gt          DslToken::Gt;
+%token ge          DslToken::Ge;
+%token plus        DslToken::Plus;
+%token minus       DslToken::Minus;
+%token star        DslToken::Star;
+%token slash       DslToken::Slash;
+%token percent     DslToken::Percent;
+%token pipe        DslToken::Pipe;
+
+%left pipe;
+%left kw_or;
+%left kw_and;
+%left eqeq neq lt le gt ge kw_is kw_in;
+%left plus minus;
+%left star slash percent;
+%right kw_not;
+
+Script(u64)
+    : items=TopItem+ {
+        items.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+    }
+    ;
+
+TopItem(u64)
+    : q=SelectStmt semi! { q.wrapping_add(11) }
+    | ins=InsertStmt semi! { ins.wrapping_add(13) }
+    | upd=UpdateStmt semi! { upd.wrapping_add(17) }
+    | del=DeleteStmt semi! { del.wrapping_add(19) }
+    | ddl=CreateTableStmt semi! { ddl.wrapping_add(23) }
+    | idx=CreateIndexStmt semi! { idx.wrapping_add(29) }
+    | f=FnDecl { f.wrapping_add(31) }
+    | s=StructDecl { s.wrapping_add(37) }
+    | e=EnumDecl { e.wrapping_add(41) }
+    ;
+
+SelectStmt(u64)
+    : kw_select! dist=kw_distinct? projs=$sep(ProjItem, comma, +)
+      from_c=FromClause?
+      where_c=WhereClause?
+      group_c=GroupClause?
+      having_c=HavingClause?
+      order_c=OrderClause?
+      limit_c=LimitClause?
+    {
+        let p = projs.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (dist.is_some() as u64)
+            .wrapping_add(p)
+            .wrapping_add(from_c.unwrap_or(0))
+            .wrapping_add(where_c.unwrap_or(0))
+            .wrapping_add(group_c.unwrap_or(0))
+            .wrapping_add(having_c.unwrap_or(0))
+            .wrapping_add(order_c.unwrap_or(0))
+            .wrapping_add(limit_c.unwrap_or(0))
+    }
+    ;
+
+ProjItem(u64)
+    : star! { 1 }
+    | e=Expr alias=(kw_as! ident)? {
+        let a = match alias { Some(DslToken::Ident(id)) => id as u64, _ => 0 };
+        e.wrapping_add(a)
+    }
+    ;
+
+FromClause(u64)
+    : kw_from! tbl=TableRef joins=JoinClause* {
+        joins.into_iter().fold(tbl, |a, b| a.wrapping_add(b))
+    }
+    ;
+
+TableRef(u64)
+    : name=ident alias=(kw_as! ident)? {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let a = match alias { Some(DslToken::Ident(aid)) => aid as u64, _ => 0 };
+        (id as u64).wrapping_add(a)
+    }
+    | lparen! sub=SelectStmt rparen! kw_as! alias=ident {
+        let DslToken::Ident(aid) = alias else { unreachable!() };
+        sub.wrapping_add(aid as u64)
+    }
+    ;
+
+JoinClause(u64)
+    : kind=JoinKind tbl=TableRef kw_on! cond=Expr {
+        kind.wrapping_add(tbl).wrapping_add(cond)
+    }
+    ;
+
+JoinKind(u64)
+    : kw_join! { 1 }
+    | kw_inner! kw_join! { 2 }
+    | kw_left! kw_join! { 3 }
+    | kw_left! kw_outer! kw_join! { 4 }
+    | kw_right! kw_join! { 5 }
+    | kw_right! kw_outer! kw_join! { 6 }
+    ;
+
+WhereClause(u64)
+    : kw_where! cond=Expr { cond.wrapping_add(101) }
+    ;
+
+GroupClause(u64)
+    : kw_group! kw_by! cols=$sep(Expr, comma, +) {
+        cols.into_iter().fold(202u64, |a, b| a.wrapping_add(b))
+    }
+    ;
+
+HavingClause(u64)
+    : kw_having! cond=Expr { cond.wrapping_add(303) }
+    ;
+
+OrderClause(u64)
+    : kw_order! kw_by! items=$sep(OrderItem, comma, +) {
+        items.into_iter().fold(404u64, |a, b| a.wrapping_add(b))
+    }
+    ;
+
+OrderItem(u64)
+    : e=Expr dir=OrderDir? { e.wrapping_add(dir.unwrap_or(0)) }
+    ;
+
+OrderDir(u64)
+    : kw_asc! { 1 }
+    | kw_desc! { 2 }
+    ;
+
+LimitClause(u64)
+    : kw_limit! lim=int_lit off=(kw_offset! int_lit)? {
+        let DslToken::Int(l) = lim else { unreachable!() };
+        let o = match off { Some(DslToken::Int(v)) => v, _ => 0 };
+        l.wrapping_add(o)
+    }
+    ;
+
+InsertStmt(u64)
+    : kw_insert! kw_into! tbl=ident cols=(lparen! $sep(ident, comma, +) rparen!)? kw_values! rows=$sep(ValueRow, comma, +) {
+        let DslToken::Ident(id) = tbl else { unreachable!() };
+        let c = cols.map_or(0u64, |v| v.len() as u64);
+        let r = rows.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(c).wrapping_add(r)
+    }
+    ;
+
+ValueRow(u64)
+    : lparen! vals=$sep(Expr, comma, +) rparen! {
+        vals.into_iter().fold(0u64, |a, b| a.wrapping_add(b))
+    }
+    ;
+
+UpdateStmt(u64)
+    : kw_update! tbl=ident kw_set! assigns=$sep(AssignItem, comma, +) w=WhereClause? {
+        let DslToken::Ident(id) = tbl else { unreachable!() };
+        let a = assigns.into_iter().fold(0u64, |x, y| x.wrapping_add(y));
+        (id as u64).wrapping_add(a).wrapping_add(w.unwrap_or(0))
+    }
+    ;
+
+AssignItem(u64)
+    : col=ident eq! val=Expr {
+        let DslToken::Ident(id) = col else { unreachable!() };
+        (id as u64).wrapping_add(val)
+    }
+    ;
+
+DeleteStmt(u64)
+    : kw_delete! kw_from! tbl=ident w=WhereClause? {
+        let DslToken::Ident(id) = tbl else { unreachable!() };
+        (id as u64).wrapping_add(w.unwrap_or(0))
+    }
+    ;
+
+CreateTableStmt(u64)
+    : kw_create! kw_table! name=ident lparen! cols=$sep(ColDef, comma, +) rparen! {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let c = cols.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(c)
+    }
+    ;
+
+ColDef(u64)
+    : name=ident ty=TypeExpr cons=ColConstraint* {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let c = cons.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(ty).wrapping_add(c)
+    }
+    ;
+
+ColConstraint(u64)
+    : kw_primary! kw_key! { 1 }
+    | kw_not! kw_null! { 2 }
+    | kw_unique! { 3 }
+    | kw_default! e=Expr { e.wrapping_add(4) }
+    ;
+
+CreateIndexStmt(u64)
+    : kw_create! u=kw_unique? kw_index! name=ident kw_on! tbl=ident lparen! cols=$sep(ident, comma, +) rparen! {
+        let DslToken::Ident(nid) = name else { unreachable!() };
+        let DslToken::Ident(tid) = tbl else { unreachable!() };
+        (u.is_some() as u64).wrapping_add(nid as u64).wrapping_add(tid as u64).wrapping_add(cols.len() as u64)
+    }
+    ;
+
+FnDecl(u64)
+    : kw_fn! name=ident lparen! params=$sep(FnParam, comma, *) rparen! ret=(arrow! TypeExpr)? body=Block {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let p = params.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(p).wrapping_add(ret.unwrap_or(0)).wrapping_add(body)
+    }
+    ;
+
+FnParam(u64)
+    : m=kw_mut? name=ident colon! ty=TypeExpr {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        (m.is_some() as u64).wrapping_add(id as u64).wrapping_add(ty)
+    }
+    ;
+
+StructDecl(u64)
+    : kw_struct! name=ident lbrace! fields=$sep(StructField, comma, *) rbrace! {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let f = fields.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(f)
+    }
+    ;
+
+StructField(u64)
+    : name=ident colon! ty=TypeExpr {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        (id as u64).wrapping_add(ty)
+    }
+    ;
+
+EnumDecl(u64)
+    : kw_enum! name=ident lbrace! vars=$sep(EnumVariant, comma, +) rbrace! {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let v = vars.into_iter().fold(0u64, |a, b| a.wrapping_add(b));
+        (id as u64).wrapping_add(v)
+    }
+    ;
+
+EnumVariant(u64)
+    : name=ident payload=(lparen! $sep(TypeExpr, comma, +) rparen!)? {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        let p = payload.map_or(0u64, |vs| vs.into_iter().fold(0u64, |a, b| a.wrapping_add(b)));
+        (id as u64).wrapping_add(p)
+    }
+    ;
+
+TypeExpr(u64)
+    : name=ident {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        id as u64
+    }
+    | lbracket! inner=TypeExpr semi! len=int_lit rbracket! {
+        let DslToken::Int(n) = len else { unreachable!() };
+        inner.wrapping_add(n)
+    }
+    | lparen! elems=$sep(TypeExpr, comma, +) rparen! {
+        elems.into_iter().fold(0u64, |a, b| a.wrapping_add(b))
+    }
+    ;
+
+Block(u64)
+    : lbrace! stmts=Stmt* rbrace! {
+        stmts.into_iter().fold(1u64, |a, b| a.wrapping_mul(13).wrapping_add(b))
+    }
+    ;
+
+Stmt(u64)
+    : kw_let! m=kw_mut? name=ident ty=(colon! TypeExpr)? eq! val=Expr semi! {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        (m.is_some() as u64).wrapping_add(id as u64).wrapping_add(ty.unwrap_or(0)).wrapping_add(val)
+    }
+    | kw_if! cond=Expr then_b=Block else_b=(kw_else! Block)? {
+        cond.wrapping_add(then_b).wrapping_add(else_b.unwrap_or(0))
+    }
+    | kw_while! cond=Expr body=Block {
+        cond.wrapping_add(body).wrapping_add(19)
+    }
+    | kw_for! var=ident kw_in! iter=Expr body=Block {
+        let DslToken::Ident(id) = var else { unreachable!() };
+        (id as u64).wrapping_add(iter).wrapping_add(body)
+    }
+    | kw_match! scrut=Expr lbrace! arms=$sep(MatchArm, comma, +) rbrace! {
+        let a = arms.into_iter().fold(0u64, |x, y| x.wrapping_add(y));
+        scrut.wrapping_add(a)
+    }
+    | kw_return! val=Expr? semi! {
+        val.unwrap_or(0).wrapping_add(47)
+    }
+    | e=Expr semi! { e.wrapping_add(7) }
+    ;
+
+MatchArm(u64)
+    : pat=Pattern fat_arrow! body=Expr { pat.wrapping_add(body) }
+    ;
+
+Pattern(u64)
+    : name=ident {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        id as u64
+    }
+    | n=int_lit {
+        let DslToken::Int(v) = n else { unreachable!() };
+        v
+    }
+    | p1=Pattern pipe! p2=Pattern { p1.wrapping_add(p2) }
+    ;
+
+Expr(u64)
+    : a=Expr kw_or! b=Expr { a.wrapping_add(b).wrapping_add(1) }
+    | a=Expr kw_and! b=Expr { a.wrapping_add(b).wrapping_add(2) }
+    | a=Expr eqeq! b=Expr { a.wrapping_add(b).wrapping_add(3) }
+    | a=Expr neq! b=Expr { a.wrapping_add(b).wrapping_add(4) }
+    | a=Expr lt! b=Expr { a.wrapping_add(b).wrapping_add(5) }
+    | a=Expr le! b=Expr { a.wrapping_add(b).wrapping_add(6) }
+    | a=Expr gt! b=Expr { a.wrapping_add(b).wrapping_add(7) }
+    | a=Expr ge! b=Expr { a.wrapping_add(b).wrapping_add(8) }
+    | a=Expr plus! b=Expr { a.wrapping_add(b) }
+    | a=Expr minus! b=Expr { a.wrapping_sub(b) }
+    | a=Expr star! b=Expr { a.wrapping_mul(b) }
+    | a=Expr slash! b=Expr { if b == 0 { a } else { a / b } }
+    | a=Expr percent! b=Expr { if b == 0 { a } else { a % b } }
+    | kw_not! e=Expr { !e }
+    | e=Expr kw_is! n=kw_not? kw_null! { e.wrapping_add(n.is_some() as u64) }
+    | e=Expr kw_in! lparen! items=$sep(Expr, comma, +) rparen! {
+        items.into_iter().fold(e, |a, b| a.wrapping_add(b))
+    }
+    | kw_case! whens=WhenBranch+ els=(kw_else! Expr)? kw_end! {
+        whens.into_iter().fold(els.unwrap_or(0), |a, b| a.wrapping_add(b))
+    }
+    | p=PostfixExpr { p }
+    ;
+
+WhenBranch(u64)
+    : kw_when! c=Expr kw_then! v=Expr { c.wrapping_add(v) }
+    ;
+
+PostfixExpr(u64)
+    : base=PostfixExpr dot! field=ident {
+        let DslToken::Ident(id) = field else { unreachable!() };
+        base.wrapping_mul(7).wrapping_add(id as u64)
+    }
+    | base=PostfixExpr lbracket! idx=Expr rbracket! {
+        base.wrapping_add(idx).wrapping_add(3)
+    }
+    | base=PostfixExpr lparen! args=$sep(Expr, comma, *) rparen! {
+        args.into_iter().fold(base, |a, b| a.wrapping_add(b))
+    }
+    | a=Atom { a }
+    ;
+
+Atom(u64)
+    : name=ident {
+        let DslToken::Ident(id) = name else { unreachable!() };
+        id as u64
+    }
+    | n=int_lit {
+        let DslToken::Int(v) = n else { unreachable!() };
+        v
+    }
+    | s=str_lit {
+        let DslToken::Str(v) = s else { unreachable!() };
+        v as u64
+    }
+    | kw_true! { 1 }
+    | kw_false! { 0 }
+    | kw_null! { 2 }
+    | lparen! e=Expr rparen! { e }
+    | lbracket! elems=$sep(Expr, comma, *) rbracket! {
+        elems.into_iter().fold(5u64, |a, b| a.wrapping_add(b))
+    }
+    ;

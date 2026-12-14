@@ -1,0 +1,64 @@
+// Statement language with panic-mode `error` recovery productions.
+// Measures panic-mode stack unwinding, error-token shifting, and resynchronization.
+
+use crate::tokens::ErrToken;
+
+%%
+
+%tokentype ErrToken;
+%start Program;
+%allow unused_terminals;
+
+%token kw_let    ErrToken::Let;
+%token kw_return ErrToken::Return;
+%token ident     ErrToken::Ident(_);
+%token num       ErrToken::Num(_);
+%token eq        ErrToken::Eq;
+%token plus      ErrToken::Plus;
+%token star      ErrToken::Star;
+%token lparen    ErrToken::LParen;
+%token rparen    ErrToken::RParen;
+%token lbrace    ErrToken::LBrace;
+%token rbrace    ErrToken::RBrace;
+%token semi      ErrToken::Semi;
+%token bad       ErrToken::Bad;
+
+%left plus;
+%left star;
+%left error;
+
+Program(u64)
+    : stmts=Stmt+ {
+        stmts.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+    }
+    ;
+
+Stmt(u64)
+    : kw_let! name=ident eq! val=Expr semi! {
+        let ErrToken::Ident(id) = name else { unreachable!() };
+        (id as u64).wrapping_mul(11).wrapping_add(val)
+    }
+    | kw_return! val=Expr semi! {
+        val.wrapping_add(23)
+    }
+    | lbrace! stmts=Stmt* rbrace! {
+        stmts.into_iter().fold(7u64, |acc, v| acc.wrapping_mul(13).wrapping_add(v))
+    }
+    | error semi! {
+        999
+    }
+    ;
+
+Expr(u64)
+    : a=Expr plus! b=Expr { a.wrapping_add(b) }
+    | a=Expr star! b=Expr { a.wrapping_mul(b) }
+    | lparen! e=Expr rparen! { e }
+    | name=ident {
+        let ErrToken::Ident(id) = name else { unreachable!() };
+        id as u64
+    }
+    | n=num {
+        let ErrToken::Num(v) = n else { unreachable!() };
+        v
+    }
+    ;
