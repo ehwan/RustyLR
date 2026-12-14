@@ -749,7 +749,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -825,7 +825,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -958,7 +958,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1093,11 +1093,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 3);
@@ -1133,11 +1133,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1179,11 +1179,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_int_literal = __location_stack.pop().unwrap();
@@ -1225,11 +1225,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1271,7 +1271,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1344,7 +1344,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1394,7 +1394,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1489,7 +1489,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1546,11 +1546,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1630,7 +1630,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1687,11 +1687,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1771,7 +1771,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -1828,11 +1828,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_error = __location_stack.pop().unwrap();
@@ -1870,7 +1870,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -1882,7 +1882,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_rbracket = __location_stack.pop().unwrap();
@@ -1928,7 +1928,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -1940,7 +1940,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_rbracket = __location_stack.pop().unwrap();
@@ -1990,7 +1990,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_dot = __location_stack.pop().unwrap();
@@ -2111,11 +2111,11 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -2159,7 +2159,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2202,11 +2202,11 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -2250,7 +2250,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2293,11 +2293,11 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -2341,7 +2341,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2414,7 +2414,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2422,7 +2422,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         let mut __rustylr_location_rparen = __location_stack.pop().unwrap();
@@ -2463,7 +2463,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2471,7 +2471,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -2660,7 +2660,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -2705,7 +2705,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2717,7 +2717,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -2725,7 +2725,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
@@ -2733,7 +2733,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 6);
@@ -2798,7 +2798,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2806,11 +2806,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -2818,7 +2818,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
@@ -2826,7 +2826,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
@@ -2834,7 +2834,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 9usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 8);
@@ -2904,7 +2904,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -2912,11 +2912,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -2924,7 +2924,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
@@ -2932,7 +2932,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
@@ -2940,7 +2940,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 9usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 8);
@@ -3010,7 +3010,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -3022,7 +3022,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -3030,7 +3030,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
@@ -3038,7 +3038,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3112,7 +3112,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -3120,7 +3120,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -3128,7 +3128,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
@@ -3136,7 +3136,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
@@ -3144,7 +3144,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3538,7 +3538,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -3595,7 +3595,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -3691,11 +3691,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -3749,15 +3749,15 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3799,11 +3799,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3845,11 +3845,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3894,11 +3894,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -3940,11 +3940,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -3987,11 +3987,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4033,11 +4033,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4080,11 +4080,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4126,11 +4126,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4176,11 +4176,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4222,11 +4222,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4272,11 +4272,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4318,11 +4318,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4363,11 +4363,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4409,11 +4409,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4456,11 +4456,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4502,11 +4502,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4549,11 +4549,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4595,7 +4595,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 3);
@@ -4634,11 +4634,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4680,7 +4680,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 3);
@@ -4719,11 +4719,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4761,11 +4761,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 3);
@@ -4799,11 +4799,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4845,11 +4845,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -4896,7 +4896,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4943,11 +4943,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -4988,7 +4988,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -4996,7 +4996,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
@@ -5004,11 +5004,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 4);
@@ -5057,7 +5057,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5065,19 +5065,19 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.truncate(__location_stack.len() - 2);
@@ -5119,11 +5119,11 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -5165,7 +5165,7 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -5548,7 +5548,7 @@ impl Data {
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                Data::__terminals(_) | & Data::Empty))
             );
         }
         __location_stack.pop();
@@ -7028,68 +7028,59 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     1, 1, 2, 1, 2, 1, 2, 3,
                 ];
                 static SHIFT_TERM_DATA: &[u32] = &[
-                    2147516461, 2147549184, 2150694916, 2147581967, 2147647490,
-                    2147680256, 2147778567, 2147811336, 2147876875, 2147909644,
-                    2147942413, 2147975182, 2148007953, 2148040723, 2147713029,
-                    2147745792, 2147778567, 2147811336, 2147876875, 2147909644,
-                    2147942413, 2147975182, 2148007953, 2148040723, 2149777451,
-                    2147745792, 2147778567, 2147811336, 2147876875, 2147909644,
-                    2147942413, 2147975182, 2148007953, 2148040723, 2147745792,
-                    2147778567, 2147811336, 2147876875, 2147909644, 2147942413,
-                    2147975182, 2148007953, 2148040723, 2148761643, 2148073478,
-                    2148106240, 2148237323, 2148368397, 2148499499, 2148139050,
-                    2148171776, 2148204587, 2148270122, 2148302859, 2148335659,
-                    2148401194, 2148433933, 2148466731, 2148532244, 2148106240,
-                    2148237323, 2148368397, 2148630548, 2148728841, 2148859942,
-                    2148925479, 2148991016, 2149056553, 2149089322, 2147745792,
-                    2147778567, 2147811336, 2147876875, 2147909644, 2147942413,
-                    2147975182, 2148007953, 2148040723, 2148794386, 2148859942,
-                    2148925479, 2148991016, 2149056553, 2149089322, 2148892712,
-                    2148958248, 2149023784, 2147745792, 2147778567, 2147811336,
-                    2147876875, 2147909644, 2147942413, 2147975182, 2148007953,
-                    2148040723, 2148859942, 2148925479, 2148991016, 2149056553,
-                    2147745792, 2147778567, 2147811336, 2147876875, 2147909644,
-                    2147942413, 2147975182, 2148007953, 2148040723, 2148859942,
-                    2148925479, 2148991016, 2149056553, 2149089322, 2149253123,
-                    2149285906, 2147745792, 2147778567, 2147811336, 2147876875,
-                    2147909644, 2147942413, 2147975182, 2148007953, 2148040723,
-                    2149351433, 2148859942, 2148925479, 2148991016, 2149056553,
-                    2149089322, 2149646379, 2149384230, 2149482535, 2149580843,
-                    2149417000, 2149449746, 2149515304, 2149548050, 2149613586,
-                    2149679122, 2149744658, 2148859942, 2148925479, 2148991016,
-                    2149056553, 2149089322, 2149875715, 3080229, 2150596651, 2147680256,
-                    2147778567, 2147811336, 2147876875, 2147909644, 2147942413,
-                    2147975182, 2148007953, 2148040723, 2148859942, 2148925479,
-                    2148991016, 2149056553, 2149089322, 2147680256, 2147778567,
-                    2147811336, 2147876875, 2147909644, 2147942413, 2147975182,
-                    2148007953, 2148040723, 2150039556, 2150072351, 2150268962,
+                    2147516461, 2147549184, 3211268, 2147581967, 163842, 2147680256,
+                    294919, 327688, 2147876875, 2147909644, 2147942413, 2147975182,
+                    524305, 557075, 229381, 2147745792, 294919, 327688, 2147876875,
+                    2147909644, 2147942413, 2147975182, 524305, 557075, 2149777451,
+                    2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
+                    2147975182, 524305, 557075, 2147745792, 294919, 327688, 2147876875,
+                    2147909644, 2147942413, 2147975182, 524305, 557075, 2148761643,
+                    2148073478, 2148106240, 2148237323, 2148368397, 2148499499, 655402,
+                    2148171776, 2148204587, 786474, 2148302859, 2148335659, 917546,
+                    2148433933, 2148466731, 1048596, 2148106240, 2148237323, 2148368397,
+                    1146900, 1245193, 2148859942, 1441831, 1507368, 1572905, 1605674,
+                    2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
+                    2147975182, 524305, 557075, 1310738, 2148859942, 1441831, 1507368,
+                    1572905, 1605674, 1409064, 1474600, 1540136, 2147745792, 294919,
+                    327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
+                    557075, 2148859942, 1441831, 1507368, 1572905, 2147745792, 294919,
+                    327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
+                    557075, 2148859942, 1441831, 1507368, 1572905, 1605674, 1769475,
+                    1802258, 2147745792, 294919, 327688, 2147876875, 2147909644,
+                    2147942413, 2147975182, 524305, 557075, 1867785, 2148859942, 1441831,
+                    1507368, 1572905, 1605674, 2149646379, 1900582, 1998887, 2149580843,
+                    2149417000, 1966098, 2149515304, 2064402, 2129938, 2195474, 2261010,
+                    2148859942, 1441831, 1507368, 1572905, 1605674, 2392067, 3080229,
+                    2150596651, 2147680256, 294919, 327688, 2147876875, 2147909644,
+                    2147942413, 2147975182, 524305, 557075, 2148859942, 1441831, 1507368,
+                    1572905, 1605674, 2147680256, 294919, 327688, 2147876875, 2147909644,
+                    2147942413, 2147975182, 524305, 557075, 2555908, 2588703, 2785314,
                     2150367275, 2150105088, 2150137867, 2150170637, 2150203435,
-                    2150301706, 2150334507, 2150039556, 2150465552, 2150498347, 3145765,
-                    2150727701, 2150891542, 2151055383, 2151284760, 2151448601,
-                    2151579674, 2151710747, 2151841820, 2151972893, 2152103966,
-                    2152235040, 2152398881, 2152529955, 2152661028, 2153250859,
-                    2150105088, 2150137867, 2150170637, 2150760491, 3309605, 2150105088,
-                    2150137867, 2150170637, 3375141, 2150105088, 2150137867, 2150170637,
-                    2150924331, 3473445, 2150105088, 2150137867, 2150170637, 3538981,
-                    2151088128, 2151219243, 2151153664, 2151153665, 2151153666,
-                    2151153667, 2151153668, 2151153669, 2151153670, 2151153671,
-                    2151153672, 2151153673, 2151153674, 2151153675, 2151153676,
-                    2151153677, 2151153678, 2151153679, 2151153680, 2151153681,
-                    2151153682, 2151153683, 2151153684, 2151153685, 2151153686,
-                    2151153687, 2151153688, 2151153689, 2151153690, 2151153691,
-                    2151153692, 2151153693, 2151153694, 2151153695, 2151153696,
-                    2151153697, 2151153698, 2151153699, 2151153700, 3637285, 2151153702,
-                    2151153703, 2151153704, 2151153705, 2151153706, 2151153664,
-                    2151153665, 2151153666, 2151153667, 2151153668, 2151153669,
-                    2151153670, 2151153671, 2151153672, 2151153673, 2151153674,
-                    2151153675, 2151153676, 2151153677, 2151153678, 2151153679,
-                    2151153680, 2151153681, 2151153682, 2151153683, 2151153684,
-                    2151153685, 2151153686, 2151153687, 2151153688, 2151153689,
-                    2151153690, 2151153691, 2151153692, 2151153693, 2151153694,
-                    2151153695, 2151153696, 2151153697, 2151153698, 2151153699,
-                    2151153700, 3702821, 2151153702, 2151153703, 2151153704, 2151153705,
-                    2151153706, 3768357, 2151317504, 2151383083, 3866661, 3932197,
-                    2151514112, 2151514113, 2151514114, 2151514115, 2151514116,
+                    2150301706, 2150334507, 2555908, 2150465552, 2150498347, 3145765,
+                    3244053, 3407894, 3571735, 3801112, 3964953, 4096026, 4227099,
+                    4358172, 2151972893, 2152103966, 4751392, 4915233, 2152529955,
+                    5177380, 2153250859, 2150105088, 2150137867, 2150170637, 2150760491,
+                    3309605, 2150105088, 2150137867, 2150170637, 3375141, 2150105088,
+                    2150137867, 2150170637, 2150924331, 3473445, 2150105088, 2150137867,
+                    2150170637, 3538981, 2151088128, 2151219243, 2151153664, 2151153665,
+                    2151153666, 2151153667, 2151153668, 2151153669, 2151153670,
+                    2151153671, 2151153672, 2151153673, 2151153674, 2151153675,
+                    2151153676, 2151153677, 2151153678, 2151153679, 2151153680,
+                    2151153681, 2151153682, 2151153683, 2151153684, 2151153685,
+                    2151153686, 2151153687, 2151153688, 2151153689, 2151153690,
+                    2151153691, 2151153692, 2151153693, 2151153694, 2151153695,
+                    2151153696, 2151153697, 2151153698, 2151153699, 2151153700, 3637285,
+                    2151153702, 2151153703, 2151153704, 2151153705, 2151153706,
+                    2151153664, 2151153665, 2151153666, 2151153667, 2151153668,
+                    2151153669, 2151153670, 2151153671, 2151153672, 2151153673,
+                    2151153674, 2151153675, 2151153676, 2151153677, 2151153678,
+                    2151153679, 2151153680, 2151153681, 2151153682, 2151153683,
+                    2151153684, 2151153685, 2151153686, 2151153687, 2151153688,
+                    2151153689, 2151153690, 2151153691, 2151153692, 2151153693,
+                    2151153694, 2151153695, 2151153696, 2151153697, 2151153698,
+                    2151153699, 2151153700, 3702821, 2151153702, 2151153703, 2151153704,
+                    2151153705, 2151153706, 3768357, 2151317504, 2151383083, 3866661,
+                    3932197, 2151514112, 2151514113, 2151514114, 2151514115, 2151514116,
                     2151514117, 2151514118, 2151514119, 2151514120, 2151514121,
                     2151514122, 2151514123, 2151514124, 2151514125, 2151514126,
                     2151514127, 2151514128, 2151514129, 2151514130, 2151514131,
@@ -7176,10 +7167,9 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2152595484, 2152595485, 2152595486, 2152595487, 2152595488,
                     2152595489, 2152595490, 2152595491, 2152595492, 5144613, 2152595494,
                     2152595495, 2152595496, 2152595497, 2152595498, 2152693760,
-                    2153185323, 2152726545, 5668901, 2152759296, 2147778567, 2152792075,
-                    2152890381, 2148040723, 2152988715, 2152824874, 2152857611,
-                    2152923178, 2152955917, 5734437, 5799973, 2153381932, 2147549184,
-                    2150694916,
+                    2153185323, 5242897, 5668901, 2152759296, 294919, 2152792075,
+                    2152890381, 557075, 2152988715, 5341226, 2152857611, 5439530,
+                    2152955917, 5734437, 5799973, 2153381932, 2147549184, 3211268,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
                     0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45,
@@ -7618,7 +7608,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                 debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
                 debug_assert_eq!(shift_nonterm_fold_cursor, SHIFT_NONTERM_FOLDS.len());
                 static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 168, 169, 2, 171, 172, 2];
-                static CHAIN_STEPS: &[u16] = &[32768, 32785, 32786, 37, 32786, 37];
+                static CHAIN_STEPS: &[u16] = &[32768, 17, 18, 37, 18, 37];
                 let mut chain_step_cursor = 0usize;
                 for meta in CHAIN_STATE_META.chunks_exact(3) {
                     let state_idx = meta[0] as usize;

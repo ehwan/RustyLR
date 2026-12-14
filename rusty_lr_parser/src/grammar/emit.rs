@@ -1170,7 +1170,7 @@ impl Grammar {
                                     )
                                 );
                             });
-                        } else {
+                        } else if self.rule_token_data_observed(rule, token_idx) {
                             debug_tag_check_stream.extend(quote! {
                                 debug_assert!(
                                     matches!(
@@ -1178,6 +1178,17 @@ impl Grammar {
                                                 __data_stack.len()-1-#token_index_from_end
                                         ),
                                         Some(&#data_enum_typename::#variant_name(_))
+                                    )
+                                );
+                            });
+                        } else {
+                            debug_tag_check_stream.extend(quote! {
+                                debug_assert!(
+                                    matches!(
+                                            __data_stack.get(
+                                                __data_stack.len()-1-#token_index_from_end
+                                        ),
+                                        Some(&#data_enum_typename::#variant_name(_) | &#data_enum_typename::Empty)
                                     )
                                 );
                             });

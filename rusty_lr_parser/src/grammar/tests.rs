@@ -2670,3 +2670,118 @@ fn test_u8_grammar_emits_byte_to_class_lut_and_char_keeps_match() {
         "char grammar should keep range match in from_term"
     );
 }
+
+#[test]
+fn test_per_transition_terminal_shift_push_respects_observation_and_nooptim() {
+    use rusty_lr_core::TerminalSymbol;
+
+    let build = |input: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+        let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        grammar.optimize(100);
+        grammar.builder = grammar.create_builder().expect("Failed to create builder");
+        grammar.build_grammar();
+        grammar
+    };
+
+    let opt = build(quote! {
+        %tokentype u8;
+        %start Root;
+
+        Root(u8)
+            : b'k' x=b'a' { x }
+            | b'd' b'a' { 0 }
+            ;
+    });
+
+    let nooptim = build(quote! {
+        %nooptim;
+        %tokentype u8;
+        %start Root;
+
+        Root(u8)
+            : b'k' x=b'a' { x }
+            | b'd' b'a' { 0 }
+            ;
+    });
+
+    let find_a_class = |g: &Grammar| -> usize {
+        g.terminal_classes
+            .iter()
+            .enumerate()
+            .find(|(id, def)| {
+                *id != g.other_terminal_class_id
+                    && def
+                        .ranges
+                        .iter()
+                        .any(|&(s, e)| (b'a' as u32) >= s && (b'a' as u32) <= e)
+            })
+            .map(|(id, _)| id)
+            .expect("missing terminal class for b'a'")
+    };
+
+    let collect_a_pushes = |g: &Grammar| -> Vec<bool> {
+        let a_class = find_a_class(g);
+        let mut pushes = Vec::new();
+        for state in &g.states {
+            for (term, target) in &state.shift_goto_map_term {
+                if *term == TerminalSymbol::Terminal(a_class) {
+                    pushes.push(target.push);
+                }
+            }
+            if let Some(chain) = &state.chain {
+                for &(term, push) in &chain.steps {
+                    if term == TerminalSymbol::Terminal(a_class) {
+                        pushes.push(push);
+                    }
+                }
+            }
+        }
+        pushes
+    };
+
+    let opt_pushes = collect_a_pushes(&opt);
+    assert!(
+        opt_pushes.contains(&true) && opt_pushes.contains(&false),
+        "optimized grammar should push b'a' only on observed transition, got {:?}",
+        opt_pushes
+    );
+
+    let nooptim_pushes = collect_a_pushes(&nooptim);
+    assert!(
+        !nooptim_pushes.is_empty() && nooptim_pushes.iter().all(|&p| p),
+        "%nooptim should fall back to coarse terminal-class data_used push flags, got {:?}",
+        nooptim_pushes
+    );
+
+    // Emitted debug tag check must allow Data::Empty for unobserved b'a' while staying strict
+    // on the observed b'a'.
+    let emitted = opt.emit_compiletime().to_string();
+    assert!(
+        emitted.contains("| & Data :: Empty"),
+        "expected relaxed debug tag check for unobserved terminal token"
+    );
+
+    // Also verify LALR and GLR modes with structured pattern actions (`VecInit`/`VecPush`,
+    // `OptionSome`, `Tuple`) alongside unobserved occurrences of the same terminal class.
+    for extra_directive in [quote! { %lalr; }, quote! { %glr; }] {
+        let g = build(quote! {
+            #extra_directive
+            %tokentype u8;
+            %start Root;
+
+            Root(usize)
+                : b'v' xs=b'a'+ { xs.len() }
+                | b'o' opt=b'a'? { usize::from(opt.is_some()) }
+                | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize }
+                | b'd' b'a' { 0 }
+                ;
+        });
+        let pushes = collect_a_pushes(&g);
+        assert!(
+            pushes.contains(&true) && pushes.contains(&false),
+            "expected both observed (true) and unobserved (false) shifts for b'a', got {:?}",
+            pushes
+        );
+    }
+}
