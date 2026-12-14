@@ -177,9 +177,6 @@ struct ChainEntry<StateIndex> {
 
 #[derive(Debug, Clone)]
 struct ChainTable<TermClass, StateIndex> {
-    /// Maps each LR state index to `Some(chain_idx)` or `None`.
-    /// Left completely empty when no chains exist so non-chain grammars pay zero memory overhead.
-    state_to_chain: Vec<Option<u32>>,
     /// Per-chain metadata (`start` into `steps`, `len`, and `target` exit state).
     chains: Vec<ChainEntry<StateIndex>>,
     /// Flattened `(expected_term_class, push_data)` steps for all chains.
@@ -187,71 +184,53 @@ struct ChainTable<TermClass, StateIndex> {
 }
 
 impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
-    fn build(
-        state_count: usize,
-        chains_by_state: Vec<(usize, IntermediateChain<TermClass>)>,
-    ) -> Self
+    fn new() -> Self {
+        ChainTable {
+            chains: Vec::new(),
+            steps: Vec::new(),
+        }
+    }
+
+    fn push_chain(&mut self, state_idx: usize, chain: IntermediateChain<TermClass>) -> u32
     where
         TermClass: TerminalClass,
         StateIndex: Index,
     {
-        if chains_by_state.is_empty() {
-            return ChainTable {
-                state_to_chain: Vec::new(),
-                chains: Vec::new(),
-                steps: Vec::new(),
-            };
-        }
-
-        let mut state_to_chain = vec![None; state_count];
-        let mut chains = Vec::with_capacity(chains_by_state.len());
-        let total_steps: usize = chains_by_state.iter().map(|(_, c)| c.steps.len()).sum();
-        let mut steps = Vec::with_capacity(total_steps);
-
-        for (state_idx, chain) in chains_by_state {
-            debug_assert!(chain.steps.len() >= 2 && chain.steps.len() <= u16::MAX as usize);
-            // Chain states only match regular terminals (never `ERROR` or `EOF`) and have no
-            // reductions, so panic-mode unwinding (`ERROR`) can never stop inside a chain state.
-            debug_assert!(
-                chain.steps.iter().all(|(term, _)| {
-                    term.to_usize() != TermClass::ERROR.to_usize()
-                        && term.to_usize() != TermClass::EOF.to_usize()
-                }),
-                "chain state {} must not match ERROR or EOF",
-                state_idx
-            );
-            let chain_idx = u32::try_from(chains.len()).expect("chain count exceeds u32::MAX");
-            let start = u32::try_from(steps.len()).expect("chain step count exceeds u32::MAX");
-            let len = chain.steps.len() as u16;
-            state_to_chain[state_idx] = Some(chain_idx);
-            chains.push(ChainEntry {
-                start,
-                len,
-                target: StateIndex::from_usize_unchecked(chain.target),
-            });
-            steps.extend(chain.steps);
-        }
-
-        ChainTable {
-            state_to_chain,
-            chains,
-            steps,
-        }
+        debug_assert!(chain.steps.len() >= 2 && chain.steps.len() <= u16::MAX as usize);
+        // Chain states only match regular terminals (never `ERROR` or `EOF`) and have no
+        // reductions, so panic-mode unwinding (`ERROR`) can never stop inside a chain state.
+        debug_assert!(
+            chain.steps.iter().all(|(term, _)| {
+                term.to_usize() != TermClass::ERROR.to_usize()
+                    && term.to_usize() != TermClass::EOF.to_usize()
+            }),
+            "chain state {} must not match ERROR or EOF",
+            state_idx
+        );
+        let chain_idx = u32::try_from(self.chains.len()).expect("chain count exceeds u32::MAX");
+        let start = u32::try_from(self.steps.len()).expect("chain step count exceeds u32::MAX");
+        let len = u16::try_from(chain.steps.len()).expect("chain length exceeds u16::MAX");
+        self.chains.push(ChainEntry {
+            start,
+            len,
+            target: StateIndex::from_usize_unchecked(chain.target),
+        });
+        self.steps.extend(chain.steps);
+        chain_idx
     }
 
     #[inline]
-    fn is_chain_state(&self, state: usize) -> bool {
-        self.state_to_chain.get(state).is_some_and(Option::is_some)
-    }
-
-    #[inline]
-    fn chain_step(&self, state: usize, offset: usize) -> Option<ChainStep<TermClass, StateIndex>>
+    fn step(
+        &self,
+        state: usize,
+        chain_idx: usize,
+        offset: usize,
+    ) -> ChainStep<TermClass, StateIndex>
     where
         TermClass: Copy,
         StateIndex: Index,
     {
-        let chain_idx = (*self.state_to_chain.get(state)?)?;
-        let entry = self.chains[chain_idx as usize];
+        let entry = self.chains[chain_idx];
         debug_assert!(
             offset < entry.len as usize,
             "chain offset {} out of bounds for chain state {} (len {})",
@@ -266,11 +245,106 @@ impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
         } else {
             (StateIndex::from_usize_unchecked(state), (offset + 1) as u16)
         };
-        Some(ChainStep {
+        ChainStep {
             expected,
             target: ShiftTarget::new(target_state, push),
             next_offset,
-        })
+        }
+    }
+}
+
+/// Packed 8-byte per-state sparse row metadata.
+///
+/// Storing `offset` and `len` in a single 8-byte aligned struct replaces two separate `usize`
+/// loads (`offsets[state]` and `offsets[state + 1]`) with one aligned 8-byte load.
+///
+/// For terminal rows (`term_rows`), `Self::CHAIN_BIT` (`1 << 31`) in `len` marks a compressed
+/// linear terminal-shift chain state and stores `chain_idx` directly in `offset`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, align(8))]
+struct SparseRowMeta {
+    offset: u32,
+    len: u32,
+}
+
+impl SparseRowMeta {
+    /// High bit of `len` marking a compressed linear terminal-shift chain state in `term_rows`.
+    const CHAIN_BIT: u32 = 1 << 31;
+
+    #[inline]
+    fn row(offset: usize, len: usize) -> Self {
+        let offset = u32::try_from(offset).expect("sparse table offset exceeds u32::MAX");
+        let len = u32::try_from(len).expect("sparse row length exceeds u32::MAX");
+        assert!(
+            (len & Self::CHAIN_BIT) == 0,
+            "sparse row length {} collides with CHAIN_BIT",
+            len
+        );
+        SparseRowMeta { offset, len }
+    }
+
+    #[inline]
+    const fn chain(chain_idx: u32) -> Self {
+        SparseRowMeta {
+            offset: chain_idx,
+            len: Self::CHAIN_BIT,
+        }
+    }
+
+    #[inline]
+    const fn is_chain(self) -> bool {
+        (self.len & Self::CHAIN_BIT) != 0
+    }
+}
+
+/// Packed 8-byte per-state dense row metadata.
+///
+/// Storing `offset`, `min`, and `len` in a single 8-byte aligned struct lets hot-path lookups
+/// load all row bounds in one aligned 8-byte memory access.
+///
+/// For terminal rows (`term_rows`), `len == Self::CHAIN_TAG` (`u16::MAX`) marks a compressed
+/// linear terminal-shift chain state and stores `chain_idx` directly in `offset`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, align(8))]
+struct DenseRowMeta {
+    offset: u32,
+    min: u16,
+    len: u16,
+}
+
+impl DenseRowMeta {
+    /// Sentinel `len` marking a compressed linear terminal-shift chain state in `term_rows`.
+    ///
+    /// Normal dense rows always satisfy `len < u16::MAX` (emitted symbol indices are 15-bit
+    /// `< 32768`, so `max - min + 1 <= 32768 < u16::MAX`).
+    const CHAIN_TAG: u16 = u16::MAX;
+
+    #[inline]
+    fn row(offset: usize, min: usize, len: usize) -> Self {
+        let offset = u32::try_from(offset).expect("dense table offset exceeds u32::MAX");
+        let min = u16::try_from(min).expect("dense row min symbol index exceeds u16::MAX");
+        let len = u16::try_from(len).expect("dense row length exceeds u16::MAX");
+        assert!(
+            len < Self::CHAIN_TAG,
+            "dense row length {} collides with CHAIN_TAG ({})",
+            len,
+            Self::CHAIN_TAG
+        );
+        DenseRowMeta { offset, min, len }
+    }
+
+    #[inline]
+    const fn chain(chain_idx: u32) -> Self {
+        DenseRowMeta {
+            offset: chain_idx,
+            min: 0,
+            len: Self::CHAIN_TAG,
+        }
+    }
+
+    #[inline]
+    const fn is_chain(self) -> bool {
+        self.len == Self::CHAIN_TAG
     }
 }
 
@@ -748,8 +822,8 @@ impl<T: Index, const CAP: usize> ReduceRules for ArrayVec<T, CAP> {
 
 #[derive(Debug, Clone)]
 pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
-    /// Row boundaries into `term_actions`; row `s` is `term_offsets[s]..term_offsets[s + 1]`.
-    term_offsets: Vec<usize>,
+    /// Per-state row metadata into `term_actions` (or chain tag + `chain_idx` for chain states).
+    term_rows: Vec<SparseRowMeta>,
     /// Sorted `(terminal_class, action)` pairs for all states concatenated together.
     ///
     /// Sparse rows avoid allocating empty slots for terminal classes that never appear in a state.
@@ -757,8 +831,8 @@ pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     term_actions: Vec<(TermClass, TermAction<RuleContainer, StateIndex>)>,
     /// Deduplicated `(target, fold)` pairs referenced by [`TermAction::ShiftFold`].
     term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
-    /// Row boundaries into `nonterm_goto`.
-    nonterm_offsets: Vec<usize>,
+    /// Per-state row metadata into `nonterm_goto`.
+    nonterm_rows: Vec<SparseRowMeta>,
     /// Sorted `(nonterminal, compact_goto)` pairs for all states concatenated together.
     nonterm_goto: Vec<(NonTerm, CompactGoto<StateIndex>)>,
     /// Deduplicated fold actions referenced inline by [`CompactGoto`] tags `3..=253`.
@@ -782,98 +856,109 @@ where
 {
     fn from(intermediate: IntermediateTables<TermClass, NonTerm>) -> Self {
         let state_count = intermediate.state_rows.len();
-        let mut term_offsets = Vec::with_capacity(state_count + 1);
+        let mut term_rows = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
         let mut term_fold_targets = Vec::new();
         let mut term_fold_map = HashMap::new();
-        let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
+        let mut nonterm_rows = Vec::with_capacity(state_count);
         let mut nonterm_goto = Vec::new();
         let mut nonterm_fold_pool = Vec::new();
         let mut nonterm_fold_map = HashMap::new();
         let mut overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)> = Vec::new();
-        let mut chains_by_state = Vec::new();
-
-        term_offsets.push(0);
-        nonterm_offsets.push(0);
+        let mut chains = ChainTable::new();
 
         for (state_idx, state) in intermediate.state_rows.into_iter().enumerate() {
             if let Some(chain) = state.chain {
-                debug_assert!(state.shift_goto_map_term.is_empty());
-                debug_assert!(state.shift_goto_map_nonterm.is_empty());
-                debug_assert!(state.reduce_map.is_empty());
-                chains_by_state.push((state_idx, chain));
-            }
-            // Merge the separately serialized shift and reduce maps into one sorted action row.
-            // The generated source stays compact, while the runtime table answers the hot-path
-            // terminal lookup with a single probe.
-            let mut shifts = state.shift_goto_map_term.into_iter().peekable();
-            let mut reduces = state.reduce_map.into_iter().peekable();
-            let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
+                assert!(
+                    state.shift_goto_map_term.is_empty()
+                        && state.shift_goto_map_nonterm.is_empty()
+                        && state.reduce_map.is_empty(),
+                    "chain state {} must have empty terminal/nonterminal actions",
+                    state_idx
+                );
+                let chain_idx = chains.push_chain(state_idx, chain);
+                term_rows.push(SparseRowMeta::chain(chain_idx));
+            } else {
+                // Merge the separately serialized shift and reduce maps into one sorted action row.
+                // The generated source stays compact, while the runtime table answers the hot-path
+                // terminal lookup with a single probe.
+                let term_base = term_actions.len();
+                let mut shifts = state.shift_goto_map_term.into_iter().peekable();
+                let mut reduces = state.reduce_map.into_iter().peekable();
+                let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
 
-            while shifts.peek().is_some() || reduces.peek().is_some() {
-                match (shifts.peek(), reduces.peek()) {
-                    (Some((shift_term, _)), Some((reduce_term, _))) => {
-                        use std::cmp::Ordering;
-                        match shift_term.cmp(reduce_term) {
-                            Ordering::Less => {
-                                let (term, shift) = shifts.next().unwrap();
-                                let action = encode_term_shift(
-                                    shift,
-                                    &mut term_fold_targets,
-                                    &mut term_fold_map,
-                                );
-                                term_actions.push((term, action));
-                            }
-                            Ordering::Equal => {
-                                let (term, shift) = shifts.next().unwrap();
-                                assert_eq!(
-                                    shift.fold,
-                                    FoldAction::None,
-                                    "folded shift cannot be combined with a reduce conflict"
-                                );
-                                let (_, rules) = reduces.next().unwrap();
-                                while shift_firsts.peek().is_some_and(|t| t < &term) {
-                                    shift_firsts.next();
+                while shifts.peek().is_some() || reduces.peek().is_some() {
+                    match (shifts.peek(), reduces.peek()) {
+                        (Some((shift_term, _)), Some((reduce_term, _))) => {
+                            use std::cmp::Ordering;
+                            match shift_term.cmp(reduce_term) {
+                                Ordering::Less => {
+                                    let (term, shift) = shifts.next().unwrap();
+                                    let action = encode_term_shift(
+                                        shift,
+                                        &mut term_fold_targets,
+                                        &mut term_fold_map,
+                                    );
+                                    term_actions.push((term, action));
                                 }
-                                let action = if shift_firsts.peek() == Some(&term) {
-                                    shift_firsts.next();
-                                    TermAction::ShiftThenReduce(
-                                        shift.compact_target(),
-                                        RuleContainer::from_set(rules),
-                                    )
-                                } else {
-                                    TermAction::ReduceThenShift(
-                                        shift.compact_target(),
-                                        RuleContainer::from_set(rules),
-                                    )
-                                };
-                                term_actions.push((term, action));
-                            }
-                            Ordering::Greater => {
-                                let (term, rules) = reduces.next().unwrap();
-                                term_actions.push((
-                                    term,
-                                    TermAction::Reduce(RuleContainer::from_set(rules)),
-                                ));
+                                Ordering::Equal => {
+                                    let (term, shift) = shifts.next().unwrap();
+                                    assert_eq!(
+                                        shift.fold,
+                                        FoldAction::None,
+                                        "folded shift cannot be combined with a reduce conflict"
+                                    );
+                                    let (_, rules) = reduces.next().unwrap();
+                                    while shift_firsts.peek().is_some_and(|t| t < &term) {
+                                        shift_firsts.next();
+                                    }
+                                    let action = if shift_firsts.peek() == Some(&term) {
+                                        shift_firsts.next();
+                                        TermAction::ShiftThenReduce(
+                                            shift.compact_target(),
+                                            RuleContainer::from_set(rules),
+                                        )
+                                    } else {
+                                        TermAction::ReduceThenShift(
+                                            shift.compact_target(),
+                                            RuleContainer::from_set(rules),
+                                        )
+                                    };
+                                    term_actions.push((term, action));
+                                }
+                                Ordering::Greater => {
+                                    let (term, rules) = reduces.next().unwrap();
+                                    term_actions.push((
+                                        term,
+                                        TermAction::Reduce(RuleContainer::from_set(rules)),
+                                    ));
+                                }
                             }
                         }
+                        (Some(_), None) => {
+                            let (term, shift) = shifts.next().unwrap();
+                            let action = encode_term_shift(
+                                shift,
+                                &mut term_fold_targets,
+                                &mut term_fold_map,
+                            );
+                            term_actions.push((term, action));
+                        }
+                        (None, Some(_)) => {
+                            let (term, rules) = reduces.next().unwrap();
+                            term_actions
+                                .push((term, TermAction::Reduce(RuleContainer::from_set(rules))));
+                        }
+                        (None, None) => unreachable!(),
                     }
-                    (Some(_), None) => {
-                        let (term, shift) = shifts.next().unwrap();
-                        let action =
-                            encode_term_shift(shift, &mut term_fold_targets, &mut term_fold_map);
-                        term_actions.push((term, action));
-                    }
-                    (None, Some(_)) => {
-                        let (term, rules) = reduces.next().unwrap();
-                        term_actions
-                            .push((term, TermAction::Reduce(RuleContainer::from_set(rules))));
-                    }
-                    (None, None) => unreachable!(),
                 }
+                term_rows.push(SparseRowMeta::row(
+                    term_base,
+                    term_actions.len() - term_base,
+                ));
             }
-            term_offsets.push(term_actions.len());
 
+            let nonterm_base = nonterm_goto.len();
             nonterm_goto.extend(state.shift_goto_map_nonterm.into_iter().map(
                 |(nonterm, target)| {
                     (
@@ -889,7 +974,10 @@ where
                     )
                 },
             ));
-            nonterm_offsets.push(nonterm_goto.len());
+            nonterm_rows.push(SparseRowMeta::row(
+                nonterm_base,
+                nonterm_goto.len() - nonterm_base,
+            ));
         }
 
         if !overflow_nonterm_folds.is_empty() {
@@ -901,15 +989,15 @@ where
         }
 
         SparseFlatTables {
-            term_offsets,
+            term_rows,
             term_actions,
             term_fold_targets,
-            nonterm_offsets,
+            nonterm_rows,
             nonterm_goto,
             nonterm_fold_pool,
             overflow_nonterm_folds,
             rules: intermediate.rules,
-            chains: ChainTable::build(state_count, chains_by_state),
+            chains,
         }
     }
 }
@@ -933,7 +1021,12 @@ where
         state: usize,
         class: Self::TermClass,
     ) -> Option<TermActionRef<'_, Self::ReduceRules, Self::StateIndex>> {
-        let row = &self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]];
+        let meta = self.term_rows[state];
+        if meta.is_chain() {
+            return None;
+        }
+        let start = meta.offset as usize;
+        let row = &self.term_actions[start..start + meta.len as usize];
         if row.len() <= 8 {
             row.iter()
                 .find(|(term, _)| *term == class)
@@ -951,7 +1044,9 @@ where
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<ShiftTarget<Self::StateIndex>> {
-        let row = &self.nonterm_goto[self.nonterm_offsets[state]..self.nonterm_offsets[state + 1]];
+        let meta = self.nonterm_rows[state];
+        let start = meta.offset as usize;
+        let row = &self.nonterm_goto[start..start + meta.len as usize];
         let goto = if row.len() <= 8 {
             row.iter()
                 .find(|(key, _)| *key == nonterm)
@@ -970,7 +1065,9 @@ where
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
-        let row = &self.nonterm_goto[self.nonterm_offsets[state]..self.nonterm_offsets[state + 1]];
+        let meta = self.nonterm_rows[state];
+        let start = meta.offset as usize;
+        let row = &self.nonterm_goto[start..start + meta.len as usize];
         let goto = if row.len() <= 8 {
             row.iter()
                 .find(|(key, _)| *key == nonterm)
@@ -990,10 +1087,10 @@ where
         })
     }
 
+    #[inline]
     fn is_accept(&self, state: usize) -> bool {
-        self.term_offsets[state] == self.term_offsets[state + 1]
-            && self.nonterm_offsets[state] == self.nonterm_offsets[state + 1]
-            && !self.chains.is_chain_state(state)
+        // Chain states encode `len == SparseRowMeta::CHAIN_BIT != 0`, so they are never accept states.
+        self.term_rows[state].len == 0 && self.nonterm_rows[state].len == 0
     }
 
     #[inline]
@@ -1002,35 +1099,52 @@ where
         state: usize,
         offset: usize,
     ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
-        self.chains.chain_step(state, offset)
+        let meta = self.term_rows[state];
+        if !meta.is_chain() {
+            return None;
+        }
+        Some(self.chains.step(state, meta.offset as usize, offset))
     }
 
     #[inline]
     fn is_chain_state(&self, state: usize) -> bool {
-        self.chains.is_chain_state(state)
+        self.term_rows[state].is_chain()
     }
 
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
-        self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
-            .iter()
-            .filter_map(|(term, action)| match action {
-                TermAction::Shift(_)
-                | TermAction::ShiftFold(_)
-                | TermAction::ReduceThenShift(_, _)
-                | TermAction::ShiftThenReduce(_, _) => Some(*term),
-                TermAction::Reduce(_) => None,
-            })
+        let meta = self.term_rows[state];
+        let row = if meta.is_chain() {
+            &[]
+        } else {
+            let start = meta.offset as usize;
+            &self.term_actions[start..start + meta.len as usize]
+        };
+        row.iter().filter_map(|(term, action)| match action {
+            TermAction::Shift(_)
+            | TermAction::ShiftFold(_)
+            | TermAction::ReduceThenShift(_, _)
+            | TermAction::ShiftThenReduce(_, _) => Some(*term),
+            TermAction::Reduce(_) => None,
+        })
     }
 
     fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_ {
-        self.nonterm_goto[self.nonterm_offsets[state]..self.nonterm_offsets[state + 1]]
+        let meta = self.nonterm_rows[state];
+        let start = meta.offset as usize;
+        self.nonterm_goto[start..start + meta.len as usize]
             .iter()
             .map(|(nonterm, _)| *nonterm)
     }
 
     fn expected_reduce_rule(&self, state: usize) -> impl Iterator<Item = impl Index> + '_ {
-        self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
-            .iter()
+        let meta = self.term_rows[state];
+        let row = if meta.is_chain() {
+            &[]
+        } else {
+            let start = meta.offset as usize;
+            &self.term_actions[start..start + meta.len as usize]
+        };
+        row.iter()
             .filter_map(|(_, action)| match action {
                 TermAction::Reduce(rules)
                 | TermAction::ReduceThenShift(_, rules)
@@ -1045,7 +1159,7 @@ where
     }
 
     fn state_count(&self) -> usize {
-        self.term_offsets.len() - 1
+        self.term_rows.len()
     }
 
     fn rule_count(&self) -> usize {
@@ -1055,10 +1169,8 @@ where
 
 #[derive(Debug, Clone)]
 pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
-    /// Row boundaries into `term_actions`.
-    term_offsets: Vec<usize>,
-    /// Minimum terminal-class index represented by each dense terminal row.
-    term_mins: Vec<usize>,
+    /// Per-state dense terminal row metadata (`offset`, `min`, `len`), or chain tag + `chain_idx`.
+    term_rows: Vec<DenseRowMeta>,
     /// Dense terminal action slots for all rows concatenated together.
     ///
     /// Each row only spans its own `min..=max` terminal range, preserving the existing auto-layout
@@ -1070,10 +1182,8 @@ pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     term_keys_offsets: Vec<usize>,
     /// Terminal classes that have a shift side in each row.
     term_keys: Vec<TermClass>,
-    /// Row boundaries into `nonterm_goto`.
-    nonterm_offsets: Vec<usize>,
-    /// Minimum nonterminal index represented by each dense goto row.
-    nonterm_mins: Vec<usize>,
+    /// Per-state dense nonterminal goto row metadata (`offset`, `min`, `len`).
+    nonterm_rows: Vec<DenseRowMeta>,
     /// Dense nonterminal goto slots for all rows concatenated together.
     nonterm_goto: Vec<Option<CompactGoto<StateIndex>>>,
     /// Deduplicated fold actions referenced inline by [`CompactGoto`] tags `3..=253`.
@@ -1101,133 +1211,135 @@ where
 {
     fn from(intermediate: IntermediateTables<TermClass, NonTerm>) -> Self {
         let state_count = intermediate.state_rows.len();
-        let mut term_offsets = Vec::with_capacity(state_count + 1);
-        let mut term_mins = Vec::with_capacity(state_count);
+        let mut term_rows = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
         let mut term_fold_targets = Vec::new();
         let mut term_fold_map = HashMap::new();
         let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut term_keys = Vec::new();
 
-        let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
-        let mut nonterm_mins = Vec::with_capacity(state_count);
+        let mut nonterm_rows = Vec::with_capacity(state_count);
         let mut nonterm_goto = Vec::new();
         let mut nonterm_fold_pool = Vec::new();
         let mut nonterm_fold_map = HashMap::new();
         let mut overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)> = Vec::new();
         let mut nonterm_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_keys = Vec::new();
-        let mut chains_by_state = Vec::new();
+        let mut chains = ChainTable::new();
 
-        term_offsets.push(0);
         term_keys_offsets.push(0);
-        nonterm_offsets.push(0);
         nonterm_keys_offsets.push(0);
 
         for (state_idx, state) in intermediate.state_rows.into_iter().enumerate() {
             if let Some(chain) = state.chain {
-                debug_assert!(state.shift_goto_map_term.is_empty());
-                debug_assert!(state.shift_goto_map_nonterm.is_empty());
-                debug_assert!(state.reduce_map.is_empty());
-                chains_by_state.push((state_idx, chain));
-            }
-            // Build a per-row dense terminal span, then append it to the shared backing vector.
-            // This keeps direct indexing inside a row without paying for a full
-            // `states * terminal_classes` matrix.
-            let term_min = state
-                .shift_goto_map_term
-                .first()
-                .map(|(term, _)| term.to_usize())
-                .into_iter()
-                .chain(state.reduce_map.first().map(|(term, _)| term.to_usize()))
-                .min();
-            let term_max = state
-                .shift_goto_map_term
-                .last()
-                .map(|(term, _)| term.to_usize())
-                .into_iter()
-                .chain(state.reduce_map.last().map(|(term, _)| term.to_usize()))
-                .max();
-            let term_min = term_min.unwrap_or(0);
-            let term_len = term_max.map(|max| max - term_min + 1).unwrap_or(0);
-            let term_base = term_actions.len();
-            term_mins.push(term_min);
-            term_actions.resize_with(term_base + term_len, || None);
+                assert!(
+                    state.shift_goto_map_term.is_empty()
+                        && state.shift_goto_map_nonterm.is_empty()
+                        && state.reduce_map.is_empty(),
+                    "chain state {} must have empty terminal/nonterminal actions",
+                    state_idx
+                );
+                let chain_idx = chains.push_chain(state_idx, chain);
+                term_rows.push(DenseRowMeta::chain(chain_idx));
+                term_keys_offsets.push(term_keys.len());
+            } else {
+                // Build a per-row dense terminal span, then append it to the shared backing vector.
+                // This keeps direct indexing inside a row without paying for a full
+                // `states * terminal_classes` matrix.
+                let term_min = state
+                    .shift_goto_map_term
+                    .first()
+                    .map(|(term, _)| term.to_usize())
+                    .into_iter()
+                    .chain(state.reduce_map.first().map(|(term, _)| term.to_usize()))
+                    .min();
+                let term_max = state
+                    .shift_goto_map_term
+                    .last()
+                    .map(|(term, _)| term.to_usize())
+                    .into_iter()
+                    .chain(state.reduce_map.last().map(|(term, _)| term.to_usize()))
+                    .max();
+                let term_min = term_min.unwrap_or(0);
+                let term_len = term_max.map(|max| max - term_min + 1).unwrap_or(0);
+                let term_base = term_actions.len();
+                term_rows.push(DenseRowMeta::row(term_base, term_min, term_len));
+                term_actions.resize_with(term_base + term_len, || None);
 
-            let mut shifts = state.shift_goto_map_term.into_iter().peekable();
-            let mut reduces = state.reduce_map.into_iter().peekable();
-            let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
-            while shifts.peek().is_some() || reduces.peek().is_some() {
-                match (shifts.peek(), reduces.peek()) {
-                    (Some((shift_term, _)), Some((reduce_term, _))) => {
-                        use std::cmp::Ordering;
-                        match shift_term.cmp(reduce_term) {
-                            Ordering::Less => {
-                                let (term, shift) = shifts.next().unwrap();
-                                let idx = term_base + term.to_usize() - term_min;
-                                term_actions[idx] = Some(encode_term_shift(
-                                    shift,
-                                    &mut term_fold_targets,
-                                    &mut term_fold_map,
-                                ));
-                                term_keys.push(term);
-                            }
-                            Ordering::Equal => {
-                                let (term, shift) = shifts.next().unwrap();
-                                assert_eq!(
-                                    shift.fold,
-                                    FoldAction::None,
-                                    "folded shift cannot be combined with a reduce conflict"
-                                );
-                                let (_, rules) = reduces.next().unwrap();
-                                let idx = term_base + term.to_usize() - term_min;
-                                while shift_firsts.peek().is_some_and(|t| t < &term) {
-                                    shift_firsts.next();
+                let mut shifts = state.shift_goto_map_term.into_iter().peekable();
+                let mut reduces = state.reduce_map.into_iter().peekable();
+                let mut shift_firsts = state.shift_first_terms.into_iter().peekable();
+                while shifts.peek().is_some() || reduces.peek().is_some() {
+                    match (shifts.peek(), reduces.peek()) {
+                        (Some((shift_term, _)), Some((reduce_term, _))) => {
+                            use std::cmp::Ordering;
+                            match shift_term.cmp(reduce_term) {
+                                Ordering::Less => {
+                                    let (term, shift) = shifts.next().unwrap();
+                                    let idx = term_base + term.to_usize() - term_min;
+                                    term_actions[idx] = Some(encode_term_shift(
+                                        shift,
+                                        &mut term_fold_targets,
+                                        &mut term_fold_map,
+                                    ));
+                                    term_keys.push(term);
                                 }
-                                let action = if shift_firsts.peek() == Some(&term) {
-                                    shift_firsts.next();
-                                    TermAction::ShiftThenReduce(
-                                        shift.compact_target(),
-                                        RuleContainer::from_set(rules),
-                                    )
-                                } else {
-                                    TermAction::ReduceThenShift(
-                                        shift.compact_target(),
-                                        RuleContainer::from_set(rules),
-                                    )
-                                };
-                                term_actions[idx] = Some(action);
-                                term_keys.push(term);
-                            }
-                            Ordering::Greater => {
-                                let (term, rules) = reduces.next().unwrap();
-                                let idx = term_base + term.to_usize() - term_min;
-                                term_actions[idx] =
-                                    Some(TermAction::Reduce(RuleContainer::from_set(rules)));
+                                Ordering::Equal => {
+                                    let (term, shift) = shifts.next().unwrap();
+                                    assert_eq!(
+                                        shift.fold,
+                                        FoldAction::None,
+                                        "folded shift cannot be combined with a reduce conflict"
+                                    );
+                                    let (_, rules) = reduces.next().unwrap();
+                                    let idx = term_base + term.to_usize() - term_min;
+                                    while shift_firsts.peek().is_some_and(|t| t < &term) {
+                                        shift_firsts.next();
+                                    }
+                                    let action = if shift_firsts.peek() == Some(&term) {
+                                        shift_firsts.next();
+                                        TermAction::ShiftThenReduce(
+                                            shift.compact_target(),
+                                            RuleContainer::from_set(rules),
+                                        )
+                                    } else {
+                                        TermAction::ReduceThenShift(
+                                            shift.compact_target(),
+                                            RuleContainer::from_set(rules),
+                                        )
+                                    };
+                                    term_actions[idx] = Some(action);
+                                    term_keys.push(term);
+                                }
+                                Ordering::Greater => {
+                                    let (term, rules) = reduces.next().unwrap();
+                                    let idx = term_base + term.to_usize() - term_min;
+                                    term_actions[idx] =
+                                        Some(TermAction::Reduce(RuleContainer::from_set(rules)));
+                                }
                             }
                         }
+                        (Some(_), None) => {
+                            let (term, shift) = shifts.next().unwrap();
+                            let idx = term_base + term.to_usize() - term_min;
+                            term_actions[idx] = Some(encode_term_shift(
+                                shift,
+                                &mut term_fold_targets,
+                                &mut term_fold_map,
+                            ));
+                            term_keys.push(term);
+                        }
+                        (None, Some(_)) => {
+                            let (term, rules) = reduces.next().unwrap();
+                            let idx = term_base + term.to_usize() - term_min;
+                            term_actions[idx] =
+                                Some(TermAction::Reduce(RuleContainer::from_set(rules)));
+                        }
+                        (None, None) => unreachable!(),
                     }
-                    (Some(_), None) => {
-                        let (term, shift) = shifts.next().unwrap();
-                        let idx = term_base + term.to_usize() - term_min;
-                        term_actions[idx] = Some(encode_term_shift(
-                            shift,
-                            &mut term_fold_targets,
-                            &mut term_fold_map,
-                        ));
-                        term_keys.push(term);
-                    }
-                    (None, Some(_)) => {
-                        let (term, rules) = reduces.next().unwrap();
-                        let idx = term_base + term.to_usize() - term_min;
-                        term_actions[idx] =
-                            Some(TermAction::Reduce(RuleContainer::from_set(rules)));
-                    }
-                    (None, None) => unreachable!(),
                 }
+                term_keys_offsets.push(term_keys.len());
             }
-            term_offsets.push(term_actions.len());
-            term_keys_offsets.push(term_keys.len());
 
             let nonterm_min = state
                 .shift_goto_map_nonterm
@@ -1240,7 +1352,7 @@ where
                 .map(|(nonterm, _)| nonterm.to_usize() - nonterm_min + 1)
                 .unwrap_or(0);
             let nonterm_base = nonterm_goto.len();
-            nonterm_mins.push(nonterm_min);
+            nonterm_rows.push(DenseRowMeta::row(nonterm_base, nonterm_min, nonterm_len));
             nonterm_goto.resize_with(nonterm_base + nonterm_len, || None);
             for (nonterm, target) in state.shift_goto_map_nonterm {
                 let idx = nonterm_base + nonterm.to_usize() - nonterm_min;
@@ -1254,7 +1366,6 @@ where
                 ));
                 nonterm_keys.push(nonterm);
             }
-            nonterm_offsets.push(nonterm_goto.len());
             nonterm_keys_offsets.push(nonterm_keys.len());
         }
 
@@ -1267,21 +1378,19 @@ where
         }
 
         DenseFlatTables {
-            term_offsets,
-            term_mins,
+            term_rows,
             term_actions,
             term_fold_targets,
             term_keys_offsets,
             term_keys,
-            nonterm_offsets,
-            nonterm_mins,
+            nonterm_rows,
             nonterm_goto,
             nonterm_fold_pool,
             overflow_nonterm_folds,
             nonterm_keys_offsets,
             nonterm_keys,
             rules: intermediate.rules,
-            chains: ChainTable::build(state_count, chains_by_state),
+            chains,
         }
     }
 }
@@ -1305,12 +1414,15 @@ where
         state: usize,
         class: Self::TermClass,
     ) -> Option<TermActionRef<'_, Self::ReduceRules, Self::StateIndex>> {
-        let idx = class.to_usize().wrapping_sub(self.term_mins[state]);
-        let row_len = self.term_offsets[state + 1] - self.term_offsets[state];
-        if idx >= row_len {
+        let meta = self.term_rows[state];
+        if meta.is_chain() {
             return None;
         }
-        self.term_actions[self.term_offsets[state] + idx]
+        let idx = class.to_usize().wrapping_sub(meta.min as usize);
+        if idx >= meta.len as usize {
+            return None;
+        }
+        self.term_actions[meta.offset as usize + idx]
             .as_ref()
             .map(|action| action.as_ref(&self.term_fold_targets))
     }
@@ -1321,12 +1433,12 @@ where
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<ShiftTarget<Self::StateIndex>> {
-        let idx = nonterm.to_usize().wrapping_sub(self.nonterm_mins[state]);
-        let row_len = self.nonterm_offsets[state + 1] - self.nonterm_offsets[state];
-        if idx >= row_len {
+        let meta = self.nonterm_rows[state];
+        let idx = nonterm.to_usize().wrapping_sub(meta.min as usize);
+        if idx >= meta.len as usize {
             return None;
         }
-        self.nonterm_goto[self.nonterm_offsets[state] + idx].map(CompactGoto::to_shift_target)
+        self.nonterm_goto[meta.offset as usize + idx].map(CompactGoto::to_shift_target)
     }
 
     #[inline]
@@ -1335,12 +1447,12 @@ where
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
-        let idx = nonterm.to_usize().wrapping_sub(self.nonterm_mins[state]);
-        let row_len = self.nonterm_offsets[state + 1] - self.nonterm_offsets[state];
-        if idx >= row_len {
+        let meta = self.nonterm_rows[state];
+        let idx = nonterm.to_usize().wrapping_sub(meta.min as usize);
+        if idx >= meta.len as usize {
             return None;
         }
-        self.nonterm_goto[self.nonterm_offsets[state] + idx].map(|g| {
+        self.nonterm_goto[meta.offset as usize + idx].map(|g| {
             g.decode_with_fold(
                 state,
                 nonterm,
@@ -1350,10 +1462,10 @@ where
         })
     }
 
+    #[inline]
     fn is_accept(&self, state: usize) -> bool {
-        self.term_offsets[state] == self.term_offsets[state + 1]
-            && self.nonterm_offsets[state] == self.nonterm_offsets[state + 1]
-            && !self.chains.is_chain_state(state)
+        // Chain states encode `len == DenseRowMeta::CHAIN_TAG != 0`, so they are never accept states.
+        self.term_rows[state].len == 0 && self.nonterm_rows[state].len == 0
     }
 
     #[inline]
@@ -1362,12 +1474,16 @@ where
         state: usize,
         offset: usize,
     ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
-        self.chains.chain_step(state, offset)
+        let meta = self.term_rows[state];
+        if !meta.is_chain() {
+            return None;
+        }
+        Some(self.chains.step(state, meta.offset as usize, offset))
     }
 
     #[inline]
     fn is_chain_state(&self, state: usize) -> bool {
-        self.chains.is_chain_state(state)
+        self.term_rows[state].is_chain()
     }
 
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
@@ -1383,8 +1499,14 @@ where
     }
 
     fn expected_reduce_rule(&self, state: usize) -> impl Iterator<Item = impl Index> + '_ {
-        self.term_actions[self.term_offsets[state]..self.term_offsets[state + 1]]
-            .iter()
+        let meta = self.term_rows[state];
+        let row = if meta.is_chain() {
+            &[]
+        } else {
+            let start = meta.offset as usize;
+            &self.term_actions[start..start + meta.len as usize]
+        };
+        row.iter()
             .filter_map(|action| match action.as_ref()? {
                 TermAction::Reduce(rules)
                 | TermAction::ReduceThenShift(_, rules)
@@ -1399,7 +1521,7 @@ where
     }
 
     fn state_count(&self) -> usize {
-        self.term_offsets.len() - 1
+        self.term_rows.len()
     }
 
     fn rule_count(&self) -> usize {
@@ -1520,6 +1642,46 @@ mod tests {
         assert_eq!(std::mem::size_of::<Option<CompactGoto<u8>>>(), 2);
         assert_eq!(std::mem::size_of::<TermAction<u8, u8>>(), 4);
         assert_eq!(std::mem::size_of::<Option<TermAction<u8, u8>>>(), 4);
+        assert_eq!(std::mem::size_of::<DenseRowMeta>(), 8);
+        assert_eq!(std::mem::align_of::<DenseRowMeta>(), 8);
+        assert_eq!(std::mem::size_of::<SparseRowMeta>(), 8);
+        assert_eq!(std::mem::align_of::<SparseRowMeta>(), 8);
+    }
+
+    #[test]
+    fn row_meta_bounds_and_chain_tagging() {
+        let dense_max_15bit = DenseRowMeta::row(1234, 0, 32768);
+        assert!(!dense_max_15bit.is_chain());
+        assert_eq!(dense_max_15bit.offset, 1234);
+        assert_eq!(dense_max_15bit.min, 0);
+        assert_eq!(dense_max_15bit.len, 32768);
+
+        let dense_chain = DenseRowMeta::chain(42);
+        assert!(dense_chain.is_chain());
+        assert_eq!(dense_chain.offset, 42);
+        assert_ne!(dense_chain.len, 0);
+
+        let sparse_row = SparseRowMeta::row(99, 512);
+        assert!(!sparse_row.is_chain());
+        assert_eq!(sparse_row.offset, 99);
+        assert_eq!(sparse_row.len, 512);
+
+        let sparse_chain = SparseRowMeta::chain(7);
+        assert!(sparse_chain.is_chain());
+        assert_eq!(sparse_chain.offset, 7);
+        assert_ne!(sparse_chain.len, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "CHAIN_TAG")]
+    fn dense_row_meta_rejects_chain_tag_len() {
+        let _ = DenseRowMeta::row(0, 0, DenseRowMeta::CHAIN_TAG as usize);
+    }
+
+    #[test]
+    #[should_panic(expected = "CHAIN_BIT")]
+    fn sparse_row_meta_rejects_chain_bit_len() {
+        let _ = SparseRowMeta::row(0, SparseRowMeta::CHAIN_BIT as usize);
     }
 
     #[test]
@@ -1598,9 +1760,19 @@ mod tests {
             assert!(!t.is_accept(0));
             assert!(t.chain_step(0, 0).is_none());
 
-            // Chain state must never report is_accept == true despite empty action/goto rows.
+            // Chain state must never report is_accept == true despite empty action/goto rows,
+            // and direct terminal/expected queries must safely report empty rather than misread
+            // the chain tag as a row slice length.
             assert!(t.is_chain_state(1));
             assert!(!t.is_accept(1));
+            assert!(t.term_action(1, T::A).is_none());
+            assert!(t.term_action(1, T::B).is_none());
+            assert!(t.shift_goto_class(1, T::A).is_none());
+            assert!(t.reduce(1, T::A).is_none());
+            assert_eq!(t.expected_shift_term(1).count(), 0);
+            assert_eq!(t.expected_shift_nonterm(1).count(), 0);
+            assert_eq!(t.expected_reduce_rule(1).count(), 0);
+            assert_eq!(t.state_count(), 3);
             assert_eq!(
                 t.chain_step(1, 0),
                 Some(ChainStep {
