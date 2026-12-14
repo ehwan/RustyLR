@@ -2,6 +2,9 @@
 //!
 //! This module is the public home for parser table layouts used by generated parsers.
 
+use std::collections::HashMap;
+use std::num::NonZeroU8;
+
 use crate::parser::nonterminal::NonTerminal;
 use crate::parser::state::IntermediateChain;
 use crate::parser::state::IntermediateState;
@@ -66,7 +69,79 @@ impl Index for u32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Compile-time folded reduce action attached to an incoming shift or goto transition
+/// in deterministic optimized parsers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FoldAction {
+    None,
+    /// Length-1 pure pattern fold (`VecInit`, `OptionSome`):
+    /// Push `target.state`, transform incoming data via `Data::fold_init`, merge 1 location,
+    /// and wrap 1 tree node.
+    Init {
+        rule: u16,
+    },
+    /// Left-recursive valued loop (`VecPush`):
+    /// Pop `pop_extra` states/data/locs/trees, keep top state as `target.state` (0 state push),
+    /// append incoming data in-place into top `Vec` via `Data::fold_append`, merge `2 + pop_extra`
+    /// locations, and wrap `2 + pop_extra` tree nodes.
+    AppendLoop {
+        rule: u16,
+        pop_extra: u8,
+    },
+    /// Left-recursive valueless loop (`None` action with `ruletype == None`):
+    /// Pop `pop_extra` states/data/locs/trees, keep top state as `target.state`,
+    /// keep top `Empty` on `data_stack`, merge `2 + pop_extra` locations, and wrap `2 + pop_extra`
+    /// tree nodes.
+    AppendEmptyLoop {
+        rule: u16,
+        pop_extra: u8,
+    },
+}
+
+impl FoldAction {
+    /// Returns the rule index carried by this fold action, if any.
+    #[inline]
+    pub const fn rule(self) -> Option<u16> {
+        match self {
+            FoldAction::None => None,
+            FoldAction::Init { rule }
+            | FoldAction::AppendLoop { rule, .. }
+            | FoldAction::AppendEmptyLoop { rule, .. } => Some(rule),
+        }
+    }
+
+    /// Encodes this fold action into a compact `u32` for serialized parser tables.
+    #[inline]
+    pub const fn to_packed(self) -> u32 {
+        match self {
+            FoldAction::None => 0,
+            FoldAction::Init { rule } => (1 << 24) | (rule as u32),
+            FoldAction::AppendLoop { rule, pop_extra } => {
+                (2 << 24) | ((pop_extra as u32) << 16) | (rule as u32)
+            }
+            FoldAction::AppendEmptyLoop { rule, pop_extra } => {
+                (3 << 24) | ((pop_extra as u32) << 16) | (rule as u32)
+            }
+        }
+    }
+
+    /// Decodes a `u32` produced by [`FoldAction::to_packed`].
+    #[inline]
+    pub const fn from_packed(packed: u32) -> Self {
+        let kind = packed >> 24;
+        let pop_extra = ((packed >> 16) & 0xff) as u8;
+        let rule = (packed & 0xffff) as u16;
+        match kind {
+            0 => FoldAction::None,
+            1 => FoldAction::Init { rule },
+            2 => FoldAction::AppendLoop { rule, pop_extra },
+            3 => FoldAction::AppendEmptyLoop { rule, pop_extra },
+            _ => panic!("invalid packed FoldAction tag"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShiftTarget<StateIndex> {
     pub state: StateIndex,
     /// true if the data should be pushed, false if data should not be pushed (so `Empty` tag will be pushed)
@@ -192,18 +267,216 @@ impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
 
 impl<StateIndex> ShiftTarget<StateIndex> {
     #[inline]
-    pub fn new(state: StateIndex, push: bool) -> Self {
+    pub const fn new(state: StateIndex, push: bool) -> Self {
         ShiftTarget { state, push }
     }
 }
 
-impl ShiftTarget<usize> {
+/// Intermediate shift/goto target used during grammar building and table construction before
+/// compacting into runtime tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IntermediateShift<StateIndex = usize> {
+    pub state: StateIndex,
+    /// true if the data should be pushed, false if data should not be pushed (so `Empty` tag will be pushed)
+    pub push: bool,
+    /// Optional folded reduce action for pure auto-generated pattern reduce-only states.
+    pub fold: FoldAction,
+}
+
+impl<StateIndex> IntermediateShift<StateIndex> {
     #[inline]
-    fn compact<StateIndex: Index>(self) -> ShiftTarget<StateIndex> {
+    pub const fn new(state: StateIndex, push: bool) -> Self {
+        IntermediateShift {
+            state,
+            push,
+            fold: FoldAction::None,
+        }
+    }
+
+    #[inline]
+    pub const fn with_fold(state: StateIndex, push: bool, fold: FoldAction) -> Self {
+        IntermediateShift { state, push, fold }
+    }
+}
+
+impl IntermediateShift<usize> {
+    #[inline]
+    fn compact_target<StateIndex: Index>(self) -> ShiftTarget<StateIndex> {
         ShiftTarget {
             state: StateIndex::from_usize_unchecked(self.state),
             push: self.push,
         }
+    }
+}
+
+const NONTERM_FOLD_FALSE_SLOTS: usize = 125; // flags 3..=127 -> pool indices 0..=124
+const NONTERM_FOLD_TRUE_SLOTS: usize = 126; // flags 128..=253 -> pool indices 0..=125
+
+/// Compact runtime non-terminal goto entry.
+///
+/// Storing `flags` as [`NonZeroU8`] preserves a niche so `CompactGoto<u8>` and
+/// `Option<CompactGoto<u8>>` are both 2 bytes — identical to `Option<ShiftTarget<u8>>` — while
+/// carrying inline `push` and optional [`FoldAction`] pool indices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CompactGoto<StateIndex> {
+    state: StateIndex,
+    /// Tag encoding:
+    /// - `1`: `push = false`, `FoldAction::None`
+    /// - `2`: `push = true`, `FoldAction::None`
+    /// - `3..=127`: `push = false`, folded with `nonterm_fold_pool[(flags - 3) as usize]`
+    /// - `128..=253`: `push = true`, folded with `nonterm_fold_pool[(flags - 128) as usize]`
+    /// - `254`: `push = false`, overflow fold looked up in `overflow_nonterm_folds`
+    /// - `255`: `push = true`, overflow fold looked up in `overflow_nonterm_folds`
+    flags: NonZeroU8,
+}
+
+impl<StateIndex: Copy> CompactGoto<StateIndex> {
+    #[inline]
+    fn push(self) -> bool {
+        match self.flags.get() {
+            1 | 3..=127 | 254 => false,
+            2 | 128..=253 | 255 => true,
+            0 => unreachable!(),
+        }
+    }
+
+    #[inline]
+    fn to_shift_target(self) -> ShiftTarget<StateIndex> {
+        ShiftTarget {
+            state: self.state,
+            push: self.push(),
+        }
+    }
+
+    #[inline]
+    fn decode_with_fold<NonTerm: Ord>(
+        self,
+        state: usize,
+        nonterm: NonTerm,
+        nonterm_fold_pool: &[FoldAction],
+        overflow_nonterm_folds: &[((StateIndex, NonTerm), FoldAction)],
+    ) -> (ShiftTarget<StateIndex>, FoldAction)
+    where
+        StateIndex: Index,
+    {
+        match self.flags.get() {
+            1 => (ShiftTarget::new(self.state, false), FoldAction::None),
+            2 => (ShiftTarget::new(self.state, true), FoldAction::None),
+            f @ 3..=127 => (
+                ShiftTarget::new(self.state, false),
+                nonterm_fold_pool[(f - 3) as usize],
+            ),
+            f @ 128..=253 => (
+                ShiftTarget::new(self.state, true),
+                nonterm_fold_pool[(f - 128) as usize],
+            ),
+            254 => {
+                let idx = overflow_nonterm_folds
+                    .binary_search_by(|((s, nt), _)| {
+                        s.into_usize().cmp(&state).then_with(|| nt.cmp(&nonterm))
+                    })
+                    .expect("overflow nonterm fold missing");
+                (
+                    ShiftTarget::new(self.state, false),
+                    overflow_nonterm_folds[idx].1,
+                )
+            }
+            255 => {
+                let idx = overflow_nonterm_folds
+                    .binary_search_by(|((s, nt), _)| {
+                        s.into_usize().cmp(&state).then_with(|| nt.cmp(&nonterm))
+                    })
+                    .expect("overflow nonterm fold missing");
+                (
+                    ShiftTarget::new(self.state, true),
+                    overflow_nonterm_folds[idx].1,
+                )
+            }
+            0 => unreachable!(),
+        }
+    }
+}
+
+fn intern_term_fold<StateIndex: Index>(
+    target: IntermediateShift<usize>,
+    pool: &mut Vec<(ShiftTarget<StateIndex>, FoldAction)>,
+    map: &mut HashMap<(usize, bool, FoldAction), u16>,
+) -> [u8; 2] {
+    let key = (target.state, target.push, target.fold);
+    let idx = *map.entry(key).or_insert_with(|| {
+        let idx = u16::try_from(pool.len())
+            .expect("folded terminal shift pool exceeds u16::MAX distinct entries");
+        pool.push((target.compact_target(), target.fold));
+        idx
+    });
+    idx.to_le_bytes()
+}
+
+fn encode_term_shift<RuleContainer, StateIndex: Index>(
+    shift: IntermediateShift<usize>,
+    term_fold_targets: &mut Vec<(ShiftTarget<StateIndex>, FoldAction)>,
+    term_fold_map: &mut HashMap<(usize, bool, FoldAction), u16>,
+) -> TermAction<RuleContainer, StateIndex> {
+    if shift.fold == FoldAction::None {
+        TermAction::Shift(shift.compact_target())
+    } else {
+        TermAction::ShiftFold(intern_term_fold(shift, term_fold_targets, term_fold_map))
+    }
+}
+
+fn encode_nonterm_goto<NonTerm: Copy, StateIndex: Index>(
+    state_idx: usize,
+    nonterm: NonTerm,
+    target: IntermediateShift<usize>,
+    nonterm_fold_pool: &mut Vec<FoldAction>,
+    nonterm_fold_map: &mut HashMap<FoldAction, usize>,
+    overflow_nonterm_folds: &mut Vec<((StateIndex, NonTerm), FoldAction)>,
+) -> CompactGoto<StateIndex> {
+    let state = StateIndex::from_usize_unchecked(target.state);
+    if target.fold == FoldAction::None {
+        return CompactGoto {
+            state,
+            flags: NonZeroU8::new(if target.push { 2 } else { 1 }).unwrap(),
+        };
+    }
+
+    let max_slots = if target.push {
+        NONTERM_FOLD_TRUE_SLOTS
+    } else {
+        NONTERM_FOLD_FALSE_SLOTS
+    };
+    let pool_idx = if let Some(&idx) = nonterm_fold_map.get(&target.fold) {
+        Some(idx).filter(|&idx| idx < max_slots)
+    } else if nonterm_fold_pool.len() < max_slots {
+        let idx = nonterm_fold_pool.len();
+        nonterm_fold_pool.push(target.fold);
+        nonterm_fold_map.insert(target.fold, idx);
+        Some(idx)
+    } else {
+        None
+    };
+
+    let flags = match (target.push, pool_idx) {
+        (false, Some(idx)) => 3 + idx as u8,
+        (true, Some(idx)) => 128 + idx as u8,
+        (false, None) => {
+            overflow_nonterm_folds.push((
+                (StateIndex::from_usize_unchecked(state_idx), nonterm),
+                target.fold,
+            ));
+            254
+        }
+        (true, None) => {
+            overflow_nonterm_folds.push((
+                (StateIndex::from_usize_unchecked(state_idx), nonterm),
+                target.fold,
+            ));
+            255
+        }
+    };
+    CompactGoto {
+        state,
+        flags: NonZeroU8::new(flags).unwrap(),
     }
 }
 
@@ -245,6 +518,12 @@ pub trait ReduceRules {
 pub enum TermAction<RuleContainer, StateIndex> {
     /// Shift the lookahead terminal into the target state.
     Shift(ShiftTarget<StateIndex>),
+    /// Shift the lookahead terminal with a folded pure pattern reduction.
+    ///
+    /// Stores a little-endian `u16` index into the table's deduplicated `term_fold_targets` pool
+    /// (`[u8; 2]` keeps alignment 1 so `TermAction<u8, u8>` and `Option<TermAction<u8, u8>>`
+    /// remain 4 bytes).
+    ShiftFold([u8; 2]),
     /// Reduce by one or more production rules.
     Reduce(RuleContainer),
     /// A shift/reduce conflict remaining in GLR mode; DFS explores reductions before shifting.
@@ -261,6 +540,7 @@ pub enum TermAction<RuleContainer, StateIndex> {
 #[derive(Debug)]
 pub enum TermActionRef<'a, RuleContainer, StateIndex> {
     Shift(ShiftTarget<StateIndex>),
+    ShiftFold(ShiftTarget<StateIndex>, FoldAction),
     Reduce(&'a RuleContainer),
     ReduceThenShift(ShiftTarget<StateIndex>, &'a RuleContainer),
     ShiftThenReduce(ShiftTarget<StateIndex>, &'a RuleContainer),
@@ -279,8 +559,20 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
     pub fn shift(self) -> Option<ShiftTarget<StateIndex>> {
         match self {
             TermActionRef::Shift(shift)
+            | TermActionRef::ShiftFold(shift, _)
             | TermActionRef::ReduceThenShift(shift, _)
             | TermActionRef::ShiftThenReduce(shift, _) => Some(shift),
+            TermActionRef::Reduce(_) => None,
+        }
+    }
+
+    #[inline]
+    pub fn shift_with_fold(self) -> Option<(ShiftTarget<StateIndex>, FoldAction)> {
+        match self {
+            TermActionRef::Shift(shift)
+            | TermActionRef::ReduceThenShift(shift, _)
+            | TermActionRef::ShiftThenReduce(shift, _) => Some((shift, FoldAction::None)),
+            TermActionRef::ShiftFold(shift, fold) => Some((shift, fold)),
             TermActionRef::Reduce(_) => None,
         }
     }
@@ -291,7 +583,7 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
             TermActionRef::Reduce(reduce)
             | TermActionRef::ReduceThenShift(_, reduce)
             | TermActionRef::ShiftThenReduce(_, reduce) => Some(reduce),
-            TermActionRef::Shift(_) => None,
+            TermActionRef::Shift(_) | TermActionRef::ShiftFold(_, _) => None,
         }
     }
 
@@ -300,6 +592,7 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
         match self {
             TermActionRef::ShiftThenReduce(_, _) => ShiftReduceOrder::ShiftFirst,
             TermActionRef::Shift(_)
+            | TermActionRef::ShiftFold(_, _)
             | TermActionRef::Reduce(_)
             | TermActionRef::ReduceThenShift(_, _) => ShiftReduceOrder::ReduceFirst,
         }
@@ -308,9 +601,16 @@ impl<'a, RuleContainer, StateIndex: Copy> TermActionRef<'a, RuleContainer, State
 
 impl<RuleContainer, StateIndex: Copy> TermAction<RuleContainer, StateIndex> {
     #[inline]
-    fn as_ref(&self) -> TermActionRef<'_, RuleContainer, StateIndex> {
+    fn as_ref<'a>(
+        &'a self,
+        term_fold_targets: &[(ShiftTarget<StateIndex>, FoldAction)],
+    ) -> TermActionRef<'a, RuleContainer, StateIndex> {
         match self {
             TermAction::Shift(shift) => TermActionRef::Shift(*shift),
+            TermAction::ShiftFold(bytes) => {
+                let (target, fold) = term_fold_targets[u16::from_le_bytes(*bytes) as usize];
+                TermActionRef::ShiftFold(target, fold)
+            }
             TermAction::Reduce(reduce) => TermActionRef::Reduce(reduce),
             TermAction::ReduceThenShift(shift, reduce) => {
                 TermActionRef::ReduceThenShift(*shift, reduce)
@@ -358,6 +658,18 @@ pub trait ParserTables {
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<ShiftTarget<Self::StateIndex>>;
+
+    /// Returns the goto transition and any compile-time folded reduce action after reducing to
+    /// `nonterm`.
+    #[inline]
+    fn shift_goto_nonterm_with_fold(
+        &self,
+        state: usize,
+        nonterm: Self::NonTerm,
+    ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
+        self.shift_goto_nonterm(state, nonterm)
+            .map(|target| (target, FoldAction::None))
+    }
 
     fn reduce(&self, state: usize, class: Self::TermClass) -> Option<&Self::ReduceRules> {
         self.term_action(state, class)
@@ -434,10 +746,16 @@ pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     /// Sparse rows avoid allocating empty slots for terminal classes that never appear in a state.
     /// Small rows use linear search because LR rows are often tiny; larger rows use binary search.
     term_actions: Vec<(TermClass, TermAction<RuleContainer, StateIndex>)>,
+    /// Deduplicated `(target, fold)` pairs referenced by [`TermAction::ShiftFold`].
+    term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
     /// Row boundaries into `nonterm_goto`.
     nonterm_offsets: Vec<usize>,
-    /// Sorted `(nonterminal, goto)` pairs for all states concatenated together.
-    nonterm_goto: Vec<(NonTerm, ShiftTarget<StateIndex>)>,
+    /// Sorted `(nonterminal, compact_goto)` pairs for all states concatenated together.
+    nonterm_goto: Vec<(NonTerm, CompactGoto<StateIndex>)>,
+    /// Deduplicated fold actions referenced inline by [`CompactGoto`] tags `3..=253`.
+    nonterm_fold_pool: Vec<FoldAction>,
+    /// Sorted overflow table for [`CompactGoto`] tags `254`/`255`.
+    overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)>,
     /// Compact rule metadata indexed by reduce rule id.
     rules: Vec<RuleInfo<NonTerm>>,
     /// Compressed linear terminal-shift chain storage.
@@ -457,8 +775,13 @@ where
         let state_count = intermediate.state_rows.len();
         let mut term_offsets = Vec::with_capacity(state_count + 1);
         let mut term_actions = Vec::new();
+        let mut term_fold_targets = Vec::new();
+        let mut term_fold_map = HashMap::new();
         let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_goto = Vec::new();
+        let mut nonterm_fold_pool = Vec::new();
+        let mut nonterm_fold_map = HashMap::new();
+        let mut overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)> = Vec::new();
         let mut chains_by_state = Vec::new();
 
         term_offsets.push(0);
@@ -485,10 +808,20 @@ where
                         match shift_term.cmp(reduce_term) {
                             Ordering::Less => {
                                 let (term, shift) = shifts.next().unwrap();
-                                term_actions.push((term, TermAction::Shift(shift.compact())));
+                                let action = encode_term_shift(
+                                    shift,
+                                    &mut term_fold_targets,
+                                    &mut term_fold_map,
+                                );
+                                term_actions.push((term, action));
                             }
                             Ordering::Equal => {
                                 let (term, shift) = shifts.next().unwrap();
+                                assert_eq!(
+                                    shift.fold,
+                                    FoldAction::None,
+                                    "folded shift cannot be combined with a reduce conflict"
+                                );
                                 let (_, rules) = reduces.next().unwrap();
                                 while shift_firsts.peek().is_some_and(|t| t < &term) {
                                     shift_firsts.next();
@@ -496,12 +829,12 @@ where
                                 let action = if shift_firsts.peek() == Some(&term) {
                                     shift_firsts.next();
                                     TermAction::ShiftThenReduce(
-                                        shift.compact(),
+                                        shift.compact_target(),
                                         RuleContainer::from_set(rules),
                                     )
                                 } else {
                                     TermAction::ReduceThenShift(
-                                        shift.compact(),
+                                        shift.compact_target(),
                                         RuleContainer::from_set(rules),
                                     )
                                 };
@@ -518,7 +851,9 @@ where
                     }
                     (Some(_), None) => {
                         let (term, shift) = shifts.next().unwrap();
-                        term_actions.push((term, TermAction::Shift(shift.compact())));
+                        let action =
+                            encode_term_shift(shift, &mut term_fold_targets, &mut term_fold_map);
+                        term_actions.push((term, action));
                     }
                     (None, Some(_)) => {
                         let (term, rules) = reduces.next().unwrap();
@@ -530,20 +865,40 @@ where
             }
             term_offsets.push(term_actions.len());
 
-            nonterm_goto.extend(
-                state
-                    .shift_goto_map_nonterm
-                    .into_iter()
-                    .map(|(nonterm, target)| (nonterm, target.compact())),
-            );
+            nonterm_goto.extend(state.shift_goto_map_nonterm.into_iter().map(
+                |(nonterm, target)| {
+                    (
+                        nonterm,
+                        encode_nonterm_goto(
+                            state_idx,
+                            nonterm,
+                            target,
+                            &mut nonterm_fold_pool,
+                            &mut nonterm_fold_map,
+                            &mut overflow_nonterm_folds,
+                        ),
+                    )
+                },
+            ));
             nonterm_offsets.push(nonterm_goto.len());
+        }
+
+        if !overflow_nonterm_folds.is_empty() {
+            overflow_nonterm_folds.sort_by(|((s1, nt1), _), ((s2, nt2), _)| {
+                s1.into_usize()
+                    .cmp(&s2.into_usize())
+                    .then_with(|| nt1.cmp(nt2))
+            });
         }
 
         SparseFlatTables {
             term_offsets,
             term_actions,
+            term_fold_targets,
             nonterm_offsets,
             nonterm_goto,
+            nonterm_fold_pool,
+            overflow_nonterm_folds,
             rules: intermediate.rules,
             chains: ChainTable::build(state_count, chains_by_state),
         }
@@ -563,6 +918,7 @@ where
     type ReduceRules = RuleContainer;
     type StateIndex = StateIndex;
 
+    #[inline]
     fn term_action(
         &self,
         state: usize,
@@ -572,21 +928,22 @@ where
         if row.len() <= 8 {
             row.iter()
                 .find(|(term, _)| *term == class)
-                .map(|(_, action)| action.as_ref())
+                .map(|(_, action)| action.as_ref(&self.term_fold_targets))
         } else {
             row.binary_search_by_key(&class, |(term, _)| *term)
                 .ok()
-                .map(|idx| row[idx].1.as_ref())
+                .map(|idx| row[idx].1.as_ref(&self.term_fold_targets))
         }
     }
 
+    #[inline]
     fn shift_goto_nonterm(
         &self,
         state: usize,
         nonterm: Self::NonTerm,
     ) -> Option<ShiftTarget<Self::StateIndex>> {
         let row = &self.nonterm_goto[self.nonterm_offsets[state]..self.nonterm_offsets[state + 1]];
-        if row.len() <= 8 {
+        let goto = if row.len() <= 8 {
             row.iter()
                 .find(|(key, _)| *key == nonterm)
                 .map(|(_, target)| *target)
@@ -594,7 +951,34 @@ where
             row.binary_search_by_key(&nonterm, |(key, _)| *key)
                 .ok()
                 .map(|idx| row[idx].1)
-        }
+        };
+        goto.map(CompactGoto::to_shift_target)
+    }
+
+    #[inline]
+    fn shift_goto_nonterm_with_fold(
+        &self,
+        state: usize,
+        nonterm: Self::NonTerm,
+    ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
+        let row = &self.nonterm_goto[self.nonterm_offsets[state]..self.nonterm_offsets[state + 1]];
+        let goto = if row.len() <= 8 {
+            row.iter()
+                .find(|(key, _)| *key == nonterm)
+                .map(|(_, target)| *target)
+        } else {
+            row.binary_search_by_key(&nonterm, |(key, _)| *key)
+                .ok()
+                .map(|idx| row[idx].1)
+        };
+        goto.map(|g| {
+            g.decode_with_fold(
+                state,
+                nonterm,
+                &self.nonterm_fold_pool,
+                &self.overflow_nonterm_folds,
+            )
+        })
     }
 
     fn is_accept(&self, state: usize) -> bool {
@@ -622,6 +1006,7 @@ where
             .iter()
             .filter_map(|(term, action)| match action {
                 TermAction::Shift(_)
+                | TermAction::ShiftFold(_)
                 | TermAction::ReduceThenShift(_, _)
                 | TermAction::ShiftThenReduce(_, _) => Some(*term),
                 TermAction::Reduce(_) => None,
@@ -641,7 +1026,7 @@ where
                 TermAction::Reduce(rules)
                 | TermAction::ReduceThenShift(_, rules)
                 | TermAction::ShiftThenReduce(_, rules) => Some(rules),
-                TermAction::Shift(_) => None,
+                TermAction::Shift(_) | TermAction::ShiftFold(_) => None,
             })
             .flat_map(RuleContainer::to_iter)
     }
@@ -670,6 +1055,8 @@ pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     /// Each row only spans its own `min..=max` terminal range, preserving the existing auto-layout
     /// memory heuristic while still avoiding one allocation per state.
     term_actions: Vec<Option<TermAction<RuleContainer, StateIndex>>>,
+    /// Deduplicated `(target, fold)` pairs referenced by [`TermAction::ShiftFold`].
+    term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
     /// Row boundaries into `term_keys`, used for diagnostics and expected-token reporting.
     term_keys_offsets: Vec<usize>,
     /// Terminal classes that have a shift side in each row.
@@ -679,7 +1066,11 @@ pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     /// Minimum nonterminal index represented by each dense goto row.
     nonterm_mins: Vec<usize>,
     /// Dense nonterminal goto slots for all rows concatenated together.
-    nonterm_goto: Vec<Option<ShiftTarget<StateIndex>>>,
+    nonterm_goto: Vec<Option<CompactGoto<StateIndex>>>,
+    /// Deduplicated fold actions referenced inline by [`CompactGoto`] tags `3..=253`.
+    nonterm_fold_pool: Vec<FoldAction>,
+    /// Sorted overflow table for [`CompactGoto`] tags `254`/`255`.
+    overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)>,
     /// Row boundaries into `nonterm_keys`.
     nonterm_keys_offsets: Vec<usize>,
     /// Nonterminal keys present in each goto row.
@@ -704,12 +1095,17 @@ where
         let mut term_offsets = Vec::with_capacity(state_count + 1);
         let mut term_mins = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
+        let mut term_fold_targets = Vec::new();
+        let mut term_fold_map = HashMap::new();
         let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut term_keys = Vec::new();
 
         let mut nonterm_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_mins = Vec::with_capacity(state_count);
         let mut nonterm_goto = Vec::new();
+        let mut nonterm_fold_pool = Vec::new();
+        let mut nonterm_fold_map = HashMap::new();
+        let mut overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)> = Vec::new();
         let mut nonterm_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut nonterm_keys = Vec::new();
         let mut chains_by_state = Vec::new();
@@ -760,11 +1156,20 @@ where
                             Ordering::Less => {
                                 let (term, shift) = shifts.next().unwrap();
                                 let idx = term_base + term.to_usize() - term_min;
-                                term_actions[idx] = Some(TermAction::Shift(shift.compact()));
+                                term_actions[idx] = Some(encode_term_shift(
+                                    shift,
+                                    &mut term_fold_targets,
+                                    &mut term_fold_map,
+                                ));
                                 term_keys.push(term);
                             }
                             Ordering::Equal => {
                                 let (term, shift) = shifts.next().unwrap();
+                                assert_eq!(
+                                    shift.fold,
+                                    FoldAction::None,
+                                    "folded shift cannot be combined with a reduce conflict"
+                                );
                                 let (_, rules) = reduces.next().unwrap();
                                 let idx = term_base + term.to_usize() - term_min;
                                 while shift_firsts.peek().is_some_and(|t| t < &term) {
@@ -773,12 +1178,12 @@ where
                                 let action = if shift_firsts.peek() == Some(&term) {
                                     shift_firsts.next();
                                     TermAction::ShiftThenReduce(
-                                        shift.compact(),
+                                        shift.compact_target(),
                                         RuleContainer::from_set(rules),
                                     )
                                 } else {
                                     TermAction::ReduceThenShift(
-                                        shift.compact(),
+                                        shift.compact_target(),
                                         RuleContainer::from_set(rules),
                                     )
                                 };
@@ -796,7 +1201,11 @@ where
                     (Some(_), None) => {
                         let (term, shift) = shifts.next().unwrap();
                         let idx = term_base + term.to_usize() - term_min;
-                        term_actions[idx] = Some(TermAction::Shift(shift.compact()));
+                        term_actions[idx] = Some(encode_term_shift(
+                            shift,
+                            &mut term_fold_targets,
+                            &mut term_fold_map,
+                        ));
                         term_keys.push(term);
                     }
                     (None, Some(_)) => {
@@ -826,22 +1235,40 @@ where
             nonterm_goto.resize_with(nonterm_base + nonterm_len, || None);
             for (nonterm, target) in state.shift_goto_map_nonterm {
                 let idx = nonterm_base + nonterm.to_usize() - nonterm_min;
-                nonterm_goto[idx] = Some(target.compact());
+                nonterm_goto[idx] = Some(encode_nonterm_goto(
+                    state_idx,
+                    nonterm,
+                    target,
+                    &mut nonterm_fold_pool,
+                    &mut nonterm_fold_map,
+                    &mut overflow_nonterm_folds,
+                ));
                 nonterm_keys.push(nonterm);
             }
             nonterm_offsets.push(nonterm_goto.len());
             nonterm_keys_offsets.push(nonterm_keys.len());
         }
 
+        if !overflow_nonterm_folds.is_empty() {
+            overflow_nonterm_folds.sort_by(|((s1, nt1), _), ((s2, nt2), _)| {
+                s1.into_usize()
+                    .cmp(&s2.into_usize())
+                    .then_with(|| nt1.cmp(nt2))
+            });
+        }
+
         DenseFlatTables {
             term_offsets,
             term_mins,
             term_actions,
+            term_fold_targets,
             term_keys_offsets,
             term_keys,
             nonterm_offsets,
             nonterm_mins,
             nonterm_goto,
+            nonterm_fold_pool,
+            overflow_nonterm_folds,
             nonterm_keys_offsets,
             nonterm_keys,
             rules: intermediate.rules,
@@ -863,6 +1290,7 @@ where
     type ReduceRules = RuleContainer;
     type StateIndex = StateIndex;
 
+    #[inline]
     fn term_action(
         &self,
         state: usize,
@@ -875,9 +1303,10 @@ where
         }
         self.term_actions[self.term_offsets[state] + idx]
             .as_ref()
-            .map(TermAction::as_ref)
+            .map(|action| action.as_ref(&self.term_fold_targets))
     }
 
+    #[inline]
     fn shift_goto_nonterm(
         &self,
         state: usize,
@@ -888,7 +1317,28 @@ where
         if idx >= row_len {
             return None;
         }
-        self.nonterm_goto[self.nonterm_offsets[state] + idx]
+        self.nonterm_goto[self.nonterm_offsets[state] + idx].map(CompactGoto::to_shift_target)
+    }
+
+    #[inline]
+    fn shift_goto_nonterm_with_fold(
+        &self,
+        state: usize,
+        nonterm: Self::NonTerm,
+    ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
+        let idx = nonterm.to_usize().wrapping_sub(self.nonterm_mins[state]);
+        let row_len = self.nonterm_offsets[state + 1] - self.nonterm_offsets[state];
+        if idx >= row_len {
+            return None;
+        }
+        self.nonterm_goto[self.nonterm_offsets[state] + idx].map(|g| {
+            g.decode_with_fold(
+                state,
+                nonterm,
+                &self.nonterm_fold_pool,
+                &self.overflow_nonterm_folds,
+            )
+        })
     }
 
     fn is_accept(&self, state: usize) -> bool {
@@ -930,7 +1380,7 @@ where
                 TermAction::Reduce(rules)
                 | TermAction::ReduceThenShift(_, rules)
                 | TermAction::ShiftThenReduce(_, rules) => Some(rules),
-                TermAction::Shift(_) => None,
+                TermAction::Shift(_) | TermAction::ShiftFold(_) => None,
             })
             .flat_map(RuleContainer::to_iter)
     }
@@ -1011,13 +1461,93 @@ mod tests {
         }
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    struct TestTerm(usize);
+
+    impl TerminalClass for TestTerm {
+        type Term = usize;
+        const ERROR: Self = TestTerm(250);
+        const EOF: Self = TestTerm(251);
+
+        fn from_term(term: &Self::Term) -> Self {
+            TestTerm(*term)
+        }
+
+        fn from_virtual_start(idx: u32) -> Self {
+            TestTerm(252 + idx as usize)
+        }
+
+        fn to_usize(&self) -> usize {
+            self.0
+        }
+
+        fn as_str(&self) -> &'static str {
+            "t"
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    struct TestNonTerm(usize);
+
+    impl NonTerminal for TestNonTerm {
+        fn to_usize(&self) -> usize {
+            self.0
+        }
+
+        fn as_str(&self) -> &'static str {
+            "nt"
+        }
+
+        fn nonterm_type(&self) -> Option<NonTerminalType> {
+            None
+        }
+    }
+
+    #[test]
+    fn compact_table_entry_sizes() {
+        assert_eq!(std::mem::size_of::<ShiftTarget<u8>>(), 2);
+        assert_eq!(std::mem::size_of::<Option<ShiftTarget<u8>>>(), 2);
+        assert_eq!(std::mem::size_of::<CompactGoto<u8>>(), 2);
+        assert_eq!(std::mem::size_of::<Option<CompactGoto<u8>>>(), 2);
+        assert_eq!(std::mem::size_of::<TermAction<u8, u8>>(), 4);
+        assert_eq!(std::mem::size_of::<Option<TermAction<u8, u8>>>(), 4);
+    }
+
+    #[test]
+    fn fold_action_packed_roundtrip() {
+        let cases = [
+            FoldAction::None,
+            FoldAction::Init { rule: 0 },
+            FoldAction::Init { rule: u16::MAX },
+            FoldAction::AppendLoop {
+                rule: 42,
+                pop_extra: 0,
+            },
+            FoldAction::AppendLoop {
+                rule: u16::MAX,
+                pop_extra: u8::MAX,
+            },
+            FoldAction::AppendEmptyLoop {
+                rule: 7,
+                pop_extra: 1,
+            },
+            FoldAction::AppendEmptyLoop {
+                rule: u16::MAX,
+                pop_extra: u8::MAX,
+            },
+        ];
+        for action in cases {
+            assert_eq!(FoldAction::from_packed(action.to_packed()), action);
+        }
+    }
+
     #[test]
     fn sparse_and_dense_tables_share_identical_chain_and_accept_semantics() {
         let make_intermediate = || IntermediateTables {
             state_rows: vec![
                 // State 0: VirtualStart -> State 1
                 IntermediateState {
-                    shift_goto_map_term: vec![(T::Start, ShiftTarget::new(1, false))],
+                    shift_goto_map_term: vec![(T::Start, IntermediateShift::new(1, false))],
                     shift_goto_map_nonterm: vec![],
                     reduce_map: vec![],
                     shift_first_terms: vec![],
@@ -1173,7 +1703,7 @@ mod tests {
             IntermediateTables {
                 state_rows: vec![
                     IntermediateState {
-                        shift_goto_map_term: vec![(T::Start, ShiftTarget::new(1, false))],
+                        shift_goto_map_term: vec![(T::Start, IntermediateShift::new(1, false))],
                         shift_goto_map_nonterm: vec![],
                         reduce_map: vec![],
                         shift_first_terms: vec![],
@@ -1181,8 +1711,8 @@ mod tests {
                         ruleset: vec![],
                     },
                     IntermediateState {
-                        shift_goto_map_term: vec![(T::A, ShiftTarget::new(2, true))],
-                        shift_goto_map_nonterm: vec![(NT::S, ShiftTarget::new(4, true))],
+                        shift_goto_map_term: vec![(T::A, IntermediateShift::new(2, true))],
+                        shift_goto_map_nonterm: vec![(NT::S, IntermediateShift::new(4, true))],
                         reduce_map: vec![],
                         shift_first_terms: vec![],
                         chain: None,
@@ -1208,7 +1738,7 @@ mod tests {
                         ruleset: vec![],
                     },
                     IntermediateState {
-                        shift_goto_map_term: vec![(T::Eof, ShiftTarget::new(5, false))],
+                        shift_goto_map_term: vec![(T::Eof, IntermediateShift::new(5, false))],
                         shift_goto_map_nonterm: vec![],
                         reduce_map: vec![],
                         shift_first_terms: vec![],
@@ -1326,5 +1856,317 @@ mod tests {
 
         check_parser!(SparseParser);
         check_parser!(DenseParser);
+    }
+
+    #[test]
+    fn term_shift_fold_dedup_and_lookup() {
+        let fold_init = FoldAction::Init { rule: 1 };
+        let fold_append = FoldAction::AppendLoop {
+            rule: 2,
+            pop_extra: 1,
+        };
+        let make_intermediate = || IntermediateTables {
+            state_rows: vec![
+                IntermediateState {
+                    shift_goto_map_term: vec![
+                        (TestTerm(0), IntermediateShift::new(1, false)),
+                        (
+                            TestTerm(1),
+                            IntermediateShift::with_fold(2, true, fold_init),
+                        ),
+                        (
+                            TestTerm(2),
+                            IntermediateShift::with_fold(2, true, fold_init),
+                        ),
+                        (
+                            TestTerm(3),
+                            IntermediateShift::with_fold(1, true, fold_append),
+                        ),
+                    ],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![(TestTerm(4), vec![0])],
+                    shift_first_terms: vec![],
+                    chain: None,
+                    ruleset: vec![],
+                },
+                IntermediateState {
+                    shift_goto_map_term: vec![(
+                        TestTerm(0),
+                        IntermediateShift::with_fold(2, true, fold_init),
+                    )],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![],
+                    shift_first_terms: vec![],
+                    chain: None,
+                    ruleset: vec![],
+                },
+                IntermediateState {
+                    shift_goto_map_term: vec![],
+                    shift_goto_map_nonterm: vec![],
+                    reduce_map: vec![],
+                    shift_first_terms: vec![],
+                    chain: None,
+                    ruleset: vec![],
+                },
+            ],
+            rules: vec![RuleInfo {
+                lhs: TestNonTerm(0),
+                len: 1,
+            }],
+        };
+
+        let sparse: SparseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
+        let dense: DenseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
+
+        // Identical `(ShiftTarget, FoldAction)` entries are deduplicated across states.
+        assert_eq!(sparse.term_fold_targets.len(), 2);
+        assert_eq!(dense.term_fold_targets.len(), 2);
+        assert!(sparse.nonterm_fold_pool.is_empty());
+        assert!(dense.nonterm_fold_pool.is_empty());
+
+        fn verify<T: ParserTables<TermClass = TestTerm, NonTerm = TestNonTerm, StateIndex = u8>>(
+            tables: &T,
+            fold_init: FoldAction,
+            fold_append: FoldAction,
+        ) {
+            let a0 = tables.term_action(0, TestTerm(0)).unwrap();
+            assert!(matches!(
+                a0,
+                TermActionRef::Shift(ShiftTarget {
+                    state: 1,
+                    push: false
+                })
+            ));
+            assert_eq!(a0.shift(), Some(ShiftTarget::new(1, false)));
+            assert_eq!(
+                a0.shift_with_fold(),
+                Some((ShiftTarget::new(1, false), FoldAction::None))
+            );
+            assert!(a0.reduce().is_none());
+
+            for t in [TestTerm(1), TestTerm(2)] {
+                let a = tables.term_action(0, t).unwrap();
+                assert!(matches!(
+                    a,
+                    TermActionRef::ShiftFold(ShiftTarget { state: 2, push: true }, f) if f == fold_init
+                ));
+                assert_eq!(a.shift(), Some(ShiftTarget::new(2, true)));
+                assert_eq!(
+                    a.shift_with_fold(),
+                    Some((ShiftTarget::new(2, true), fold_init))
+                );
+                assert!(a.reduce().is_none());
+            }
+
+            let a3 = tables.term_action(0, TestTerm(3)).unwrap();
+            assert_eq!(
+                a3.shift_with_fold(),
+                Some((ShiftTarget::new(1, true), fold_append))
+            );
+
+            let a4 = tables.term_action(0, TestTerm(4)).unwrap();
+            assert!(matches!(a4, TermActionRef::Reduce(_)));
+            assert!(a4.shift().is_none());
+            assert!(a4.shift_with_fold().is_none());
+
+            let expected_shifts: Vec<_> = tables.expected_shift_term(0).collect();
+            assert_eq!(
+                expected_shifts,
+                vec![TestTerm(0), TestTerm(1), TestTerm(2), TestTerm(3)]
+            );
+            let expected_reduces: Vec<usize> = tables
+                .expected_reduce_rule(0)
+                .map(|r| crate::parser::table::Index::into_usize(r))
+                .collect();
+            assert_eq!(expected_reduces, vec![0]);
+
+            let s1_a0 = tables.term_action(1, TestTerm(0)).unwrap();
+            assert_eq!(
+                s1_a0.shift_with_fold(),
+                Some((ShiftTarget::new(2, true), fold_init))
+            );
+        }
+
+        verify(&sparse, fold_init, fold_append);
+        verify(&dense, fold_init, fold_append);
+    }
+
+    #[test]
+    fn nonterm_compact_goto_pool_and_overflow() {
+        // Exercise:
+        // - normal push=false (flags 1) and push=true (flags 2)
+        // - 125 distinct folds with push=false (flags 3..=127, pool indices 0..=124)
+        // - overflow with push=false at 126th fold (flags 254)
+        // - 126th pool slot claimed by push=true (flags 253, pool index 125)
+        // - reuse of slot-125 fold with push=false -> must overflow (flags 254)
+        // - further distinct folds with push=true (flags 255) and push=false (flags 254)
+        // - reuse of an earlier pooled fold (slot 5) across both push=false and push=true
+        // - multi-state overflow binary search
+        let mut expected_s0: Vec<(TestNonTerm, ShiftTarget<u8>, FoldAction)> = Vec::new();
+        let mut expected_s1: Vec<(TestNonTerm, ShiftTarget<u8>, FoldAction)> = Vec::new();
+
+        let push_entry = |dest: &mut Vec<(TestNonTerm, ShiftTarget<u8>, FoldAction)>,
+                          nt_id: usize,
+                          state: u8,
+                          push: bool,
+                          fold: FoldAction| {
+            dest.push((TestNonTerm(nt_id), ShiftTarget::new(state, push), fold));
+        };
+
+        let mut nt = 0usize;
+        // Normal entries
+        push_entry(&mut expected_s0, nt, 1, false, FoldAction::None);
+        nt += 1;
+        push_entry(&mut expected_s0, nt, 2, true, FoldAction::None);
+        nt += 1;
+
+        // Fill pool slots 0..125 with push=false (flags 3..=127)
+        for i in 0..125u16 {
+            push_entry(
+                &mut expected_s0,
+                nt,
+                (i % 200) as u8,
+                false,
+                FoldAction::AppendEmptyLoop {
+                    rule: i,
+                    pop_extra: (i % 4) as u8,
+                },
+            );
+            nt += 1;
+        }
+
+        // 126th distinct fold with push=false cannot use slot 125 -> overflow 254
+        push_entry(
+            &mut expected_s0,
+            nt,
+            33,
+            false,
+            FoldAction::AppendEmptyLoop {
+                rule: 500,
+                pop_extra: 2,
+            },
+        );
+        nt += 1;
+
+        // Distinct fold with push=true claims pool slot 125 (flags 253)
+        let slot_125_fold = FoldAction::Init { rule: 600 };
+        push_entry(&mut expected_s0, nt, 44, true, slot_125_fold);
+        nt += 1;
+
+        // Same slot-125 fold with push=false cannot fit in 3..=127 -> overflow 254
+        push_entry(&mut expected_s0, nt, 45, false, slot_125_fold);
+        nt += 1;
+
+        // Overflow entries for both push=true (flags 255) and push=false (flags 254)
+        for i in 0..12u16 {
+            push_entry(
+                &mut expected_s0,
+                nt,
+                (100 + i) as u8,
+                true,
+                FoldAction::AppendLoop {
+                    rule: 700 + i,
+                    pop_extra: 1,
+                },
+            );
+            nt += 1;
+            push_entry(
+                &mut expected_s0,
+                nt,
+                (150 + i) as u8,
+                false,
+                FoldAction::AppendEmptyLoop {
+                    rule: 800 + i,
+                    pop_extra: 3,
+                },
+            );
+            nt += 1;
+        }
+
+        // Reuse an earlier pooled fold (slot 5) in state 0 and state 1
+        let reused_fold = FoldAction::AppendEmptyLoop {
+            rule: 5,
+            pop_extra: 1,
+        };
+        push_entry(&mut expected_s0, nt, 77, true, reused_fold);
+        nt += 1;
+        push_entry(&mut expected_s0, nt, 78, false, reused_fold);
+
+        // State 1 also has normal, pooled, and overflow entries
+        push_entry(&mut expected_s1, 0, 10, true, FoldAction::None);
+        push_entry(&mut expected_s1, 1, 11, false, reused_fold);
+        push_entry(
+            &mut expected_s1,
+            2,
+            12,
+            true,
+            FoldAction::Init { rule: 901 },
+        );
+        push_entry(
+            &mut expected_s1,
+            3,
+            13,
+            false,
+            FoldAction::AppendEmptyLoop {
+                rule: 902,
+                pop_extra: 0,
+            },
+        );
+
+        let to_row = |entries: &[(TestNonTerm, ShiftTarget<u8>, FoldAction)]| IntermediateState {
+            shift_goto_map_term: vec![],
+            shift_goto_map_nonterm: entries
+                .iter()
+                .map(|&(nt, target, fold)| {
+                    (
+                        nt,
+                        IntermediateShift::with_fold(target.state as usize, target.push, fold),
+                    )
+                })
+                .collect(),
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        };
+
+        let make_intermediate = || IntermediateTables {
+            state_rows: vec![to_row(&expected_s0), to_row(&expected_s1)],
+            rules: vec![],
+        };
+
+        let sparse: SparseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
+        let dense: DenseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
+
+        assert_eq!(sparse.nonterm_fold_pool.len(), 126);
+        assert_eq!(dense.nonterm_fold_pool.len(), 126);
+        // 1 (rule 500) + 1 (slot_125_fold with push=false) + 24 (12*2) + 2 (state 1 overflow) = 28
+        assert_eq!(sparse.overflow_nonterm_folds.len(), 28);
+        assert_eq!(dense.overflow_nonterm_folds.len(), 28);
+
+        for (state_idx, entries) in [(0usize, &expected_s0), (1usize, &expected_s1)] {
+            for &(nt, target, fold) in entries {
+                assert_eq!(sparse.shift_goto_nonterm(state_idx, nt), Some(target));
+                assert_eq!(
+                    sparse.shift_goto_nonterm_with_fold(state_idx, nt),
+                    Some((target, fold))
+                );
+                assert_eq!(dense.shift_goto_nonterm(state_idx, nt), Some(target));
+                assert_eq!(
+                    dense.shift_goto_nonterm_with_fold(state_idx, nt),
+                    Some((target, fold))
+                );
+            }
+            assert_eq!(sparse.shift_goto_nonterm(state_idx, TestNonTerm(999)), None);
+            assert_eq!(
+                sparse.shift_goto_nonterm_with_fold(state_idx, TestNonTerm(999)),
+                None
+            );
+            assert_eq!(dense.shift_goto_nonterm(state_idx, TestNonTerm(999)), None);
+            assert_eq!(
+                dense.shift_goto_nonterm_with_fold(state_idx, TestNonTerm(999)),
+                None
+            );
+        }
     }
 }

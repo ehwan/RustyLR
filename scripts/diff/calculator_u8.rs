@@ -6,7 +6,7 @@
 ====================================Grammar=====================================
 
 # of terminal classes: 9
-# of states: 28
+# of states: 25
 
 0: Digit -> '0'
 1: Digit -> ['1', '2', ..., '6'-'9']
@@ -557,33 +557,6 @@ impl Data {
         }
         Ok(())
     }
-    ///' '+ -> ' '+ ' '
-    #[inline]
-    fn reduce___LiteralChar0Plus5_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
-        data: &mut i32,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
-            );
-        }
-        __location_stack.truncate(__location_stack.len() - 2);
-        __data_stack.truncate(__data_stack.len() - 2);
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
     ///' '* -> ' '+
     #[inline]
     fn reduce___LiteralChar0Star6_0(
@@ -620,79 +593,6 @@ impl Data {
     ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
         __data_stack.push(Self::Empty);
-        Ok(())
-    }
-    ///Digit+ -> Digit
-    #[inline]
-    fn reduce__DigitPlus8_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
-        data: &mut i32,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
-            );
-        }
-        __location_stack.pop();
-        let mut A = match __data_stack.pop().unwrap() {
-            Data::__terminals(val) => val,
-            _ => unreachable!(),
-        };
-        let __res = vec![A];
-        if __push_data {
-            __data_stack.push(Self::__variant3(__res));
-        } else {
-            __data_stack.push(Self::Empty);
-        }
-        Ok(())
-    }
-    ///Digit+ -> Digit+ Digit
-    #[inline]
-    fn reduce__DigitPlus8_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
-        data: &mut i32,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__variant3(_)))
-            );
-        }
-        __location_stack.truncate(__location_stack.len() - 2);
-        let mut A = match __data_stack.pop().unwrap() {
-            Data::__terminals(val) => val,
-            _ => unreachable!(),
-        };
-        let mut Ap = match __data_stack.pop().unwrap() {
-            Data::__variant3(val) => val,
-            _ => unreachable!(),
-        };
-        let __res = {
-            Ap.push(A);
-            Ap
-        };
-        if __push_data {
-            __data_stack.push(Self::__variant3(__res));
-        } else {
-            __data_stack.push(Self::Empty);
-        }
         Ok(())
     }
 }
@@ -804,17 +704,6 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            10usize => {
-                Self::reduce___LiteralChar0Plus5_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
             11usize => {
                 Self::reduce___LiteralChar0Star6_0(
                     data_stack,
@@ -837,31 +726,43 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            13usize => {
-                Self::reduce__DigitPlus8_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            14usize => {
-                Self::reduce__DigitPlus8_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
             _ => {
                 unreachable!("Invalid Rule: {}", rule_index);
             }
+        }
+    }
+    #[inline]
+    fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+        match rule_index {
+            13usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__terminals(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant3(__res));
+            }
+            _ => unreachable!("Invalid fold_init rule: {}", rule_index),
+        }
+    }
+    #[inline]
+    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+        match rule_index {
+            14usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__terminals(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant3(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!("Invalid fold_append rule: {}", rule_index),
         }
     }
 }
@@ -894,52 +795,57 @@ impl ::rusty_lr::parser::Parser for Parser {
                     1, 1, 3, 1, 5, 3, 3, 3, 1, 1, 2, 1, 0, 1, 2, 3,
                 ];
                 static SHIFT_TERM_DATA: &[u32] = &[
-                    2147516427, 196608, 131079, 819208, 2148368394, 196608, 229376,
-                    294914, 786436, 622597, 2148139014, 196608, 360451, 425991, 491528,
-                    196608, 196608, 294914, 557060, 622597, 2148139014, 196608, 425991,
-                    196608, 196608, 622597, 2148204550, 196608, 196608, 131079,
+                    2147516427, 196608, 131079, 720904, 2148270090, 196608, 196608,
+                    262146, 688132, 589829, 2148106246, 196608, 327683, 393223, 458760,
+                    196608, 196608, 262146, 524292, 589829, 2148106246, 196608, 393223,
+                    196608, 196608, 589829, 2148106246, 196608, 196608, 131079,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
-                    0, 1, 2, 2, 5, 6, 6, 7, 7, 11, 12, 15, 16, 16, 17, 21, 22, 23, 24,
-                    24, 24, 24, 27, 27, 27, 28, 29, 30, 30,
+                    0, 1, 2, 2, 5, 6, 6, 7, 11, 12, 15, 16, 16, 17, 21, 22, 23, 24, 24,
+                    24, 27, 27, 28, 29, 30, 30,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
-                    2147549185, 2147581954, 2147581955, 2147680260, 2147745797,
-                    2147549185, 2147647490, 2147647491, 2147680260, 2147745797,
-                    2148139008, 2148171782, 2147549185, 2147811330, 2147811331,
-                    2147680260, 2147942405, 2147680260, 2147876869, 2147549185,
-                    2147647490, 2147647491, 2147680260, 2147942405, 2148139008,
-                    2148171782, 2147549185, 2148007938, 2148007939, 2147680260,
-                    2147942405, 2147549185, 2148073474, 2148073475, 2147680260,
-                    2147942405, 2148204544, 2147680260, 2148237317, 2147549185,
-                    2148073474, 2148073475, 2147680260, 2147745797, 2147549185,
-                    2148335618, 2148335619, 2147680260, 2147745797,
+                    2147549185, 2147581954, 2147581955, 2147680260, 2147713029,
+                    2147549185, 2147647490, 2147647491, 2147680260, 2147713029,
+                    2148106240, 2148106246, 2147549185, 2147778562, 2147778563,
+                    2147680260, 2147909637, 2147680260, 2147844101, 2147549185,
+                    2147647490, 2147647491, 2147680260, 2147909637, 2148106240,
+                    2148106246, 2147549185, 2147975170, 2147975171, 2147680260,
+                    2147909637, 2147549185, 2148040706, 2148040707, 2147680260,
+                    2147909637, 2148106240, 2147680260, 2148139013, 2147549185,
+                    2148040706, 2148040707, 2147680260, 2147713029, 2147549185,
+                    2148237314, 2148237315, 2147680260, 2147713029,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
-                    0, 0, 5, 5, 5, 10, 10, 10, 10, 12, 17, 17, 19, 19, 24, 26, 31, 31,
-                    36, 36, 36, 36, 39, 39, 39, 44, 49, 49, 49,
+                    0, 0, 5, 5, 5, 10, 10, 10, 12, 17, 17, 19, 19, 24, 26, 31, 31, 36,
+                    36, 36, 39, 39, 44, 49, 49, 49,
                 ];
                 static REDUCE_DATA: &[u32] = &[
                     2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 3, 7, 1, 3, 8, 1, 3,
                     10, 1, 3, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 6, 7, 1, 6,
                     8, 1, 6, 10, 1, 6, 2, 1, 11, 3, 1, 11, 4, 1, 11, 5, 1, 11, 6, 1, 11,
-                    7, 1, 11, 8, 1, 11, 10, 1, 11, 0, 1, 10, 2, 1, 10, 3, 1, 10, 4, 1,
-                    10, 5, 1, 10, 6, 1, 10, 7, 1, 10, 8, 1, 10, 10, 1, 10, 2, 1, 12, 4,
-                    1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 12, 7, 1, 12, 8, 1, 12, 10, 1, 12,
-                    3, 1, 4, 7, 1, 4, 8, 1, 4, 10, 1, 4, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6,
-                    1, 12, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 5, 8, 1, 5, 2,
-                    1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 3, 1, 7, 7, 1, 7, 8, 1, 7, 10,
-                    1, 7, 0, 1, 0, 3, 1, 0, 5, 1, 0, 6, 1, 0, 7, 1, 0, 8, 1, 0, 10, 1, 0,
-                    0, 1, 13, 3, 1, 13, 5, 1, 13, 6, 1, 13, 7, 1, 13, 8, 1, 13, 10, 1,
-                    13, 3, 1, 12, 7, 1, 12, 8, 1, 12, 10, 1, 12, 0, 1, 14, 3, 1, 14, 5,
-                    1, 14, 6, 1, 14, 7, 1, 14, 8, 1, 14, 10, 1, 14, 3, 1, 2, 7, 1, 2, 8,
-                    1, 2, 10, 1, 2, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 2, 1, 12, 4,
-                    1, 12, 5, 1, 12, 6, 1, 12, 8, 1, 5, 10, 1, 5,
+                    7, 1, 11, 8, 1, 11, 10, 1, 11, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1,
+                    12, 3, 1, 12, 7, 1, 12, 8, 1, 12, 10, 1, 12, 3, 1, 4, 7, 1, 4, 8, 1,
+                    4, 10, 1, 4, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 2, 1, 12, 4, 1,
+                    12, 5, 1, 12, 6, 1, 12, 3, 1, 5, 8, 1, 5, 2, 1, 12, 4, 1, 12, 5, 1,
+                    12, 6, 1, 12, 3, 1, 7, 7, 1, 7, 8, 1, 7, 10, 1, 7, 0, 1, 0, 3, 1, 0,
+                    5, 1, 0, 6, 1, 0, 7, 1, 0, 8, 1, 0, 10, 1, 0, 3, 1, 12, 7, 1, 12, 8,
+                    1, 12, 10, 1, 12, 3, 1, 2, 7, 1, 2, 8, 1, 2, 10, 1, 2, 2, 1, 12, 4,
+                    1, 12, 5, 1, 12, 6, 1, 12, 2, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 8,
+                    1, 5, 10, 1, 5,
                 ];
                 static REDUCE_OFFSETS: &[u32] = &[
-                    0, 0, 12, 24, 24, 36, 48, 72, 99, 99, 111, 111, 123, 135, 147, 147,
-                    159, 165, 177, 189, 210, 231, 243, 264, 276, 288, 300, 306, 306,
+                    0, 0, 12, 24, 24, 36, 48, 72, 72, 84, 84, 96, 108, 120, 120, 132,
+                    138, 150, 162, 183, 195, 207, 219, 231, 237, 237,
                 ];
+                static SHIFT_TERM_FOLDS: &[u32] = &[
+                    6, 50331658, 10, 16777229, 20, 16777229, 26, 33554446,
+                ];
+                let mut shift_term_fold_cursor = 0usize;
+                static SHIFT_NONTERM_FOLDS: &[u32] = &[
+                    10, 16777229, 24, 16777229, 36, 33554446,
+                ];
+                let mut shift_nonterm_fold_cursor = 0usize;
                 let num_rules = 16usize;
                 let mut rules = Vec::with_capacity(num_rules);
                 for i in 0..num_rules {
@@ -950,7 +856,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 28usize;
+                let num_states = 25usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;
@@ -965,10 +871,23 @@ impl ::rusty_lr::parser::Parser for Parser {
                         );
                         let state = ((val >> 15) & 0xffff) as usize;
                         let push = (val >> 31) != 0;
+                        let fold = if shift_term_fold_cursor < SHIFT_TERM_FOLDS.len()
+                            && SHIFT_TERM_FOLDS[shift_term_fold_cursor] as usize == idx
+                        {
+                            let packed = SHIFT_TERM_FOLDS[shift_term_fold_cursor + 1];
+                            shift_term_fold_cursor += 2;
+                            ::rusty_lr::parser::table::FoldAction::from_packed(packed)
+                        } else {
+                            ::rusty_lr::parser::table::FoldAction::None
+                        };
                         shift_goto_map_term
                             .push((
                                 term_class,
-                                ::rusty_lr::parser::table::ShiftTarget::new(state, push),
+                                ::rusty_lr::parser::table::IntermediateShift::with_fold(
+                                    state,
+                                    push,
+                                    fold,
+                                ),
                             ));
                     }
                     let nonterm_start = SHIFT_NONTERM_OFFSETS[i] as usize;
@@ -981,10 +900,26 @@ impl ::rusty_lr::parser::Parser for Parser {
                         let nonterm = NonTerminals::from_usize((val & 0x7fff) as usize);
                         let state = ((val >> 15) & 0xffff) as usize;
                         let push = (val >> 31) != 0;
+                        let fold = if shift_nonterm_fold_cursor
+                            < SHIFT_NONTERM_FOLDS.len()
+                            && SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor] as usize
+                                == idx
+                        {
+                            let packed = SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor
+                                + 1];
+                            shift_nonterm_fold_cursor += 2;
+                            ::rusty_lr::parser::table::FoldAction::from_packed(packed)
+                        } else {
+                            ::rusty_lr::parser::table::FoldAction::None
+                        };
                         shift_goto_map_nonterm
                             .push((
                                 nonterm,
-                                ::rusty_lr::parser::table::ShiftTarget::new(state, push),
+                                ::rusty_lr::parser::table::IntermediateShift::with_fold(
+                                    state,
+                                    push,
+                                    fold,
+                                ),
                             ));
                     }
                     let reduce_start = REDUCE_OFFSETS[i] as usize;
@@ -1018,6 +953,8 @@ impl ::rusty_lr::parser::Parser for Parser {
                     };
                     state_rows.push(intermediate);
                 }
+                debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
+                debug_assert_eq!(shift_nonterm_fold_cursor, SHIFT_NONTERM_FOLDS.len());
                 ::rusty_lr::parser::table::IntermediateTables {
                     state_rows,
                     rules,

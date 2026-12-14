@@ -28,7 +28,7 @@ impl Grammar {
         )
     }
 
-    fn symbol_data_key(
+    pub(super) fn symbol_data_key(
         &self,
         symbol: Symbol<TerminalSymbol<TerminalClass>, usize>,
     ) -> Option<(String, bool)> {

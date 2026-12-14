@@ -1554,12 +1554,12 @@ fn test_type_inference_through_repetition_helpers() {
 fn test_compress_linear_shift_chains_edge_topologies() {
     use rusty_lr_core::TerminalSymbol;
     use rusty_lr_core::parser::state::IntermediateState;
-    use rusty_lr_core::parser::table::ShiftTarget;
+    use rusty_lr_core::parser::table::IntermediateShift;
 
     let make_linear = |term: usize, target: usize, push: bool| IntermediateState {
         shift_goto_map_term: vec![(
             TerminalSymbol::Terminal(term),
-            ShiftTarget::new(target, push),
+            IntermediateShift::new(target, push),
         )],
         shift_goto_map_nonterm: vec![],
         reduce_map: vec![],
@@ -1582,7 +1582,7 @@ fn test_compress_linear_shift_chains_edge_topologies() {
         IntermediateState {
             shift_goto_map_term: vec![(
                 TerminalSymbol::VirtualStart(0),
-                ShiftTarget::new(1, false),
+                IntermediateShift::new(1, false),
             )],
             shift_goto_map_nonterm: vec![],
             reduce_map: vec![],
@@ -1593,8 +1593,14 @@ fn test_compress_linear_shift_chains_edge_topologies() {
         // 1: VirtualStart target
         IntermediateState {
             shift_goto_map_term: vec![
-                (TerminalSymbol::Terminal(0), ShiftTarget::new(2, false)),
-                (TerminalSymbol::Terminal(9), ShiftTarget::new(4, false)),
+                (
+                    TerminalSymbol::Terminal(0),
+                    IntermediateShift::new(2, false),
+                ),
+                (
+                    TerminalSymbol::Terminal(9),
+                    IntermediateShift::new(4, false),
+                ),
             ],
             shift_goto_map_nonterm: vec![],
             reduce_map: vec![],
@@ -1992,4 +1998,393 @@ fn test_reduce_only_state_bypass_push_safety_hardening() {
         rule.reduce_action = Some(action);
         assert_eq!(grammar.reduce_only_state_bypass_push(same_idx, &rule), None);
     }
+}
+
+#[test]
+fn test_pattern_reduce_folding_emits_init_append_and_empty_loop() {
+    use rusty_lr_core::parser::table::FoldAction;
+
+    let build_grammar = |input: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+        let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        grammar.optimize(100);
+        grammar.builder = grammar.create_builder().expect("Failed to create builder");
+        grammar.build_grammar();
+        grammar
+    };
+
+    let opt = build_grammar(quote! {
+        %tokentype char;
+        %start Root;
+
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+    let nooptim = build_grammar(quote! {
+        %nooptim;
+        %tokentype char;
+        %start Root;
+
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+    let glr = build_grammar(quote! {
+        %glr;
+        %tokentype char;
+        %start Root;
+
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+
+    let collect_folds = |g: &Grammar| -> Vec<FoldAction> {
+        g.states
+            .iter()
+            .flat_map(|s| {
+                s.shift_goto_map_term
+                    .iter()
+                    .map(|(_, t)| t.fold)
+                    .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
+            })
+            .filter(|f| *f != FoldAction::None)
+            .collect()
+    };
+
+    let opt_folds = collect_folds(&opt);
+    assert!(
+        opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::Init { .. })),
+        "expected FoldAction::Init in deterministic optimized grammar"
+    );
+    assert!(
+        opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendLoop { pop_extra: 0, .. })),
+        "expected FoldAction::AppendLoop(pop_extra=0) for A+"
+    );
+    assert!(
+        opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendLoop { pop_extra: 1, .. })),
+        "expected FoldAction::AppendLoop(pop_extra=1) for $sep(A, ',', +)"
+    );
+    assert!(
+        opt_folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })),
+        "expected FoldAction::AppendEmptyLoop(pop_extra=0) for valueless A+"
+    );
+    assert!(
+        opt.states.len() < nooptim.states.len(),
+        "folding must reduce state count ({} vs {})",
+        opt.states.len(),
+        nooptim.states.len()
+    );
+
+    assert!(
+        collect_folds(&nooptim).is_empty(),
+        "%nooptim must disable pattern reduce folding"
+    );
+    assert!(
+        collect_folds(&glr).is_empty(),
+        "%glr must disable pattern reduce folding"
+    );
+
+    let opt_code = opt.emit_compiletime().to_string();
+    assert!(opt_code.contains("fn fold_init"));
+    assert!(opt_code.contains("fn fold_append"));
+    assert!(opt_code.contains("SHIFT_TERM_FOLDS"));
+
+    let nooptim_code = nooptim.emit_compiletime().to_string();
+    assert!(!nooptim_code.contains("fn fold_init"));
+    assert!(!nooptim_code.contains("fn fold_append"));
+    assert!(!nooptim_code.contains("SHIFT_TERM_FOLDS"));
+
+    let glr_code = glr.emit_compiletime().to_string();
+    assert!(!glr_code.contains("fn fold_init"));
+    assert!(!glr_code.contains("fn fold_append"));
+    assert!(!glr_code.contains("SHIFT_TERM_FOLDS"));
+}
+
+#[test]
+fn test_pattern_reduce_folding_respects_lookahead_and_error_safety_guards() {
+    use rusty_lr_core::TerminalSymbol;
+    use rusty_lr_core::parser::table::FoldAction;
+
+    // Build a grammar with `$sep('a', ',', +)`, then synthesize a state machine where
+    // `S_loop` accepts an extra terminal NOT in `la_sr(S_r)` and verify folding refuses it.
+    let input = quote! {
+        %tokentype char;
+        %start Root;
+
+        Root(usize)
+            : xs=$sep('a', ',', +) ';' { xs.len() }
+            | 'x' { 0 }
+            ;
+    };
+    let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+    let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+    grammar.optimize(100);
+    grammar.builder = grammar.create_builder().expect("Failed to create builder");
+
+    let augmented_idx = *grammar
+        .nonterminals_index
+        .get(utils::AUGMENTED_NAME)
+        .unwrap();
+    let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+    let raw_states = grammar
+        .builder
+        .build(augmented_idx, &mut collector)
+        .unwrap()
+        .states;
+    let mut states: Vec<
+        rusty_lr_core::parser::state::IntermediateState<TerminalSymbol<TerminalClass>, usize>,
+    > = raw_states.into_iter().map(Into::into).collect();
+    for state in &mut states {
+        for (term, shift_target) in &mut state.shift_goto_map_term {
+            if let TerminalSymbol::Terminal(term) = *term {
+                shift_target.push = grammar.terminal_classes[term].data_used;
+            }
+        }
+    }
+
+    // Locate the reduce-only state for `$sep -> $sep ',' 'a'` and remove `;` from its lookahead,
+    // making `valid_next(S_loop)` NOT a subset of `la_sr(S_r)`.
+    let sep_append_state = states
+        .iter()
+        .position(|s| {
+            s.shift_goto_map_term.is_empty()
+                && s.shift_goto_map_nonterm.is_empty()
+                && s.reduce_map.iter().any(|(_, rs)| {
+                    rs.len() == 1
+                        && grammar.rule_id_to_indices(rs[0]).is_some_and(|(nt, r)| {
+                            matches!(
+                                grammar.nonterminals[nt].rules[r].reduce_action,
+                                Some(ReduceAction::VecPush {
+                                    vec_idx: 0,
+                                    elem_idx: 2
+                                })
+                            )
+                        })
+                })
+        })
+        .expect("expected reduce-only state for $sep append rule");
+
+    // Strip all lookaheads except one bogus VirtualStart(99) so `valid_next(S_loop)` is not a subset.
+    let rule_id = states[sep_append_state].reduce_map[0].1[0];
+    states[sep_append_state].reduce_map = vec![(TerminalSymbol::VirtualStart(99), vec![rule_id])];
+
+    grammar.fold_pattern_reduce_states(&mut states);
+
+    // The `$sep` append transition must NOT have been folded because of lookahead mismatch.
+    let folded_sep_append = states.iter().any(|s| {
+        s.shift_goto_map_term
+            .iter()
+            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
+    });
+    assert!(
+        !folded_sep_append,
+        "must not fold AppendLoop when valid_next(S_loop) is not a subset of la_sr(S_r)"
+    );
+
+    // Now restore lookahead and test the panic-mode (`error`) intermediate state guard:
+    // if `error_used == true` and the intermediate separator state handles `TerminalSymbol::Error`
+    // while `S_loop` does not directly shift `Error`, `AppendLoop { pop_extra: 1 }` must NOT fold.
+    let mut states2: Vec<
+        rusty_lr_core::parser::state::IntermediateState<TerminalSymbol<TerminalClass>, usize>,
+    > = grammar
+        .builder
+        .build(augmented_idx, &mut collector)
+        .unwrap()
+        .states
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    for state in &mut states2 {
+        for (term, shift_target) in &mut state.shift_goto_map_term {
+            if let TerminalSymbol::Terminal(term) = *term {
+                shift_target.push = grammar.terminal_classes[term].data_used;
+            }
+        }
+    }
+    let sep_inter_state = states2
+        .iter()
+        .position(|s| {
+            s.shift_goto_map_term
+                .iter()
+                .any(|(_, t)| t.state == sep_append_state)
+        })
+        .expect("expected intermediate separator state");
+    states2[sep_inter_state].shift_goto_map_term.push((
+        TerminalSymbol::Error,
+        rusty_lr_core::parser::table::IntermediateShift::new(0, false),
+    ));
+    states2[sep_inter_state]
+        .shift_goto_map_term
+        .sort_by_key(|(t, _)| *t);
+    grammar.error_used = true;
+    grammar.fold_pattern_reduce_states(&mut states2);
+    let folded_sep_append_with_error = states2.iter().any(|s| {
+        s.shift_goto_map_term
+            .iter()
+            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
+    });
+    assert!(
+        !folded_sep_append_with_error,
+        "must not fold AppendLoop(pop_extra>0) when an intermediate popped state handles Error"
+    );
+}
+
+#[test]
+fn test_linear_shift_chain_protects_folded_shifts_and_coexists_with_pattern_folding() {
+    use rusty_lr_core::TerminalSymbol;
+    use rusty_lr_core::parser::state::IntermediateState;
+    use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
+
+    // 1. Direct guard test: linear states whose single terminal shift carries any non-None
+    //    `FoldAction` must never be absorbed into a `ChainState`.
+    let make_state = |term: usize, shift: IntermediateShift<usize>| IntermediateState {
+        shift_goto_map_term: vec![(TerminalSymbol::Terminal(term), shift)],
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+
+    for fold in [
+        FoldAction::Init { rule: 1 },
+        FoldAction::AppendLoop {
+            rule: 2,
+            pop_extra: 2,
+        },
+        FoldAction::AppendEmptyLoop {
+            rule: 3,
+            pop_extra: 2,
+        },
+    ] {
+        // 0 --VirtualStart--> 1
+        // 1 --t0--> 2 (linear) --t1--> 3 (linear) --t2--> 4 (linear+fold) --t3 [fold]--> 5 (accept)
+        // States 2 and 3 compress into a 2-step chain targeting state 4 (remapped to 3),
+        // while state 4 carries a non-None `FoldAction` and must never be absorbed into the chain.
+        let states = vec![
+            IntermediateState {
+                shift_goto_map_term: vec![(
+                    TerminalSymbol::VirtualStart(0),
+                    IntermediateShift::new(1, false),
+                )],
+                shift_goto_map_nonterm: vec![],
+                reduce_map: vec![],
+                shift_first_terms: vec![],
+                chain: None,
+                ruleset: vec![],
+            },
+            make_state(0, IntermediateShift::new(2, false)),
+            make_state(1, IntermediateShift::new(3, true)),
+            make_state(2, IntermediateShift::new(4, false)),
+            make_state(3, IntermediateShift::with_fold(5, true, fold)),
+            IntermediateState {
+                shift_goto_map_term: vec![],
+                shift_goto_map_nonterm: vec![],
+                reduce_map: vec![],
+                shift_first_terms: vec![],
+                chain: None,
+                ruleset: vec![],
+            },
+        ];
+
+        let compressed = Grammar::compress_linear_shift_chains(states);
+        // State 3 absorbed into state 2's chain; state 4 (folded) must survive intact.
+        assert_eq!(compressed.len(), 5, "unexpected state count for {fold:?}");
+        let chain = compressed[2]
+            .chain
+            .as_ref()
+            .expect("plain prefix 2->3 should still compress into a chain");
+        assert_eq!(
+            chain.steps,
+            vec![
+                (TerminalSymbol::Terminal(1), true),
+                (TerminalSymbol::Terminal(2), false),
+            ]
+        );
+        assert_eq!(chain.target, 3);
+        assert!(compressed[3].chain.is_none());
+        assert_eq!(
+            compressed[3].shift_goto_map_term,
+            vec![(
+                TerminalSymbol::Terminal(3),
+                IntermediateShift::with_fold(4, true, fold),
+            )]
+        );
+    }
+
+    // 2. End-to-end grammar test triggering BOTH linear terminal-shift chains AND
+    //    pattern reduce-state folding (`Init`, `AppendLoop`, `AppendEmptyLoop`).
+    let build = |extra: proc_macro2::TokenStream| {
+        let args = Grammar::parse_args(quote! {
+            #extra
+            %tokentype char;
+            %start Root;
+
+            LitChain(char): "key" c='w' { c };
+            Abc: "abc";
+
+            Root(usize)
+                : "begin" xs=$sep('x', "->", +) "end" { xs.len() }
+                | "sep3" xs=$sep('y', "==>", +) "done" { xs.len() }
+                | "kw" xs=LitChain+ ';' { xs.len() }
+                | "loop" Abc+ ';' { 0 }
+                ;
+        })
+        .expect("Failed to parse grammar args");
+        let mut g = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+        g.optimize(100);
+        g.builder = g.create_builder().expect("Failed to create builder");
+        g.build_grammar();
+        g
+    };
+
+    let opt = build(quote! {});
+    let noopt = build(quote! { %nooptim; });
+
+    assert!(
+        opt.states.iter().any(|s| s.chain.is_some()),
+        "expected linear shift chain states in optimized grammar"
+    );
+    let has_fold = opt.states.iter().any(|s| {
+        s.shift_goto_map_term
+            .iter()
+            .map(|(_, t)| t.fold)
+            .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
+            .any(|fold| fold != FoldAction::None)
+    });
+    assert!(
+        has_fold,
+        "expected pattern fold transitions in optimized grammar"
+    );
+    // Chain states must never have any folded or normal shift/goto entries left over.
+    for s in opt.states.iter().filter(|s| s.chain.is_some()) {
+        assert!(s.shift_goto_map_term.is_empty());
+        assert!(s.shift_goto_map_nonterm.is_empty());
+        assert!(s.reduce_map.is_empty());
+    }
+    assert!(opt.states.len() < noopt.states.len());
+    assert!(noopt.states.iter().all(|s| s.chain.is_none()));
+
+    let opt_code = opt.emit_compiletime().to_string();
+    assert!(opt_code.contains("CHAIN_STATE_META"));
+    assert!(opt_code.contains("SHIFT_TERM_FOLDS"));
 }

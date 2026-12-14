@@ -1553,8 +1553,8 @@ mod tests {
         use crate::parser::nonterminal::NonTerminal;
         use crate::parser::state::IntermediateState;
         use crate::parser::table::{
-            ArrayVec, DenseFlatTables, IntermediateTables, ParserTables, RuleInfo, ShiftTarget,
-            SparseFlatTables, TermActionRef,
+            ArrayVec, DenseFlatTables, IntermediateShift, IntermediateTables, ParserTables,
+            RuleInfo, SparseFlatTables, TermActionRef,
         };
         use crate::parser::terminalclass::TerminalClass;
 
@@ -1613,8 +1613,8 @@ mod tests {
         let make_intermediate = || IntermediateTables {
             state_rows: vec![IntermediateState {
                 shift_goto_map_term: vec![
-                    (T::A, ShiftTarget::new(0, false)),
-                    (T::C, ShiftTarget::new(0, false)),
+                    (T::A, IntermediateShift::new(0, false)),
+                    (T::C, IntermediateShift::new(0, false)),
                 ],
                 shift_goto_map_nonterm: vec![],
                 reduce_map: vec![(T::B, vec![0]), (T::C, vec![0])],

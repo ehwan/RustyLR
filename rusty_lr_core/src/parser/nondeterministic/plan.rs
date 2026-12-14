@@ -304,10 +304,10 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     rule_index,
                     tokens_len: 0,
                     lhs: tables.rule(rule_index).lhs,
-                    next_nonterm_shift: ShiftTarget {
-                        state: StateIndex::from_usize_unchecked(0),
-                        push: false,
-                    },
+                    next_nonterm_shift: ShiftTarget::new(
+                        StateIndex::from_usize_unchecked(0),
+                        false,
+                    ),
                     next_plan: usize::MAX,
                     next_sibling: None,
                 });
