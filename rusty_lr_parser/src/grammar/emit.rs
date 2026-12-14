@@ -282,13 +282,27 @@ impl Grammar {
         }
 
         let max_variants = self.terminal_classes.len() + 2 + virtual_start_variants.len();
+        // SparseFlatTables stores `(TermClass, TermAction)` pairs directly inside sorted rows,
+        // so compact integer repr cuts sparse table memory 2x and improves cache locality.
+        // DenseFlatTables indexes directly by `TermClass::to_usize()` without storing keys,
+        // where `repr(usize)` avoids repeated zero-extension.
+        let repr_ty = if self.emit_dense {
+            quote! { usize }
+        } else if max_variants <= (u8::MAX as usize) + 1 {
+            quote! { u8 }
+        } else if max_variants <= (u16::MAX as usize) + 1 {
+            quote! { u16 }
+        } else if max_variants <= (u32::MAX as usize) + 1 {
+            quote! { u32 }
+        } else {
+            quote! { usize }
+        };
 
         stream.extend(quote! {
             /// A enum that represents terminal classes
             #[allow(non_camel_case_types, dead_code)]
             #[derive(Clone, Copy, std::hash::Hash, std::cmp::PartialEq, std::cmp::Eq, std::cmp::PartialOrd, std::cmp::Ord)]
-            // repr(usize) is used to ensure a stable memory layout compatible with integer casting and transmutes
-            #[repr(usize)]
+            #[repr(#repr_ty)]
             pub enum #termclass_typename {
                 #(#class_variants,)*
                 #error_name,
@@ -302,7 +316,7 @@ impl Grammar {
                 #[inline]
                 pub fn from_usize(value: usize) -> Self {
                     debug_assert!(value < #max_variants, "Terminal class index {} is out of bounds (max {})", value, #max_variants);
-                    unsafe { ::std::mem::transmute(value) }
+                    unsafe { ::std::mem::transmute(value as #repr_ty) }
                 }
             }
 
@@ -395,14 +409,24 @@ impl Grammar {
         }
 
         let max_variants = self.nonterminals.len();
+        let repr_ty = if self.emit_dense {
+            quote! { usize }
+        } else if max_variants <= (u8::MAX as usize) + 1 {
+            quote! { u8 }
+        } else if max_variants <= (u16::MAX as usize) + 1 {
+            quote! { u16 }
+        } else if max_variants <= (u32::MAX as usize) + 1 {
+            quote! { u32 }
+        } else {
+            quote! { usize }
+        };
 
         stream.extend(
     quote! {
             /// An enum that represents non-terminal symbols
             #[allow(non_camel_case_types, dead_code)]
             #[derive(Clone, Copy, std::hash::Hash, std::cmp::PartialEq, std::cmp::Eq, std::cmp::PartialOrd, std::cmp::Ord)]
-            // repr(usize) is used to ensure a stable memory layout compatible with integer casting and transmutes
-            #[repr(usize)]
+            #[repr(#repr_ty)]
             pub enum #enum_typename {
                 #comma_separated_variants
             }
@@ -413,7 +437,7 @@ impl Grammar {
                 #[inline]
                 pub fn from_usize(value: usize) -> Self {
                     debug_assert!(value < #max_variants, "Non-terminal index {} is out of bounds (max {})", value, #max_variants);
-                    unsafe { ::std::mem::transmute(value) }
+                    unsafe { ::std::mem::transmute(value as #repr_ty) }
                 }
             }
             impl std::fmt::Display for #enum_typename {
@@ -833,6 +857,20 @@ impl Grammar {
             }
             ts
         };
+        let has_chains = self.states.iter().any(|s| s.chain.is_some());
+        let has_folds = has_term_folds || has_nonterm_folds;
+        let has_empty_loop_folds = self.states.iter().any(|s| {
+            s.shift_goto_map_term
+                .iter()
+                .map(|(_, t)| t.fold)
+                .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
+                .any(|f| {
+                    matches!(
+                        f,
+                        rusty_lr_core::parser::table::FoldAction::AppendEmptyLoop { .. }
+                    )
+                })
+        });
         // range-compressed Vec based terminal-class_id map
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
@@ -855,6 +893,9 @@ impl Grammar {
                 type Tables = #tables_typename;
 
                 const ERROR_USED:bool = #error_used;
+                const HAS_CHAINS:bool = #has_chains;
+                const HAS_FOLDS:bool = #has_folds;
+                const HAS_EMPTY_LOOP_FOLDS:bool = #has_empty_loop_folds;
 
 
                 // get_tables returns the decoded flat runtime parser tables.

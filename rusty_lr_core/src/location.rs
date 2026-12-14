@@ -1,5 +1,9 @@
 /// trait for token location in the input stream
 pub trait Location: Clone {
+    /// True only when this location type is a zero-sized no-op (such as [`DefaultLocation`])
+    /// whose [`Location::new`] always yields the same unit value without reading its inputs.
+    const IS_NOOP: bool = false;
+
     /// Create a new merged location from `len` elements in the stack.
     /// The `stack` iterator should yield child locations in reverse order.
     /// That is, if the input [a, b, c, ..., z] is fed and `len` is 3,
@@ -14,6 +18,8 @@ pub trait Location: Clone {
 #[derive(Clone, Default, Debug, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DefaultLocation;
 impl Location for DefaultLocation {
+    const IS_NOOP: bool = true;
+
     fn new<'a>(_stack: impl Iterator<Item = &'a Self> + Clone, _len: usize) -> Self {
         DefaultLocation
     }

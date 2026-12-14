@@ -222,7 +222,7 @@ pub type ParseError = ::rusty_lr_core::parser::deterministic::ParseError<
     std::cmp::PartialOrd,
     std::cmp::Ord,
 )]
-#[repr(usize)]
+#[repr(u8)]
 pub enum TerminalClasses {
     ident,
     TermClass1,
@@ -280,7 +280,7 @@ impl TerminalClasses {
             value,
             46usize
         );
-        unsafe { ::std::mem::transmute(value) }
+        unsafe { ::std::mem::transmute(value as u8) }
     }
 }
 impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -420,7 +420,7 @@ impl std::fmt::Debug for TerminalClasses {
     std::cmp::PartialOrd,
     std::cmp::Ord,
 )]
-#[repr(usize)]
+#[repr(u8)]
 pub enum NonTerminals {
     Rule,
     RuleType,
@@ -464,7 +464,7 @@ impl NonTerminals {
             value,
             32usize
         );
-        unsafe { ::std::mem::transmute(value) }
+        unsafe { ::std::mem::transmute(value as u8) }
     }
 }
 impl std::fmt::Display for NonTerminals {
@@ -6916,6 +6916,9 @@ impl ::rusty_lr_core::parser::Parser for Parser {
     type ReduceRules = u8;
     type Tables = Tables;
     const ERROR_USED: bool = true;
+    const HAS_CHAINS: bool = true;
+    const HAS_FOLDS: bool = true;
+    const HAS_EMPTY_LOOP_FOLDS: bool = true;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES

@@ -1019,7 +1019,7 @@ impl<
                     )
                 };
 
-                let direct_shift =
+                let direct_shift = if P::HAS_CHAINS {
                     if let Some(step) = self.tables.chain_step(last_state, sub_offset as usize) {
                         if class.to_usize() == step.expected.to_usize() {
                             Some((step.target, step.next_offset))
@@ -1034,7 +1034,16 @@ impl<
                         }
                     } else {
                         None
-                    };
+                    }
+                } else if let Some(action) = self.tables.term_action(last_state, class) {
+                    if action.reduce().is_none() {
+                        action.shift().map(|shift| (shift, 0u16))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
 
                 if let Some((shift, next_sub_offset)) = direct_shift {
                     debug_assert!(self.branch_errors.is_empty());
@@ -1088,14 +1097,26 @@ impl<
             let node_range =
                 FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
 
-            if let Some(plan_id) = container.plan_feed(
-                &self.pool,
-                self.tables,
-                &mut extra_state_stack,
-                node_range,
-                self.pool.sub_offset(node),
-                class,
-            ) {
+            let plan_id = if P::HAS_CHAINS {
+                container.plan_feed_with::<true, _, _>(
+                    &self.pool,
+                    self.tables,
+                    &mut extra_state_stack,
+                    node_range,
+                    self.pool.sub_offset(node),
+                    class,
+                )
+            } else {
+                container.plan_feed_with::<false, _, _>(
+                    &self.pool,
+                    self.tables,
+                    &mut extra_state_stack,
+                    node_range,
+                    0,
+                    class,
+                )
+            };
+            if let Some(plan_id) = plan_id {
                 container.put_extra_state_stack(extra_state_stack);
                 let mut saved_error_input = None;
                 let applied = self.apply_feed_plan(
@@ -1156,14 +1177,26 @@ impl<
                 let node_range =
                     FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
 
-                if let Some(plan_id) = container.plan_feed(
-                    &self.pool,
-                    self.tables,
-                    &mut extra_state_stack,
-                    node_range,
-                    self.pool.sub_offset(node),
-                    class,
-                ) {
+                let plan_id = if P::HAS_CHAINS {
+                    container.plan_feed_with::<true, _, _>(
+                        &self.pool,
+                        self.tables,
+                        &mut extra_state_stack,
+                        node_range,
+                        self.pool.sub_offset(node),
+                        class,
+                    )
+                } else {
+                    container.plan_feed_with::<false, _, _>(
+                        &self.pool,
+                        self.tables,
+                        &mut extra_state_stack,
+                        node_range,
+                        0,
+                        class,
+                    )
+                };
+                if let Some(plan_id) = plan_id {
                     feedable_branch_found = true;
 
                     // Once the CFG admits this terminal, later failures are semantic/runtime branch
