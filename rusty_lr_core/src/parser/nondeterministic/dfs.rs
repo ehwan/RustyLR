@@ -87,11 +87,20 @@ struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize>
 
 enum StepEntry<StateIndex> {
     Fresh,
-    SingleReduction(usize),
+    SingleReduction {
+        rule_index: usize,
+        /// Continuation plan index in `self.feed_plan_container` when advancing within the same
+        /// token step; `None` when resuming from a checkpoint (where `feed_plan_container` may
+        /// have been overwritten by later tokens).
+        next_plan: Option<usize>,
+    },
     BranchReduction {
         rule_index: usize,
         checkpoint_idx: usize,
         has_shift: bool,
+        /// Continuation plan index in `self.feed_plan_container` within the same token step, or
+        /// `None` when resuming from a checkpoint.
+        next_plan: Option<usize>,
     },
     ResumeShift(ShiftTarget<StateIndex>, u16),
 }
@@ -616,50 +625,71 @@ impl<
         shift_node
     }
 
-    /// Extract the initial DFS action from a freshly computed `GlrFeedPlan` and push a
-    /// `PendingActions` checkpoint whenever multiple alternatives exist.
-    fn enter_fresh_plan_actions(
+    /// Extract the next DFS action from `self.feed_plan_container.plans[plan_id]` and push a
+    /// `PendingActions` (or `PendingErrorActions` when `error_location` is `Some`) checkpoint
+    /// whenever multiple alternatives exist.
+    #[inline]
+    fn enter_plan_actions(
         &mut self,
         plan_id: usize,
         node: NodeId,
         userdata: Data::UserData,
         input_index: usize,
+        error_location: Option<&Data::Location>,
     ) -> (Data::UserData, StepEntry<StateIndex>)
     where
         Data::UserData: Clone,
     {
         let plan = self.feed_plan_container.plans[plan_id];
-        let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-        let mut cur_red = plan.first_reduction;
-        while let Some(rid) = cur_red {
-            let r = self.feed_plan_container.reductions[rid];
-            reduces.push(r.rule_index);
-            cur_red = r.next_sibling;
-        }
         let shift = plan.shift;
-
-        if reduces.is_empty() {
-            (
+        let Some(first_rid) = plan.first_reduction else {
+            return (
                 userdata,
                 StepEntry::ResumeShift(shift.unwrap(), plan.next_sub_offset),
-            )
-        } else if reduces.len() == 1 && shift.is_none() {
-            (userdata, StepEntry::SingleReduction(reduces[0]))
-        } else if let Some(shift_target) = shift
+            );
+        };
+        let first_red = self.feed_plan_container.reductions[first_rid];
+        if first_red.next_sibling.is_none() && shift.is_none() {
+            return (
+                userdata,
+                StepEntry::SingleReduction {
+                    rule_index: first_red.rule_index,
+                    next_plan: Some(first_red.next_plan),
+                },
+            );
+        }
+
+        if let Some(shift_target) = shift
             && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
         {
             debug_assert_eq!(plan.next_sub_offset, 0);
+            let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
+            let mut cur_red = Some(first_rid);
+            while let Some(rid) = cur_red {
+                let r = self.feed_plan_container.reductions[rid];
+                reduces.push(r.rule_index);
+                cur_red = r.next_sibling;
+            }
             let branch_userdata = userdata.clone();
             self.pool.pin_node(node);
-            self.checkpoints.push(Checkpoint {
-                node,
-                userdata,
-                input_index,
-                kind: CheckpointKind::PendingActions {
+            let kind = match error_location {
+                Some(loc) => CheckpointKind::PendingErrorActions {
+                    remaining_reduces: reduces,
+                    pending_shift: None,
+                    shift_allowed: false,
+                    error_location: loc.clone(),
+                },
+                None => CheckpointKind::PendingActions {
                     remaining_reduces: reduces,
                     pending_shift: None,
                     shift_allowed: false,
                 },
+            };
+            self.checkpoints.push(Checkpoint {
+                node,
+                userdata,
+                input_index,
+                kind,
             });
             (
                 branch_userdata,
@@ -667,26 +697,42 @@ impl<
             )
         } else {
             debug_assert_eq!(plan.next_sub_offset, 0);
-            let first_rule = reduces.remove(0);
+            let mut remaining_reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
+            let mut cur_red = first_red.next_sibling;
+            while let Some(rid) = cur_red {
+                let r = self.feed_plan_container.reductions[rid];
+                remaining_reduces.push(r.rule_index);
+                cur_red = r.next_sibling;
+            }
             let branch_userdata = userdata.clone();
             self.pool.pin_node(node);
             let cp_idx = self.checkpoints.len();
+            let kind = match error_location {
+                Some(loc) => CheckpointKind::PendingErrorActions {
+                    remaining_reduces,
+                    pending_shift: shift,
+                    shift_allowed: false,
+                    error_location: loc.clone(),
+                },
+                None => CheckpointKind::PendingActions {
+                    remaining_reduces,
+                    pending_shift: shift,
+                    shift_allowed: false,
+                },
+            };
             self.checkpoints.push(Checkpoint {
                 node,
                 userdata,
                 input_index,
-                kind: CheckpointKind::PendingActions {
-                    remaining_reduces: reduces,
-                    pending_shift: shift,
-                    shift_allowed: false,
-                },
+                kind,
             });
             (
                 branch_userdata,
                 StepEntry::BranchReduction {
-                    rule_index: first_rule,
+                    rule_index: first_red.rule_index,
                     checkpoint_idx: cp_idx,
                     has_shift: shift.is_some(),
+                    next_plan: Some(first_red.next_plan),
                 },
             )
         }
@@ -720,9 +766,12 @@ impl<
                         return StepOutcome::NoAction(ActiveBranch { node, userdata });
                     };
                     (userdata, entry) =
-                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
+                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
                 }
-                StepEntry::SingleReduction(rule_index) => {
+                StepEntry::SingleReduction {
+                    rule_index,
+                    next_plan,
+                } => {
                     let mut pass = false;
                     match Self::execute_reduce(
                         &mut self.pool,
@@ -736,7 +785,17 @@ impl<
                     ) {
                         Ok(next_node) => {
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             return StepOutcome::ReduceError {
@@ -751,6 +810,7 @@ impl<
                     rule_index,
                     checkpoint_idx,
                     has_shift,
+                    next_plan,
                 } => {
                     let mut pass = has_shift;
                     match Self::execute_reduce(
@@ -766,7 +826,17 @@ impl<
                         Ok(next_node) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
@@ -839,9 +909,12 @@ impl<
                     };
                     *feedable_flag = true;
                     (userdata, entry) =
-                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
+                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
                 }
-                StepEntry::SingleReduction(rule_index) => {
+                StepEntry::SingleReduction {
+                    rule_index,
+                    next_plan,
+                } => {
                     let term_ref = &input_slot.as_ref().unwrap().term;
                     let mut pass = false;
                     match Self::execute_reduce(
@@ -856,7 +929,17 @@ impl<
                     ) {
                         Ok(next_node) => {
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             return StepOutcome::ReduceError {
@@ -871,6 +954,7 @@ impl<
                     rule_index,
                     checkpoint_idx,
                     has_shift,
+                    next_plan,
                 } => {
                     let term_ref = &input_slot.as_ref().unwrap().term;
                     let mut pass = has_shift;
@@ -887,7 +971,17 @@ impl<
                         Ok(next_node) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
@@ -953,9 +1047,12 @@ impl<
                     };
                     *feedable_flag = true;
                     (userdata, entry) =
-                        self.enter_fresh_plan_actions(plan_id, node, userdata, input_index);
+                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
                 }
-                StepEntry::SingleReduction(rule_index) => {
+                StepEntry::SingleReduction {
+                    rule_index,
+                    next_plan,
+                } => {
                     let mut pass = false;
                     match Self::execute_reduce(
                         &mut self.pool,
@@ -969,7 +1066,17 @@ impl<
                     ) {
                         Ok(next_node) => {
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             return StepOutcome::ReduceError {
@@ -984,6 +1091,7 @@ impl<
                     rule_index,
                     checkpoint_idx,
                     has_shift,
+                    next_plan,
                 } => {
                     let mut pass = has_shift;
                     match Self::execute_reduce(
@@ -999,7 +1107,17 @@ impl<
                         Ok(next_node) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    None,
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
@@ -1051,65 +1169,18 @@ impl<
                     let Some(plan_id) = self.plan_feed_for_node(node, P::TermClass::ERROR) else {
                         return StepOutcome::NoAction(ActiveBranch { node, userdata });
                     };
-                    let plan = self.feed_plan_container.plans[plan_id];
-                    let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-                    let mut cur_red = plan.first_reduction;
-                    while let Some(rid) = cur_red {
-                        let r = self.feed_plan_container.reductions[rid];
-                        reduces.push(r.rule_index);
-                        cur_red = r.next_sibling;
-                    }
-                    let shift = plan.shift;
-
-                    if reduces.is_empty() {
-                        entry = StepEntry::ResumeShift(shift.unwrap(), plan.next_sub_offset);
-                    } else if reduces.len() == 1 && shift.is_none() {
-                        entry = StepEntry::SingleReduction(reduces[0]);
-                    } else if let Some(shift_target) = shift
-                        && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
-                    {
-                        debug_assert_eq!(plan.next_sub_offset, 0);
-                        let branch_userdata = userdata.clone();
-                        self.pool.pin_node(node);
-                        self.checkpoints.push(Checkpoint {
-                            node,
-                            userdata,
-                            input_index,
-                            kind: CheckpointKind::PendingErrorActions {
-                                remaining_reduces: reduces,
-                                pending_shift: None,
-                                shift_allowed: false,
-                                error_location: error_location.clone(),
-                            },
-                        });
-                        userdata = branch_userdata;
-                        entry = StepEntry::ResumeShift(shift_target, plan.next_sub_offset);
-                    } else {
-                        debug_assert_eq!(plan.next_sub_offset, 0);
-                        let first_rule = reduces.remove(0);
-                        let branch_userdata = userdata.clone();
-                        self.pool.pin_node(node);
-                        let cp_idx = self.checkpoints.len();
-                        self.checkpoints.push(Checkpoint {
-                            node,
-                            userdata,
-                            input_index,
-                            kind: CheckpointKind::PendingErrorActions {
-                                remaining_reduces: reduces,
-                                pending_shift: shift,
-                                shift_allowed: false,
-                                error_location: error_location.clone(),
-                            },
-                        });
-                        userdata = branch_userdata;
-                        entry = StepEntry::BranchReduction {
-                            rule_index: first_rule,
-                            checkpoint_idx: cp_idx,
-                            has_shift: shift.is_some(),
-                        };
-                    }
+                    (userdata, entry) = self.enter_plan_actions(
+                        plan_id,
+                        node,
+                        userdata,
+                        input_index,
+                        Some(&error_location),
+                    );
                 }
-                StepEntry::SingleReduction(rule_index) => {
+                StepEntry::SingleReduction {
+                    rule_index,
+                    next_plan,
+                } => {
                     let mut pass = false;
                     match Self::execute_reduce(
                         &mut self.pool,
@@ -1123,7 +1194,17 @@ impl<
                     ) {
                         Ok(next_node) => {
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    Some(&error_location),
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             return StepOutcome::ReduceError {
@@ -1138,6 +1219,7 @@ impl<
                     rule_index,
                     checkpoint_idx,
                     has_shift,
+                    next_plan,
                 } => {
                     let mut pass = has_shift;
                     match Self::execute_reduce(
@@ -1153,7 +1235,17 @@ impl<
                         Ok(next_node) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
-                            entry = StepEntry::Fresh;
+                            if let Some(next_plan_id) = next_plan {
+                                (userdata, entry) = self.enter_plan_actions(
+                                    next_plan_id,
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    Some(&error_location),
+                                );
+                            } else {
+                                entry = StepEntry::Fresh;
+                            }
                         }
                         Err(err) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
@@ -1643,7 +1735,10 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::SingleReduction(rule_index),
+                                entry: StepEntry::SingleReduction {
+                                    rule_index,
+                                    next_plan: None,
+                                },
                             }
                         } else {
                             let has_shift = pending_shift.is_some();
@@ -1655,6 +1750,7 @@ impl<
                                     rule_index,
                                     checkpoint_idx: cp_idx,
                                     has_shift,
+                                    next_plan: None,
                                 },
                             }
                         }
@@ -1702,7 +1798,10 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::SingleReduction(rule_index),
+                                entry: StepEntry::SingleReduction {
+                                    rule_index,
+                                    next_plan: None,
+                                },
                                 error_location,
                             }
                         } else {
@@ -1716,6 +1815,7 @@ impl<
                                     rule_index,
                                     checkpoint_idx: cp_idx,
                                     has_shift,
+                                    next_plan: None,
                                 },
                                 error_location,
                             }
@@ -3432,5 +3532,90 @@ mod tests {
         sf_recover.feed('b').unwrap();
         let (val, _) = sf_recover.accept().unwrap();
         assert_eq!(val, (2, 0));
+    }
+
+    #[test]
+    fn deep_reduction_chain_plan_continuation_and_backtrack() {
+        const DEPTH: usize = 500;
+
+        // 1. Deep single-step reduction chain on 'b' via `next_plan: Some(...)` continuation.
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for _ in 0..DEPTH {
+            sf.feed('a').unwrap();
+        }
+        sf.feed('b').unwrap();
+        sf.debug_check();
+        let (val, log) = sf.accept().unwrap();
+        assert_eq!(val, (DEPTH, 0));
+        assert_eq!(log.len(), DEPTH);
+        assert_eq!(log[0], "rep_base");
+
+        // 2. Backtrack from greedy branch on EOF: resumes checkpoint with `next_plan: None`,
+        // then completes the remaining (DEPTH - 2) reductions via plan continuation.
+        let mut sf_bt = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for _ in 0..DEPTH {
+            sf_bt.feed('a').unwrap();
+        }
+        sf_bt.debug_check();
+        let (val, log) = sf_bt.accept().unwrap();
+        assert_eq!(val, (DEPTH - 1, 1));
+        assert_eq!(log.len(), DEPTH - 1);
+        assert_eq!(log[0], "rep_base");
+    }
+
+    #[test]
+    fn plan_continuation_reduce_first_errors_and_discard_branch() {
+        // 1. ReduceFirst deep continuation chain on 'b' and branch ordering on discard_branch().
+        const DEPTH: usize = 200;
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for _ in 0..DEPTH {
+            rf.feed('a').unwrap();
+        }
+        rf.feed('b').unwrap();
+        rf.debug_check();
+        let (val, log) = rf.accept().unwrap();
+        // ReduceFirst reduces `Rep -> 'a'` on the first 'a', then shifts the remaining
+        // DEPTH - 1 'a's into right-recursive `Tail -> 'a' Tail` and unwinds all DEPTH - 1
+        // reductions through plan continuation on 'b'.
+        assert_eq!(val, (1, DEPTH - 1));
+        assert_eq!(log, vec!["rep_base"]);
+
+        // Discard branches created across continuation checkpoints in ReduceFirst order.
+        let mut rf_discard =
+            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for _ in 0..5 {
+            rf_discard.feed('a').unwrap();
+        }
+        rf_discard.debug_check();
+        let mut results = Vec::new();
+        while !rf_discard.is_empty() {
+            let mut probe = rf_discard.clone();
+            if let Ok((pair, _)) = probe.accept() {
+                results.push(pair);
+            }
+            let _ = rf_discard.discard_branch();
+            rf_discard.debug_check();
+        }
+        assert_eq!(results, vec![(1, 4), (2, 3), (3, 2), (4, 1)]);
+
+        // 2. Multi-reduce continuation with failing reduce action (rule 7 -> Err("bad")):
+        // discarding branches walks through the continuation-created rule-7 checkpoint
+        // (which fails with ReduceAction error and is pruned) and yields all remaining valid
+        // ShiftFirst parses in exact order while keeping pool/checkpoint invariants intact.
+        let mut mr =
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+        for _ in 0..5 {
+            mr.feed('a').unwrap();
+        }
+        mr.feed('b').unwrap();
+        mr.debug_check();
+        let mut mr_results = Vec::new();
+        while !mr.is_empty() {
+            let mut probe = mr.clone();
+            mr_results.push(probe.accept().unwrap().0);
+            let _ = mr.discard_branch();
+            mr.debug_check();
+        }
+        assert_eq!(mr_results, vec![(5, 0), (4, 1), (3, 2), (2, 3), (1, 4)]);
     }
 }
