@@ -1334,21 +1334,13 @@ impl<
         // Release exclusively owned nodes strictly below `target_node`.
         let mut cur = start_node;
         while cur != target_node {
-            let parent = self.pool.node(cur).parent.unwrap();
             if self.pool.node(cur).is_exclusive() {
                 // Free `cur` without cascading into `target_node`.
-                if cur.index() == self.pool.nodes.len() - 1 {
-                    self.pool.nodes.pop();
-                } else {
-                    self.pool.node_mut(cur).clear();
-                    self.pool.empty_indices.push(cur);
-                }
-                self.pool.node_mut(parent).child_count -= 1;
+                cur = self.pool.free_exclusive_node(cur).unwrap();
             } else {
                 // `cur` is pinned by another checkpoint/child; stop freeing here.
                 break;
             }
-            cur = parent;
         }
 
         let target_len = self.pool.node(target_node).len();
@@ -1384,7 +1376,6 @@ impl<
             // Split `target_node` into `new_parent[..retained_len] <- target_node[retained_len..]`
             // so existing checkpoints pointing to `target_node` keep seeing the full logical stack
             // while recovery branches off `new_parent` with zero semantic value clones.
-            let old_parent = self.pool.node(target_node).parent;
             let new_parent = self.pool.new_node();
             let node_ = self.pool.node_mut(target_node);
 
@@ -1409,9 +1400,7 @@ impl<
                 parent_node.tree_stack = parent_tree;
             }
 
-            if let Some(old_parent) = old_parent {
-                self.pool.node_mut(target_node).parent = None;
-                self.pool.node_mut(old_parent).child_count -= 1;
+            if let Some(old_parent) = self.pool.detach_from_parent(target_node) {
                 self.pool.add_child(old_parent, new_parent);
             }
             self.pool.add_child(new_parent, target_node);
