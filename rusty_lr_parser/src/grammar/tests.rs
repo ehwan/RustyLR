@@ -2785,3 +2785,97 @@ fn test_per_transition_terminal_shift_push_respects_observation_and_nooptim() {
         );
     }
 }
+
+#[test]
+fn test_valueless_noop_reduce_rules_are_deduplicated_by_rhs_len() {
+    let args = Grammar::parse_args(quote! {
+        %nooptim;
+        %tokentype u8;
+        %userdata usize;
+        %start Root;
+
+        Root
+            : EmptyA
+            | EmptyB
+            | UnitA
+            | UnitB
+            | PairA
+            | PairB
+            | WithAction
+            | Valued
+            ;
+
+        EmptyA : ;
+        EmptyB : ;
+        UnitA : b'x' ;
+        UnitB : b'y' ;
+        PairA : b'a' b'b' ;
+        PairB : b'c' b'd' ;
+        WithAction : b'e' b'f' { *userdata += 1; } ;
+        Valued(u8) : v=b'v' { v } ;
+    })
+    .expect("Failed to parse grammar args");
+    let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+    grammar.builder = grammar.create_builder().expect("Failed to create builder");
+    grammar.build_grammar();
+
+    let code = grammar.emit_compiletime().to_string();
+    // Valueless no-op rules of lengths 0, 1, and 2 must not emit individual reduce functions.
+    for skipped in [
+        "fn reduce_EmptyA_0",
+        "fn reduce_EmptyB_0",
+        "fn reduce_UnitA_0",
+        "fn reduce_UnitB_0",
+        "fn reduce_PairA_0",
+        "fn reduce_PairB_0",
+    ] {
+        assert!(
+            !code.contains(skipped),
+            "unexpected individual reducer: {}",
+            skipped
+        );
+    }
+    // Custom valueless actions and valued rules keep dedicated #[inline] reduce functions.
+    assert!(code.contains("# [inline] fn reduce_WithAction_0"));
+    assert!(code.contains("# [inline] fn reduce_Valued_0"));
+    // Verify rule_index numbering is preserved across skipped rules and shared arms cover len 0, 1, 2.
+    let with_action_idx = grammar
+        .nonterminals
+        .iter()
+        .take_while(|nt| nt.name.value() != "WithAction")
+        .map(|nt| nt.rules.len())
+        .sum::<usize>();
+    assert!(
+        code.contains(&format!(
+            "{}usize => Self :: reduce_WithAction_0",
+            with_action_idx
+        )),
+        "expected WithAction to keep its original rule index {}",
+        with_action_idx
+    );
+    assert!(code.contains("data_stack . push (Self :: Empty)"));
+    assert!(code.contains("* data_stack . last_mut () . unwrap () = Self :: Empty"));
+    assert!(code.contains("data_stack [new_len] = Self :: Empty"));
+
+    // A valueless rule carrying a chained action from unit elimination must NOT be deduplicated.
+    let opt_args = Grammar::parse_args(quote! {
+        %tokentype u8;
+        %userdata usize;
+        %start Root;
+
+        Root : b'(' Step b')' ;
+        Step : b'z' { *userdata += 1; } ;
+    })
+    .expect("Failed to parse grammar args");
+    let mut opt_grammar = Grammar::from_grammar_args(opt_args).expect("Failed to build grammar");
+    opt_grammar.optimize(100);
+    opt_grammar.builder = opt_grammar
+        .create_builder()
+        .expect("Failed to create builder");
+    opt_grammar.build_grammar();
+    let opt_code = opt_grammar.emit_compiletime().to_string();
+    assert!(
+        opt_code.contains("fn reduce_Root_0") && opt_code.contains("custom_reduce_action_0"),
+        "rule with reduce_action_chains must keep its dedicated reducer"
+    );
+}

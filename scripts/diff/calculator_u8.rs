@@ -559,44 +559,6 @@ impl Data {
         }
         Ok(())
     }
-    ///' '* -> ' '+
-    #[inline]
-    fn reduce___LiteralChar0Star6_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
-        data: &mut i32,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
-            );
-        }
-        __location_stack.pop();
-        __data_stack.pop();
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
-    ///' '* ->
-    #[inline]
-    fn reduce___LiteralChar0Star6_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
-        __push_data: bool,
-        shift: &mut bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
-        data: &mut i32,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
-        #[cfg(debug_assertions)] {}
-        __data_stack.push(Self::Empty);
-        Ok(())
-    }
 }
 #[rustfmt::skip]
 #[allow(
@@ -706,27 +668,14 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            11usize => {
-                Self::reduce___LiteralChar0Star6_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
             12usize => {
-                Self::reduce___LiteralChar0Star6_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    shift,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
+                data_stack.push(Self::Empty);
+                Ok(())
+            }
+            11usize => {
+                location_stack.pop();
+                *data_stack.last_mut().unwrap() = Self::Empty;
+                Ok(())
             }
             _ => {
                 unreachable!("Invalid Rule: {}", rule_index);
