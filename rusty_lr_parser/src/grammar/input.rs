@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use super::Grammar;
 use super::ResolvedAllowTarget;
+use super::ResolvedTableLayout;
 use super::Terminal;
 use super::TerminalClassDefinition;
 use crate::error::ArgError;
@@ -787,7 +788,7 @@ impl Grammar {
             other_terminal_index: 0,
             range_resolver: RangeResolver::new(),
 
-            emit_dense: false,
+            resolved_layout: ResolvedTableLayout::SparseFlat,
             layout: grammar_args.layout,
             dense_limit: grammar_args.dense_limit,
 

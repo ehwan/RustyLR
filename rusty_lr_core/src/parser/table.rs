@@ -1529,6 +1529,382 @@ where
     }
 }
 
+/// Direct 2D flat parser tables indexed by `state * TERM_STRIDE + class` and
+/// `state * NONTERM_STRIDE + nonterm` with compile-time constant strides.
+///
+/// Eliminates the per-state `DenseRowMeta` load, `min` subtraction, `is_chain` branch,
+/// and span bounds check from both `term_action` and `shift_goto_nonterm`.
+pub struct DirectDenseTables<
+    TermClass,
+    NonTerm,
+    RuleContainer,
+    StateIndex,
+    const TERM_STRIDE: usize,
+    const NONTERM_STRIDE: usize,
+> {
+    term_actions: Vec<Option<TermAction<RuleContainer, StateIndex>>>,
+    nonterm_goto: Vec<Option<CompactGoto<StateIndex>>>,
+    state_count: usize,
+    accept_states: Vec<bool>,
+    state_to_chain: Vec<Option<u32>>,
+    chains: ChainTable<TermClass, StateIndex>,
+    term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
+    nonterm_fold_pool: Vec<FoldAction>,
+    overflow_nonterm_folds: Vec<((StateIndex, NonTerm), FoldAction)>,
+    term_keys: Vec<TermClass>,
+    term_keys_offsets: Vec<usize>,
+    nonterm_keys: Vec<NonTerm>,
+    nonterm_keys_offsets: Vec<usize>,
+    rules: Vec<RuleInfo<NonTerm>>,
+}
+
+impl<
+    TermClass,
+    NonTerm,
+    RuleContainer,
+    StateIndex,
+    const TERM_STRIDE: usize,
+    const NONTERM_STRIDE: usize,
+> From<IntermediateTables<TermClass, NonTerm>>
+    for DirectDenseTables<
+        TermClass,
+        NonTerm,
+        RuleContainer,
+        StateIndex,
+        TERM_STRIDE,
+        NONTERM_STRIDE,
+    >
+where
+    TermClass: TerminalClass + Ord,
+    NonTerm: NonTerminal + Ord,
+    RuleContainer: ReduceRules,
+    StateIndex: Index,
+{
+    fn from(intermediate: IntermediateTables<TermClass, NonTerm>) -> Self {
+        let state_count = intermediate.state_rows.len();
+        let term_table_len = state_count
+            .checked_mul(TERM_STRIDE)
+            .expect("DirectDenseTables terminal table length overflow");
+        let nonterm_table_len = state_count
+            .checked_mul(NONTERM_STRIDE)
+            .expect("DirectDenseTables nonterminal table length overflow");
+        let mut term_actions: Vec<Option<TermAction<RuleContainer, StateIndex>>> =
+            (0..term_table_len).map(|_| None).collect();
+        let mut nonterm_goto: Vec<Option<CompactGoto<StateIndex>>> = vec![None; nonterm_table_len];
+        let mut accept_states = vec![false; state_count];
+        let mut state_to_chain = vec![None; state_count];
+        let mut chains = ChainTable::new();
+        let mut term_fold_targets = Vec::new();
+        let mut term_fold_map = HashMap::new();
+        let mut nonterm_fold_pool = Vec::new();
+        let mut nonterm_fold_map = HashMap::new();
+        let mut overflow_nonterm_folds = Vec::new();
+
+        let mut term_keys = Vec::new();
+        let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
+        term_keys_offsets.push(0);
+
+        let mut nonterm_keys = Vec::new();
+        let mut nonterm_keys_offsets = Vec::with_capacity(state_count + 1);
+        nonterm_keys_offsets.push(0);
+
+        for (state_idx, state) in intermediate.state_rows.into_iter().enumerate() {
+            if let Some(chain) = state.chain {
+                assert!(
+                    state.shift_goto_map_term.is_empty()
+                        && state.shift_goto_map_nonterm.is_empty()
+                        && state.reduce_map.is_empty(),
+                    "chain state {} must have empty terminal/nonterminal actions",
+                    state_idx
+                );
+                let chain_idx = chains.push_chain(state_idx, chain);
+                state_to_chain[state_idx] = Some(chain_idx);
+                term_keys_offsets.push(term_keys.len());
+                nonterm_keys_offsets.push(nonterm_keys.len());
+                continue;
+            }
+
+            let is_term_empty = state.shift_goto_map_term.is_empty() && state.reduce_map.is_empty();
+            let is_nonterm_empty = state.shift_goto_map_nonterm.is_empty();
+            accept_states[state_idx] = is_term_empty && is_nonterm_empty;
+
+            let term_base = state_idx * TERM_STRIDE;
+            let shift_first_terms = state.shift_first_terms;
+            let mut shifts = state.shift_goto_map_term.into_iter().peekable();
+            let mut reduces = state.reduce_map.into_iter().peekable();
+            while shifts.peek().is_some() || reduces.peek().is_some() {
+                let (term, action) = match (shifts.peek(), reduces.peek()) {
+                    (Some((st, _)), Some((rt, _))) if st == rt => {
+                        let (term, shift) = shifts.next().unwrap();
+                        let (_, reduce) = reduces.next().unwrap();
+                        debug_assert_eq!(
+                            shift.fold,
+                            FoldAction::None,
+                            "shift/reduce conflict must never carry a FoldAction"
+                        );
+                        term_keys.push(term);
+                        let rules = RuleContainer::from_set(
+                            reduce
+                                .into_iter()
+                                .map(RuleContainer::RuleIndex::from_usize_unchecked)
+                                .collect(),
+                        );
+                        let compact = shift.compact_target();
+                        let action = if shift_first_terms.binary_search(&term).is_ok() {
+                            TermAction::ShiftThenReduce(compact, rules)
+                        } else {
+                            TermAction::ReduceThenShift(compact, rules)
+                        };
+                        (term, action)
+                    }
+                    (Some((st, _)), Some((rt, _))) if st < rt => {
+                        let (term, shift) = shifts.next().unwrap();
+                        term_keys.push(term);
+                        let action = if shift.fold == FoldAction::None {
+                            TermAction::Shift(shift.compact_target())
+                        } else {
+                            TermAction::ShiftFold(intern_term_fold(
+                                shift,
+                                &mut term_fold_targets,
+                                &mut term_fold_map,
+                            ))
+                        };
+                        (term, action)
+                    }
+                    (Some(_), Some(_)) => {
+                        let (term, reduce) = reduces.next().unwrap();
+                        let rules = RuleContainer::from_set(
+                            reduce
+                                .into_iter()
+                                .map(RuleContainer::RuleIndex::from_usize_unchecked)
+                                .collect(),
+                        );
+                        (term, TermAction::Reduce(rules))
+                    }
+                    (Some(_), None) => {
+                        let (term, shift) = shifts.next().unwrap();
+                        term_keys.push(term);
+                        let action = if shift.fold == FoldAction::None {
+                            TermAction::Shift(shift.compact_target())
+                        } else {
+                            TermAction::ShiftFold(intern_term_fold(
+                                shift,
+                                &mut term_fold_targets,
+                                &mut term_fold_map,
+                            ))
+                        };
+                        (term, action)
+                    }
+                    (None, Some(_)) => {
+                        let (term, reduce) = reduces.next().unwrap();
+                        let rules = RuleContainer::from_set(
+                            reduce
+                                .into_iter()
+                                .map(RuleContainer::RuleIndex::from_usize_unchecked)
+                                .collect(),
+                        );
+                        (term, TermAction::Reduce(rules))
+                    }
+                    (None, None) => unreachable!(),
+                };
+                let term_idx = term.to_usize();
+                assert!(
+                    term_idx < TERM_STRIDE,
+                    "DirectDenseTables terminal index {} exceeds TERM_STRIDE {}",
+                    term_idx,
+                    TERM_STRIDE
+                );
+                term_actions[term_base + term_idx] = Some(action);
+            }
+            term_keys_offsets.push(term_keys.len());
+
+            let nonterm_base = state_idx * NONTERM_STRIDE;
+            for (nonterm, shift) in state.shift_goto_map_nonterm {
+                nonterm_keys.push(nonterm);
+                let encoded = encode_nonterm_goto(
+                    state_idx,
+                    nonterm,
+                    shift,
+                    &mut nonterm_fold_pool,
+                    &mut nonterm_fold_map,
+                    &mut overflow_nonterm_folds,
+                );
+                let nonterm_idx = nonterm.to_usize();
+                assert!(
+                    nonterm_idx < NONTERM_STRIDE,
+                    "DirectDenseTables nonterminal index {} exceeds NONTERM_STRIDE {}",
+                    nonterm_idx,
+                    NONTERM_STRIDE
+                );
+                nonterm_goto[nonterm_base + nonterm_idx] = Some(encoded);
+            }
+            nonterm_keys_offsets.push(nonterm_keys.len());
+        }
+
+        if chains.chains.is_empty() {
+            state_to_chain.clear();
+            state_to_chain.shrink_to_fit();
+        }
+
+        DirectDenseTables {
+            term_actions,
+            nonterm_goto,
+            state_count,
+            accept_states,
+            state_to_chain,
+            chains,
+            term_fold_targets,
+            nonterm_fold_pool,
+            overflow_nonterm_folds,
+            term_keys,
+            term_keys_offsets,
+            nonterm_keys,
+            nonterm_keys_offsets,
+            rules: intermediate.rules,
+        }
+    }
+}
+
+impl<
+    TermClass,
+    NonTerm,
+    RuleContainer,
+    StateIndex,
+    const TERM_STRIDE: usize,
+    const NONTERM_STRIDE: usize,
+> ParserTables
+    for DirectDenseTables<
+        TermClass,
+        NonTerm,
+        RuleContainer,
+        StateIndex,
+        TERM_STRIDE,
+        NONTERM_STRIDE,
+    >
+where
+    TermClass: TerminalClass + Ord,
+    NonTerm: NonTerminal + Ord,
+    RuleContainer: ReduceRules,
+    StateIndex: Index,
+{
+    type TermClass = TermClass;
+    type NonTerm = NonTerm;
+    type ReduceRules = RuleContainer;
+    type StateIndex = StateIndex;
+
+    #[inline]
+    fn term_action(
+        &self,
+        state: usize,
+        class: Self::TermClass,
+    ) -> Option<TermActionRef<'_, Self::ReduceRules, Self::StateIndex>> {
+        let class_idx = class.to_usize();
+        if class_idx >= TERM_STRIDE {
+            return None;
+        }
+        self.term_actions
+            .get(state * TERM_STRIDE + class_idx)?
+            .as_ref()
+            .map(|action| action.as_ref(&self.term_fold_targets))
+    }
+
+    #[inline]
+    fn shift_goto_nonterm(
+        &self,
+        state: usize,
+        nonterm: Self::NonTerm,
+    ) -> Option<ShiftTarget<Self::StateIndex>> {
+        let nonterm_idx = nonterm.to_usize();
+        if nonterm_idx >= NONTERM_STRIDE {
+            return None;
+        }
+        self.nonterm_goto
+            .get(state * NONTERM_STRIDE + nonterm_idx)?
+            .map(CompactGoto::to_shift_target)
+    }
+
+    #[inline]
+    fn shift_goto_nonterm_with_fold(
+        &self,
+        state: usize,
+        nonterm: Self::NonTerm,
+    ) -> Option<(ShiftTarget<Self::StateIndex>, FoldAction)> {
+        let nonterm_idx = nonterm.to_usize();
+        if nonterm_idx >= NONTERM_STRIDE {
+            return None;
+        }
+        self.nonterm_goto
+            .get(state * NONTERM_STRIDE + nonterm_idx)?
+            .map(|g| {
+                g.decode_with_fold(
+                    state,
+                    nonterm,
+                    &self.nonterm_fold_pool,
+                    &self.overflow_nonterm_folds,
+                )
+            })
+    }
+
+    #[inline]
+    fn is_accept(&self, state: usize) -> bool {
+        self.accept_states[state]
+    }
+
+    #[inline]
+    fn chain_step(
+        &self,
+        state: usize,
+        offset: usize,
+    ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
+        let chain_idx = (*self.state_to_chain.get(state)?)?;
+        Some(self.chains.step(state, chain_idx as usize, offset))
+    }
+
+    #[inline]
+    fn is_chain_state(&self, state: usize) -> bool {
+        self.state_to_chain
+            .get(state)
+            .is_some_and(|slot| slot.is_some())
+    }
+
+    fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+        self.term_keys[self.term_keys_offsets[state]..self.term_keys_offsets[state + 1]]
+            .iter()
+            .copied()
+    }
+
+    fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_ {
+        self.nonterm_keys[self.nonterm_keys_offsets[state]..self.nonterm_keys_offsets[state + 1]]
+            .iter()
+            .copied()
+    }
+
+    fn expected_reduce_rule(&self, state: usize) -> impl Iterator<Item = impl Index> + '_ {
+        let start = state * TERM_STRIDE;
+        let row = &self.term_actions[start..start + TERM_STRIDE];
+        row.iter()
+            .filter_map(|action| match action.as_ref()? {
+                TermAction::Reduce(rules)
+                | TermAction::ReduceThenShift(_, rules)
+                | TermAction::ShiftThenReduce(_, rules) => Some(rules),
+                TermAction::Shift(_) | TermAction::ShiftFold(_) => None,
+            })
+            .flat_map(RuleContainer::to_iter)
+    }
+
+    fn rule(&self, rule: usize) -> &RuleInfo<Self::NonTerm> {
+        &self.rules[rule]
+    }
+
+    fn state_count(&self) -> usize {
+        self.state_count
+    }
+
+    fn rule_count(&self) -> usize {
+        self.rules.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1642,6 +2018,11 @@ mod tests {
         assert_eq!(std::mem::size_of::<Option<CompactGoto<u8>>>(), 2);
         assert_eq!(std::mem::size_of::<TermAction<u8, u8>>(), 4);
         assert_eq!(std::mem::size_of::<Option<TermAction<u8, u8>>>(), 4);
+        assert_eq!(std::mem::size_of::<Option<TermAction<u16, u16>>>(), 8);
+        assert_eq!(
+            std::mem::size_of::<Option<TermAction<ArrayVec<u8, 2>, u8>>>(),
+            12
+        );
         assert_eq!(std::mem::size_of::<DenseRowMeta>(), 8);
         assert_eq!(std::mem::align_of::<DenseRowMeta>(), 8);
         assert_eq!(std::mem::size_of::<SparseRowMeta>(), 8);
@@ -1754,6 +2135,7 @@ mod tests {
 
         let sparse: SparseFlatTables<T, NT, u8, u8> = make_intermediate().into();
         let dense: DenseFlatTables<T, NT, u8, u8> = make_intermediate().into();
+        let direct: DirectDenseTables<T, NT, u8, u8, 6, 1> = make_intermediate().into();
 
         fn verify<P: ParserTables<TermClass = T, NonTerm = NT, StateIndex = u8>>(t: &P) {
             assert!(!t.is_chain_state(0));
@@ -1805,6 +2187,7 @@ mod tests {
 
         verify(&sparse);
         verify(&dense);
+        verify(&direct);
     }
 
     #[test]
@@ -1977,6 +2360,24 @@ mod tests {
             }
         }
 
+        struct DirectDenseParser;
+        impl Parser for DirectDenseParser {
+            type Term = char;
+            type TermClass = T;
+            type NonTerm = NT;
+            type StateIndex = u8;
+            type ReduceRules = u8;
+            type Tables = DirectDenseTables<T, NT, u8, u8, 6, 1>;
+            const ERROR_USED: bool = false;
+            fn get_tables() -> &'static Self::Tables {
+                static TABLES: OnceLock<DirectDenseTables<T, NT, u8, u8, 6, 1>> = OnceLock::new();
+                TABLES.get_or_init(|| make_tables().into())
+            }
+            fn __rusty_lr_parser_version() -> (usize, usize, usize) {
+                crate::versions::EXPECTED_RUSTY_LR_PARSER_VERSION
+            }
+        }
+
         macro_rules! check_parser {
             ($P:ty) => {{
                 let mut det = DetContext::<$P, TestData, StartS, u8>::new(());
@@ -2039,6 +2440,7 @@ mod tests {
 
         check_parser!(SparseParser);
         check_parser!(DenseParser);
+        check_parser!(DirectDenseParser);
     }
 
     #[test]
@@ -2320,12 +2722,16 @@ mod tests {
 
         let sparse: SparseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
         let dense: DenseFlatTables<TestTerm, TestNonTerm, u8, u8> = make_intermediate().into();
+        let direct: DirectDenseTables<TestTerm, TestNonTerm, u8, u8, 1, 200> =
+            make_intermediate().into();
 
         assert_eq!(sparse.nonterm_fold_pool.len(), 126);
         assert_eq!(dense.nonterm_fold_pool.len(), 126);
+        assert_eq!(direct.nonterm_fold_pool.len(), 126);
         // 1 (rule 500) + 1 (slot_125_fold with push=false) + 24 (12*2) + 2 (state 1 overflow) = 28
         assert_eq!(sparse.overflow_nonterm_folds.len(), 28);
         assert_eq!(dense.overflow_nonterm_folds.len(), 28);
+        assert_eq!(direct.overflow_nonterm_folds.len(), 28);
 
         for (state_idx, entries) in [(0usize, &expected_s0), (1usize, &expected_s1)] {
             for &(nt, target, fold) in entries {
@@ -2339,6 +2745,11 @@ mod tests {
                     dense.shift_goto_nonterm_with_fold(state_idx, nt),
                     Some((target, fold))
                 );
+                assert_eq!(direct.shift_goto_nonterm(state_idx, nt), Some(target));
+                assert_eq!(
+                    direct.shift_goto_nonterm_with_fold(state_idx, nt),
+                    Some((target, fold))
+                );
             }
             assert_eq!(sparse.shift_goto_nonterm(state_idx, TestNonTerm(999)), None);
             assert_eq!(
@@ -2348,6 +2759,17 @@ mod tests {
             assert_eq!(dense.shift_goto_nonterm(state_idx, TestNonTerm(999)), None);
             assert_eq!(
                 dense.shift_goto_nonterm_with_fold(state_idx, TestNonTerm(999)),
+                None
+            );
+            assert_eq!(direct.shift_goto_nonterm(state_idx, TestNonTerm(199)), None);
+            assert_eq!(
+                direct.shift_goto_nonterm_with_fold(state_idx, TestNonTerm(199)),
+                None
+            );
+            // Out-of-stride nonterminal indices must safely return None instead of indexing another row.
+            assert_eq!(direct.shift_goto_nonterm(state_idx, TestNonTerm(999)), None);
+            assert_eq!(
+                direct.shift_goto_nonterm_with_fold(state_idx, TestNonTerm(999)),
                 None
             );
         }

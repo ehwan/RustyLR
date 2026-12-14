@@ -54,6 +54,23 @@ pub struct CustomSingleReduceAction {
     pub output_type: Option<TokenStream>,
 }
 
+/// Concrete runtime table layout resolved after state construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolvedTableLayout {
+    /// Direct 2D flat arrays (`DirectDenseTables`) with compile-time constant strides.
+    DirectDense,
+    /// Row-local span-compressed dense arrays (`DenseFlatTables`).
+    DenseFlat,
+    /// Sorted per-row sparse slices (`SparseFlatTables`).
+    SparseFlat,
+}
+
+impl ResolvedTableLayout {
+    pub const fn is_dense(self) -> bool {
+        !matches!(self, Self::SparseFlat)
+    }
+}
+
 pub struct Grammar {
     /// %moduleprefix, "rusty_lr" for normal use
     pub(crate) module_prefix: TokenStream,
@@ -121,8 +138,8 @@ pub struct Grammar {
     /// character range resolver;
     pub range_resolver: RangeResolver,
 
-    /// in the generated parser, the dense table `Vec` will be used instead of the sparse table `HashMap`.
-    pub emit_dense: bool,
+    /// Resolved runtime table layout chosen from `self.layout` and table footprint heuristics.
+    pub resolved_layout: ResolvedTableLayout,
     pub layout: TableLayout,
     pub dense_limit: usize,
 
@@ -1559,25 +1576,32 @@ impl Grammar {
         }
         self.states = new_states;
 
-        // Resolve table layout choice (DenseFlatTables vs SparseFlatTables) dynamically.
-        // Performance considerations:
-        // - DenseFlatTables: Stores each state's merged terminal actions in a row-local dense span
-        //   (`min_terminal..=max_terminal`) and each goto row in a row-local dense nonterminal span. This gives
-        //   O(1) lookup with better locality, but empty slots inside sparse rows can still add memory pressure.
-        // - SparseFlatTables: Stores each state's merged terminal actions as sorted row slices. It has no empty
-        //   action slots and is compact, but lookup needs a short linear scan or binary search.
-        // - Default/Auto mode: We estimate the decoded runtime table footprint, including the row metadata added by
-        //   the flat layouts. If the dense footprint fits within `dense_limit` or the dense/sparse ratio is modest,
-        //   we favor the direct-indexing dense table; otherwise we keep the sparse table.
-        self.emit_dense = match self.layout {
-            TableLayout::Dense => true,
-            TableLayout::Sparse => false,
-            TableLayout::Auto => {
+        // Resolve runtime table layout across three tiers using host-independent size estimates.
+        // Tier 1 vs Tier 2 compares only the hot lookup arrays (`term_actions`, `nonterm_goto`,
+        // and `DenseRowMeta`) because cold metadata (`term_keys`, `nonterm_keys`, `rules`, folds,
+        // chains) is identical between `DirectDenseTables` and `DenseFlatTables`:
+        // - Tier 1 (`DirectDenseTables`): 2D flat arrays indexed by `state * STRIDE + symbol` with
+        //   compile-time constant strides (1 load, 0 extra metadata/span branches). Selected when
+        //   the hot 2D lookup arrays fit within the conservative cross-machine L1d ceiling (32 KiB,
+        //   matching the smallest modern desktop/server/mobile L1d) and do not bloat more than 2x
+        //   over row-local span-compressed `DenseFlatTables` (or unconditionally under 8 KiB).
+        // - Tier 2 (`DenseFlatTables`): Row-local span-compressed dense arrays (`min..=max`) for
+        //   medium dense grammars above the 2D ceiling or bloat cap (selected in `Auto` when
+        //   `total_dense_size <= dense_limit` or the dense/sparse ratio is below 2.5x).
+        // - Tier 3 (`SparseFlatTables`): Sorted per-row sparse slices with compact `#[repr(u8/u16)]`
+        //   symbol keys for large sparse grammars.
+        const DIRECT_DENSE_UNCONDITIONAL_LIMIT: usize = 8_192;
+        const DIRECT_DENSE_CACHE_CEILING: usize = 32_768;
+
+        self.resolved_layout = match self.layout {
+            TableLayout::Sparse => ResolvedTableLayout::SparseFlat,
+            TableLayout::Dense | TableLayout::Auto => {
                 let mut dense_action_slots = 0usize;
                 let mut dense_goto_slots = 0usize;
                 let mut sparse_action_entries = 0usize;
                 let mut sparse_goto_entries = 0usize;
                 let mut shift_key_entries = 0usize;
+                let mut max_reduce_rules = 1usize;
 
                 let term_to_usize = |term: TerminalSymbol<TerminalClass>| -> usize {
                     match term {
@@ -1591,6 +1615,10 @@ impl Grammar {
                 };
 
                 for state in &self.states {
+                    for (_, rules) in &state.reduce_map {
+                        max_reduce_rules = max_reduce_rules.max(rules.len());
+                    }
+
                     // DenseFlatTables stores one terminal action row built from the union of shift and reduce keys.
                     // Count that union rather than charging shifts and reduces as independent tables.
                     let mut shift_terms = state
@@ -1658,7 +1686,7 @@ impl Grammar {
                         }
                     }
 
-                    // DenseFlatTables keeps shift-capable terminal keys for expected-token reporting.
+                    // DenseFlatTables and DirectDenseTables keep shift-capable terminal keys for expected-token reporting.
                     shift_key_entries += state.shift_goto_map_term.len();
 
                     // Non-terminal transitions
@@ -1674,35 +1702,135 @@ impl Grammar {
                     sparse_goto_entries += nonterm_count;
                 }
 
+                let align_up = |size: usize, align: usize| -> usize {
+                    let rem = size % align;
+                    if rem == 0 { size } else { size + (align - rem) }
+                };
+                let index_bytes = |count: usize| -> usize {
+                    if count <= u8::MAX as usize {
+                        1
+                    } else if count <= u16::MAX as usize {
+                        2
+                    } else if count <= u32::MAX as usize {
+                        4
+                    } else {
+                        8
+                    }
+                };
+                let compact_repr_bytes = |variants: usize| -> usize {
+                    if variants <= (u8::MAX as usize) + 1 {
+                        1
+                    } else if variants <= (u16::MAX as usize) + 1 {
+                        2
+                    } else if variants <= (u32::MAX as usize) + 1 {
+                        4
+                    } else {
+                        8
+                    }
+                };
+
                 let state_count = self.states.len();
-                let usize_size = std::mem::size_of::<usize>();
-                let symbol_size = std::mem::size_of::<usize>();
+                let term_stride = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+                let nonterm_stride = self.nonterminals.len();
 
-                // These are intentionally approximate: the concrete enum/Option layout depends on the generated
-                // state/rule index widths and niche optimizations. The goal is to choose the right layout class, not
-                // to predict the exact allocator footprint byte-for-byte.
-                let dense_action_slot_size = 8usize;
-                let dense_goto_slot_size = 4usize;
-                let sparse_action_entry_size = 12usize;
-                let sparse_goto_entry_size = 8usize;
+                let state_index_bytes = index_bytes(state_count);
+                let rule_index_bytes = index_bytes(self.builder.rules.len());
+                let shift_target_bytes = state_index_bytes * 2;
+                let (rule_container_bytes, rule_container_align) =
+                    if self.glr && max_reduce_rules > 1 {
+                        let align = rule_index_bytes.max(4);
+                        (
+                            align_up(
+                                rule_index_bytes
+                                    .saturating_mul(max_reduce_rules)
+                                    .saturating_add(4),
+                                align,
+                            ),
+                            align,
+                        )
+                    } else {
+                        (rule_index_bytes, rule_index_bytes)
+                    };
+                let dense_action_align = state_index_bytes.max(rule_container_align).max(2);
+                let dense_action_slot_bytes = align_up(
+                    shift_target_bytes
+                        .saturating_add(rule_container_bytes)
+                        .saturating_add(1),
+                    dense_action_align,
+                );
+                let dense_goto_slot_bytes = state_index_bytes * 2;
 
-                let dense_row_metadata_size =
-                    (state_count + 1) * usize_size * 4 + state_count * usize_size * 2;
-                let sparse_row_metadata_size = (state_count + 1) * usize_size * 2;
+                let sparse_term_key_bytes = compact_repr_bytes(term_stride);
+                let sparse_nonterm_key_bytes = compact_repr_bytes(nonterm_stride);
+                let sparse_action_entry_bytes = align_up(
+                    sparse_term_key_bytes.saturating_add(dense_action_slot_bytes),
+                    dense_action_align.max(sparse_term_key_bytes),
+                );
+                let sparse_goto_entry_bytes = align_up(
+                    sparse_nonterm_key_bytes.saturating_add(dense_goto_slot_bytes),
+                    state_index_bytes.max(sparse_nonterm_key_bytes),
+                );
 
-                let total_dense_size = dense_row_metadata_size
-                    + dense_action_slots * dense_action_slot_size
-                    + dense_goto_slots * dense_goto_slot_size
-                    + (shift_key_entries + sparse_goto_entries) * symbol_size;
+                // Fixed 64-bit baseline for cold metadata/key tables so layout selection is
+                // deterministic across host architectures (e.g., x86-64 vs wasm32).
+                const COLD_USIZE_BYTES: usize = 8;
+                let dense_row_meta_bytes = state_count.saturating_mul(16); // term + nonterm DenseRowMeta
+                let sparse_row_meta_bytes = state_count.saturating_mul(16); // term + nonterm SparseRowMeta
 
-                let total_sparse_size = sparse_row_metadata_size
-                    + sparse_action_entries * sparse_action_entry_size
-                    + sparse_goto_entries * sparse_goto_entry_size;
+                let direct_2d_hot_bytes = state_count.saturating_mul(
+                    term_stride
+                        .saturating_mul(dense_action_slot_bytes)
+                        .saturating_add(nonterm_stride.saturating_mul(dense_goto_slot_bytes)),
+                );
+                let dense_flat_hot_bytes = dense_row_meta_bytes
+                    .saturating_add(dense_action_slots.saturating_mul(dense_action_slot_bytes))
+                    .saturating_add(dense_goto_slots.saturating_mul(dense_goto_slot_bytes));
 
-                // Choose DenseFlatTables if it fits in the cache limit, or if the size overhead is reasonable.
-                total_dense_size <= self.dense_limit
-                    || (total_sparse_size > 0
-                        && (total_dense_size as f64 / total_sparse_size as f64) < 2.5)
+                let direct_unconditional = match self.layout {
+                    TableLayout::Dense => DIRECT_DENSE_UNCONDITIONAL_LIMIT,
+                    TableLayout::Auto => DIRECT_DENSE_UNCONDITIONAL_LIMIT.min(self.dense_limit),
+                    TableLayout::Sparse => unreachable!(),
+                };
+                let direct_ceiling = match self.layout {
+                    TableLayout::Dense => DIRECT_DENSE_CACHE_CEILING,
+                    TableLayout::Auto => DIRECT_DENSE_CACHE_CEILING.min(self.dense_limit),
+                    TableLayout::Sparse => unreachable!(),
+                };
+                let use_direct_dense = direct_2d_hot_bytes <= direct_unconditional
+                    || (direct_2d_hot_bytes <= direct_ceiling
+                        && direct_2d_hot_bytes <= dense_flat_hot_bytes.saturating_mul(2));
+
+                if use_direct_dense {
+                    ResolvedTableLayout::DirectDense
+                } else if matches!(self.layout, TableLayout::Dense) {
+                    ResolvedTableLayout::DenseFlat
+                } else {
+                    let cold_dense_keys_bytes = (state_count.saturating_add(1))
+                        .saturating_mul(COLD_USIZE_BYTES * 2)
+                        .saturating_add(
+                            shift_key_entries
+                                .saturating_add(sparse_goto_entries)
+                                .saturating_mul(COLD_USIZE_BYTES),
+                        );
+                    let total_dense_size =
+                        dense_flat_hot_bytes.saturating_add(cold_dense_keys_bytes);
+                    let total_sparse_size = sparse_row_meta_bytes
+                        .saturating_add(
+                            sparse_action_entries.saturating_mul(sparse_action_entry_bytes),
+                        )
+                        .saturating_add(
+                            sparse_goto_entries.saturating_mul(sparse_goto_entry_bytes),
+                        );
+
+                    if total_dense_size <= self.dense_limit
+                        || (total_sparse_size > 0
+                            && (total_dense_size as f64 / total_sparse_size as f64) < 2.5)
+                    {
+                        ResolvedTableLayout::DenseFlat
+                    } else {
+                        ResolvedTableLayout::SparseFlat
+                    }
+                }
             }
         };
 

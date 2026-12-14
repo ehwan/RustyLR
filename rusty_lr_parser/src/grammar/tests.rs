@@ -2937,7 +2937,7 @@ fn test_conditional_specialization_repr_and_parser_capability_consts() {
 
         Root : b'a'!+ b"hello" ;
     });
-    sparse_grammar.emit_dense = false;
+    sparse_grammar.resolved_layout = ResolvedTableLayout::SparseFlat;
     let sparse_code = sparse_grammar.emit_compiletime().to_string();
     assert!(
         sparse_code.contains("# [repr (u8)] pub enum TerminalClasses"),
@@ -2951,20 +2951,33 @@ fn test_conditional_specialization_repr_and_parser_capability_consts() {
     assert!(sparse_code.contains("const HAS_FOLDS : bool = true"));
     assert!(sparse_code.contains("const HAS_EMPTY_LOOP_FOLDS : bool = true"));
 
-    // Dense layout keeps #[repr(usize)].
-    sparse_grammar.emit_dense = true;
-    let dense_code = sparse_grammar.emit_compiletime().to_string();
+    // Both DenseFlat and DirectDense layouts keep #[repr(usize)].
+    for dense_layout in [
+        ResolvedTableLayout::DenseFlat,
+        ResolvedTableLayout::DirectDense,
+    ] {
+        sparse_grammar.resolved_layout = dense_layout;
+        let dense_code = sparse_grammar.emit_compiletime().to_string();
+        assert!(
+            dense_code.contains("# [repr (usize)] pub enum TerminalClasses"),
+            "{dense_layout:?} should keep #[repr(usize)] for TerminalClasses"
+        );
+        assert!(
+            dense_code.contains("# [repr (usize)] pub enum NonTerminals"),
+            "{dense_layout:?} should keep #[repr(usize)] for NonTerminals"
+        );
+    }
+    sparse_grammar.resolved_layout = ResolvedTableLayout::DirectDense;
     assert!(
-        dense_code.contains("# [repr (usize)] pub enum TerminalClasses"),
-        "dense layout should keep #[repr(usize)] for TerminalClasses"
-    );
-    assert!(
-        dense_code.contains("# [repr (usize)] pub enum NonTerminals"),
-        "dense layout should keep #[repr(usize)] for NonTerminals"
+        sparse_grammar
+            .emit_compiletime()
+            .to_string()
+            .contains("DirectDenseTables <"),
+        "DirectDense layout must emit DirectDenseTables"
     );
 
     // Sparse layout widens to #[repr(u16)] once variant count exceeds 256.
-    sparse_grammar.emit_dense = false;
+    sparse_grammar.resolved_layout = ResolvedTableLayout::SparseFlat;
     while sparse_grammar.terminal_classes.len() < 260 {
         sparse_grammar
             .terminal_classes
@@ -2997,5 +3010,115 @@ fn test_conditional_specialization_repr_and_parser_capability_consts() {
     assert!(
         plain_code.contains("const ELIDE_NOOP_LOCATION_STACK : bool = <"),
         "generated SemanticValue impl must forward Location::IS_NOOP to ELIDE_NOOP_LOCATION_STACK"
+    );
+}
+
+#[test]
+fn test_three_tier_table_layout_selection() {
+    let build_with_layout =
+        |input: proc_macro2::TokenStream, layout: TableLayout, dense_limit: usize| {
+            let mut args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+            args.layout = layout;
+            args.dense_limit = dense_limit;
+            let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+            grammar.optimize(100);
+            grammar.builder = grammar.create_builder().expect("Failed to create builder");
+            grammar.build_grammar();
+            grammar
+        };
+
+    // 1. Small grammar fits well under the 8 KiB unconditional floor -> DirectDense in Auto and Dense.
+    let small_auto = build_with_layout(
+        quote! {
+            %tokentype u8;
+            %start Root;
+            Root : b'a' b'b' ;
+        },
+        TableLayout::Auto,
+        32_768,
+    );
+    assert_eq!(small_auto.resolved_layout, ResolvedTableLayout::DirectDense);
+    assert!(
+        small_auto
+            .emit_compiletime()
+            .to_string()
+            .contains("DirectDenseTables <")
+    );
+
+    // Explicit Sparse always picks SparseFlat.
+    let small_sparse = build_with_layout(
+        quote! {
+            %tokentype u8;
+            %start Root;
+            Root : b'a' b'b' ;
+        },
+        TableLayout::Sparse,
+        32_768,
+    );
+    assert_eq!(
+        small_sparse.resolved_layout,
+        ResolvedTableLayout::SparseFlat
+    );
+    assert!(
+        small_sparse
+            .emit_compiletime()
+            .to_string()
+            .contains("SparseFlatTables <")
+    );
+
+    // Setting dense_limit = 0 in Auto disables DirectDense (while still allowing the <2.5x ratio
+    // preference to fall back to DenseFlat or SparseFlat).
+    let zero_budget = build_with_layout(
+        quote! {
+            %tokentype u8;
+            %start Root;
+            Root : b'a' b'b' ;
+        },
+        TableLayout::Auto,
+        0,
+    );
+    assert_ne!(
+        zero_budget.resolved_layout,
+        ResolvedTableLayout::DirectDense,
+        "Auto layout with dense_limit=0 must not select DirectDense"
+    );
+
+    // 2. Medium sparse-ish grammar with many distinct terminal classes and states:
+    //    2D footprint exceeds 32 KiB, so Dense falls back to DenseFlat and Auto picks DenseFlat/SparseFlat.
+    let mut medium_rules = proc_macro2::TokenStream::new();
+    for i in 0u8..40 {
+        let b1 = proc_macro2::Literal::byte_character(b'!' + i);
+        let b2 = proc_macro2::Literal::byte_character(b'I' + i);
+        let nt = quote::format_ident!("R{}", i);
+        medium_rules.extend(quote! {
+            #nt : #b1 #b2 ;
+        });
+    }
+    let mut root_alts = proc_macro2::TokenStream::new();
+    for i in 0u8..40 {
+        let nt = quote::format_ident!("R{}", i);
+        if i > 0 {
+            root_alts.extend(quote! { | });
+        }
+        root_alts.extend(quote! { #nt });
+    }
+    let large_input = quote! {
+        %nooptim;
+        %tokentype u8;
+        %start Root;
+        #medium_rules
+        Root : #root_alts ;
+    };
+    let large_dense = build_with_layout(large_input.clone(), TableLayout::Dense, 32_768);
+    assert_eq!(
+        large_dense.resolved_layout,
+        ResolvedTableLayout::DenseFlat,
+        "explicit Dense layout above 32 KiB 2D ceiling should fall back to DenseFlat"
+    );
+    let large_auto = build_with_layout(large_input, TableLayout::Auto, 32_768);
+    assert_ne!(
+        large_auto.resolved_layout,
+        ResolvedTableLayout::DirectDense,
+        "Auto layout above 32 KiB 2D ceiling must not pick DirectDense"
     );
 }
