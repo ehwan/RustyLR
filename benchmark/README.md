@@ -17,7 +17,7 @@ Each deterministic-capable grammar is compiled into both a deterministic (`det`)
 | `large_dsl_sparse` | `DslToken` | `det`, `glr-dfs`, `glr-bfs` | `sql_queries`, `mixed_ddl_fn` | 873/936-state SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`, large `reduce_action` I-cache) |
 | `error_recovery` | `ErrToken` | `det`, `glr-dfs`, `glr-bfs` | `periodic_errors`, `burst_errors` | Panic-mode `error` stack unwinding, absorption, and resynchronization |
 | `deep_reduce_chain` | `ChainToken` | `det`, `glr-dfs`, `glr-bfs` | `right_rec_500`, `right_rec_2000`, `layered_expr_2k` | Explicit right-recursive chains and 6-layer precedence ladders exposing DFS replanning and planner stack copies |
-| `ambiguous_glr` | `GlrToken` | `glr-dfs`, `glr-bfs` | `ambig_expr_small`, `ambig_expr_medium`, `backtrack_greedy_lazy` | Unresolved ambiguity (`E -> E + E \| E * E \| num`) and greedy/lazy quantifier DFS backtracking vs BFS lockstep |
+| `ambiguous_glr` | `GlrToken` | `glr-dfs`, `glr-bfs` | `ambig_expr_small`, `ambig_expr_medium`, `backtrack_greedy_lazy` | Unresolved ambiguity (`E -> E + E \| E * E \| num`) and greedy/lazy quantifier DFS backtracking vs BFS exploration |
 | `c_ambig_glr` | `CAmbigToken` (non-`Copy`) | `glr-dfs`, `glr-bfs` | `ambig_decls_8`, `semantic_prune_160` | C-style `T * x;` type-vs-expr ambiguity with `String` payloads and typedef-based semantic branch pruning (`Err`) |
 
 ## Running Benchmarks

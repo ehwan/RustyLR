@@ -29,7 +29,7 @@ Keep the following design constraints and runtime behaviors consistent across co
 - Downstream code uses `<Start>Context`.
 - For `%glr;` grammars, RustyLR emits `<Start>Context` (alias of `<Start>DfsContext`, `rusty_lr::parser::nondeterministic::DfsContext`), `<Start>DfsContext`, and an optional `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`), all sharing the same tables.
 - The default `<Start>DfsContext` advances one active branch with lazy checkpointing (zero buffering/cloning on deterministic spans without checkpoints), `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, BFS-equivalent `ParseError`/`NoAction`/panic-mode semantics, per-`(state, term)` `ShiftReduceOrder` (`ShiftFirst` for greedy quantifiers `*`/`+`/`?`/`$sep(..., *)`/`$sep(..., +)` vs `ReduceFirst` default and lazy quantifiers `*?`/`+?`/`??`/`$sep(..., *?)`/`$sep(..., +?)`), and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
-- `<Start>BfsContext` advances all branches in lockstep and provides `accept_all()`, `FeedSuccess::errors`, and multi-branch inspection APIs.
+- `<Start>BfsContext` advances all branches together on each token and provides `accept_all()`, `FeedSuccess::errors`, and multi-branch inspection APIs.
 
 ## Error & Context Lifecycle Semantics
 

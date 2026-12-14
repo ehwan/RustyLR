@@ -1,7 +1,7 @@
 // GLR-only ambiguous grammar that cannot be parsed deterministically:
 // 1. Ambiguous arithmetic expression (E -> E + E | E * E | num) with Catalan ambiguity.
 // 2. Greedy (tok_a+) and lazy (tok_a*?) quantifier backtracking segments exercising
-//    DFS backtracking vs BFS lockstep exploration.
+//    DFS backtracking vs BFS exploration.
 
 use crate::tokens::GlrToken;
 

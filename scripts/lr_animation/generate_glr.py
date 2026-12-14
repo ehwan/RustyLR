@@ -2457,7 +2457,7 @@ def generate_glr_svg(config: dict[str, Any]) -> tuple[str, list[GLRStep], float]
             n_b = len(step.branches_after)
             b_word = "Both branches" if n_b == 2 else f"All {n_b} branches"
             d_lines = [
-                f"{b_word} shift '{st_tok.lexeme}' in lockstep.",
+                f"{b_word} shift '{st_tok.lexeme}' together.",
                 f"Next lookahead: '{step.lookahead_lexeme}'",
             ]
         elif step.kind == "fork_reduce":

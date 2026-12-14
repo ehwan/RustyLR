@@ -1,10 +1,10 @@
-# GLR Parsing in RustyLR
+# Lazy-Backtracking GLR Parsing in RustyLR
 
-RustyLR supports Generalized LR (GLR) parsing, enabling it to process ambiguous or non-deterministic grammars that traditional deterministic LR(1) or LALR(1) parsers cannot handle.
+RustyLR supports **Lazy-Backtracking GLR** parsing, enabling it to process ambiguous or context-sensitive grammars that traditional deterministic LR(1) or LALR(1) parsers cannot handle.
 
-When a GLR parser encounters a conflict (such as a shift/reduce or reduce/reduce conflict), it does not fail. By default, RustyLR's GLR context (`<Start>Context`, an alias of `<Start>DfsContext`) uses **depth-first backtracking**: it advances **one active branch** at a time, records choice points as lazy checkpoints, and automatically backtracks and replays buffered tokens if the active branch fails on a later token.
+When a GLR parser encounters a conflict (such as a shift/reduce or reduce/reduce conflict), it does not fail. By default, RustyLR's GLR context (`<Start>Context`, an alias of `<Start>DfsContext`) uses **lazy depth-first backtracking**: it advances **one active branch** at a time, records choice points as lazy checkpoints only when conflicts actually occur, and automatically backtracks and replays buffered tokens if the active branch fails on a later token.
 
-![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
+![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
 
 ---
 
@@ -19,7 +19,7 @@ Once the `%glr;` directive is active, grammar conflicts will not be reported as 
 
 ---
 
-## How Default GLR (Depth-First Backtracking) Works
+## How Lazy-Backtracking GLR Works
 
 When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`):
 
@@ -171,13 +171,16 @@ fn main() {
 
 ---
 
-## Breadth-First GLR (`<Start>BfsContext`)
+## Optional: Breadth-First GLR (`<Start>BfsContext`)
+
+<details>
+<summary>Click to expand Breadth-First GLR (<code>&lt;Start&gt;BfsContext</code>) details and example</summary>
 
 If you need **all** ambiguous parse trees at once, simultaneous inspection of every active branch, or per-feed diagnostics for pruned sibling branches, `%glr;` also generates an optional breadth-first context **`<Start>BfsContext`** (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the exact same `Parser` and `ParserTables`.
 
 ![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
 
-Unlike the default depth-first `<Start>Context`, `<Start>BfsContext` forks and advances every active branch in lockstep on each token:
+Unlike the default Lazy-Backtracking `<Start>Context`, `<Start>BfsContext` forks and advances every active branch together on each token:
 - `feed()` / `feed_location()` return `Result<FeedSuccess<...>, ParseError<...>>`, where `FeedSuccess::errors` reports any sibling branches pruned while at least one branch survived.
 - `accept_all()` returns an iterator over `(parse_result, userdata)` for every surviving parse tree (in addition to `accept()`).
 - Provides multi-branch inspection helpers such as `len_paths()`, `state_stacks()`, `states()`, `userdata_all()`, and `to_tree_lists()` (with the `tree` feature).
@@ -214,3 +217,5 @@ assert_eq!(results, vec![
     (2, vec!["right"]),
 ]);
 ```
+
+</details>
