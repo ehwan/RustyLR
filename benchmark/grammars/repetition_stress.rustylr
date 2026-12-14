@@ -1,0 +1,93 @@
+// Targeted micro-benchmark grammar exercising:
+// - valued t+
+// - valueless t+!
+// - valueless t*!
+// - valued NT+
+// - $sep(t, ',', +)
+// - $sep(NT, ',', *)
+// - A?
+// - multi-token literal shift chains
+
+use crate::tokens::RepToken;
+
+%%
+
+%tokentype RepToken;
+%start Start;
+
+%token tag_vtp   RepToken::TagValuedTPlus;
+%token tag_utp   RepToken::TagValuelessTPlus;
+%token tag_uts   RepToken::TagValuelessTStar;
+%token tag_ntp   RepToken::TagValuedNtPlus;
+%token tag_sept  RepToken::TagSepT;
+%token tag_sepnt RepToken::TagSepNt;
+%token tag_opt   RepToken::TagOpt;
+%token tag_chain RepToken::TagLitChain;
+
+%token item      RepToken::Item(_);
+%token num       RepToken::Num(_);
+%token comma     RepToken::Comma;
+%token lparen    RepToken::LParen;
+%token rparen    RepToken::RParen;
+%token opt_a     RepToken::OptA;
+%token opt_b     RepToken::OptB;
+
+%token kw1       RepToken::Kw1;
+%token kw2       RepToken::Kw2;
+%token kw3       RepToken::Kw3;
+%token kw4       RepToken::Kw4;
+%token kw5       RepToken::Kw5;
+%token kw6       RepToken::Kw6;
+
+Start(u64)
+    : tag_vtp! items=item+ {
+        items.into_iter().fold(0u64, |acc, tok| {
+            let RepToken::Item(v) = tok else { unreachable!() };
+            acc.wrapping_add(v as u64)
+        })
+    }
+    | tag_utp! item+! { 1001 }
+    | tag_uts! item*! { 1002 }
+    | tag_ntp! items=WrapNt+ {
+        items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    | tag_sept! items=$sep(item, comma, +) {
+        items.into_iter().fold(0u64, |acc, tok| {
+            let RepToken::Item(v) = tok else { unreachable!() };
+            acc.wrapping_add(v as u64)
+        })
+    }
+    | tag_sepnt! items=$sep(WrapNt, comma, *) {
+        items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    | tag_opt! items=OptEntry+ {
+        items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    | tag_chain! chains=LitChain+ {
+        chains.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    ;
+
+WrapNt(u64)
+    : lparen! it=item rparen! {
+        let RepToken::Item(v) = it else { unreachable!() };
+        (v as u64).wrapping_add(1)
+    }
+    | n=num {
+        let RepToken::Num(v) = n else { unreachable!() };
+        v
+    }
+    ;
+
+OptEntry(u64)
+    : it=item a=opt_a? b=opt_b? {
+        let RepToken::Item(v) = it else { unreachable!() };
+        (v as u64)
+            .wrapping_add(if a.is_some() { 10 } else { 0 })
+            .wrapping_add(if b.is_some() { 100 } else { 0 })
+    }
+    ;
+
+LitChain(u64)
+    : kw1! kw2! kw3! kw4! kw5! kw6! { 6 }
+    ;

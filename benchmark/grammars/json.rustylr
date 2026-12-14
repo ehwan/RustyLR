@@ -1,0 +1,131 @@
+// Scannerless u8 JSON grammar modeled after example/json/src/parser.rustylr.
+// Evaluates a deterministic u64 structural checksum without heap-allocating an AST
+// so benchmarks measure parser overhead rather than allocator churn.
+
+%%
+
+%tokentype u8;
+%start Json;
+
+Json(u64)
+    : Element { Element }
+    ;
+
+Value(u64)
+    : Object { Object.wrapping_mul(3).wrapping_add(1) }
+    | Array { Array.wrapping_mul(5).wrapping_add(3) }
+    | String { String.wrapping_mul(7).wrapping_add(5) }
+    | Number { Number.wrapping_mul(11).wrapping_add(7) }
+    | b"true" { 11 }
+    | b"false" { 13 }
+    | b"null" { 17 }
+    ;
+
+Object(u64)
+    : b'{' WS b'}' { 1 }
+    | b'{' Members b'}' { Members }
+    ;
+
+Members(u64)
+    : members=$sep(Member, b',', +) {
+        members.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    ;
+
+Member(u64)
+    : WS key=String WS b':' val=Element {
+        key.wrapping_mul(13).wrapping_add(val)
+    }
+    ;
+
+Array(u64)
+    : b'[' WS b']' { 1 }
+    | b'[' Elements b']' { Elements }
+    ;
+
+Elements(u64)
+    : elems=$sep(Element, b',', +) {
+        elems.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    ;
+
+Element(u64)
+    : WS val=Value WS { val }
+    ;
+
+String(u64)
+    : b'"' chars=Characters b'"' { chars }
+    ;
+
+Characters(u64)
+    : chars=Character* { chars.len() as u64 }
+    ;
+
+Character(u8)
+    : b'\\' esc=Escape { esc }
+    | c=([b'\x20'-b'\x7e' b'\x80'-b'\xff'] - b'"' - b'\\') { c }
+    ;
+
+Escape(u8)
+    : b'"' { b'"' }
+    | b'\\' { b'\\' }
+    | b'/' { b'/' }
+    | b'b' { 0x08 }
+    | b'f' { 0x0c }
+    | b'n' { b'\n' }
+    | b'r' { b'\r' }
+    | b't' { b'\t' }
+    | b'u' h1=Hex h2=Hex h3=Hex h4=Hex { h1 ^ h2 ^ h3 ^ h4 }
+    ;
+
+Hex(u8)
+    : d=Digit { d }
+    | h=[b'A'-b'F' b'a'-b'f'] { h }
+    ;
+
+Number(u64)
+    : i=Integer f=Fraction e=Exponent {
+        i.wrapping_add(f).wrapping_add(e)
+    }
+    ;
+
+Integer(u64)
+    : Digit { 1 }
+    | Onenine d=Digits { d.wrapping_add(1) }
+    | b'-' Digit { 2 }
+    | b'-' Onenine d=Digits { d.wrapping_add(2) }
+    ;
+
+Digits(u64)
+    : d=Digit+ { d.len() as u64 }
+    ;
+
+Digit(u8)
+    : d=[b'0'-b'9'] { d }
+    ;
+
+Onenine
+    : [b'1'-b'9']
+    ;
+
+Fraction(u64)
+    : frac=(b'.'! Digits)? { frac.unwrap_or(0) }
+    ;
+
+Exponent(u64)
+    : { 0 }
+    | b'e' d=Digits { d }
+    | b'E' d=Digits { d }
+    | b'e' b'+' d=Digits { d }
+    | b'e' b'-' d=Digits { d }
+    | b'E' b'+' d=Digits { d }
+    | b'E' b'-' d=Digits { d }
+    ;
+
+WS
+    :
+    | b' ' WS
+    | b'\n' WS
+    | b'\r' WS
+    | b'\t' WS
+    ;
