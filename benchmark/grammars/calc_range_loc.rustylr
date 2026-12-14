@@ -1,0 +1,36 @@
+// Scannerless u8 arithmetic expression grammar with real Range<usize> location tracking.
+// Mirrors calc_u8.rustylr to isolate non-ZST 16-byte Location stack and merge overhead.
+
+%%
+
+%tokentype u8;
+%location std::ops::Range<usize>;
+%start Expr;
+
+%left b'+' b'-';
+%left b'*' b'/';
+%precedence UMINUS;
+
+WS
+    : b' '*!
+    ;
+
+Digit(u8)
+    : d=[b'0'-b'9'] { d - b'0' }
+    ;
+
+Number(i64)
+    : WS ds=Digit+ WS {
+        ds.into_iter().fold(0i64, |acc, d| acc.wrapping_mul(10).wrapping_add(d as i64))
+    }
+    ;
+
+Expr(i64)
+    : n=Number { n.wrapping_add((@$.end - @$.start) as i64) }
+    | WS b'('! e=Expr b')'! WS { e }
+    | a=Expr b'+'! b=Expr { a.wrapping_add(b) }
+    | a=Expr b'-'! b=Expr { a.wrapping_sub(b) }
+    | a=Expr b'*'! b=Expr { a.wrapping_mul(b) }
+    | a=Expr b'/'! b=Expr { if b == 0 { a } else { a.wrapping_div(b) } }
+    | WS b'-'! e=Expr %prec UMINUS { e.wrapping_neg() }
+    ;

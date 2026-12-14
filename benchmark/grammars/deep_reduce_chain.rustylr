@@ -1,0 +1,72 @@
+// Targeted benchmark isolating deep reduction chains:
+// 1. Explicit right-recursive chain (exposes DFS O(R^2) replanning and planner stack copies)
+// 2. 6-layer precedence ladder (L0 -> L1 -> L2 -> L3 -> L4 -> L5 -> item, like C/Rust
+//    expression hierarchies) where every atom traverses 6 reductions per token (exposing
+//    per-token deterministic planned_reductions Vec allocation and DFS replanning).
+
+use crate::tokens::ChainToken;
+
+%%
+
+%tokentype ChainToken;
+%start Start;
+
+%token tag_right   ChainToken::TagRightRec;
+%token tag_layered ChainToken::TagLayered;
+%token item        ChainToken::Item(_);
+%token op0         ChainToken::Op0;
+%token op1         ChainToken::Op1;
+%token op2         ChainToken::Op2;
+%token op3         ChainToken::Op3;
+%token op4         ChainToken::Op4;
+%token semi        ChainToken::Semi;
+
+Start(u64)
+    : tag_right! v=RightRec { v }
+    | tag_layered! vs=$sep(L0, semi, +) {
+        vs.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
+    }
+    ;
+
+RightRec(u64)
+    : it=item rest=RightRec {
+        let ChainToken::Item(v) = it else { unreachable!() };
+        rest.wrapping_add(v as u64)
+    }
+    | it=item {
+        let ChainToken::Item(v) = it else { unreachable!() };
+        v as u64
+    }
+    ;
+
+L0(u64)
+    : a=L0 op0! b=L1 { a.wrapping_add(b).wrapping_add(1) }
+    | x=L1 { x.wrapping_add(1) }
+    ;
+
+L1(u64)
+    : a=L1 op1! b=L2 { a.wrapping_add(b).wrapping_add(2) }
+    | x=L2 { x.wrapping_add(2) }
+    ;
+
+L2(u64)
+    : a=L2 op2! b=L3 { a.wrapping_add(b).wrapping_add(3) }
+    | x=L3 { x.wrapping_add(3) }
+    ;
+
+L3(u64)
+    : a=L3 op3! b=L4 { a.wrapping_add(b).wrapping_add(4) }
+    | x=L4 { x.wrapping_add(4) }
+    ;
+
+L4(u64)
+    : a=L4 op4! b=L5 { a.wrapping_add(b).wrapping_add(5) }
+    | x=L5 { x.wrapping_add(5) }
+    ;
+
+L5(u64)
+    : it=item {
+        let ChainToken::Item(v) = it else { unreachable!() };
+        v as u64
+    }
+    ;

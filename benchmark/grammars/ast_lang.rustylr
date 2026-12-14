@@ -1,0 +1,116 @@
+// Non-Copy String-token AST builder grammar.
+// Exercises non-Copy semantic values (String, Box<AstExpr>, Vec<AstStmt>),
+// Data enum movement/cloning, and a catch-all `raw [ ... ]` rule that forces
+// global `data_used = true` on keywords/punctuation while normal rules ignore them
+// (exposing per-transition `push` liveness optimization).
+
+use crate::tokens::{AstExpr, AstItem, AstStmt, AstToken};
+
+%%
+
+%tokentype AstToken;
+%start Module;
+
+%token kw_fn     AstToken::Fn;
+%token kw_let    AstToken::Let;
+%token kw_if     AstToken::If;
+%token kw_else   AstToken::Else;
+%token kw_return AstToken::Return;
+%token kw_raw    AstToken::Raw;
+
+%token ident     AstToken::Ident(_);
+%token str_lit   AstToken::StrLit(_);
+%token int_lit   AstToken::Int(_);
+
+%token lparen    AstToken::LParen;
+%token rparen    AstToken::RParen;
+%token lbrace    AstToken::LBrace;
+%token rbrace    AstToken::RBrace;
+%token lbracket  AstToken::LBracket;
+%token rbracket  AstToken::RBracket;
+%token comma     AstToken::Comma;
+%token semi      AstToken::Semi;
+%token colon     AstToken::Colon;
+%token arrow     AstToken::Arrow;
+%token eq        AstToken::Eq;
+%token plus      AstToken::Plus;
+%token minus     AstToken::Minus;
+%token star      AstToken::Star;
+%token slash     AstToken::Slash;
+
+%left plus minus;
+%left star slash;
+
+Module(Vec<AstItem>)
+    : items=Item+ { items }
+    ;
+
+Item(AstItem)
+    : kw_fn! name=ident lparen! params=$sep(Param, comma, *) rparen! ret=(arrow! ident)? body=Block {
+        let AstToken::Ident(name) = name else { unreachable!() };
+        let ret = ret.map(|t| {
+            let AstToken::Ident(s) = t else { unreachable!() };
+            s
+        });
+        AstItem::Func { name, params, ret, body }
+    }
+    | kw_raw! lbracket! toks=[^rbracket]+ rbracket! semi! {
+        AstItem::Raw(toks)
+    }
+    ;
+
+Param((String, String))
+    : name=ident colon! ty=ident {
+        let AstToken::Ident(n) = name else { unreachable!() };
+        let AstToken::Ident(t) = ty else { unreachable!() };
+        (n, t)
+    }
+    ;
+
+Block(Vec<AstStmt>)
+    : lbrace! stmts=Stmt* rbrace! { stmts }
+    ;
+
+Stmt(AstStmt)
+    : kw_let! name=ident ty=(colon! ident)? eq! value=Expr semi! {
+        let AstToken::Ident(name) = name else { unreachable!() };
+        let ty = ty.map(|t| {
+            let AstToken::Ident(s) = t else { unreachable!() };
+            s
+        });
+        AstStmt::Let { name, ty, value }
+    }
+    | kw_return! value=Expr? semi! {
+        AstStmt::Return(value)
+    }
+    | kw_if! cond=Expr then_blk=Block else_blk=(kw_else! Block)? {
+        AstStmt::If { cond, then_blk, else_blk }
+    }
+    | e=Expr semi! {
+        AstStmt::Expr(e)
+    }
+    ;
+
+Expr(AstExpr)
+    : a=Expr plus! b=Expr { AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) }
+    | a=Expr minus! b=Expr { AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) }
+    | a=Expr star! b=Expr { AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) }
+    | a=Expr slash! b=Expr { AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) }
+    | callee=ident lparen! args=$sep(Expr, comma, *) rparen! {
+        let AstToken::Ident(callee) = callee else { unreachable!() };
+        AstExpr::Call { callee, args }
+    }
+    | name=ident {
+        let AstToken::Ident(name) = name else { unreachable!() };
+        AstExpr::Ident(name)
+    }
+    | s=str_lit {
+        let AstToken::StrLit(s) = s else { unreachable!() };
+        AstExpr::StrLit(s)
+    }
+    | n=int_lit {
+        let AstToken::Int(n) = n else { unreachable!() };
+        AstExpr::Int(n)
+    }
+    | lparen! e=Expr rparen! { e }
+    ;

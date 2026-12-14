@@ -10,11 +10,16 @@ use rusty_lr::parser::table::ParserTables;
 
 use crate::inputs;
 use crate::parsers::{
-    ambiguous_glr, calc_u8_det, calc_u8_glr, json_det, json_glr, repetition_stress_det,
-    repetition_stress_glr, token_lang_det, token_lang_glr,
+    ambiguous_glr, ast_lang_det, ast_lang_glr, c_ambig_glr, calc_range_loc_det, calc_range_loc_glr,
+    calc_u8_det, calc_u8_glr, deep_reduce_chain_det, deep_reduce_chain_glr, error_recovery_det,
+    error_recovery_glr, json_det, json_glr, large_dsl_sparse_det, large_dsl_sparse_glr,
+    repetition_stress_det, repetition_stress_glr, token_lang_det, token_lang_glr,
 };
 use crate::storage::{BenchRecord, format_compare_table, format_results_table, load_tsv, save_tsv};
-use crate::tokens::{GlrToken, LangToken, RepToken};
+use crate::tokens::{
+    AstToken, CAmbigToken, CAmbigUserData, ChainToken, DslToken, ErrToken, GlrToken, LangToken,
+    RepToken,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BenchMode {
@@ -237,6 +242,35 @@ where
     for _ in 0..iters {
         let start = Instant::now();
         let res = run_once(black_box(input));
+        black_box(res);
+        samples_ns.push(start.elapsed().as_nanos() as u64);
+    }
+
+    compute_stats(&samples_ns, input.len())
+}
+
+/// Measurement loop for non-Copy token streams: clones the input outside the timed region so
+/// timings reflect pure owned-token parsing rather than input vector preparation.
+fn measure_loop_owned<T: Clone, R, F>(
+    input: &[T],
+    warmup: usize,
+    iters: usize,
+    mut run_once: F,
+) -> TimingStats
+where
+    F: FnMut(Vec<T>) -> R,
+{
+    for _ in 0..warmup {
+        let owned = input.to_vec();
+        let res = run_once(black_box(owned));
+        black_box(res);
+    }
+
+    let mut samples_ns = Vec::with_capacity(iters);
+    for _ in 0..iters {
+        let owned = input.to_vec();
+        let start = Instant::now();
+        let res = run_once(black_box(owned));
         black_box(res);
         samples_ns.push(start.elapsed().as_nanos() as u64);
     }
@@ -514,6 +548,332 @@ fn verify_ambig(input: &[GlrToken], expected_trees: usize) -> (u64, usize) {
     (dfs_val, bfs_vals.len())
 }
 
+#[inline(never)]
+fn parse_calc_range_loc_det(input: &[u8]) -> i64 {
+    let mut ctx = calc_range_loc_det::ExprContext::with_default_userdata();
+    for (i, &b) in input.iter().enumerate() {
+        ctx.feed_location(b, i..i + 1).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_calc_range_loc_dfs(input: &[u8]) -> i64 {
+    let mut ctx = calc_range_loc_glr::ExprDfsContext::with_default_userdata();
+    for (i, &b) in input.iter().enumerate() {
+        ctx.feed_location(b, i..i + 1).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_calc_range_loc_bfs(input: &[u8]) -> i64 {
+    let mut ctx = calc_range_loc_glr::ExprBfsContext::with_default_userdata();
+    for (i, &b) in input.iter().enumerate() {
+        ctx.feed_location(b, i..i + 1).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
+    let mut det = calc_range_loc_det::ExprContext::with_default_userdata();
+    let mut peak_stack = det.state_stack.len();
+    for (i, &b) in input.iter().enumerate() {
+        det.feed_location(b, i..i + 1).unwrap();
+        peak_stack = peak_stack.max(det.state_stack.len());
+    }
+    let det_val = det.accept().unwrap().0;
+
+    let dfs_val = parse_calc_range_loc_dfs(input);
+    assert_eq!(det_val, dfs_val, "calc_range_loc det != glr-dfs");
+
+    let mut bfs = calc_range_loc_glr::ExprBfsContext::with_default_userdata();
+    for (i, &b) in input.iter().enumerate() {
+        bfs.feed_location(b, i..i + 1).unwrap();
+    }
+    let bfs_vals: Vec<i64> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+    assert_eq!(bfs_vals, vec![det_val], "calc_range_loc det != glr-bfs");
+    (det_val, peak_stack)
+}
+
+#[inline(never)]
+fn parse_ast_lang_det(input: Vec<AstToken>) -> u64 {
+    let mut ctx = ast_lang_det::ModuleContext::with_default_userdata();
+    for tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    let items = ctx.accept().unwrap().0;
+    items.iter().fold(0u64, |acc, item| {
+        acc.wrapping_mul(31).wrapping_add(item.checksum())
+    })
+}
+
+#[inline(never)]
+fn parse_ast_lang_dfs(input: Vec<AstToken>) -> u64 {
+    let mut ctx = ast_lang_glr::ModuleDfsContext::with_default_userdata();
+    for tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    let items = ctx.accept().unwrap().0;
+    items.iter().fold(0u64, |acc, item| {
+        acc.wrapping_mul(31).wrapping_add(item.checksum())
+    })
+}
+
+#[inline(never)]
+fn parse_ast_lang_bfs(input: Vec<AstToken>) -> u64 {
+    let mut ctx = ast_lang_glr::ModuleBfsContext::with_default_userdata();
+    for tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    let items = ctx.accept().unwrap().0;
+    items.iter().fold(0u64, |acc, item| {
+        acc.wrapping_mul(31).wrapping_add(item.checksum())
+    })
+}
+
+fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
+    let mut det = ast_lang_det::ModuleContext::with_default_userdata();
+    let mut peak_stack = det.state_stack.len();
+    for tok in input {
+        det.feed(tok.clone()).unwrap();
+        peak_stack = peak_stack.max(det.state_stack.len());
+    }
+    let det_items = det.accept().unwrap().0;
+    let det_val = det_items.iter().fold(0u64, |acc, item| {
+        acc.wrapping_mul(31).wrapping_add(item.checksum())
+    });
+
+    let dfs_val = parse_ast_lang_dfs(input.to_vec());
+    assert_eq!(det_val, dfs_val, "ast_lang det != glr-dfs");
+
+    let mut bfs = ast_lang_glr::ModuleBfsContext::with_default_userdata();
+    for tok in input {
+        bfs.feed(tok.clone()).unwrap();
+    }
+    let bfs_vals: Vec<u64> = bfs
+        .accept_all()
+        .unwrap()
+        .map(|(items, _)| {
+            items.iter().fold(0u64, |acc, item| {
+                acc.wrapping_mul(31).wrapping_add(item.checksum())
+            })
+        })
+        .collect();
+    assert_eq!(bfs_vals, vec![det_val], "ast_lang det != glr-bfs");
+    (det_val, peak_stack)
+}
+
+#[inline(never)]
+fn parse_large_dsl_det(input: &[DslToken]) -> u64 {
+    let mut ctx = large_dsl_sparse_det::ScriptContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_large_dsl_dfs(input: &[DslToken]) -> u64 {
+    let mut ctx = large_dsl_sparse_glr::ScriptDfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_large_dsl_bfs(input: &[DslToken]) -> u64 {
+    let mut ctx = large_dsl_sparse_glr::ScriptBfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+fn verify_large_dsl(input: &[DslToken]) -> (u64, usize) {
+    let mut det = large_dsl_sparse_det::ScriptContext::with_default_userdata();
+    let mut peak_stack = det.state_stack.len();
+    for &tok in input {
+        det.feed(tok).unwrap();
+        peak_stack = peak_stack.max(det.state_stack.len());
+    }
+    let det_val = det.accept().unwrap().0;
+
+    let dfs_val = parse_large_dsl_dfs(input);
+    assert_eq!(det_val, dfs_val, "large_dsl_sparse det != glr-dfs");
+
+    let mut bfs = large_dsl_sparse_glr::ScriptBfsContext::with_default_userdata();
+    for &tok in input {
+        bfs.feed(tok).unwrap();
+    }
+    let bfs_vals: Vec<u64> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+    assert_eq!(bfs_vals, vec![det_val], "large_dsl_sparse det != glr-bfs");
+    (det_val, peak_stack)
+}
+
+#[inline(never)]
+fn parse_c_ambig_dfs(input: Vec<CAmbigToken>, strict_types: bool) -> u64 {
+    let mut ctx = c_ambig_glr::ProgramDfsContext::new(CAmbigUserData {
+        strict_types,
+        typedefs: Vec::new(),
+    });
+    for tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_c_ambig_bfs(input: Vec<CAmbigToken>, strict_types: bool) -> u64 {
+    let mut ctx = c_ambig_glr::ProgramBfsContext::new(CAmbigUserData {
+        strict_types,
+        typedefs: Vec::new(),
+    });
+    for tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept_all()
+        .unwrap()
+        .fold(0u64, |acc, (v, _)| acc.wrapping_add(v))
+}
+
+fn verify_c_ambig(
+    input: &[CAmbigToken],
+    strict_types: bool,
+    expected_trees: usize,
+) -> (u64, usize) {
+    let dfs_val = parse_c_ambig_dfs(input.to_vec(), strict_types);
+
+    let mut bfs = c_ambig_glr::ProgramBfsContext::new(CAmbigUserData {
+        strict_types,
+        typedefs: Vec::new(),
+    });
+    for tok in input {
+        bfs.feed(tok.clone()).unwrap();
+    }
+    let bfs_vals: Vec<u64> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+    assert_eq!(
+        bfs_vals.len(),
+        expected_trees,
+        "c_ambig_glr unexpected parse tree count"
+    );
+    assert!(
+        bfs_vals.contains(&dfs_val),
+        "c_ambig_glr dfs result {dfs_val} not found among bfs parse trees"
+    );
+    (dfs_val, bfs_vals.len())
+}
+
+#[inline(never)]
+fn parse_err_recovery_det(input: &[ErrToken]) -> u64 {
+    let mut ctx = error_recovery_det::ProgramContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_err_recovery_dfs(input: &[ErrToken]) -> u64 {
+    let mut ctx = error_recovery_glr::ProgramDfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_err_recovery_bfs(input: &[ErrToken]) -> u64 {
+    let mut ctx = error_recovery_glr::ProgramBfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
+    let mut det = error_recovery_det::ProgramContext::with_default_userdata();
+    let mut peak_stack = det.state_stack.len();
+    for &tok in input {
+        det.feed(tok).unwrap();
+        peak_stack = peak_stack.max(det.state_stack.len());
+    }
+    let det_val = det.accept().unwrap().0;
+
+    let dfs_val = parse_err_recovery_dfs(input);
+    assert_eq!(det_val, dfs_val, "error_recovery det != glr-dfs");
+
+    let mut bfs = error_recovery_glr::ProgramBfsContext::with_default_userdata();
+    for &tok in input {
+        bfs.feed(tok).unwrap();
+    }
+    let bfs_vals: Vec<u64> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+    assert_eq!(bfs_vals, vec![det_val], "error_recovery det != glr-bfs");
+    (det_val, peak_stack)
+}
+
+#[inline(never)]
+fn parse_deep_chain_det(input: &[ChainToken]) -> u64 {
+    let mut ctx = deep_reduce_chain_det::StartContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_deep_chain_dfs(input: &[ChainToken]) -> u64 {
+    let mut ctx = deep_reduce_chain_glr::StartDfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+#[inline(never)]
+fn parse_deep_chain_bfs(input: &[ChainToken]) -> u64 {
+    let mut ctx = deep_reduce_chain_glr::StartBfsContext::with_default_userdata();
+    for &tok in input {
+        ctx.feed(tok).unwrap();
+    }
+    ctx.accept().unwrap().0
+}
+
+fn verify_deep_chain(det_input: &[ChainToken], glr_input: &[ChainToken]) -> (u64, usize) {
+    let mut det = deep_reduce_chain_det::StartContext::with_default_userdata();
+    let mut peak_stack = det.state_stack.len();
+    for &tok in det_input {
+        det.feed(tok).unwrap();
+        peak_stack = peak_stack.max(det.state_stack.len());
+    }
+    let det_val = det.accept().unwrap().0;
+
+    let expected_glr_val = if det_input.len() == glr_input.len() {
+        det_val
+    } else {
+        parse_deep_chain_det(glr_input)
+    };
+
+    let dfs_val = parse_deep_chain_dfs(glr_input);
+    assert_eq!(
+        expected_glr_val, dfs_val,
+        "deep_reduce_chain det != glr-dfs"
+    );
+
+    let mut bfs = deep_reduce_chain_glr::StartBfsContext::with_default_userdata();
+    for &tok in glr_input {
+        bfs.feed(tok).unwrap();
+    }
+    let bfs_vals: Vec<u64> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+    assert_eq!(
+        bfs_vals,
+        vec![expected_glr_val],
+        "deep_reduce_chain det != glr-bfs"
+    );
+    (det_val, peak_stack)
+}
+
 /// Verify every grammar and every input across all applicable parser modes (`det`, `glr-dfs`,
 /// `glr-bfs`) without timing loops. Used by unit tests.
 pub fn verify_all_grammars() {
@@ -540,6 +900,46 @@ pub fn verify_all_grammars() {
     for (inp, expected_trees) in inputs::ambiguous_glr_inputs() {
         let (_, count) = verify_ambig(&inp.data, expected_trees);
         assert_eq!(count, expected_trees);
+    }
+    for inp in inputs::calc_range_loc_inputs() {
+        let (_, peak) = verify_calc_range_loc(&inp.data);
+        assert!(
+            peak > 0,
+            "calc_range_loc/{} peak stack should be > 0",
+            inp.name
+        );
+    }
+    for inp in inputs::ast_lang_inputs() {
+        let (_, peak) = verify_ast_lang(&inp.data);
+        assert!(peak > 0, "ast_lang/{} peak stack should be > 0", inp.name);
+    }
+    for inp in inputs::large_dsl_sparse_inputs() {
+        let (_, peak) = verify_large_dsl(&inp.data);
+        assert!(
+            peak > 0,
+            "large_dsl_sparse/{} peak stack should be > 0",
+            inp.name
+        );
+    }
+    for (inp, strict_types, expected_trees) in inputs::c_ambig_glr_inputs() {
+        let (_, count) = verify_c_ambig(&inp.data, strict_types, expected_trees);
+        assert_eq!(count, expected_trees);
+    }
+    for inp in inputs::error_recovery_inputs() {
+        let (_, peak) = verify_err_recovery(&inp.data);
+        assert!(
+            peak > 0,
+            "error_recovery/{} peak stack should be > 0",
+            inp.name
+        );
+    }
+    for inp in inputs::deep_reduce_chain_inputs() {
+        let (_, peak) = verify_deep_chain(&inp.data, inp.glr_slice());
+        assert!(
+            peak > 0,
+            "deep_reduce_chain/{} peak stack should be > 0",
+            inp.name
+        );
     }
 }
 
@@ -581,6 +981,48 @@ pub fn list_cases(cfg: &CliConfig) -> Vec<String> {
         for mode in glr_only_modes {
             if should_run(cfg, "ambiguous_glr", inp.name, mode) {
                 out.push(format!("ambiguous_glr/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for inp in inputs::calc_range_loc_inputs() {
+        for mode in det_glr_modes {
+            if should_run(cfg, "calc_range_loc", inp.name, mode) {
+                out.push(format!("calc_range_loc/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for inp in inputs::ast_lang_inputs() {
+        for mode in det_glr_modes {
+            if should_run(cfg, "ast_lang", inp.name, mode) {
+                out.push(format!("ast_lang/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for inp in inputs::large_dsl_sparse_inputs() {
+        for mode in det_glr_modes {
+            if should_run(cfg, "large_dsl_sparse", inp.name, mode) {
+                out.push(format!("large_dsl_sparse/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for (inp, _, _) in inputs::c_ambig_glr_inputs() {
+        for mode in glr_only_modes {
+            if should_run(cfg, "c_ambig_glr", inp.name, mode) {
+                out.push(format!("c_ambig_glr/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for inp in inputs::error_recovery_inputs() {
+        for mode in det_glr_modes {
+            if should_run(cfg, "error_recovery", inp.name, mode) {
+                out.push(format!("error_recovery/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for inp in inputs::deep_reduce_chain_inputs() {
+        for mode in det_glr_modes {
+            if should_run(cfg, "deep_reduce_chain", inp.name, mode) {
+                out.push(format!("deep_reduce_chain/{}/{}", inp.name, mode.as_str()));
             }
         }
     }
@@ -793,6 +1235,193 @@ pub fn run_benchmarks(cfg: &CliConfig) -> Vec<BenchRecord> {
                 peak_stack: None,
             });
         }
+    }
+
+    let calc_loc_det_meta = table_meta::<calc_range_loc_det::Parser>();
+    let calc_loc_glr_meta = table_meta::<calc_range_loc_glr::Parser>();
+    for inp in inputs::calc_range_loc_inputs() {
+        run_det_glr_group(
+            cfg,
+            "calc_range_loc",
+            inp.name,
+            &inp.data,
+            &inp.data,
+            calc_loc_det_meta,
+            calc_loc_glr_meta,
+            |d, _| verify_calc_range_loc(d),
+            parse_calc_range_loc_det,
+            parse_calc_range_loc_dfs,
+            parse_calc_range_loc_bfs,
+            &mut records,
+        );
+    }
+
+    let ast_det_meta = table_meta::<ast_lang_det::Parser>();
+    let ast_glr_meta = table_meta::<ast_lang_glr::Parser>();
+    for inp in inputs::ast_lang_inputs() {
+        let want_det = should_run(cfg, "ast_lang", inp.name, BenchMode::Det);
+        let want_dfs = should_run(cfg, "ast_lang", inp.name, BenchMode::Dfs);
+        let want_bfs = should_run(cfg, "ast_lang", inp.name, BenchMode::Bfs);
+        if !want_det && !want_dfs && !want_bfs {
+            continue;
+        }
+        let (_, peak_stack) = verify_ast_lang(&inp.data);
+        if want_det {
+            let stats = measure_loop_owned(&inp.data, cfg.warmup, cfg.iters, parse_ast_lang_det);
+            records.push(BenchRecord {
+                grammar: "ast_lang".to_string(),
+                input: inp.name.to_string(),
+                mode: BenchMode::Det.as_str().to_string(),
+                states: ast_det_meta.0,
+                rules: ast_det_meta.1,
+                tokens: inp.data.len(),
+                median_us: stats.median_us,
+                mean_us: stats.mean_us,
+                p95_us: stats.p95_us,
+                min_us: stats.min_us,
+                throughput_mtok_s: stats.throughput_mtok_s,
+                peak_stack: Some(peak_stack),
+            });
+        }
+        if want_dfs {
+            let stats = measure_loop_owned(&inp.data, cfg.warmup, cfg.iters, parse_ast_lang_dfs);
+            records.push(BenchRecord {
+                grammar: "ast_lang".to_string(),
+                input: inp.name.to_string(),
+                mode: BenchMode::Dfs.as_str().to_string(),
+                states: ast_glr_meta.0,
+                rules: ast_glr_meta.1,
+                tokens: inp.data.len(),
+                median_us: stats.median_us,
+                mean_us: stats.mean_us,
+                p95_us: stats.p95_us,
+                min_us: stats.min_us,
+                throughput_mtok_s: stats.throughput_mtok_s,
+                peak_stack: None,
+            });
+        }
+        if want_bfs {
+            let stats = measure_loop_owned(&inp.data, cfg.warmup, cfg.iters, parse_ast_lang_bfs);
+            records.push(BenchRecord {
+                grammar: "ast_lang".to_string(),
+                input: inp.name.to_string(),
+                mode: BenchMode::Bfs.as_str().to_string(),
+                states: ast_glr_meta.0,
+                rules: ast_glr_meta.1,
+                tokens: inp.data.len(),
+                median_us: stats.median_us,
+                mean_us: stats.mean_us,
+                p95_us: stats.p95_us,
+                min_us: stats.min_us,
+                throughput_mtok_s: stats.throughput_mtok_s,
+                peak_stack: None,
+            });
+        }
+    }
+
+    let dsl_det_meta = table_meta::<large_dsl_sparse_det::Parser>();
+    let dsl_glr_meta = table_meta::<large_dsl_sparse_glr::Parser>();
+    for inp in inputs::large_dsl_sparse_inputs() {
+        run_det_glr_group(
+            cfg,
+            "large_dsl_sparse",
+            inp.name,
+            &inp.data,
+            inp.glr_slice(),
+            dsl_det_meta,
+            dsl_glr_meta,
+            |d, _| verify_large_dsl(d),
+            parse_large_dsl_det,
+            parse_large_dsl_dfs,
+            parse_large_dsl_bfs,
+            &mut records,
+        );
+    }
+
+    let c_ambig_meta = table_meta::<c_ambig_glr::Parser>();
+    for (inp, strict_types, expected_trees) in inputs::c_ambig_glr_inputs() {
+        let want_dfs = should_run(cfg, "c_ambig_glr", inp.name, BenchMode::Dfs);
+        let want_bfs = should_run(cfg, "c_ambig_glr", inp.name, BenchMode::Bfs);
+        if !want_dfs && !want_bfs {
+            continue;
+        }
+        verify_c_ambig(&inp.data, strict_types, expected_trees);
+        if want_dfs {
+            let stats = measure_loop_owned(&inp.data, cfg.warmup, cfg.iters, |toks| {
+                parse_c_ambig_dfs(toks, strict_types)
+            });
+            records.push(BenchRecord {
+                grammar: "c_ambig_glr".to_string(),
+                input: inp.name.to_string(),
+                mode: BenchMode::Dfs.as_str().to_string(),
+                states: c_ambig_meta.0,
+                rules: c_ambig_meta.1,
+                tokens: inp.data.len(),
+                median_us: stats.median_us,
+                mean_us: stats.mean_us,
+                p95_us: stats.p95_us,
+                min_us: stats.min_us,
+                throughput_mtok_s: stats.throughput_mtok_s,
+                peak_stack: None,
+            });
+        }
+        if want_bfs {
+            let stats = measure_loop_owned(&inp.data, cfg.warmup, cfg.iters, |toks| {
+                parse_c_ambig_bfs(toks, strict_types)
+            });
+            records.push(BenchRecord {
+                grammar: "c_ambig_glr".to_string(),
+                input: inp.name.to_string(),
+                mode: BenchMode::Bfs.as_str().to_string(),
+                states: c_ambig_meta.0,
+                rules: c_ambig_meta.1,
+                tokens: inp.data.len(),
+                median_us: stats.median_us,
+                mean_us: stats.mean_us,
+                p95_us: stats.p95_us,
+                min_us: stats.min_us,
+                throughput_mtok_s: stats.throughput_mtok_s,
+                peak_stack: None,
+            });
+        }
+    }
+
+    let err_det_meta = table_meta::<error_recovery_det::Parser>();
+    let err_glr_meta = table_meta::<error_recovery_glr::Parser>();
+    for inp in inputs::error_recovery_inputs() {
+        run_det_glr_group(
+            cfg,
+            "error_recovery",
+            inp.name,
+            &inp.data,
+            inp.glr_slice(),
+            err_det_meta,
+            err_glr_meta,
+            |d, _| verify_err_recovery(d),
+            parse_err_recovery_det,
+            parse_err_recovery_dfs,
+            parse_err_recovery_bfs,
+            &mut records,
+        );
+    }
+
+    let chain_det_meta = table_meta::<deep_reduce_chain_det::Parser>();
+    let chain_glr_meta = table_meta::<deep_reduce_chain_glr::Parser>();
+    for inp in inputs::deep_reduce_chain_inputs() {
+        run_det_glr_group(
+            cfg,
+            "deep_reduce_chain",
+            inp.name,
+            &inp.data,
+            inp.glr_slice(),
+            chain_det_meta,
+            chain_glr_meta,
+            verify_deep_chain,
+            parse_deep_chain_det,
+            parse_deep_chain_dfs,
+            parse_deep_chain_bfs,
+            &mut records,
+        );
     }
 
     records

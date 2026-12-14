@@ -1,0 +1,84 @@
+// Realistic C-style type-vs-expression GLR ambiguity grammar with non-Copy String tokens
+// and optional semantic branch pruning (UserData typedef table).
+//
+// `T * x ;` is syntactically ambiguous between:
+// - Pointer declaration (`Decl`): `T * x;`
+// - Multiplication expression statement (`ExprStmt`): `a * b;`
+//
+// In `strict_types = true` mode, UserData enforces typedef membership via `Err(())`,
+// exercising GLR semantic branch pruning, NodePool subtree cleanup, and non-Copy String cloning.
+// In `strict_types = false` mode, both interpretations survive for ambiguous parse-tree stress.
+
+use crate::tokens::{CAmbigToken, CAmbigUserData};
+
+%%
+
+%glr;
+%tokentype CAmbigToken;
+%userdata CAmbigUserData;
+%error u8;
+%start Program;
+
+%token kw_typedef CAmbigToken::Typedef;
+%token ident      CAmbigToken::Ident(_);
+%token int_lit    CAmbigToken::Int(_);
+%token star       CAmbigToken::Star;
+%token plus       CAmbigToken::Plus;
+%token lparen     CAmbigToken::LParen;
+%token rparen     CAmbigToken::RParen;
+%token semi       CAmbigToken::Semi;
+
+%left plus;
+%left star;
+
+Program(u64)
+    : stmts=Stmt+ {
+        stmts.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
+    }
+    ;
+
+Stmt(u64)
+    : kw_typedef! name=ident semi! {
+        let CAmbigToken::Ident(name) = name else { unreachable!() };
+        let h = name.len() as u64;
+        data.typedefs.push(name);
+        h.wrapping_add(1001)
+    }
+    | ty=TypeName star! var=ident semi! {
+        let CAmbigToken::Ident(var) = var else { unreachable!() };
+        (ty.len() as u64).wrapping_mul(17).wrapping_add(var.len() as u64).wrapping_add(2002)
+    }
+    | e=Expr semi! {
+        e.wrapping_add(3003)
+    }
+    ;
+
+TypeName(String)
+    : name=ident {
+        let CAmbigToken::Ident(name) = name else { unreachable!() };
+        if data.strict_types && !data.is_typedef(&name) {
+            return Err(1);
+        }
+        name
+    }
+    ;
+
+Expr(u64)
+    : a=Expr plus! b=Expr { a.wrapping_add(b).wrapping_add(1) }
+    | a=Expr star! b=Expr { a.wrapping_mul(b).wrapping_add(3) }
+    | lparen! ty=TypeName rparen! e=Expr {
+        (ty.len() as u64).wrapping_mul(13).wrapping_add(e)
+    }
+    | lparen! e=Expr rparen! { e }
+    | name=ident {
+        let CAmbigToken::Ident(name) = name else { unreachable!() };
+        if data.strict_types && data.is_typedef(&name) {
+            return Err(1);
+        }
+        name.bytes().fold(0u64, |acc, b| acc.wrapping_mul(7).wrapping_add(b as u64))
+    }
+    | n=int_lit {
+        let CAmbigToken::Int(v) = n else { unreachable!() };
+        v as u64
+    }
+    ;
