@@ -1699,6 +1699,9 @@ fn test_nooptim_disables_linear_shift_chain_compression() {
             .to_string()
             .contains("CHAIN_STATE_META")
     );
+}
+
+#[test]
 fn test_pattern_desugaring_produces_structured_reduce_actions() {
     let input = quote! {
         %tokentype char;
