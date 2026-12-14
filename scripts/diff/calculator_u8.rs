@@ -645,7 +645,7 @@ impl Data {
             Data::__terminals(val) => val,
             _ => unreachable!(),
         };
-        let __res = { vec![A] };
+        let __res = vec![A];
         if __push_data {
             __data_stack.push(Self::__variant3(__res));
         } else {

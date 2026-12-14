@@ -247,9 +247,14 @@ impl Grammar {
             return false;
         }
 
-        // Identity actions are positional by definition; rewriting their RHS shape would require
-        // remapping the identity index, so keep this conservative pass focused on custom/empty actions.
-        if matches!(rule.reduce_action, Some(ReduceAction::Identity(_))) {
+        // Structured pattern actions reference RHS symbols by index; rewriting the RHS shape
+        // would require remapping those indices, so keep this conservative pass focused on
+        // custom/empty actions.
+        if rule
+            .reduce_action
+            .as_ref()
+            .is_some_and(ReduceAction::is_pure_pattern)
+        {
             return false;
         }
 
@@ -433,6 +438,19 @@ impl Grammar {
                             rule.location(),
                             format!(
                                 "`{production}` uses an identity reduce action whose positional result would change"
+                            ),
+                            help,
+                        ));
+                    }
+                    if rule
+                        .reduce_action
+                        .as_ref()
+                        .is_some_and(ReduceAction::is_pure_pattern)
+                    {
+                        return Some((
+                            rule.location(),
+                            format!(
+                                "`{production}` uses a structured pattern reduce action whose positional indices would change"
                             ),
                             help,
                         ));

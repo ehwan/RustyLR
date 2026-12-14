@@ -1549,3 +1549,296 @@ fn test_type_inference_through_repetition_helpers() {
         }
     }
 }
+
+#[test]
+fn test_pattern_desugaring_produces_structured_reduce_actions() {
+    let input = quote! {
+        %tokentype char;
+        %start Root;
+
+        Root
+            : 'a'+
+              'b'*
+              'c'?
+              ('d' 'e')
+              ('f' 'g'! 'h')
+              ('i'! 'j')
+              $sep('k', ',', +)
+              $sep('l', ',', *)
+            ;
+    };
+
+    let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+    let grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+
+    let mut saw_vec_init = false;
+    let mut saw_vec_push_adjacent = false;
+    let mut saw_vec_push_sep = false;
+    let mut saw_vec_empty = false;
+    let mut saw_option_some = false;
+    let mut saw_option_none = false;
+    let mut saw_tuple_pair = false;
+    let mut saw_tuple_gapped = false;
+    let mut saw_identity_0 = false;
+    let mut saw_identity_1 = false;
+
+    for nonterm in grammar
+        .nonterminals
+        .iter()
+        .filter(|nt| nt.is_auto_generated())
+    {
+        for rule in &nonterm.rules {
+            if let Some(action) = &rule.reduce_action {
+                assert!(
+                    !action.is_custom(),
+                    "auto-generated pattern {} must not emit ReduceAction::Custom: {:?}",
+                    nonterm.pretty_name,
+                    action
+                );
+                assert!(action.is_pure_pattern());
+                match action {
+                    ReduceAction::VecInit(0) => saw_vec_init = true,
+                    ReduceAction::VecPush {
+                        vec_idx: 0,
+                        elem_idx: 1,
+                    } => saw_vec_push_adjacent = true,
+                    ReduceAction::VecPush {
+                        vec_idx: 0,
+                        elem_idx: 2,
+                    } => saw_vec_push_sep = true,
+                    ReduceAction::VecEmpty => saw_vec_empty = true,
+                    ReduceAction::OptionSome(0) => saw_option_some = true,
+                    ReduceAction::OptionNone => saw_option_none = true,
+                    ReduceAction::Tuple(indices) if indices == &[0, 1] => saw_tuple_pair = true,
+                    ReduceAction::Tuple(indices) if indices == &[0, 2] => saw_tuple_gapped = true,
+                    ReduceAction::Identity(0) => saw_identity_0 = true,
+                    ReduceAction::Identity(1) => saw_identity_1 = true,
+                    other => panic!(
+                        "unexpected pattern action for {}: {:?}",
+                        nonterm.pretty_name, other
+                    ),
+                }
+            }
+        }
+    }
+
+    assert!(saw_vec_init, "expected ReduceAction::VecInit(0)");
+    assert!(
+        saw_vec_push_adjacent,
+        "expected ReduceAction::VecPush {{ vec_idx: 0, elem_idx: 1 }}"
+    );
+    assert!(
+        saw_vec_push_sep,
+        "expected ReduceAction::VecPush {{ vec_idx: 0, elem_idx: 2 }}"
+    );
+    assert!(saw_vec_empty, "expected ReduceAction::VecEmpty");
+    assert!(saw_option_some, "expected ReduceAction::OptionSome(0)");
+    assert!(saw_option_none, "expected ReduceAction::OptionNone");
+    assert!(saw_tuple_pair, "expected ReduceAction::Tuple([0, 1])");
+    assert!(saw_tuple_gapped, "expected ReduceAction::Tuple([0, 2])");
+    assert!(saw_identity_0, "expected ReduceAction::Identity(0)");
+    assert!(saw_identity_1, "expected ReduceAction::Identity(1)");
+
+    // Also verify GLR desugaring (PlusInner / SepPlusInner + wrapper nonterminals) avoids Custom.
+    let glr_input = quote! {
+        %glr;
+        %tokentype char;
+        %start Root;
+
+        Root : 'a'+ 'b'* 'c'? $sep('d', ',', +) $sep('e', ',', *);
+    };
+    let glr_args = Grammar::parse_args(glr_input).expect("Failed to parse GLR grammar args");
+    let glr_grammar = Grammar::from_grammar_args(glr_args).expect("Failed to build GLR grammar");
+    for nonterm in glr_grammar
+        .nonterminals
+        .iter()
+        .filter(|nt| nt.is_auto_generated())
+    {
+        for rule in &nonterm.rules {
+            if let Some(action) = &rule.reduce_action {
+                assert!(
+                    !action.is_custom() && action.is_pure_pattern(),
+                    "GLR auto-generated pattern {} must not emit ReduceAction::Custom",
+                    nonterm.pretty_name
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_rule_reduce_action_contains_ident_for_structured_variants() {
+    use crate::nonterminal_info::Rule;
+    use crate::parser::location::{Located, Location};
+    use crate::symbol::MappedSymbol;
+    use rusty_lr_core::{Symbol, TerminalSymbol};
+
+    let make_tok = |name: Option<&str>| MappedSymbol {
+        symbol: Symbol::Terminal(TerminalSymbol::Terminal(0)),
+        mapto: name.map(|s| Located::new(s.to_string(), Location::CallSite)),
+        location: Location::CallSite,
+        reduce_action_chains: Vec::new(),
+    };
+    let make_rule = |tokens, reduce_action| Rule {
+        tokens,
+        reduce_action,
+        separator_location: Location::CallSite,
+        prec: None,
+        dprec: None,
+        shift_reduce_order: None,
+        is_used: true,
+    };
+
+    // Named mapto bindings
+    let vec_push = make_rule(
+        vec![
+            make_tok(Some("acc")),
+            make_tok(None),
+            make_tok(Some("item")),
+        ],
+        Some(ReduceAction::VecPush {
+            vec_idx: 0,
+            elem_idx: 2,
+        }),
+    );
+    assert!(vec_push.reduce_action_contains_ident("acc"));
+    assert!(vec_push.reduce_action_contains_ident("item"));
+    assert!(!vec_push.reduce_action_contains_ident("__rustylr_data_1"));
+    assert!(!vec_push.reduce_action_contains_ident("other"));
+
+    // Unnamed tokens fall back to `__rustylr_data_{idx}`
+    let tuple = make_rule(
+        vec![make_tok(None), make_tok(Some("mid")), make_tok(None)],
+        Some(ReduceAction::Tuple(vec![0, 2])),
+    );
+    assert!(tuple.reduce_action_contains_ident("__rustylr_data_0"));
+    assert!(!tuple.reduce_action_contains_ident("mid"));
+    assert!(tuple.reduce_action_contains_ident("__rustylr_data_2"));
+
+    let empty_vec = make_rule(vec![], Some(ReduceAction::VecEmpty));
+    assert!(!empty_vec.reduce_action_contains_ident("__rustylr_data_0"));
+    let opt_none = make_rule(vec![], Some(ReduceAction::OptionNone));
+    assert!(!opt_none.reduce_action_contains_ident("__rustylr_data_0"));
+}
+
+#[test]
+fn test_reduce_only_state_bypass_push_safety_hardening() {
+    use crate::parser::location::{Located, Location};
+    use rusty_lr_core::production::{Precedence, ShiftReduceOrder};
+
+    let input = quote! {
+        %tokentype char;
+        %start Root;
+
+        Root
+            : Valueless
+            | SameType
+            | DiffType
+            | 'a'+
+            | 'b'?
+            ;
+
+        Valueless : 'a'!;
+        SameType(char) : x='a' { x };
+        DiffType(usize) : x='a' { x as usize };
+    };
+
+    let args = Grammar::parse_args(input).expect("Failed to parse grammar args");
+    let mut grammar = Grammar::from_grammar_args(args).expect("Failed to build grammar");
+    // Ensure terminal data_used is populated for char matching tests.
+    for class_def in &mut grammar.terminal_classes {
+        class_def.data_used = true;
+    }
+
+    let valueless_idx = grammar.nonterminals_index["Valueless"];
+    let same_idx = grammar.nonterminals_index["SameType"];
+    let diff_idx = grammar.nonterminals_index["DiffType"];
+
+    // 1. Trivial `None` with valueless nonterminal is accepted (push = false).
+    let valueless_rule = grammar.nonterminals[valueless_idx].rules[0].clone();
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(valueless_idx, &valueless_rule),
+        Some(false)
+    );
+
+    // 2. `None` with `ruletype: Some(())` MUST be rejected (would push Empty instead of variant(())).
+    grammar.nonterminals[valueless_idx].ruletype = Some(quote! { () });
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(valueless_idx, &valueless_rule),
+        None
+    );
+    grammar.nonterminals[valueless_idx].ruletype = None;
+
+    // 3. Trivial `Identity(0)` with matching LHS/RHS storage type is accepted (push = true).
+    let same_rule = grammar.nonterminals[same_idx].rules[0].clone();
+    assert!(matches!(
+        same_rule.reduce_action,
+        Some(ReduceAction::Identity(0))
+    ));
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(same_idx, &same_rule),
+        Some(true)
+    );
+
+    // 4. `Identity(0)` with mismatched LHS/RHS storage type is rejected.
+    let mut diff_identity_rule = grammar.nonterminals[diff_idx].rules[0].clone();
+    diff_identity_rule.reduce_action = Some(ReduceAction::Identity(0));
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(diff_idx, &diff_identity_rule),
+        None
+    );
+
+    // 5. Non-empty `reduce_action_chains` MUST be rejected for both `None` and `Identity`.
+    let mut chained_valueless = valueless_rule.clone();
+    chained_valueless.tokens[0].reduce_action_chains.push(0);
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(valueless_idx, &chained_valueless),
+        None
+    );
+    let mut chained_identity = same_rule.clone();
+    chained_identity.tokens[0].reduce_action_chains.push(0);
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(same_idx, &chained_identity),
+        None
+    );
+
+    // 6. Explicit `prec`, `dprec`, or `shift_reduce_order` MUST be rejected.
+    let mut with_prec = same_rule.clone();
+    with_prec.prec = Some(Located::new(Precedence::Fixed(1), Location::CallSite));
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(same_idx, &with_prec),
+        None
+    );
+
+    let mut with_dprec = same_rule.clone();
+    with_dprec.dprec = Some(Located::new(1, Location::CallSite));
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(same_idx, &with_dprec),
+        None
+    );
+
+    let mut with_order = same_rule.clone();
+    with_order.shift_reduce_order = Some(ShiftReduceOrder::ShiftFirst);
+    assert_eq!(
+        grammar.reduce_only_state_bypass_push(same_idx, &with_order),
+        None
+    );
+
+    // 7. Non-identity structured actions (`VecInit`, `OptionSome`, etc.) MUST be rejected.
+    for action in [
+        ReduceAction::VecInit(0),
+        ReduceAction::VecPush {
+            vec_idx: 0,
+            elem_idx: 0,
+        },
+        ReduceAction::VecEmpty,
+        ReduceAction::OptionSome(0),
+        ReduceAction::OptionNone,
+        ReduceAction::Tuple(vec![0]),
+        ReduceAction::new_custom(quote! { x }),
+    ] {
+        let mut rule = same_rule.clone();
+        rule.reduce_action = Some(action);
+        assert_eq!(grammar.reduce_only_state_bypass_push(same_idx, &rule), None);
+    }
+}

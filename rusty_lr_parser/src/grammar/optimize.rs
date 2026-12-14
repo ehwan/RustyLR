@@ -54,18 +54,44 @@ impl Grammar {
         nonterm_idx: usize,
         rule: &Rule,
     ) -> Option<bool> {
+        // Never bypass if any RHS symbol carries chained custom reduce actions from unit elimination.
+        if rule
+            .tokens
+            .iter()
+            .any(|t| !t.reduce_action_chains.is_empty())
+        {
+            return None;
+        }
+        // Never bypass rules carrying explicit precedence, %dprec, or GLR shift/reduce order metadata.
+        if rule.prec.is_some() || rule.dprec.is_some() || rule.shift_reduce_order.is_some() {
+            return None;
+        }
+
         match &rule.reduce_action {
-            None => Some(false),
+            // A rule with `reduce_action: None` still pushes `Data::__variantN(())` when the
+            // non-terminal has a ruletype, so it can only bypass into `Data::Empty` when valueless.
+            None => self.nonterminals[nonterm_idx]
+                .ruletype
+                .is_none()
+                .then_some(false),
             Some(ReduceAction::Identity(identity_idx)) => {
                 // Identity actions may still be required to rewrap the semantic value into
                 // a different Data enum variant. Bypass only when both sides use the same
                 // generated storage variant, approximated by the normalized Rust type plus
                 // boxedness.
                 let lhs_key = self.symbol_data_key(Symbol::NonTerminal(nonterm_idx))?;
-                let rhs_key = self.symbol_data_key(rule.tokens[*identity_idx].symbol)?;
+                let rhs_key = self.symbol_data_key(rule.tokens.get(*identity_idx)?.symbol)?;
                 (lhs_key == rhs_key).then_some(true)
             }
-            Some(ReduceAction::Custom(_)) => None,
+            Some(
+                ReduceAction::Custom(_)
+                | ReduceAction::VecInit(_)
+                | ReduceAction::VecPush { .. }
+                | ReduceAction::VecEmpty
+                | ReduceAction::OptionSome(_)
+                | ReduceAction::OptionNone
+                | ReduceAction::Tuple(_),
+            ) => None,
         }
     }
 
@@ -441,52 +467,68 @@ impl Grammar {
 
             let mut reduce_action_chain = rule.tokens[0].reduce_action_chains.clone();
 
-            if let Some(ReduceAction::Custom(body)) = &rule.reduce_action {
-                if rule.reduce_action_contains_ident(utils::LOOKAHEAD_PARAMETER_NAME) {
-                    continue;
-                }
-                // if this rule has custom reduce action, save it
-                let output_type = nonterm.ruletype.clone();
-                let mapto = &rule.tokens[0].mapto;
-                let location_mapto = if let Some(mapto) = mapto {
-                    let location_varname = utils::location_variable_name(mapto.value().as_str());
-                    if rule.reduce_action_contains_ident(&location_varname) {
-                        Some(location_varname)
-                    } else {
-                        None
+            match &rule.reduce_action {
+                None | Some(ReduceAction::Identity(_)) => {}
+                Some(ReduceAction::Custom(body)) => {
+                    if rule.reduce_action_contains_ident(utils::LOOKAHEAD_PARAMETER_NAME) {
+                        continue;
                     }
-                } else {
-                    None
-                };
-
-                let input_type = if let Some(mapto) = mapto {
-                    let ruletype = match totoken {
-                        Symbol::Terminal(_) => Some(self.token_typename.clone()),
-                        Symbol::NonTerminal(to_nonterm_id) => {
-                            self.nonterminals[to_nonterm_id].ruletype.clone()
-                        }
-                    };
-
-                    if let Some(ruletype) = ruletype {
-                        if rule.reduce_action_contains_ident(mapto.value().as_str()) {
-                            Some((mapto.value().clone(), ruletype))
+                    // if this rule has custom reduce action, save it
+                    let output_type = nonterm.ruletype.clone();
+                    let mapto = &rule.tokens[0].mapto;
+                    let location_mapto = if let Some(mapto) = mapto {
+                        let location_varname =
+                            utils::location_variable_name(mapto.value().as_str());
+                        if rule.reduce_action_contains_ident(&location_varname) {
+                            Some(location_varname)
                         } else {
                             None
                         }
                     } else {
                         None
-                    }
-                } else {
-                    None
-                };
-                let idx = self.custom_reduce_actions.len();
-                self.custom_reduce_actions.push(CustomSingleReduceAction {
-                    body: body.clone(),
-                    input_type,
-                    input_location: location_mapto,
-                    output_type,
-                });
-                reduce_action_chain.push(idx);
+                    };
+
+                    let input_type = if let Some(mapto) = mapto {
+                        let ruletype = match totoken {
+                            Symbol::Terminal(_) => Some(self.token_typename.clone()),
+                            Symbol::NonTerminal(to_nonterm_id) => {
+                                self.nonterminals[to_nonterm_id].ruletype.clone()
+                            }
+                        };
+
+                        if let Some(ruletype) = ruletype {
+                            if rule.reduce_action_contains_ident(mapto.value().as_str()) {
+                                Some((mapto.value().clone(), ruletype))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    let idx = self.custom_reduce_actions.len();
+                    self.custom_reduce_actions.push(CustomSingleReduceAction {
+                        body: body.clone(),
+                        input_type,
+                        input_location: location_mapto,
+                        output_type,
+                    });
+                    reduce_action_chain.push(idx);
+                }
+                Some(
+                    ReduceAction::VecInit(_)
+                    | ReduceAction::VecPush { .. }
+                    | ReduceAction::VecEmpty
+                    | ReduceAction::OptionSome(_)
+                    | ReduceAction::OptionNone
+                    | ReduceAction::Tuple(_),
+                ) => {
+                    // Do not eliminate unit productions with non-identity structured actions;
+                    // removing the production would drop its container/wrapper construction.
+                    continue;
+                }
             }
 
             optimize_related_nonterminals.insert(nonterm_id);
@@ -573,17 +615,17 @@ impl Grammar {
                         }
                     }
                     for rule in nonterm_j.rules.iter() {
-                        for token in rule.tokens.iter() {
+                        for (token_idx, token) in rule.tokens.iter().enumerate() {
                             if token.symbol != Symbol::NonTerminal(i) {
                                 continue;
                             }
 
                             // nonterm_i's data was used in this rule
-                            let used = if let Some(mapto) = &token.mapto {
+                            let used = rule.reduce_action_contains_ident(&format!(
+                                "__rustylr_data_{token_idx}"
+                            )) || token.mapto.as_ref().is_some_and(|mapto| {
                                 rule.reduce_action_contains_ident(mapto.value().as_str())
-                            } else {
-                                false
-                            };
+                            });
 
                             if used {
                                 // nonterm_i's data cannot be removed
@@ -627,7 +669,13 @@ impl Grammar {
                                     // add to diag
                                     add_to_diags.insert(i);
                                 }
-                                ReduceAction::Identity(_) => {
+                                ReduceAction::Identity(_)
+                                | ReduceAction::VecInit(_)
+                                | ReduceAction::VecPush { .. }
+                                | ReduceAction::VecEmpty
+                                | ReduceAction::OptionSome(_)
+                                | ReduceAction::OptionNone
+                                | ReduceAction::Tuple(_) => {
                                     changed = true;
                                     rule.reduce_action = None;
                                 }
@@ -654,12 +702,15 @@ impl Grammar {
         }
         for nonterm in &self.nonterminals {
             for rule in &nonterm.rules {
-                for token in &rule.tokens {
+                for (token_idx, token) in rule.tokens.iter().enumerate() {
                     if let Symbol::Terminal(TerminalSymbol::Terminal(term)) = token.symbol {
-                        if let Some(mapto) = &token.mapto {
-                            if rule.reduce_action_contains_ident(mapto.value().as_str()) {
-                                self.terminal_classes[term].data_used = true;
-                            }
+                        let used = rule
+                            .reduce_action_contains_ident(&format!("__rustylr_data_{token_idx}"))
+                            || token.mapto.as_ref().is_some_and(|mapto| {
+                                rule.reduce_action_contains_ident(mapto.value().as_str())
+                            });
+                        if used {
+                            self.terminal_classes[term].data_used = true;
                         }
                     }
                 }
