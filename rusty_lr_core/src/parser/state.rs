@@ -1,4 +1,4 @@
-use crate::parser::table::ShiftTarget;
+use crate::parser::table::IntermediateShift;
 
 /// A compressed linear terminal-shift chain (`s_1 --c1--> s_2 --c2--> ... --ck--> target`)
 /// collapsed into a single LR state `s_1` stepped via a runtime `sub_offset: u16` cursor.
@@ -13,9 +13,9 @@ pub struct IntermediateChain<TermClass> {
 /// One decoded parser-table row used by generated code and the grammar builder before converting
 /// to a concrete runtime table layout.
 pub struct IntermediateState<TermClass, NonTerm> {
-    pub shift_goto_map_term: Vec<(TermClass, ShiftTarget<usize>)>, // must be sorted
-    pub shift_goto_map_nonterm: Vec<(NonTerm, ShiftTarget<usize>)>, // must be sorted
-    pub reduce_map: Vec<(TermClass, Vec<usize>)>,                  // must be sorted
+    pub shift_goto_map_term: Vec<(TermClass, IntermediateShift<usize>)>, // must be sorted
+    pub shift_goto_map_nonterm: Vec<(NonTerm, IntermediateShift<usize>)>, // must be sorted
+    pub reduce_map: Vec<(TermClass, Vec<usize>)>,                        // must be sorted
     /// Terminals whose unresolved shift/reduce conflict in this state prefers shifting first.
     pub shift_first_terms: Vec<TermClass>, // must be sorted
     /// Optional compressed linear terminal-shift chain owned by this state.

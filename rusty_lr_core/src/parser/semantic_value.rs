@@ -39,6 +39,20 @@ pub trait SemanticValue: Sized {
         // location of this non-terminal, e.g. `@$`
         location0: &mut Self::Location,
     ) -> Result<(), Self::ReduceActionError>;
+
+    /// Performs an in-place length-1 pure pattern fold (`VecInit` or `OptionSome`)
+    /// on the incoming element at the top of `data_stack`.
+    fn fold_init(_data_stack: &mut Vec<Self>, rule_index: usize) {
+        unreachable!("Invalid fold_init rule: {}", rule_index);
+    }
+
+    /// Performs an in-place left-recursive pure pattern append (`VecPush`) on `data_stack`.
+    ///
+    /// Pops the incoming element from the top of `data_stack`, discards `pop_extra` intermediate
+    /// entries (e.g., separator tokens), and pushes the element into the `Vec` now at the top.
+    fn fold_append(_data_stack: &mut Vec<Self>, rule_index: usize, _pop_extra: usize) {
+        unreachable!("Invalid fold_append rule: {}", rule_index);
+    }
 }
 
 /// Extracts the accepted start value from the generated semantic-value enum.

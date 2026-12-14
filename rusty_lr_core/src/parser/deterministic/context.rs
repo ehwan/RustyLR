@@ -24,6 +24,7 @@ struct PlannedReduction<NonTerm, StateIndex> {
     #[allow(dead_code)]
     lhs: NonTerm,
     next_nonterm_shift: crate::parser::table::ShiftTarget<StateIndex>,
+    next_nonterm_fold: crate::parser::table::FoldAction,
 }
 
 /// Commit record produced by the deterministic pre-feed CFG simulation.
@@ -33,6 +34,7 @@ struct PlannedReduction<NonTerm, StateIndex> {
 struct FeedPlan<NonTerm, StateIndex> {
     reductions: Vec<PlannedReduction<NonTerm, StateIndex>>,
     terminal_shift: crate::parser::table::ShiftTarget<StateIndex>,
+    terminal_fold: crate::parser::table::FoldAction,
     next_sub_offset: u16,
 }
 
@@ -231,6 +233,21 @@ impl<
             .unwrap_or_else(|| self.state_from_len(stack_len))
     }
 
+    #[inline]
+    fn pop_simulated_states(
+        extra_state_stack: &mut Vec<StateIndex>,
+        stack_len: &mut usize,
+        count: usize,
+    ) {
+        if count <= extra_state_stack.len() {
+            extra_state_stack.truncate(extra_state_stack.len() - count);
+        } else {
+            let left = count - extra_state_stack.len();
+            extra_state_stack.clear();
+            *stack_len -= left;
+        }
+    }
+
     /// End this context and pop the value of the start symbol from the data stack.
     ///
     /// `ParseError::NoAction` leaves the context reusable, so callers may feed more tokens and
@@ -324,12 +341,14 @@ impl<
         let mut terms = BTreeSet::new();
         let mut nonterms = BTreeSet::new();
         let mut extra_state_stack = Vec::new();
+        let mut visited = BTreeSet::new();
         self.expected_token_impl(
             &mut extra_state_stack,
             self.state_stack.len(),
             self.sub_offset,
             &mut terms,
             &mut nonterms,
+            &mut visited,
         );
 
         (terms, nonterms)
@@ -359,14 +378,25 @@ impl<
         sub_offset: u16,
         terms: &mut BTreeSet<P::TermClass>,
         nonterms: &mut BTreeSet<P::NonTerm>,
+        visited: &mut BTreeSet<(usize, usize, Vec<usize>)>,
     ) where
         P::TermClass: Ord,
         P::NonTerm: Ord,
     {
-        let state = self.simulated_state(extra_state_stack, stack_len);
+        use crate::parser::table::FoldAction;
 
+        let state = self.simulated_state(extra_state_stack, stack_len);
         if let Some(step) = self.tables.chain_step(state, sub_offset as usize) {
             terms.insert(step.expected);
+            return;
+        }
+
+        let visit_key = (
+            state,
+            stack_len,
+            extra_state_stack.iter().map(|s| s.into_usize()).collect(),
+        );
+        if !visited.insert(visit_key) {
             return;
         }
 
@@ -378,19 +408,40 @@ impl<
             let prod_rule = self.tables.rule(reduce_rule.into_usize());
             reduce_nonterms.insert((prod_rule.len, prod_rule.lhs));
         }
-        for &(mut tokens_len, nonterm) in reduce_nonterms.iter() {
-            let mut stack_len = stack_len;
-            let mut extra_state_stack = if tokens_len > extra_state_stack.len() {
-                tokens_len -= extra_state_stack.len();
-                stack_len -= tokens_len;
-                Vec::new()
-            } else {
-                extra_state_stack[..extra_state_stack.len() - tokens_len].to_vec()
-            };
-            let state = self.simulated_state(&extra_state_stack, stack_len);
-            if let Some(next_state) = self.tables.shift_goto_nonterm(state, nonterm) {
-                extra_state_stack.push(next_state.state);
-                self.expected_token_impl(&mut extra_state_stack, stack_len, 0, terms, nonterms);
+        for &(tokens_len, nonterm) in reduce_nonterms.iter() {
+            let mut next_stack_len = stack_len;
+            let mut next_extra = extra_state_stack.clone();
+            Self::pop_simulated_states(&mut next_extra, &mut next_stack_len, tokens_len);
+            let parent_state = self.simulated_state(&next_extra, next_stack_len);
+            if let Some((next_state, fold)) = self
+                .tables
+                .shift_goto_nonterm_with_fold(parent_state, nonterm)
+            {
+                match fold {
+                    FoldAction::None | FoldAction::Init { .. } => {
+                        next_extra.push(next_state.state);
+                    }
+                    FoldAction::AppendLoop { pop_extra, .. }
+                    | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
+                        Self::pop_simulated_states(
+                            &mut next_extra,
+                            &mut next_stack_len,
+                            pop_extra as usize,
+                        );
+                        debug_assert_eq!(
+                            self.simulated_state(&next_extra, next_stack_len),
+                            next_state.state.into_usize()
+                        );
+                    }
+                }
+                self.expected_token_impl(
+                    &mut next_extra,
+                    next_stack_len,
+                    0,
+                    terms,
+                    nonterms,
+                    visited,
+                );
             }
         }
     }
@@ -596,6 +647,7 @@ impl<
         class: P::TermClass,
         extra_state_stack: &mut Vec<StateIndex>,
     ) -> Result<FeedPlan<P::NonTerm, StateIndex>, FeedPlanError> {
+        use super::super::table::FoldAction;
         use super::super::table::ReduceRules;
 
         let mut reductions = Vec::new();
@@ -606,13 +658,13 @@ impl<
             let state = self.simulated_state(&extra_state_stack, stack_len);
             if let Some(step) = self.tables.chain_step(state, sim_offset as usize) {
                 if class.to_usize() == step.expected.to_usize() {
-                    break Some((step.target, step.next_offset));
+                    break Some((step.target, FoldAction::None, step.next_offset));
                 } else {
                     break None;
                 }
             }
             let (shift, reduce) = match self.tables.term_action(state, class) {
-                Some(action) => (action.shift(), action.reduce()),
+                Some(action) => (action.shift_with_fold(), action.reduce()),
                 None => (None, None),
             };
             if let Some(reduce_rule) = reduce {
@@ -622,18 +674,14 @@ impl<
 
                 // Simulate popping the RHS of the production across already-simulated states and
                 // the original stack prefix.
-                if tokens_len <= extra_state_stack.len() {
-                    extra_state_stack.truncate(extra_state_stack.len() - tokens_len);
-                } else {
-                    let left = tokens_len - extra_state_stack.len();
-                    extra_state_stack.clear();
-                    stack_len -= left;
-                }
+                Self::pop_simulated_states(extra_state_stack, &mut stack_len, tokens_len);
 
-                let Some(next_nonterm_shift) = self.tables.shift_goto_nonterm(
-                    self.simulated_state(&extra_state_stack, stack_len),
-                    rule.lhs,
-                ) else {
+                let Some((next_nonterm_shift, next_nonterm_fold)) =
+                    self.tables.shift_goto_nonterm_with_fold(
+                        self.simulated_state(&extra_state_stack, stack_len),
+                        rule.lhs,
+                    )
+                else {
                     unreachable!(
                         "Failed to shift nonterminal: {} in state {}",
                         rule.lhs.as_str(),
@@ -648,25 +696,132 @@ impl<
                     tokens_len,
                     lhs: rule.lhs,
                     next_nonterm_shift,
+                    next_nonterm_fold,
                 });
-                extra_state_stack.push(next_nonterm_shift.state);
+                match next_nonterm_fold {
+                    FoldAction::None | FoldAction::Init { .. } => {
+                        extra_state_stack.push(next_nonterm_shift.state);
+                    }
+                    FoldAction::AppendLoop { pop_extra, .. }
+                    | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
+                        Self::pop_simulated_states(
+                            extra_state_stack,
+                            &mut stack_len,
+                            pop_extra as usize,
+                        );
+                        debug_assert_eq!(
+                            self.simulated_state(extra_state_stack, stack_len),
+                            next_nonterm_shift.state.into_usize()
+                        );
+                    }
+                }
                 sim_offset = 0;
             } else {
-                break shift.map(|s| (s, 0));
+                break shift.map(|(target, fold)| (target, fold, 0));
             }
         };
 
         // A feed is grammatically possible only if the simulated reduce chain reaches a terminal
         // shift. Otherwise this is a syntax `NoAction`, not a semantic failure.
         match terminal_shift {
-            Some((terminal_shift, next_sub_offset)) => Ok(FeedPlan {
+            Some((terminal_shift, terminal_fold, next_sub_offset)) => Ok(FeedPlan {
                 reductions,
                 terminal_shift,
+                terminal_fold,
                 next_sub_offset,
             }),
             None => Err(FeedPlanError {
                 state: self.simulated_state(&extra_state_stack, stack_len),
             }),
+        }
+    }
+
+    /// Apply a shift or goto target's state transition and any folded pure pattern reduction.
+    ///
+    /// Expects the incoming symbol's value, location, and optional tree node to already sit at
+    /// the top of `data_stack`, `location_stack`, and `tree_stack`.
+    #[inline(always)]
+    fn apply_shift_fold(
+        &mut self,
+        target: crate::parser::table::ShiftTarget<StateIndex>,
+        fold: crate::parser::table::FoldAction,
+    ) {
+        use crate::parser::table::FoldAction;
+
+        if matches!(fold, FoldAction::None) {
+            self.state_stack.push(target.state);
+            return;
+        }
+        self.apply_shift_fold_action(target, fold);
+    }
+
+    #[inline]
+    fn apply_shift_fold_action(
+        &mut self,
+        target: crate::parser::table::ShiftTarget<StateIndex>,
+        fold: crate::parser::table::FoldAction,
+    ) {
+        use crate::parser::table::FoldAction;
+
+        match fold {
+            FoldAction::None => unreachable!(),
+            FoldAction::Init { rule } => {
+                self.state_stack.push(target.state);
+                Data::fold_init(&mut self.data_stack, rule as usize);
+                let merged = Data::Location::new(self.location_stack.iter().rev(), 1);
+                *self.location_stack.last_mut().unwrap() = merged;
+                #[cfg(feature = "tree")]
+                {
+                    let child = self.tree_stack.pop().unwrap();
+                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        self.tables.rule(rule as usize).lhs,
+                        vec![child],
+                    ));
+                }
+            }
+            FoldAction::AppendLoop { rule, pop_extra } => {
+                let pop_extra = pop_extra as usize;
+                self.state_stack
+                    .truncate(self.state_stack.len() - pop_extra);
+                debug_assert_eq!(self.state(), target.state.into_usize());
+                Data::fold_append(&mut self.data_stack, rule as usize, pop_extra);
+                let merged = Data::Location::new(self.location_stack.iter().rev(), 2 + pop_extra);
+                let new_loc_len = self.location_stack.len() - (1 + pop_extra);
+                self.location_stack.truncate(new_loc_len);
+                *self.location_stack.last_mut().unwrap() = merged;
+                #[cfg(feature = "tree")]
+                {
+                    let split_at = self.tree_stack.len() - (2 + pop_extra);
+                    let children = self.tree_stack.split_off(split_at);
+                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        self.tables.rule(rule as usize).lhs,
+                        children,
+                    ));
+                }
+            }
+            FoldAction::AppendEmptyLoop { rule, pop_extra } => {
+                #[cfg(not(feature = "tree"))]
+                let _ = rule;
+                let pop_extra = pop_extra as usize;
+                self.state_stack
+                    .truncate(self.state_stack.len() - pop_extra);
+                debug_assert_eq!(self.state(), target.state.into_usize());
+                let new_data_len = self.data_stack.len() - (1 + pop_extra);
+                self.data_stack.truncate(new_data_len);
+                let merged = Data::Location::new(self.location_stack.iter().rev(), 2 + pop_extra);
+                let new_loc_len = self.location_stack.len() - (1 + pop_extra);
+                self.location_stack.truncate(new_loc_len);
+                *self.location_stack.last_mut().unwrap() = merged;
+                #[cfg(feature = "tree")]
+                {
+                    let split_at = self.tree_stack.len() - (2 + pop_extra);
+                    let children = self.tree_stack.split_off(split_at);
+                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        self.tables.rule(rule as usize).lhs,
+                        children,
+                    ));
+                }
+            }
         }
     }
 
@@ -735,13 +890,10 @@ impl<
                     .push(crate::tree::Tree::new_nonterminal(reduction.lhs, children));
             }
 
-            self.state_stack.push(reduction.next_nonterm_shift.state);
+            self.apply_shift_fold(reduction.next_nonterm_shift, reduction.next_nonterm_fold);
         }
 
         // Commit the terminal shift only after all planned reductions have been replayed.
-        self.state_stack.push(plan.terminal_shift.state);
-        self.sub_offset = plan.next_sub_offset;
-
         #[cfg(feature = "tree")]
         self.tree_stack
             .push(crate::tree::Tree::new_terminal(term.clone()));
@@ -758,6 +910,12 @@ impl<
         }
 
         self.location_stack.push(location);
+        debug_assert!(
+            plan.terminal_fold == crate::parser::table::FoldAction::None
+                || plan.next_sub_offset == 0
+        );
+        self.sub_offset = plan.next_sub_offset;
+        self.apply_shift_fold(plan.terminal_shift, plan.terminal_fold);
 
         Ok(())
     }

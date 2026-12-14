@@ -111,11 +111,39 @@ fn main() {
                 println!("    {steps} => State {}", chain.target);
                 println!("}}");
             }
+            let format_fold = |fold: rusty_lr_core::parser::table::FoldAction| match fold {
+                rusty_lr_core::parser::table::FoldAction::None => String::new(),
+                rusty_lr_core::parser::table::FoldAction::Init { rule } => {
+                    let rule_str = out.grammar.builder.rules[rule as usize]
+                        .rule
+                        .clone()
+                        .map(&term_class_map, &nonterm_map)
+                        .to_string();
+                    format!(" [fold: Init({rule_str})]")
+                }
+                rusty_lr_core::parser::table::FoldAction::AppendLoop { rule, pop_extra } => {
+                    let rule_str = out.grammar.builder.rules[rule as usize]
+                        .rule
+                        .clone()
+                        .map(&term_class_map, &nonterm_map)
+                        .to_string();
+                    format!(" [fold: AppendLoop({rule_str}, pop_extra={pop_extra})]")
+                }
+                rusty_lr_core::parser::table::FoldAction::AppendEmptyLoop { rule, pop_extra } => {
+                    let rule_str = out.grammar.builder.rules[rule as usize]
+                        .rule
+                        .clone()
+                        .map(&term_class_map, &nonterm_map)
+                        .to_string();
+                    format!(" [fold: AppendEmptyLoop({rule_str}, pop_extra={pop_extra})]")
+                }
+            };
             if !state.shift_goto_map_term.is_empty() {
                 println!("Shift/Goto on Terminals: {{");
                 for (term, target) in &state.shift_goto_map_term {
                     let term = term_class_map(*term);
-                    println!("    {term:>4} => State {}", target.state);
+                    let fold = format_fold(target.fold);
+                    println!("    {term:>4} => State {}{fold}", target.state);
                 }
                 println!("}}");
             }
@@ -123,7 +151,8 @@ fn main() {
                 println!("Shift/Goto on Non-Terminals: {{");
                 for (nonterm, target) in &state.shift_goto_map_nonterm {
                     let nonterm = nonterm_map(*nonterm);
-                    println!("    {nonterm:>4} => State {}", target.state);
+                    let fold = format_fold(target.fold);
+                    println!("    {nonterm:>4} => State {}{fold}", target.state);
                 }
                 println!("}}");
             }

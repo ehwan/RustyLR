@@ -46,33 +46,19 @@ where
     Term: Ord,
 {
     fn from(state: crate::builder::State<Term, NonTerm>) -> Self {
-        use crate::parser::table::ShiftTarget;
+        use crate::parser::table::IntermediateShift;
 
         crate::parser::state::IntermediateState {
             shift_goto_map_term: state
                 .shift_goto_map_term
                 .into_iter()
-                .map(|(term, state_index)| {
-                    (
-                        term,
-                        ShiftTarget {
-                            state: state_index.into(),
-                            push: true,
-                        },
-                    )
-                })
+                .map(|(term, state_index)| (term, IntermediateShift::new(state_index.into(), true)))
                 .collect(),
             shift_goto_map_nonterm: state
                 .shift_goto_map_nonterm
                 .into_iter()
                 .map(|(nonterm, state_index)| {
-                    (
-                        nonterm,
-                        ShiftTarget {
-                            state: state_index.into(),
-                            push: true,
-                        },
-                    )
+                    (nonterm, IntermediateShift::new(state_index.into(), true))
                 })
                 .collect(),
             reduce_map: state

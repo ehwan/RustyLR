@@ -527,8 +527,10 @@ impl Grammar {
         // ------------------
         let mut shift_term_data = Vec::new();
         let mut shift_term_offsets = Vec::new();
+        let mut shift_term_folds = Vec::new();
         let mut shift_nonterm_data = Vec::new();
         let mut shift_nonterm_offsets = Vec::new();
+        let mut shift_nonterm_folds = Vec::new();
         let mut reduce_data = Vec::new();
         let mut reduce_offsets = Vec::new();
         let mut chain_state_meta = Vec::new();
@@ -559,6 +561,10 @@ impl Grammar {
                     "State index {} exceeds 16-bit limit (65536)",
                     state_idx
                 );
+                if next_state.fold != rusty_lr_core::parser::table::FoldAction::None {
+                    shift_term_folds.push(shift_term_data.len() as u32);
+                    shift_term_folds.push(next_state.fold.to_packed());
+                }
                 let val = (term_idx as u32) | ((state_idx as u32) << 15) | ((push as u32) << 31);
                 shift_term_data.push(val);
             }
@@ -579,6 +585,10 @@ impl Grammar {
                     "State index {} exceeds 16-bit limit (65536)",
                     state_idx
                 );
+                if next_state.fold != rusty_lr_core::parser::table::FoldAction::None {
+                    shift_nonterm_folds.push(shift_nonterm_data.len() as u32);
+                    shift_nonterm_folds.push(next_state.fold.to_packed());
+                }
                 let val = (nonterm_idx as u32) | ((state_idx as u32) << 15) | ((push as u32) << 31);
                 shift_nonterm_data.push(val);
             }
@@ -720,6 +730,87 @@ impl Grammar {
                 }
             }
         };
+
+        let has_term_folds = !shift_term_folds.is_empty();
+        let has_nonterm_folds = !shift_nonterm_folds.is_empty();
+        let shift_term_folds_decl = if has_term_folds {
+            let lits = shift_term_folds
+                .into_iter()
+                .map(proc_macro2::Literal::u32_unsuffixed);
+            quote! {
+                static SHIFT_TERM_FOLDS: &[u32] = &[ #(#lits),* ];
+                let mut shift_term_fold_cursor = 0usize;
+            }
+        } else {
+            TokenStream::new()
+        };
+        let shift_nonterm_folds_decl = if has_nonterm_folds {
+            let lits = shift_nonterm_folds
+                .into_iter()
+                .map(proc_macro2::Literal::u32_unsuffixed);
+            quote! {
+                static SHIFT_NONTERM_FOLDS: &[u32] = &[ #(#lits),* ];
+                let mut shift_nonterm_fold_cursor = 0usize;
+            }
+        } else {
+            TokenStream::new()
+        };
+        let decode_term_target = if has_term_folds {
+            quote! {
+                let fold = if shift_term_fold_cursor < SHIFT_TERM_FOLDS.len()
+                    && SHIFT_TERM_FOLDS[shift_term_fold_cursor] as usize == idx
+                {
+                    let packed = SHIFT_TERM_FOLDS[shift_term_fold_cursor + 1];
+                    shift_term_fold_cursor += 2;
+                    #module_prefix::parser::table::FoldAction::from_packed(packed)
+                } else {
+                    #module_prefix::parser::table::FoldAction::None
+                };
+                shift_goto_map_term.push((
+                    term_class,
+                    #module_prefix::parser::table::IntermediateShift::with_fold(state, push, fold),
+                ));
+            }
+        } else {
+            quote! {
+                shift_goto_map_term.push((term_class, #module_prefix::parser::table::IntermediateShift::new(state, push)));
+            }
+        };
+        let decode_nonterm_target = if has_nonterm_folds {
+            quote! {
+                let fold = if shift_nonterm_fold_cursor < SHIFT_NONTERM_FOLDS.len()
+                    && SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor] as usize == idx
+                {
+                    let packed = SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor + 1];
+                    shift_nonterm_fold_cursor += 2;
+                    #module_prefix::parser::table::FoldAction::from_packed(packed)
+                } else {
+                    #module_prefix::parser::table::FoldAction::None
+                };
+                shift_goto_map_nonterm.push((
+                    nonterm,
+                    #module_prefix::parser::table::IntermediateShift::with_fold(state, push, fold),
+                ));
+            }
+        } else {
+            quote! {
+                shift_goto_map_nonterm.push((nonterm, #module_prefix::parser::table::IntermediateShift::new(state, push)));
+            }
+        };
+        let assert_fold_cursors = {
+            let mut ts = TokenStream::new();
+            if has_term_folds {
+                ts.extend(quote! {
+                    debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
+                });
+            }
+            if has_nonterm_folds {
+                ts.extend(quote! {
+                    debug_assert_eq!(shift_nonterm_fold_cursor, SHIFT_NONTERM_FOLDS.len());
+                });
+            }
+            ts
+        };
         // range-compressed Vec based terminal-class_id map
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
@@ -767,6 +858,8 @@ impl Grammar {
                         static SHIFT_NONTERM_OFFSETS: &[u32] = &[ #(#shift_nonterm_offsets),* ];
                         static REDUCE_DATA: &[u32] = &[ #(#reduce_data),* ];
                         static REDUCE_OFFSETS: &[u32] = &[ #(#reduce_offsets),* ];
+                        #shift_term_folds_decl
+                        #shift_nonterm_folds_decl
 
                         let num_rules = #num_rules;
                         let mut rules = Vec::with_capacity(num_rules);
@@ -791,7 +884,7 @@ impl Grammar {
                                 let term_class = #termclass_typename::from_usize((val & 0x7fff) as usize);
                                 let state = ((val >> 15) & 0xffff) as usize;
                                 let push = (val >> 31) != 0;
-                                shift_goto_map_term.push((term_class, #module_prefix::parser::table::ShiftTarget::new(state, push)));
+                                #decode_term_target
                             }
 
                             // Decode shift transitions for non-terminals (non-terminal index, next state index, push flag)
@@ -803,7 +896,7 @@ impl Grammar {
                                 let nonterm = #nonterminals_enum_name::from_usize((val & 0x7fff) as usize);
                                 let state = ((val >> 15) & 0xffff) as usize;
                                 let push = (val >> 31) != 0;
-                                shift_goto_map_nonterm.push((nonterm, #module_prefix::parser::table::ShiftTarget::new(state, push)));
+                                #decode_nonterm_target
                             }
 
                             // Decode the reduce action map (variable-length encoding)
@@ -837,6 +930,7 @@ impl Grammar {
                             };
                             state_rows.push(intermediate);
                         }
+                        #assert_fold_cursors
 
                         #chain_decode_stream
 
@@ -1646,6 +1740,140 @@ impl Grammar {
             }
         };
 
+        // Collect rules referenced by folded pure pattern transitions.
+        let mut fold_init_rules = std::collections::BTreeSet::new();
+        let mut fold_append_rules = std::collections::BTreeSet::new();
+        for state in &self.states {
+            for target in state
+                .shift_goto_map_term
+                .iter()
+                .map(|(_, t)| t)
+                .chain(state.shift_goto_map_nonterm.iter().map(|(_, t)| t))
+            {
+                match target.fold {
+                    rusty_lr_core::parser::table::FoldAction::Init { rule } => {
+                        fold_init_rules.insert(rule as usize);
+                    }
+                    rusty_lr_core::parser::table::FoldAction::AppendLoop { rule, .. } => {
+                        fold_append_rules.insert(rule as usize);
+                    }
+                    rusty_lr_core::parser::table::FoldAction::None
+                    | rusty_lr_core::parser::table::FoldAction::AppendEmptyLoop { .. } => {}
+                }
+            }
+        }
+
+        let fold_init_method = if fold_init_rules.is_empty() {
+            TokenStream::new()
+        } else {
+            let mut arms = TokenStream::new();
+            for rule_index in fold_init_rules {
+                let (nonterm_idx, local_rule_id) = self.rule_id_to_indices(rule_index).unwrap();
+                let nonterm = &self.nonterminals[nonterm_idx];
+                let rule = &nonterm.rules[local_rule_id];
+                let lhs_variant = &variant_names_for_nonterm[nonterm_idx];
+                let elem_symbol = rule.tokens[0].symbol;
+                let elem_variant = token_to_variant_name(elem_symbol);
+                let elem_is_boxed = match elem_symbol {
+                    Symbol::Terminal(_) => self.is_tokentype_boxed,
+                    Symbol::NonTerminal(nt) => self.nonterminals[nt].ruletype_boxed,
+                };
+                let elem_extracted = if elem_is_boxed {
+                    quote! { *val }
+                } else {
+                    quote! { val }
+                };
+                let res_expr = match &rule.reduce_action {
+                    Some(crate::nonterminal_info::ReduceAction::VecInit(0)) => {
+                        quote! { vec![__elem] }
+                    }
+                    Some(crate::nonterminal_info::ReduceAction::OptionSome(0)) => {
+                        quote! { Some(__elem) }
+                    }
+                    _ => unreachable!("unexpected fold_init reduce action"),
+                };
+                let lhs_val = if nonterm.ruletype_boxed {
+                    quote! { ::std::boxed::Box::new(__res) }
+                } else {
+                    quote! { __res }
+                };
+                arms.extend(quote! {
+                    #rule_index => {
+                        let __elem = match data_stack.pop().unwrap() {
+                            Self::#elem_variant(val) => #elem_extracted,
+                            _ => unreachable!(),
+                        };
+                        let __res = #res_expr;
+                        data_stack.push(Self::#lhs_variant(#lhs_val));
+                    }
+                });
+            }
+            quote! {
+                #[inline]
+                fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+                    match rule_index {
+                        #arms
+                        _ => unreachable!("Invalid fold_init rule: {}", rule_index),
+                    }
+                }
+            }
+        };
+
+        let fold_append_method = if fold_append_rules.is_empty() {
+            TokenStream::new()
+        } else {
+            let mut arms = TokenStream::new();
+            for rule_index in fold_append_rules {
+                let (nonterm_idx, local_rule_id) = self.rule_id_to_indices(rule_index).unwrap();
+                let nonterm = &self.nonterminals[nonterm_idx];
+                let rule = &nonterm.rules[local_rule_id];
+                let lhs_variant = &variant_names_for_nonterm[nonterm_idx];
+                let elem_idx = match &rule.reduce_action {
+                    Some(crate::nonterminal_info::ReduceAction::VecPush {
+                        vec_idx: 0,
+                        elem_idx,
+                    }) => *elem_idx,
+                    _ => unreachable!("unexpected fold_append reduce action"),
+                };
+                let elem_symbol = rule.tokens[elem_idx].symbol;
+                let elem_variant = token_to_variant_name(elem_symbol);
+                let elem_is_boxed = match elem_symbol {
+                    Symbol::Terminal(_) => self.is_tokentype_boxed,
+                    Symbol::NonTerminal(nt) => self.nonterminals[nt].ruletype_boxed,
+                };
+                let elem_extracted = if elem_is_boxed {
+                    quote! { *val }
+                } else {
+                    quote! { val }
+                };
+                arms.extend(quote! {
+                    #rule_index => {
+                        let __elem = match data_stack.pop().unwrap() {
+                            Self::#elem_variant(val) => #elem_extracted,
+                            _ => unreachable!(),
+                        };
+                        if pop_extra > 0 {
+                            let new_len = data_stack.len() - pop_extra;
+                            data_stack.truncate(new_len);
+                        }
+                        match data_stack.last_mut().unwrap() {
+                            Self::#lhs_variant(__vec) => __vec.push(__elem),
+                            _ => unreachable!(),
+                        }
+                    }
+                });
+            }
+            quote! {
+                #[inline]
+                fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+                    match rule_index {
+                        #arms
+                        _ => unreachable!("Invalid fold_append rule: {}", rule_index),
+                    }
+                }
+            }
+        };
+
         stream.extend(quote! {
 
         #data_enum_definition
@@ -1692,6 +1920,9 @@ impl Grammar {
                     }
                 }
             }
+
+            #fold_init_method
+            #fold_append_method
         }
 
         });
