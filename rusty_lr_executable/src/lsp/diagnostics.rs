@@ -1,10 +1,9 @@
-use lsp_types::{Diagnostic, DiagnosticSeverity, Range};
+use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::{Spacing, TokenStream, TokenTree};
-use rusty_lr_core::{TerminalSymbol, production::LR0ItemRef};
-use rusty_lr_parser::error::ParseError;
+use rusty_lr_core::builder::ConflictCounterexample;
+use rusty_lr_parser::error::{Info, ParseError};
 use rusty_lr_parser::grammar::Grammar;
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use crate::lsp::position::range_to_lsp_range;
@@ -29,77 +28,6 @@ pub fn split_stream(token_stream: TokenStream) -> Result<(TokenStream, TokenStre
         output_stream.extend(std::iter::once(token));
     }
     Err(())
-}
-
-fn format_lr0_item(grammar: &Grammar, item: LR0ItemRef) -> String {
-    grammar.builder.rules[item.production_idx]
-        .rule
-        .clone()
-        .map(
-            |class| grammar.class_pretty_name_list(class, 5),
-            |nonterm| grammar.nonterm_pretty_name(nonterm),
-        )
-        .into_shifted(item.dot)
-        .to_string()
-}
-
-fn format_production(grammar: &Grammar, rule: usize) -> String {
-    grammar.builder.rules[rule]
-        .rule
-        .clone()
-        .map(
-            |class| grammar.class_pretty_name_list(class, 5),
-            |nonterm| grammar.nonterm_pretty_name(nonterm),
-        )
-        .to_string()
-}
-
-fn format_shift_reduce_conflict_message(
-    grammar: &Grammar,
-    term: TerminalSymbol<usize>,
-    shift_rules: &[LR0ItemRef],
-    reduce_rules: &BTreeMap<usize, Vec<LR0ItemRef>>,
-) -> String {
-    let term_str = grammar.class_pretty_name_list(term, 5);
-    let mut message = format!("Shift/Reduce conflict detected with terminal(class): {term_str}");
-
-    message.push_str("\n\nConflicting rules:");
-    message.push_str("\n- Shift:");
-    for &shift_rule in shift_rules {
-        message.push_str(&format!("\n  >>> {}", format_lr0_item(grammar, shift_rule)));
-    }
-    message.push_str("\n- Reduce:");
-    for &reduce_rule in reduce_rules.keys() {
-        message.push_str(&format!(
-            "\n  >>> {}",
-            format_production(grammar, reduce_rule)
-        ));
-    }
-
-    message
-}
-
-fn format_reduce_reduce_conflict_message(
-    grammar: &Grammar,
-    reduce_rules: &[(usize, Vec<LR0ItemRef>)],
-    reduce_terms: &BTreeSet<TerminalSymbol<usize>>,
-) -> String {
-    let terms = reduce_terms
-        .iter()
-        .map(|&term| grammar.class_pretty_name_list(term, 5))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut message = format!("Reduce/Reduce conflict detected with terminals: {terms}");
-
-    message.push_str("\n\nConflicting rules:");
-    for &(reduce_rule, _) in reduce_rules {
-        message.push_str(&format!(
-            "\n  >>> {}",
-            format_production(grammar, reduce_rule)
-        ));
-    }
-
-    message
 }
 
 /// Runs the compiler's parser/builder pipeline on the given file content and gathers all diagnostics.
@@ -280,44 +208,36 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
         }
     };
 
-    // 7. Verify Shift/Reduce and Reduce/Reduce conflicts in non-GLR mode
+    // 7. Report conflicts using the unified consumer-friendly renderer
     let diags_collector = grammar.build_grammar();
     if !grammar.glr {
-        // Shift/Reduce conflicts
-        for ((term, shift_rules, _), reduce_rules) in diags_collector.shift_reduce_conflicts {
-            let message =
-                format_shift_reduce_conflict_message(&grammar, term, &shift_rules, &reduce_rules);
-
-            for shift_rule in shift_rules {
-                if let Some((nonterm, local_rule)) =
-                    grammar.get_rule_by_id(shift_rule.production_idx)
-                {
-                    let loc = nonterm.rules[local_rule].location();
-                    let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
+        for rendered in grammar.render_conflict_errors(&diags_collector) {
+            let message = rendered.format_plain(false);
+            let locs = rendered.primary_locations();
+            if locs.is_empty() {
+                let sep_idx = content.find("%%").unwrap_or(0);
+                let range = sep_idx..(sep_idx + 2);
+                diagnostics.push(Diagnostic {
+                    range: range_to_lsp_range(content, range),
+                    severity: Some(DiagnosticSeverity::ERROR),
+                    code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
+                    code_description: None,
+                    source: Some("rusty_lr".to_string()),
+                    message,
+                    related_information: None,
+                    tags: None,
+                    data: None,
+                });
+            } else {
+                for label in &rendered.labels {
+                    let range = span_manager.get_byterange(&label.location).unwrap_or(0..0);
                     diagnostics.push(Diagnostic {
                         range: range_to_lsp_range(content, range),
                         severity: Some(DiagnosticSeverity::ERROR),
-                        code: None,
+                        code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                         code_description: None,
                         source: Some("rusty_lr".to_string()),
-                        message: format!("(Shift) {message}"),
-                        related_information: None,
-                        tags: None,
-                        data: None,
-                    });
-                }
-            }
-            for (reduce_rule, _) in reduce_rules {
-                if let Some((nonterm, local_rule)) = grammar.get_rule_by_id(reduce_rule) {
-                    let loc = nonterm.rules[local_rule].location();
-                    let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
-                    diagnostics.push(Diagnostic {
-                        range: range_to_lsp_range(content, range),
-                        severity: Some(DiagnosticSeverity::ERROR),
-                        code: None,
-                        code_description: None,
-                        source: Some("rusty_lr".to_string()),
-                        message: format!("(Reduce) {message}"),
+                        message: format!("[{}] {message}", label.message),
                         related_information: None,
                         tags: None,
                         data: None,
@@ -325,26 +245,66 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
                 }
             }
         }
-
-        // Reduce/Reduce conflicts
-        for (reduce_rules, reduce_terms) in diags_collector.reduce_reduce_conflicts {
-            let message =
-                format_reduce_reduce_conflict_message(&grammar, &reduce_rules, &reduce_terms);
-
-            for (reduce_rule, _) in reduce_rules {
-                if let Some((nonterm, local_rule)) = grammar.get_rule_by_id(reduce_rule) {
-                    let loc = nonterm.rules[local_rule].location();
+    } else {
+        // Surface GLR conflicts as non-blocking Information (ambiguous/shadowed) or Hint (unambiguous lookahead)
+        // with one-click `%allow` quick fix support.
+        for info in &grammar.infos {
+            let (is_glr_conflict, has_ambiguous) = match info {
+                Info::ShiftReduceConflictGLR {
+                    counterexamples, ..
+                }
+                | Info::ReduceReduceConflictGLR {
+                    counterexamples, ..
+                } => (
+                    true,
+                    counterexamples
+                        .iter()
+                        .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. })),
+                ),
+                _ => (false, false),
+            };
+            if !is_glr_conflict || grammar.is_info_allowed(info) {
+                continue;
+            }
+            let rendered = grammar.render_info(info);
+            let message = rendered.format_plain(false);
+            let severity = if has_ambiguous {
+                DiagnosticSeverity::INFORMATION
+            } else {
+                DiagnosticSeverity::HINT
+            };
+            let allow_data = rendered
+                .allow_suggestion
+                .as_ref()
+                .map(|s| json!({ "rustylr_allow": s }));
+            let locs = rendered.primary_locations();
+            if locs.is_empty() {
+                let sep_idx = content.find("%%").unwrap_or(0);
+                let range = sep_idx..(sep_idx + 2);
+                diagnostics.push(Diagnostic {
+                    range: range_to_lsp_range(content, range),
+                    severity: Some(severity),
+                    code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
+                    code_description: None,
+                    source: Some("rusty_lr".to_string()),
+                    message,
+                    related_information: None,
+                    tags: None,
+                    data: allow_data,
+                });
+            } else {
+                for loc in locs {
                     let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                     diagnostics.push(Diagnostic {
                         range: range_to_lsp_range(content, range),
-                        severity: Some(DiagnosticSeverity::ERROR),
-                        code: None,
+                        severity: Some(severity),
+                        code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                         code_description: None,
                         source: Some("rusty_lr".to_string()),
                         message: message.clone(),
                         related_information: None,
                         tags: None,
-                        data: None,
+                        data: allow_data.clone(),
                     });
                 }
             }
@@ -356,7 +316,8 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
         if grammar.is_warning_allowed(warning) {
             continue;
         }
-        let msg = warning.short_message(&grammar);
+        let rendered = grammar.render_warning(warning);
+        let msg = rendered.format_plain(false);
         let locs = warning.locations();
         if locs.is_empty() {
             let sep_idx = content.find("%%").unwrap_or(0);
@@ -364,7 +325,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             diagnostics.push(Diagnostic {
                 range: range_to_lsp_range(content, range),
                 severity: Some(DiagnosticSeverity::WARNING),
-                code: None,
+                code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                 code_description: None,
                 source: Some("rusty_lr".to_string()),
                 message: msg,
@@ -378,7 +339,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
                 diagnostics.push(Diagnostic {
                     range: range_to_lsp_range(content, range),
                     severity: Some(DiagnosticSeverity::WARNING),
-                    code: None,
+                    code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                     code_description: None,
                     source: Some("rusty_lr".to_string()),
                     message: msg.clone(),
@@ -438,15 +399,11 @@ B(i32) : num { 0 };
 "#;
 
     #[test]
-    fn conflict_diagnostics_include_conflicting_rules() {
+    fn conflict_diagnostics_include_conflicting_rules_and_counterexample() {
         let diagnostics = compile_and_get_diagnostics(SHIFT_REDUCE_CONFLICT_GRAMMAR);
         let conflict = diagnostics
             .iter()
-            .find(|diagnostic| {
-                diagnostic
-                    .message
-                    .contains("Shift/Reduce conflict detected")
-            })
+            .find(|diagnostic| diagnostic.message.contains("Shift/Reduce conflict"))
             .unwrap_or_else(|| {
                 panic!(
                     "expected a shift/reduce conflict diagnostic, got: {:?}",
@@ -457,6 +414,16 @@ B(i32) : num { 0 };
                 )
             });
 
+        assert!(
+            conflict.message.contains(
+                "Shift/Reduce conflict on `plus`: grammar is ambiguous (multiple parse trees)"
+            ),
+            "msg:\n{}",
+            conflict.message
+        );
+        assert!(conflict.message.contains("example: `E plus E plus E`"));
+        assert!(conflict.message.contains("`(E plus E) plus E`"));
+        assert!(conflict.message.contains("`E plus (E plus E)`"));
         assert!(conflict.message.contains("Conflicting rules:"));
         assert!(conflict.message.contains("- Shift:"));
         assert!(conflict.message.contains("- Reduce:"));
@@ -467,15 +434,11 @@ B(i32) : num { 0 };
     }
 
     #[test]
-    fn reduce_reduce_conflict_diagnostics_include_conflicting_rules() {
+    fn reduce_reduce_conflict_diagnostics_include_conflicting_rules_and_counterexample() {
         let diagnostics = compile_and_get_diagnostics(REDUCE_REDUCE_CONFLICT_GRAMMAR);
         let conflict = diagnostics
             .iter()
-            .find(|diagnostic| {
-                diagnostic
-                    .message
-                    .contains("Reduce/Reduce conflict detected")
-            })
+            .find(|diagnostic| diagnostic.message.contains("Reduce/Reduce conflict"))
             .unwrap_or_else(|| {
                 panic!(
                     "expected a reduce/reduce conflict diagnostic, got: {:?}",
@@ -486,10 +449,100 @@ B(i32) : num { 0 };
                 )
             });
 
+        assert!(
+            conflict.message.contains(
+                "Reduce/Reduce conflict on `eof`: grammar is ambiguous (multiple parse trees)"
+            ),
+            "msg:\n{}",
+            conflict.message
+        );
+        assert!(conflict.message.contains("example: `num`"));
         assert!(conflict.message.contains("Conflicting rules:"));
         assert!(conflict.message.contains(">>> S -> num"));
         assert!(!conflict.message.contains("backtrace"));
         assert!(!conflict.message.contains("item trace"));
+    }
+
+    #[test]
+    fn glr_ambiguity_surfaces_dfs_shadowing_as_information_with_allow_quick_fix() {
+        let grammar = r#"%%
+%glr;
+%tokentype char;
+%start E;
+E(i32) : E '+' e2=E { E + e2 }
+       | E '*' e2=E { E * e2 }
+       | '1' { 1 }
+       ;
+"#;
+        let diagnostics = compile_and_get_diagnostics(grammar);
+        let info = diagnostics
+            .iter()
+            .find(|d| {
+                d.severity == Some(DiagnosticSeverity::INFORMATION)
+                    && d.message
+                        .contains("GLR Shift/Reduce conflict on '*': grammar is ambiguous")
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "expected GLR ambiguity INFORMATION diagnostic on '*', got: {:?}",
+                    diagnostics
+                        .iter()
+                        .map(|d| (d.severity, d.message.as_str()))
+                        .collect::<Vec<_>>()
+                )
+            });
+
+        assert!(
+            info.message.contains("chosen (DFS"),
+            "msg:\n{}",
+            info.message
+        );
+        assert!(
+            info.message.contains("shadowed (DFS"),
+            "msg:\n{}",
+            info.message
+        );
+        assert!(
+            info.message.contains("`(E '+' E) '*' E`"),
+            "msg:\n{}",
+            info.message
+        );
+        assert!(
+            info.message.contains("`E '+' (E '*' E)`"),
+            "msg:\n{}",
+            info.message
+        );
+        assert_eq!(
+            info.data,
+            Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
+        );
+    }
+
+    #[test]
+    fn unambiguous_lr2_conflict_reports_lookahead_diagnosis() {
+        let grammar = r#"%%
+%tokentype char;
+%start S;
+S : A ',' ';' | B ',' '.';
+A : 'x' 'y';
+B : 'x' 'y';
+"#;
+        let diagnostics = compile_and_get_diagnostics(grammar);
+        let err = diagnostics
+            .iter()
+            .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
+            .expect("expected LR(2) lookahead error");
+
+        assert!(
+            err.message.contains(
+                "Reduce/Reduce conflict on ',': non-LR(1) lookahead (grammar is unambiguous)"
+            ),
+            "unexpected message: {}",
+            err.message
+        );
+        assert!(err.message.contains("expects ';'"), "msg:\n{}", err.message);
+        assert!(err.message.contains("expects '.'"), "msg:\n{}", err.message);
+        assert!(err.message.contains("not ambiguous"));
     }
 
     #[test]

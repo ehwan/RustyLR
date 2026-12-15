@@ -187,70 +187,52 @@ impl Builder {
         write(output_file, output.to_string()).expect("Failed to write to file");
     }
 
-    /// extend `labels` with messages about the source of the rule
-    /// if `ruleid` is auto-generated rule, "{} was generated here" will be added
-    /// if `ruleid` is user-written rule, "{} was defined here" will be added
-    fn extend_rule_source_label(
-        labels: &mut Vec<codespan_reporting::diagnostic::Label<usize>>,
-        fileid: usize,
-        ruleid: usize,
+    /// Convert a unified `RenderedDiagnostic` from `rusty_lr_parser` into a `codespan_reporting::Diagnostic`.
+    fn rendered_to_codespan(
+        &self,
+        rendered: &rusty_lr_parser::grammar::RenderedDiagnostic,
+        file_id: usize,
         grammar: &rusty_lr_parser::grammar::Grammar,
-        prefix_str: &str,
-        message_secondary: &str,
-    ) {
-        let (nonterm, local_rule) = grammar.get_rule_by_id(ruleid).expect("Rule not found");
-        if let Some(root_location) = nonterm.root_location() {
-            let origin_range = grammar
-                .span_manager
-                .get_byterange(&root_location)
-                .unwrap_or(0..0);
-            let message = format!("{}{} was generated here", prefix_str, nonterm.pretty_name,);
-            let mut duplicated_primary = false;
-            for label in labels.iter() {
-                if label.range == origin_range && label.message == message {
-                    duplicated_primary = true;
-                    break;
-                }
-            }
-            if !duplicated_primary {
-                labels.push(Label::primary(fileid, origin_range).with_message(message));
-            }
-        } else {
-            let rule_location = nonterm.rules[local_rule].location();
-            let rule_range = grammar
-                .span_manager
-                .get_byterange(&rule_location)
-                .unwrap_or(0..0);
-            let origin_range = grammar
-                .span_manager
-                .get_byterange(&nonterm.name.location())
-                .unwrap_or(0..0);
-
-            let primary_message = format!("{}{} was defined here", prefix_str, nonterm.pretty_name);
-            let mut duplicated_primary = false;
-            let mut duplicated_secondary = false;
-            for label in labels.iter() {
-                if label.range == origin_range && label.message == primary_message {
-                    duplicated_primary = true;
-                    break;
-                }
-            }
-            for label in labels.iter() {
-                if label.range == rule_range && label.message == message_secondary {
-                    duplicated_secondary = true;
-                    break;
-                }
-            }
-            if !duplicated_primary {
-                labels.push(Label::primary(fileid, origin_range).with_message(primary_message));
-            }
-            if !duplicated_secondary {
-                labels.push(
-                    Label::secondary(fileid, rule_range)
-                        .with_message(message_secondary.to_string()),
-                );
-            }
+    ) -> Diagnostic<usize> {
+        let mut diag = match rendered.level {
+            rusty_lr_parser::grammar::DiagnosticLevel::Error => Diagnostic::error(),
+            rusty_lr_parser::grammar::DiagnosticLevel::Warning => Diagnostic::warning(),
+            rusty_lr_parser::grammar::DiagnosticLevel::Note => Diagnostic::note(),
+            rusty_lr_parser::grammar::DiagnosticLevel::Help => Diagnostic::help(),
+        };
+        if let Some(code) = rendered.code {
+            diag = diag.with_code(code);
         }
+        let labels = rendered
+            .labels
+            .iter()
+            .map(|lbl| {
+                let range = grammar
+                    .span_manager
+                    .get_byterange(&lbl.location)
+                    .unwrap_or(0..0);
+                if lbl.is_primary {
+                    Label::primary(file_id, range).with_message(lbl.message.clone())
+                } else {
+                    Label::secondary(file_id, range).with_message(lbl.message.clone())
+                }
+            })
+            .collect();
+
+        let mut notes = rendered.notes.clone();
+        for help in &rendered.helps {
+            notes.push(format!("help: {help}"));
+        }
+        if self.note_backtrace && !rendered.backtrace_notes.is_empty() {
+            if self.is_executable {
+                notes.push("--no-backtrace to disable backtracing".to_string());
+            }
+            notes.extend(rendered.backtrace_notes.iter().cloned());
+        }
+
+        diag.with_message(rendered.title.clone())
+            .with_labels(labels)
+            .with_notes(notes)
     }
 
     /// for internal use
@@ -969,555 +951,41 @@ impl Builder {
         };
         let diags_collector = grammar.build_grammar();
 
-        let mut conflict_errors = Vec::new();
-        let nonterm_mapper = |nonterm| grammar.nonterm_pretty_name(nonterm);
-        let class_mapper = |class| grammar.class_pretty_name_list(class, 5);
+        // Construct conflict errors for non-GLR mode using the unified consumer-friendly renderer.
+        let conflict_errors: Vec<Diagnostic<usize>> = if !grammar.glr {
+            grammar
+                .render_conflict_errors(&diags_collector)
+                .iter()
+                .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
+                .collect()
+        } else {
+            Vec::new()
+        };
 
-        // construct conflict errors for non-GLR mode
-        if !grammar.glr {
-            for ((term, shift_rules, shift_rules_backtrace), reduce_rules) in
-                diags_collector.shift_reduce_conflicts
-            {
-                let mut labels = Vec::new();
-                let mut notes = vec![
-                    "Operator of production rule is the rightmost terminal symbol with precedence defined".to_string(),
-                    "Set operator for rule explicitly with %prec".to_string(),
-                    "Set precedence for operator with %left, %right, or %precedence"
-                        .to_string(),
-                ];
+        // Convert warning and info diagnostics from the grammar level using the unified renderer.
+        let warnings: Vec<(Diagnostic<usize>, &rusty_lr_parser::error::Warning)> = grammar
+            .warnings
+            .iter()
+            .map(|warning| {
+                let rendered = grammar.render_warning(warning);
+                (
+                    self.rendered_to_codespan(&rendered, file_id, &grammar),
+                    warning,
+                )
+            })
+            .collect();
 
-                if self.note_backtrace {
-                    if self.is_executable {
-                        notes.push("--no-backtrace to disable backtracing".to_string());
-                    }
-                    notes.push("Backtrace for the shift rule:".to_string());
-                    for shift_rule in shift_rules_backtrace {
-                        let rule_str = grammar.builder.rules[shift_rule.production_idx]
-                            .rule
-                            .clone()
-                            .map(class_mapper, nonterm_mapper)
-                            .into_shifted(shift_rule.dot);
-                        notes.push(format!("\t>>> {rule_str}"));
-                    }
-                }
-                for shift_rule in shift_rules {
-                    Self::extend_rule_source_label(
-                        &mut labels,
-                        file_id,
-                        shift_rule.production_idx,
-                        &grammar,
-                        "(Shift) ",
-                        "(Shift) ",
-                    );
-                }
-                for (reduce_rule, reduce_rule_backtrace) in reduce_rules {
-                    Self::extend_rule_source_label(
-                        &mut labels,
-                        file_id,
-                        reduce_rule,
-                        &grammar,
-                        "(Reduce) ",
-                        "(Reduce) ",
-                    );
-
-                    if self.note_backtrace {
-                        let name = nonterm_mapper(grammar.builder.rules[reduce_rule].rule.lhs);
-
-                        notes.push(format!("Backtrace for the reduce rule ({name}):"));
-                        notes.extend(reduce_rule_backtrace.into_iter().map(|shifted_rule| {
-                            let rule_str = grammar.builder.rules[shifted_rule.production_idx]
-                                .rule
-                                .clone()
-                                .map(class_mapper, nonterm_mapper)
-                                .into_shifted(shifted_rule.dot);
-
-                            format!("\t>>> {rule_str}")
-                        }));
-                    }
-                }
-
-                let message = format!(
-                    "Shift/Reduce conflict detected with terminal(class): {}",
-                    grammar.class_pretty_name_list(term, 5)
-                );
-
-                conflict_errors.push(
-                    Diagnostic::error()
-                        .with_message(message)
-                        .with_labels(labels)
-                        .with_notes(notes),
-                );
-            }
-            for (reduce_rules, reduce_terms) in diags_collector.reduce_reduce_conflicts {
-                let mut labels = Vec::new();
-
-                let mut notes = vec!["Set priority for the rule with %dprec".to_string()];
-                for (reduce_rule, reduce_rule_from) in reduce_rules {
-                    Self::extend_rule_source_label(
-                        &mut labels,
-                        file_id,
-                        reduce_rule,
-                        &grammar,
-                        "(Reduce) ",
-                        "(Reduce) ",
-                    );
-
-                    if self.note_backtrace {
-                        if self.is_executable {
-                            notes.push("--no-backtrace to disable backtracing".to_string());
-                        }
-                        let name = nonterm_mapper(grammar.builder.rules[reduce_rule].rule.lhs);
-
-                        notes.push(format!("Backtrace for the reduce rule ({name}):"));
-                        notes.extend(reduce_rule_from.into_iter().map(|shifted_rule| {
-                            let rule_str = grammar.builder.rules[shifted_rule.production_idx]
-                                .rule
-                                .clone()
-                                .map(class_mapper, nonterm_mapper)
-                                .into_shifted(shifted_rule.dot);
-
-                            format!("\t>>> {rule_str}")
-                        }));
-                    }
-                }
-
-                let message = format!(
-                    "Reduce/Reduce conflict detected with terminals: {}",
-                    reduce_terms
-                        .into_iter()
-                        .map(class_mapper)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-
-                conflict_errors.push(
-                    Diagnostic::error()
-                        .with_message(message)
-                        .with_labels(labels)
-                        .with_notes(notes),
-                );
-            }
-        }
-
-        // Convert warning and info diagnostics from the grammar level
-        let mut warnings = Vec::new();
-        for warning in &grammar.warnings {
-            let diag = match warning {
-                rusty_lr_parser::error::Warning::NonTermUnreachable { nonterm_name } => {
-                    let range = span_manager
-                        .get_byterange(&nonterm_name.location())
-                        .unwrap_or(0..0);
-                    Diagnostic::warning()
-                        .with_message("NonTerminal deleted")
-                        .with_labels(vec![
-                            Label::primary(file_id, range)
-                                .with_message("non-terminal defined here"),
-                        ])
-                        .with_notes(vec![
-                            "This non-terminal cannot be reached from initial state".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Warning::NonTermUnproductive { nonterm_name } => {
-                    let range = span_manager
-                        .get_byterange(&nonterm_name.location())
-                        .unwrap_or(0..0);
-                    Diagnostic::warning()
-                        .with_message("NonTerminal deleted")
-                        .with_labels(vec![Label::primary(file_id, range)
-                            .with_message("non-terminal defined here")])
-                        .with_notes(vec![
-                            "This non-terminal is unproductive (cannot derive any terminal strings)".to_string(),
-                        ])
-                }
-                // Cycle warning removed
-                rusty_lr_parser::error::Warning::UnusedNonTermData { nonterm_name } => {
-                    let range = span_manager
-                        .get_byterange(&nonterm_name.location())
-                        .unwrap_or(0..0);
-                    Diagnostic::warning()
-                        .with_message("NonTerminal data type not used")
-                        .with_labels(vec![
-                            Label::primary(file_id, range)
-                                .with_message("non-terminal defined here"),
-                        ])
-                        .with_notes(vec![
-                            "This non-terminal's data type is not used in any reduce action"
-                                .to_string(),
-                            "Consider removing data type to optimize memory usage".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Warning::UnusedTerminals { class_idx } => {
-                    let class_name = grammar.class_pretty_name_abbr(*class_idx);
-                    let terminals = grammar.terminal_classes[*class_idx]
-                        .terminals
-                        .iter()
-                        .copied()
-                        .filter(|&term| term != grammar.other_terminal_index)
-                        .map(|term| grammar.term_pretty_name(term))
-                        .collect::<Vec<_>>();
-                    let notes = vec![format!("{}: {}", class_name, terminals.join(", "))];
-                    Diagnostic::warning()
-                        .with_message("These terminals are not used in the grammar")
-                        .with_notes(notes)
-                }
-                rusty_lr_parser::error::Warning::LazyQuantifierWithoutGlr {
-                    location,
-                    pattern,
-                    ..
-                } => {
-                    let range = span_manager.get_byterange(location).unwrap_or(0..0);
-                    Diagnostic::warning()
-                        .with_message(format!(
-                            "Lazy quantifier `{pattern}` has no effect without `%glr;`"
-                        ))
-                        .with_labels(vec![
-                            Label::primary(file_id, range)
-                                .with_message("lazy quantifier used in deterministic LR mode"),
-                        ])
-                        .with_notes(vec![
-                            "Lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?/+?)`) only control backtracking exploration order in DFS GLR (`<Start>Context` / `<Start>DfsContext`).".to_string(),
-                            "Add `%glr;` to enable GLR parsing or replace it with a greedy quantifier.".to_string(),
-                        ])
-                }
-            };
-            warnings.push((diag, warning));
-        }
-
-        let mut infos = Vec::new();
-        for info in &grammar.infos {
-            let diag = match info {
-                rusty_lr_parser::error::Info::TerminalsMerged { class_idx } => {
-                    let class_name = format!(
-                        "TerminalClass{}",
-                        grammar.terminal_classes[*class_idx].multiterm_counter
-                    );
-                    let terminals = grammar.terminal_classes[*class_idx]
-                        .terminals
-                        .iter()
-                        .map(|&term| grammar.term_pretty_name(term))
-                        .collect::<Vec<_>>();
-                    let notes = vec![format!("{}: {}", class_name, terminals.join(", "))];
-                    Diagnostic::note()
-                        .with_message("These terminals are merged into terminal class")
-                        .with_notes(notes)
-                }
-                rusty_lr_parser::error::Info::RedundantRuleRemoved { rule_location } => {
-                    let range = span_manager.get_byterange(rule_location).unwrap_or(0..0);
-                    Diagnostic::note()
-                        .with_message("Production Rule deleted")
-                        .with_labels(vec![
-                            Label::primary(file_id, range).with_message("defined here"),
-                        ])
-                        .with_notes(vec![
-                            "Will be merged into rule using terminal class".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Info::UnitProductionEliminated {
-                    nonterm_name,
-                    rule_location,
-                } => {
-                    let nonterm_range = span_manager
-                        .get_byterange(&nonterm_name.location())
-                        .unwrap_or(0..0);
-                    let rule_range = span_manager.get_byterange(rule_location).unwrap_or(0..0);
-                    Diagnostic::note()
-                        .with_message("NonTerminal deleted")
-                        .with_labels(vec![
-                            Label::primary(file_id, nonterm_range)
-                                .with_message("non-terminal defined here"),
-                            Label::secondary(file_id, rule_range)
-                                .with_message("this rule has only one child rule"),
-                        ])
-                        .with_notes(vec![
-                            "This non-terminal will be replaced by it's unique child rule"
-                                .to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Info::GlrOptionalExpanded {
-                    nonterm_name,
-                    rule_location,
-                    before,
-                    after,
-                } => {
-                    let nonterm_range = span_manager
-                        .get_byterange(&nonterm_name.location())
-                        .unwrap_or(0..0);
-                    let rule_range = span_manager.get_byterange(rule_location).unwrap_or(0..0);
-                    let mut notes = vec![
-                        "This GLR production was expanded because an auto-generated optional empty branch formed a zero-consuming reduce cycle.".to_string(),
-                        format!("before: {before}"),
-                    ];
-                    notes.extend(after.iter().map(|rule| format!("after:  {rule}")));
-                    Diagnostic::note()
-                        .with_message("Production rule expanded")
-                        .with_labels(vec![
-                            Label::primary(file_id, rule_range)
-                                .with_message("production expanded here"),
-                            Label::secondary(file_id, nonterm_range)
-                                .with_message("left-hand side defined here"),
-                        ])
-                        .with_notes(notes)
-                }
-                rusty_lr_parser::error::Info::ReduceReduceConflictResolved {
-                    max_priority,
-                    reduce_rules,
-                    deleted_rules,
-                } => {
-                    let mut labels = Vec::new();
-                    for &rule in reduce_rules {
-                        let priority = grammar.builder.rules[rule].priority;
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            rule,
-                            &grammar,
-                            "(Reduce) ",
-                            format!("(Reduce) rule with the highest priority: {priority}").as_str(),
-                        );
-                    }
-                    for &del in deleted_rules {
-                        let priority = grammar.builder.rules[del].priority;
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            del,
-                            &grammar,
-                            "[Removed] (Reduce) ",
-                            format!("[Removed] (Reduce) rule with lower priority: {priority}")
-                                .as_str(),
-                        );
-                    }
-                    Diagnostic::note()
-                        .with_message("Reduce/Reduce conflict resolved")
-                        .with_labels(labels)
-                        .with_notes(vec![
-                            format!("Max priority: {max_priority}"),
-                            "Set priority for the rule with %dprec".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Info::ShiftReduceConflictResolvedShift {
-                    term,
-                    shift_prec,
-                    shift_rules,
-                    reduce_rules,
-                } => {
-                    let term_str = grammar.class_pretty_name_list(*term, 5);
-                    let mut labels = Vec::new();
-                    for &reduce_rule_pair in reduce_rules {
-                        let (reduce_rule, reduce_prec) = reduce_rule_pair;
-                        let (nonterm_info, local_id) = grammar.get_rule_by_id(reduce_rule).unwrap();
-                        let rule_info = &nonterm_info.rules[local_id];
-                        if shift_prec > &reduce_prec {
-                            Self::extend_rule_source_label(
-                                &mut labels,
-                                file_id,
-                                reduce_rule,
-                                &grammar,
-                                "[Removed] (Reduce) ",
-                                format!(
-                                    "[Removed] (Reduce) lower precedence than shift: {reduce_prec}"
-                                )
-                                .as_str(),
-                            );
-                        } else {
-                            let reduce_type = "%right";
-                            Self::extend_rule_source_label(
-                                &mut labels,
-                                file_id,
-                                reduce_rule,
-                                &grammar,
-                                "[Removed] (Reduce) ",
-                                format!("[Removed] (Reduce) has {reduce_type} associativity")
-                                    .as_str(),
-                            );
-                        }
-                        if !nonterm_info.is_auto_generated() {
-                            let op_range = span_manager
-                                .get_byterange(&rule_info.prec.unwrap().location())
-                                .unwrap_or(0..0);
-                            labels.push(
-                                Label::secondary(file_id, op_range)
-                                    .with_message("[Removed] (Reduce) operator for reduce rule"),
-                            );
-                        }
-                    }
-                    for &shift_rule in shift_rules {
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            shift_rule,
-                            &grammar,
-                            "(Shift) ",
-                            format!("(Shift) precedence: {shift_prec}").as_str(),
-                        );
-                    }
-                    Diagnostic::note()
-                        .with_message(format!("Shift/Reduce conflict resolved with terminal(class): {term_str}"))
-                        .with_labels(labels)
-                        .with_notes(vec![
-                            "Operator of production rule is the rightmost terminal symbol with precedence defined".to_string(),
-                            "Set operator for rule explicitly with %prec".to_string(),
-                            "Set precedence for operator with %left, %right, or %precedence".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Info::ShiftReduceConflictResolvedReduce {
-                    term,
-                    shift_prec,
-                    shift_rules,
-                    reduce_rules,
-                } => {
-                    let term_str = grammar.class_pretty_name_list(*term, 5);
-                    let mut labels = Vec::new();
-                    for &reduce_rule_pair in reduce_rules {
-                        let (reduce_rule, reduce_prec) = reduce_rule_pair;
-                        let (nonterm_info, local_id) = grammar.get_rule_by_id(reduce_rule).unwrap();
-                        let rule_info = &nonterm_info.rules[local_id];
-                        if &reduce_prec > shift_prec {
-                            Self::extend_rule_source_label(
-                                &mut labels,
-                                file_id,
-                                reduce_rule,
-                                &grammar,
-                                "(Reduce) ",
-                                format!("(Reduce) higher precedence than shift: {reduce_prec}")
-                                    .as_str(),
-                            );
-                        } else {
-                            let reduce_type = "%left";
-                            Self::extend_rule_source_label(
-                                &mut labels,
-                                file_id,
-                                reduce_rule,
-                                &grammar,
-                                "(Reduce) ",
-                                format!("(Reduce) has {reduce_type} associativity").as_str(),
-                            );
-                        }
-                        if !nonterm_info.is_auto_generated() {
-                            let op_range = span_manager
-                                .get_byterange(&rule_info.prec.unwrap().location())
-                                .unwrap_or(0..0);
-                            labels.push(
-                                Label::secondary(file_id, op_range)
-                                    .with_message("(Reduce) operator for reduce rule"),
-                            );
-                        }
-                    }
-                    for &shift_rule in shift_rules {
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            shift_rule,
-                            &grammar,
-                            "[Removed] (Shift) ",
-                            format!("[Removed] (Shift) lower precedence than reduce: {shift_prec}")
-                                .as_str(),
-                        );
-                    }
-                    Diagnostic::note()
-                        .with_message(format!("Shift/Reduce conflict resolved with terminal(class): {term_str}"))
-                        .with_labels(labels)
-                        .with_notes(vec![
-                            "Operator of production rule is the rightmost terminal symbol with precedence defined".to_string(),
-                            "Set operator for rule explicitly with %prec".to_string(),
-                            "Set precedence for operator with %left, %right, or %precedence".to_string(),
-                        ])
-                }
-                rusty_lr_parser::error::Info::ShiftReduceConflictGLR {
-                    term,
-                    shift_rules,
-                    shift_rules_backtrace,
-                    reduce_rules,
-                } => {
-                    let term_str = grammar.class_pretty_name_list(*term, 5);
-                    let mut labels = Vec::new();
-                    let mut notes = vec![
-                        "Operator of production rule is the rightmost terminal symbol with precedence defined".to_string(),
-                        "Set operator for rule explicitly with %prec".to_string(),
-                        "Set precedence for operator with %left, %right, or %precedence".to_string(),
-                    ];
-
-                    if self.note_backtrace {
-                        if self.is_executable {
-                            notes.push("--no-backtrace to disable backtracing".to_string());
-                        }
-                        notes.push("Backtrace for the shift rule:".to_string());
-                        for s_bt in shift_rules_backtrace {
-                            notes.push(s_bt.clone());
-                        }
-                    }
-                    for &shift_rule in shift_rules {
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            shift_rule,
-                            &grammar,
-                            "(Shift) ",
-                            "(Shift) ",
-                        );
-                    }
-                    for &(reduce_rule, ref r_bt) in reduce_rules {
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            reduce_rule,
-                            &grammar,
-                            "(Reduce) ",
-                            "(Reduce) ",
-                        );
-                        if self.note_backtrace {
-                            for line in r_bt {
-                                notes.push(line.clone());
-                            }
-                        }
-                    }
-                    Diagnostic::help()
-                        .with_message(format!(
-                            "Shift/Reduce conflict detected with terminal(class): {term_str}"
-                        ))
-                        .with_labels(labels)
-                        .with_notes(notes)
-                }
-                rusty_lr_parser::error::Info::ReduceReduceConflictGLR {
-                    terms,
-                    reduce_rules,
-                } => {
-                    let mut labels = Vec::new();
-                    let mut notes = vec!["Set priority for the rule with %dprec".to_string()];
-
-                    for &(reduce_rule, ref r_bt) in reduce_rules {
-                        Self::extend_rule_source_label(
-                            &mut labels,
-                            file_id,
-                            reduce_rule,
-                            &grammar,
-                            "(Reduce) ",
-                            "(Reduce) ",
-                        );
-                        if self.note_backtrace {
-                            if self.is_executable {
-                                notes.push("--no-backtrace to disable backtracing".to_string());
-                            }
-                            for line in r_bt {
-                                notes.push(line.clone());
-                            }
-                        }
-                    }
-                    let term_strings = terms
-                        .iter()
-                        .map(|&t| grammar.class_pretty_name_list(t, 5))
-                        .collect::<Vec<_>>();
-                    Diagnostic::help()
-                        .with_message(format!(
-                            "Reduce/Reduce conflict detected with terminals: {}",
-                            term_strings.join(", ")
-                        ))
-                        .with_labels(labels)
-                        .with_notes(notes)
-                }
-            };
-            infos.push((diag, info));
-        }
+        let infos: Vec<(Diagnostic<usize>, &rusty_lr_parser::error::Info)> = grammar
+            .infos
+            .iter()
+            .map(|info| {
+                let rendered = grammar.render_info(info);
+                (
+                    self.rendered_to_codespan(&rendered, file_id, &grammar),
+                    info,
+                )
+            })
+            .collect();
 
         // Print resolved conflict notes and unresolved GLR conflict help notes based on user flags.
         // We match on the new generalized `Info` enum variants to decide whether to print them.
@@ -1624,6 +1092,8 @@ impl Builder {
         // this comments will be printed to the output file
         // build again here whether it was built before
         // since many informations are removed in the rusty_lr_parser output
+        let nonterm_mapper = |nonterm| grammar.nonterm_pretty_name(nonterm);
+        let class_mapper = |class| grammar.class_pretty_name_list(class, 5);
         let rules_comments = grammar
             .builder
             .rules
