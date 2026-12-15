@@ -1014,3 +1014,126 @@ fn table_layout_selection_repr_and_capability_consts() {
         ResolvedTableLayout::DirectDense
     );
 }
+
+#[test]
+fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
+    // (a) Positional `$1` and `@1` in an eliminated unit rule, plus mixed-binding guard.
+    let g_pos = build_full(quote! {
+        %tokentype char; %location std::ops::Range<usize>; %start Root;
+        Root(usize) : w=Wrap { w };
+        Wrap(usize) : 'a' { ($1 as usize) + @1.start };
+    });
+    assert!(!g_pos.nonterminals_index.contains_key("Wrap"));
+    assert_eq!(g_pos.custom_reduce_actions.len(), 1);
+    assert_eq!(
+        g_pos.custom_reduce_actions[0]
+            .input_type
+            .as_ref()
+            .map(|(n, _)| n.as_str()),
+        Some("__rustylr_data_0")
+    );
+    assert_eq!(
+        g_pos.custom_reduce_actions[0].input_location.as_deref(),
+        Some("__rustylr_location_0")
+    );
+    let pos_code = g_pos.emit_compiletime();
+    assert!(syn::parse2::<syn::File>(pos_code.clone()).is_ok());
+    let pos_str = pos_code.to_string();
+    assert!(
+        pos_str.contains("mut __rustylr_data_0") && pos_str.contains("mut __rustylr_location_0")
+    );
+
+    let g_mixed = build_full(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : w=Wrap { w };
+        Wrap(usize) : a='a' { ($1 as usize) + (a as usize) };
+    });
+    assert!(g_mixed.nonterminals_index.contains_key("Wrap"));
+
+    // (b) Transitive 3-hop unit chain (`A -> B -> C -> 'a'`) eliminated in a single optimize(1) pass.
+    let mut g_chain = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : a=A { a };
+        A(usize) : b=B { b + 1 };
+        B(usize) : c=C { c + 2 };
+        C(usize) : ch='a' { ch as usize };
+    });
+    g_chain.optimize(1);
+    assert!(!g_chain.nonterminals_index.contains_key("A"));
+    assert!(!g_chain.nonterminals_index.contains_key("B"));
+    assert!(!g_chain.nonterminals_index.contains_key("C"));
+    let root_idx = g_chain.nonterminals_index["Root"];
+    let chains = &g_chain.nonterminals[root_idx].rules[0].tokens[0].reduce_action_chains;
+    assert_eq!(chains.len(), 3);
+    // Bottom-up execution order: C -> B -> A
+    assert!(
+        g_chain.custom_reduce_actions[chains[0]]
+            .body
+            .body
+            .to_string()
+            .contains("ch")
+    );
+    assert!(
+        g_chain.custom_reduce_actions[chains[1]]
+            .body
+            .body
+            .to_string()
+            .contains("c + 2")
+    );
+    assert!(
+        g_chain.custom_reduce_actions[chains[2]]
+            .body
+            .body
+            .to_string()
+            .contains("b + 1")
+    );
+
+    // (c) Dead custom_reduce_actions pruning when a %dprec-shadowed rule is marked unused.
+    let g_dead_action = build_full(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : A { 1 } | B { 2 };
+        A(usize) : 'a' 'b' %dprec 2 { 1 };
+        B(usize) : 'a' u=Unit %dprec 1 { u };
+        Unit(usize) : ch='b' { ch as usize };
+    });
+    assert!(g_dead_action.custom_reduce_actions.is_empty());
+    let dead_code = g_dead_action.emit_compiletime();
+    assert!(syn::parse2::<syn::File>(dead_code.clone()).is_ok());
+    assert!(!dead_code.to_string().contains("custom_reduce_action_0"));
+
+    // (d) Pure pattern action (`Tuple`) terminal merging + data_used preservation.
+    let g_pure = build_full(quote! {
+        %tokentype char; %start Root;
+        Root((char, char)) : p=('a' 'x' | 'b' 'x') { p };
+    });
+    let a_class = g_pure.terminal_class_id[g_pure.get_terminal_index_from_char('a')];
+    let b_class = g_pure.terminal_class_id[g_pure.get_terminal_index_from_char('b')];
+    assert_eq!(a_class, b_class);
+    assert!(g_pure.terminal_classes[a_class].data_used);
+
+    // (e) Post-pruning data liveness refresh strips ruletype observed only by pruned dead rule,
+    //     without duplicating UnusedNonTermData warnings across pre- and post-loop passes.
+    let g_refresh = build_full(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : Helper 'x' AlwaysUnused 'y' { 0 };
+        Dead(usize) : h=Helper 'z' { h };
+        Helper(usize) : 'a' ch='b' { ch as usize };
+        AlwaysUnused(usize) : 'c' ch='d' { ch as usize };
+    });
+    let helper_idx = g_refresh.nonterminals_index["Helper"];
+    let always_idx = g_refresh.nonterminals_index["AlwaysUnused"];
+    assert!(g_refresh.nonterminals[helper_idx].ruletype.is_none());
+    assert!(g_refresh.nonterminals[always_idx].ruletype.is_none());
+    let unused_helper_warnings = g_refresh
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, crate::error::Warning::UnusedNonTermData { nonterm_name } if nonterm_name.value() == "Helper"))
+        .count();
+    let unused_always_warnings = g_refresh
+        .warnings
+        .iter()
+        .filter(|w| matches!(w, crate::error::Warning::UnusedNonTermData { nonterm_name } if nonterm_name.value() == "AlwaysUnused"))
+        .count();
+    assert_eq!(unused_helper_warnings, 1);
+    assert_eq!(unused_always_warnings, 1);
+}
