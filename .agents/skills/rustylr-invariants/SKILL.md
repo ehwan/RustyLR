@@ -48,6 +48,6 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Grammar Normalization & Debugging
 
 - In GLR grammars, safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
-- `%nooptim;` disables grammar and parser-table optimization passes (including linear terminal-shift chain compression and deterministic auto-generated pure pattern reduce-state folding via `FoldAction`, which is also disabled in `%glr;` mode) for debugging while mandatory GLR correctness normalizations may still run.
+- `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and deterministic auto-generated pure pattern reduce-state folding via `FoldAction`, which is also disabled in `%glr;` mode) for debugging while mandatory GLR correctness normalizations may still run.
 - Deterministic valueless repetitions (`P+`, `P*`, `$sep(..., +/*)`) desugar to left-recursive `PlusLeft` rules for O(1) LR stack depth and `InitEmpty`/`AppendEmptyLoop` folding; `%glr;` preserves right-recursive `PlusRight` desugaring for greedy/lazy `ShiftReduceOrder` boundaries.
 - Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --state <grammar-file>` to inspect parser states.

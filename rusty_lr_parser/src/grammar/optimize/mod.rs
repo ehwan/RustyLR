@@ -17,6 +17,7 @@
 //!    - [`state_bypass`]: bypass unambiguous unit reduce-only states directly to parent goto targets.
 //!    - [`pattern_fold`]: (deterministic mode only) fold pure auto-generated pattern reduce states (`FoldAction`).
 //!    - [`pruning`]: prune unreachable states, mark `rule.is_used`, and prune dead custom reduce actions.
+//!    - [`state_minimize`]: merge bisimilar LR automaton states via Moore partition refinement.
 //!    - [`shift_chain`]: compress maximal linear terminal-shift chains into `IntermediateChain` states.
 
 use proc_macro2::TokenStream;
@@ -34,6 +35,7 @@ mod pruning;
 mod push_liveness;
 mod shift_chain;
 mod state_bypass;
+mod state_minimize;
 mod terminal_merge;
 mod unit_elim;
 
@@ -172,6 +174,7 @@ impl Grammar {
 
         if self.optimize {
             self.prune_dead_custom_reduce_actions();
+            new_states = Self::minimize_equivalent_states(new_states);
             new_states = Self::compress_linear_shift_chains(new_states);
         }
 

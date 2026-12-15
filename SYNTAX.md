@@ -483,7 +483,7 @@ A reduce-action error is semantic failure, not a syntax `NoAction`. It does not 
 %nooptim;
 ```
 
-Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
+Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, deterministic pattern reduce-state folding, equivalent-state minimization, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
 
 
 
