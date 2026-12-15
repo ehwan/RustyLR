@@ -1,0 +1,280 @@
+//! Terminal equivalence-class merging, `char`/`u8` range coalescing,
+//! and terminal-merge/unused-terminal diagnostic emission.
+
+use rusty_lr_core::Symbol;
+use rusty_lr_core::TerminalSymbol;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
+use super::super::TerminalClassDefinition;
+use super::Grammar;
+use crate::error::Info;
+use crate::error::Warning;
+use crate::nonterminal_info::ReduceAction;
+use crate::parser::location::Located;
+use crate::terminal_info::TerminalName;
+
+impl Grammar {
+    /// Merge terminals that share precedence and appear in identical rule contexts into
+    /// a single `TerminalClass`, removing redundant duplicate productions.
+    ///
+    /// Returns `None` if a duplicate production (reduce/reduce conflict) is encountered so
+    /// the outer optimization loop can abort immediately.
+    pub(super) fn merge_equivalent_terminal_classes(&mut self) -> Option<bool> {
+        // We are trying to find the 'minimum partitioning' of terminals
+        // First we collect all the *groups* of terminals
+        // Then we calculate the *minimal partitioning* to compress the groups
+        let mut term_sets = BTreeSet::new();
+        term_sets.insert((0..self.terminal_classes.len()).collect());
+
+        // collect precedence orders
+        // all terminals in one class must have same precedence order
+        let mut precedence_sets: BTreeMap<_, BTreeSet<usize>> = Default::default();
+        for (term_idx, term) in self.terminals.iter().enumerate() {
+            let class = self.terminal_class_id[term_idx];
+            let level = term.precedence.map(Located::into_value);
+            precedence_sets.entry(level).or_default().insert(class);
+        }
+        term_sets.extend(precedence_sets.into_values());
+
+        // collect {set of terminals} that have same prefix-suffix-reduce_action in the production rules
+        // so we can merge those terminals into one class
+        // e.g.
+        // consider the following state:
+        //      A -> X x Y
+        //      A -> X y Y
+        //      A -> X z Y
+        // here, we can group {x, y, z} into one class and merge them
+        //      A -> X <class> Y
+        for nonterm_def in self.nonterminals.iter() {
+            let mut same_ruleset = BTreeMap::new();
+            for rule in &nonterm_def.rules {
+                for (token_idx, term_mapped) in rule.tokens.iter().enumerate() {
+                    if let Symbol::Terminal(TerminalSymbol::Terminal(term)) = term_mapped.symbol {
+                        // if this rule has reduce action, and it is not auto-generated,
+                        // this terminal should be completely distinct from others (for user-defined inspection action)
+                        // so put this terminal into separate class
+                        if rule.reduce_action.is_some()
+                            && !rule.reduce_action.as_ref().unwrap().is_identity()
+                        {
+                            term_sets.insert(BTreeSet::from([term]));
+                            continue;
+                        }
+
+                        // tokens before this token
+                        let prefix = rule
+                            .tokens
+                            .iter()
+                            .take(token_idx)
+                            .map(|token| (token.symbol, &token.reduce_action_chains))
+                            .collect::<Vec<_>>();
+                        // tokens after this token
+                        let suffix = rule
+                            .tokens
+                            .iter()
+                            .skip(token_idx + 1)
+                            .map(|token| (token.symbol, &token.reduce_action_chains))
+                            .collect::<Vec<_>>();
+                        let reduce_chains = &term_mapped.reduce_action_chains;
+                        let prec = rule.prec.map(Located::into_value);
+                        let dprec = rule.dprec.map_or(0, Located::into_value);
+                        let shift_reduce_order = rule.shift_reduce_order;
+                        let reduce_action_token_index =
+                            rule.reduce_action
+                                .as_ref()
+                                .map(|reduce_action| match reduce_action {
+                                    ReduceAction::Identity(idx) => *idx,
+                                    _ => unreachable!("only identity reduce action should be here"),
+                                });
+
+                        if !same_ruleset
+                            .entry((
+                                prefix,
+                                suffix,
+                                reduce_chains,
+                                prec,
+                                dprec,
+                                shift_reduce_order,
+                                reduce_action_token_index,
+                            ))
+                            .or_insert_with(BTreeSet::new)
+                            .insert(term)
+                        {
+                            // if it is false, it is reduce/reduce conflict (duplicated rule)
+                            // so stop optimization
+                            return None;
+                        }
+                    }
+                }
+            }
+            term_sets.extend(same_ruleset.into_values());
+        }
+
+        let term_partition = crate::partition::minimal_partition(
+            term_sets.into_iter().map(|terms| terms.into_iter()),
+        );
+
+        if term_partition.len() == self.terminal_classes.len() {
+            return Some(false);
+        }
+
+        // convert all terminals using terminal class
+        // delete all rules that using non-first terminals in that class
+        // e.g. delete
+        //      A -> X y Y
+        //      A -> X z Y
+        // and convert x to class so that only
+        //      A -> X <class> Y
+        // remains
+        let mut is_first_oldclass_in_newclass = Vec::new();
+        is_first_oldclass_in_newclass.resize(self.terminal_classes.len(), false);
+
+        let mut old_class_to_new_class = vec![0; self.terminal_classes.len()];
+
+        let mut new_class_defs = Vec::with_capacity(term_partition.len());
+        let mut new_term_class_id = vec![0; self.terminals.len()];
+        let mut multiterm_counter = 0;
+        for (new_class_id, (_setids, old_classes)) in term_partition.into_iter().enumerate() {
+            let mut terms = Vec::new();
+            // terms.len() != len because single terminal could be range-based optimized into multiple characters
+            let mut len = 0;
+            for &old_class in old_classes.iter() {
+                for &term in &self.terminal_classes[old_class].terminals {
+                    new_term_class_id[term] = new_class_id;
+                    terms.push(term);
+
+                    let name = &self.terminals[term].name;
+                    len += name.count();
+                }
+                old_class_to_new_class[old_class] = new_class_id;
+            }
+            is_first_oldclass_in_newclass[old_classes[0]] = true;
+            if len > 1 {
+                multiterm_counter += 1;
+            }
+            let class_def = TerminalClassDefinition {
+                terminals: terms,
+                multiterm_counter,
+                ranges: Vec::new(),
+                data_used: self.terminal_classes[old_classes[0]].data_used,
+            };
+            new_class_defs.push(class_def);
+        }
+
+        self.terminal_class_id = new_term_class_id;
+        self.terminal_classes = new_class_defs;
+        self.other_terminal_class_id = self.terminal_class_id[self.other_terminal_index];
+        // terminal class optimization ends
+
+        let mut other_was_used = false;
+        for nonterm in &mut self.nonterminals {
+            let rules = std::mem::take(&mut nonterm.rules);
+            let mut new_rules = Vec::new();
+            for mut rule in rules {
+                // check if this rule contains any terminal that is not the first terminal in the class
+                let mut remove_this_rule = false;
+                for token in &rule.tokens {
+                    if let Symbol::Terminal(TerminalSymbol::Terminal(old_class)) = token.symbol {
+                        if !is_first_oldclass_in_newclass[old_class] {
+                            remove_this_rule = true;
+                            break;
+                        }
+                    }
+                }
+
+                if remove_this_rule {
+                    // this rule contains terminal that is not the first terminal in the class
+                    // so remove this rule
+                    // add to diags only if it was not auto-generated
+                    if !nonterm.is_auto_generated() {
+                        self.infos.push(Info::RedundantRuleRemoved {
+                            rule_location: rule.location(),
+                        });
+                    }
+                    continue;
+                }
+
+                // change any terminal to its class id
+
+                //  - tokens in the rule
+                for token in &mut rule.tokens {
+                    if let Symbol::Terminal(TerminalSymbol::Terminal(old_class)) = token.symbol {
+                        let new_class = old_class_to_new_class[old_class];
+                        if new_class == self.other_terminal_class_id {
+                            other_was_used = true;
+                        }
+                        token.symbol = Symbol::Terminal(TerminalSymbol::Terminal(new_class));
+                    }
+                }
+                new_rules.push(rule);
+            }
+            nonterm.rules = new_rules;
+        }
+
+        self.other_used = other_was_used;
+        Some(true)
+    }
+
+    /// Merge adjacent `char`/`u8` ranges inside each `TerminalClassDefinition`.
+    pub(super) fn coalesce_terminal_ranges(&mut self) {
+        if !(self.is_char || self.is_u8) {
+            return;
+        }
+
+        for class in self.terminal_classes.iter_mut() {
+            let mut ranges0 = class
+                .terminals
+                .iter()
+                .filter_map(|&term_idx| {
+                    if term_idx == self.other_terminal_index {
+                        None
+                    } else {
+                        let name = &self.terminals[term_idx].name;
+                        if let TerminalName::CharRange(start, last) = name {
+                            Some((*start as u32, *last as u32))
+                        } else {
+                            unreachable!("terminal name should be char range");
+                        }
+                    }
+                })
+                .collect::<Vec<_>>();
+            ranges0.sort();
+
+            let mut ranges: Vec<(u32, u32)> = Vec::new();
+            for (s, l) in ranges0 {
+                match ranges.last_mut() {
+                    Some((_, last)) if *last + 1 == s => {
+                        *last = l;
+                    }
+                    _ => {
+                        ranges.push((s, l));
+                    }
+                }
+            }
+            class.ranges = ranges;
+        }
+    }
+
+    /// Emit `Info::TerminalsMerged` and `Warning::UnusedTerminals` diagnostics.
+    pub(super) fn collect_terminal_merge_diagnostics(&mut self) {
+        for (class_idx, class_def) in self.terminal_classes.iter().enumerate() {
+            let len: usize = class_def
+                .terminals
+                .iter()
+                .map(|term| self.terminals[*term].name.count())
+                .sum();
+            if len == 1 {
+                continue;
+            }
+            self.infos.push(Info::TerminalsMerged { class_idx });
+        }
+
+        // if other terminals were not used, print warning about removing them
+        let other_terminal_class = &self.terminal_classes[self.other_terminal_class_id];
+        if !self.other_used && other_terminal_class.terminals.len() > 1 {
+            self.warnings.push(Warning::UnusedTerminals {
+                class_idx: self.other_terminal_class_id,
+            });
+        }
+    }
+}
