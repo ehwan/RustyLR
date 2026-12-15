@@ -1137,3 +1137,159 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
     assert_eq!(unused_helper_warnings, 1);
     assert_eq!(unused_always_warnings, 1);
 }
+
+#[test]
+fn automaton_state_minimization_and_guards() {
+    use rusty_lr_core::production::LR0ItemRef;
+
+    let make_state = |term_shifts: Vec<(TerminalSymbol<usize>, IntermediateShift<usize>)>,
+                      nonterm_shifts: Vec<(usize, IntermediateShift<usize>)>,
+                      reduce_map: Vec<(TerminalSymbol<usize>, Vec<usize>)>,
+                      shift_first_terms: Vec<TerminalSymbol<usize>>,
+                      ruleset: Vec<LR0ItemRef>| {
+        IntermediateState {
+            shift_goto_map_term: term_shifts,
+            shift_goto_map_nonterm: nonterm_shifts,
+            reduce_map,
+            shift_first_terms,
+            chain: None,
+            ruleset,
+        }
+    };
+
+    // Two bisimilar states (1 and 2) converge to identical target state 3 and reduce identically.
+    let states = vec![
+        make_state(
+            vec![
+                (TerminalSymbol::Terminal(0), IntermediateShift::new(1, true)),
+                (TerminalSymbol::Terminal(1), IntermediateShift::new(2, true)),
+            ],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        make_state(
+            vec![(
+                TerminalSymbol::Terminal(2),
+                IntermediateShift::new(3, false),
+            )],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![LR0ItemRef {
+                production_idx: 0,
+                dot: 1,
+            }],
+        ),
+        make_state(
+            vec![(
+                TerminalSymbol::Terminal(2),
+                IntermediateShift::new(3, false),
+            )],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![LR0ItemRef {
+                production_idx: 1,
+                dot: 1,
+            }],
+        ),
+        make_state(
+            vec![],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![2])],
+            vec![],
+            vec![],
+        ),
+    ];
+
+    let minimized = Grammar::minimize_equivalent_states(states);
+    assert_eq!(minimized.len(), 3);
+    assert_eq!(minimized[0].shift_goto_map_term[0].1.state, 1);
+    assert_eq!(minimized[0].shift_goto_map_term[1].1.state, 1);
+    assert_eq!(minimized[1].shift_goto_map_term[0].1.state, 2);
+    assert_eq!(minimized[1].ruleset.len(), 2);
+
+    // Negative guards: differing push, FoldAction, shift_first_terms, reduce_map, or state 0.
+    let guarded = vec![
+        // State 0 locally matches state 1 below, yet must remain pinned in its own singleton class.
+        make_state(
+            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![],
+        ),
+        make_state(
+            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![],
+        ),
+        // Differs only in `push`
+        make_state(
+            vec![(
+                TerminalSymbol::Terminal(0),
+                IntermediateShift::new(1, false),
+            )],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![],
+        ),
+        // Differs only in `FoldAction`
+        make_state(
+            vec![(
+                TerminalSymbol::Terminal(0),
+                IntermediateShift::with_fold(1, true, FoldAction::Init { rule: 0 }),
+            )],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![],
+            vec![],
+        ),
+        // Differs only in `shift_first_terms`
+        make_state(
+            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![0])],
+            vec![TerminalSymbol::Terminal(0)],
+            vec![],
+        ),
+        // Differs only in `reduce_map`
+        make_state(
+            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
+            vec![],
+            vec![(TerminalSymbol::Eof, vec![1])],
+            vec![],
+            vec![],
+        ),
+    ];
+    assert_eq!(Grammar::minimize_equivalent_states(guarded).len(), 6);
+
+    // End-to-end grammar where distinct prefixes converge to equivalent suffix states.
+    let g_opt = build_full(quote! {
+        %tokentype char; %start Root;
+        Root : 'a' 'x' 'z' | 'b' 'y' 'z';
+    });
+    let g_noopt = build_full(quote! {
+        %nooptim; %tokentype char; %start Root;
+        Root : 'a' 'x' 'z' | 'b' 'y' 'z';
+    });
+    assert!(g_opt.states.len() < g_noopt.states.len());
+    assert!(syn::parse2::<syn::File>(g_opt.emit_compiletime()).is_ok());
+
+    // Specifically verify minimization triggers on converged post-shift states (`'a' Mid | 'b' Mid` vs separate rules).
+    let g_conv = build_full(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
+    });
+    let g_conv_noopt = build_full(quote! {
+        %nooptim; %tokentype char; %start Root;
+        Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
+    });
+    assert!(g_conv.states.len() < g_conv_noopt.states.len());
+    assert!(syn::parse2::<syn::File>(g_conv.emit_compiletime()).is_ok());
+}

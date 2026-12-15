@@ -1544,3 +1544,105 @@ mod grammar_ir_unit_and_merge_equivalence {
         }
     }
 }
+
+mod state_minimization_equivalence {
+    use super::ParserTables;
+
+    mod det_opt {
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %start Root;
+            Root(usize)
+                : 'a' x='x' 'z' { (x as usize) + 1 }
+                | 'b' y='x' 'z' { (y as usize) + 2 }
+                | 'a' x='y' 'z' { (x as usize) + 3 }
+                ;
+        }
+    }
+
+    mod det_noopt {
+        use rusty_lr::lr1;
+        lr1! {
+            %nooptim;
+            %tokentype char;
+            %start Root;
+            Root(usize)
+                : 'a' x='x' 'z' { (x as usize) + 1 }
+                | 'b' y='x' 'z' { (y as usize) + 2 }
+                | 'a' x='y' 'z' { (x as usize) + 3 }
+                ;
+        }
+    }
+
+    mod glr_opt {
+        use rusty_lr::lr1;
+        lr1! {
+            %glr;
+            %tokentype char;
+            %start Root;
+            Root(usize)
+                : 'a' Mid { 1 }
+                | 'b' Mid { 2 }
+                | 'a' 'x' 'z' { 10 }
+                ;
+            Mid : 'x' 'z' | 'x' 'w';
+        }
+    }
+
+    mod glr_noopt {
+        use rusty_lr::lr1;
+        lr1! {
+            %glr;
+            %nooptim;
+            %tokentype char;
+            %start Root;
+            Root(usize)
+                : 'a' Mid { 1 }
+                | 'b' Mid { 2 }
+                | 'a' 'x' 'z' { 10 }
+                ;
+            Mid : 'x' 'z' | 'x' 'w';
+        }
+    }
+
+    #[test]
+    fn det_and_glr_minimized_runtime_match_nooptim() {
+        use rusty_lr::parser::Parser as ParserTrait;
+
+        assert!(
+            det_opt::Parser::get_tables().state_count()
+                < det_noopt::Parser::get_tables().state_count()
+        );
+
+        for input in ["axz", "bxz", "ayz"] {
+            let mut o = det_opt::RootContext::with_default_userdata();
+            let mut n = det_noopt::RootContext::with_default_userdata();
+            for ch in input.chars() {
+                assert_eq!(o.can_feed(&ch), n.can_feed(&ch));
+                o.feed(ch).unwrap();
+                n.feed(ch).unwrap();
+            }
+            assert_eq!(o.accept().unwrap(), n.accept().unwrap());
+        }
+
+        for input in ["axz", "bxz", "axw"] {
+            let mut od = glr_opt::RootDfsContext::with_default_userdata();
+            let mut nd = glr_noopt::RootDfsContext::with_default_userdata();
+            let mut ob = glr_opt::RootBfsContext::with_default_userdata();
+            let mut nb = glr_noopt::RootBfsContext::with_default_userdata();
+            for ch in input.chars() {
+                od.feed(ch).unwrap();
+                nd.feed(ch).unwrap();
+                ob.feed(ch).unwrap();
+                nb.feed(ch).unwrap();
+            }
+            assert_eq!(od.accept().unwrap(), nd.accept().unwrap());
+            let mut ob_vals: Vec<_> = ob.accept_all().unwrap().map(|(v, _)| v).collect();
+            let mut nb_vals: Vec<_> = nb.accept_all().unwrap().map(|(v, _)| v).collect();
+            ob_vals.sort_unstable();
+            nb_vals.sort_unstable();
+            assert_eq!(ob_vals, nb_vals);
+        }
+    }
+}
