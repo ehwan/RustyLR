@@ -9,7 +9,7 @@ RustyLR is a robust parser generator that converts context-free grammars into op
 
 Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familiar syntax while offering modern features such as state optimization, location tracking, Lazy-Backtracking GLR parsing, and compile-time/runtime conflict resolution.
 
-![title](images/title.png)
+![RustyLR Conflict Diagnostics and Precedence Resolution](images/title.svg)
 
 *Lazy-Backtracking GLR (`<Start>Context`) — single active branch, lazy checkpoints, automatic backtracking, and buffered replay:*
 
@@ -30,7 +30,7 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 - **Automatic Parser Optimization:** Shrinks parsing tables and boosts runtime performance by grouping terminal symbols that exhibit identical behavior across parser states.
 - **Multiple Parsing Strategies:** Supports minimal-LR(1) (IELR-style) and LALR(1) tables with deterministic LR and Lazy-Backtracking GLR execution.
 - **Lazy-Backtracking GLR:** Resolves shift/reduce and reduce/reduce conflicts at runtime using lazy checkpoints and buffered token replay, incurring zero token buffering and zero stack/`UserData` cloning on deterministic spans.
-- **Detailed Diagnostics:** Reports grammar conflicts, provides verbose traces of conflict resolution stages, and logs optimization passes.
+- **Detailed Diagnostics:** Distinguishes ambiguous grammars from unambiguous non-LR(1) lookahead conflicts, generates concrete counterexample parse trees (including `parsed as` vs `instead of` for resolved conflicts and DFS `chosen` vs `shadowed` parses in GLR mode), and logs optimization passes.
 - **Static & Dynamic Conflict Resolution:** Resolve grammar conflicts at compile time (precedence/associativity) or dynamically at runtime via semantic pruning (`Err`, `*shift = false`, `discard_branch()`).
 - **Location Tracking:** Automatically tracks positions of tokens and non-terminals, simplifying error reporting in compiler diagnostics.
 - **State Machine Debugging:** The `rustylr` CLI provides a `--state` flag to inspect and visualize the generated state machine, making conflict debugging straightforward.
@@ -199,6 +199,8 @@ By default, `%glr;` generates `<Start>Context` (an alias of `<Start>DfsContext`)
 
 If you specifically need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), `%glr;` also provides an optional breadth-first context (`<Start>BfsContext`) sharing the same parsing tables.
 
+![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
+
 For more details, see [GLR.md](GLR.md).
 
 ---
@@ -275,7 +277,7 @@ For VSCode, install [RustyLR LSP from the Visual Studio Marketplace](https://mar
 ext install ehwan.rustylr-lsp
 ```
 
-The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include the shift and reduce rules involved.
+The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, ambiguity vs non-LR(1) lookahead classification, and GLR DFS shadowing hints with `%allow` quick fixes.
 
 The VSCode extension launches the language server from the `rustylr` executable. Install it with:
 

@@ -8,6 +8,8 @@ use crate::parser::args::IdentOrLiteral;
 use crate::parser::location::Located;
 use crate::parser::location::Location;
 use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::builder::ConflictCounterexample;
+use rusty_lr_core::production::ShiftReduceOrder;
 
 /// failed to feed() the token
 #[derive(Debug)]
@@ -557,23 +559,21 @@ impl Warning {
         match self {
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();
-                format!("Non-terminal `{name}` is not reachable from the start symbol")
+                format!("Unreachable non-terminal `{name}`: never referenced from any start symbol")
             }
             Warning::UnusedNonTermData { nonterm_name } => {
                 let name = nonterm_name.value();
-                format!("Non-terminal `{name}`'s data type is not used in any reduce action")
+                format!(
+                    "Unused semantic value on `{name}`: its data type is never used in any reduce action"
+                )
             }
             Warning::NonTermUnproductive { nonterm_name } => {
                 let name = nonterm_name.value();
-                format!(
-                    "Non-terminal `{name}` is unproductive and cannot derive any sequence of terminals"
-                )
+                format!("Unproductive non-terminal `{name}`: cannot derive any sequence of tokens")
             }
             Warning::UnusedTerminals { class_idx } => {
-                let class_name = grammar.class_pretty_name_abbr(*class_idx);
-                format!(
-                    "Terminals merged in class `{class_name}` are defined but not used in any production rule"
-                )
+                let members = grammar.format_class_members_summary(*class_idx, true, 5);
+                format!("Unused token(s) {members}: defined but never used in any production rule")
             }
             Warning::LazyQuantifierWithoutGlr { pattern, .. } => {
                 format!(
@@ -606,30 +606,37 @@ pub enum Info {
     },
     ReduceReduceConflictResolved {
         max_priority: usize,
+        terms: Vec<TerminalSymbol<TerminalClass>>,
         reduce_rules: Vec<usize>,
         deleted_rules: Vec<usize>,
+        counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ShiftReduceConflictResolvedShift {
         term: TerminalSymbol<TerminalClass>,
         shift_prec: usize,
         shift_rules: Vec<usize>,
         reduce_rules: Vec<(usize, usize)>,
+        counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ShiftReduceConflictResolvedReduce {
         term: TerminalSymbol<TerminalClass>,
         shift_prec: usize,
         shift_rules: Vec<usize>,
         reduce_rules: Vec<(usize, usize)>,
+        counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ShiftReduceConflictGLR {
         term: TerminalSymbol<TerminalClass>,
         shift_rules: Vec<usize>,
         shift_rules_backtrace: Vec<String>,
         reduce_rules: Vec<(usize, Vec<String>)>,
+        shift_reduce_order: ShiftReduceOrder,
+        counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ReduceReduceConflictGLR {
         terms: Vec<TerminalSymbol<TerminalClass>>,
         reduce_rules: Vec<(usize, Vec<String>)>,
+        counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
 }
 

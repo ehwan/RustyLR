@@ -26,9 +26,12 @@ mod diagnostics;
 mod emit;
 mod input;
 mod optimize;
+pub mod rendered_diagnostics;
 #[cfg(test)]
 mod tests;
 mod type_inference;
+
+pub use rendered_diagnostics::{DiagnosticLabel, DiagnosticLevel, RenderedDiagnostic};
 
 pub struct TerminalClassDefinition {
     pub terminals: Vec<Terminal>,
@@ -1838,10 +1841,23 @@ impl Grammar {
 
         // 1. Collect resolved reduce-reduce conflicts (resolved via precedence/dprec declarations).
         for (max_priority, reduce_rules, deleted_rules) in &collector.reduce_reduce_resolved {
+            let rr_key = (reduce_rules.clone(), deleted_rules.clone());
+            let terms = collector
+                .reduce_reduce_resolved_terms
+                .get(&rr_key)
+                .map(|t| t.iter().copied().collect())
+                .unwrap_or_default();
+            let counterexamples = collector
+                .reduce_reduce_resolved_counterexamples
+                .get(&rr_key)
+                .cloned()
+                .unwrap_or_default();
             self.infos.push(Info::ReduceReduceConflictResolved {
                 max_priority: *max_priority,
+                terms,
                 reduce_rules: reduce_rules.iter().copied().collect(),
                 deleted_rules: deleted_rules.iter().copied().collect(),
+                counterexamples,
             });
         }
 
@@ -1857,11 +1873,17 @@ impl Grammar {
                 .iter()
                 .map(|(&r, &p)| (r, p))
                 .collect::<Vec<_>>();
+            let counterexamples = collector
+                .shift_reduce_resolved_shift_counterexamples
+                .get(&(*term, shift_rules.clone()))
+                .cloned()
+                .unwrap_or_default();
             self.infos.push(Info::ShiftReduceConflictResolvedShift {
                 term: *term,
                 shift_prec: *shift_prec,
                 shift_rules: shift_rule_indices,
                 reduce_rules: reduce_rule_pairs,
+                counterexamples,
             });
         }
 
@@ -1877,11 +1899,17 @@ impl Grammar {
                 .iter()
                 .map(|(&r, &p)| (r, p))
                 .collect::<Vec<_>>();
+            let counterexamples = collector
+                .shift_reduce_resolved_reduce_counterexamples
+                .get(&(*term, shift_rules.clone()))
+                .cloned()
+                .unwrap_or_default();
             self.infos.push(Info::ShiftReduceConflictResolvedReduce {
                 term: *term,
                 shift_prec: *shift_prec,
                 shift_rules: shift_rule_indices,
                 reduce_rules: reduce_rule_pairs,
+                counterexamples,
             });
         }
 
@@ -1929,17 +1957,32 @@ impl Grammar {
                     r_rules.push((reduce_rule, r_backtrace));
                 }
 
+                let ce_key = (*term, shift_rules.clone());
+                let shift_reduce_order = collector
+                    .shift_reduce_orders
+                    .get(&ce_key)
+                    .copied()
+                    .unwrap_or(rusty_lr_core::production::ShiftReduceOrder::ReduceFirst);
+                let counterexamples = collector
+                    .shift_reduce_counterexamples
+                    .get(&ce_key)
+                    .cloned()
+                    .unwrap_or_default();
+
                 self.infos.push(Info::ShiftReduceConflictGLR {
                     term: *term,
                     shift_rules: shift_rule_indices,
                     shift_rules_backtrace: s_backtrace,
                     reduce_rules: r_rules,
+                    shift_reduce_order,
+                    counterexamples,
                 });
             }
 
             // Collect unresolved reduce-reduce conflicts with backtraces.
             for (reduce_rules, reduce_terms) in &collector.reduce_reduce_conflicts {
                 let mut r_rules = Vec::new();
+                let reduce_rule_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
                 for &(reduce_rule, ref reduce_rule_from) in reduce_rules {
                     let mut r_backtrace = Vec::new();
                     let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
@@ -1958,9 +2001,16 @@ impl Grammar {
                     r_rules.push((reduce_rule, r_backtrace));
                 }
 
+                let counterexamples = collector
+                    .reduce_reduce_counterexamples
+                    .get(&reduce_rule_ids)
+                    .cloned()
+                    .unwrap_or_default();
+
                 self.infos.push(Info::ReduceReduceConflictGLR {
                     terms: reduce_terms.iter().cloned().collect(),
                     reduce_rules: r_rules,
+                    counterexamples,
                 });
             }
         }

@@ -9,6 +9,11 @@ use super::BuildError;
 use super::DiagnosticCollector;
 use super::State;
 use super::States;
+use super::counterexample::{
+    Lr0Fallback, MAX_COUNTEREXAMPLES_PER_CONFLICT, StatePrefixes, analyze_resolved_reduce_reduce,
+    analyze_resolved_shift_reduce, analyze_unresolved_reduce_reduce,
+    analyze_unresolved_shift_reduce,
+};
 use crate::TerminalSymbol;
 use crate::hash::HashMap;
 use crate::production::*;
@@ -20,6 +25,27 @@ struct ExpandCache<Term> {
     rule: usize,
     lookaheads: BTreeSet<Term>,
     include_origin_lookaheads: bool,
+}
+
+enum ResolvedSite<Term> {
+    ShiftReduceShift {
+        state_id: usize,
+        term: Term,
+        shift_rules: Vec<LR0ItemRef>,
+        removed_reduces: Vec<usize>,
+    },
+    ShiftReduceReduce {
+        state_id: usize,
+        term: Term,
+        shift_rules: Vec<LR0ItemRef>,
+        kept_reduces: Vec<usize>,
+    },
+    ReduceReduce {
+        state_id: usize,
+        term: Term,
+        kept_rules: BTreeSet<usize>,
+        deleted_rules: BTreeSet<usize>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -42,7 +68,7 @@ pub struct Grammar<Term, NonTerm> {
     pub firsts: HashMap<NonTerm, (BTreeSet<Term>, bool)>,
 
     /// rules for each nonterminals
-    rules_map: HashMap<NonTerm, Vec<usize>>,
+    pub(crate) rules_map: HashMap<NonTerm, Vec<usize>>,
 
     expand_cache: HashMap<NonTerm, Vec<ExpandCache<Term>>>,
 
@@ -470,14 +496,135 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         backtrace
     }
 
+    fn populate_resolved_counterexamples(
+        &self,
+        augmented_name: NonTerm,
+        states: &[State<TerminalSymbol<Term>, NonTerm>],
+        resolved_sites: &[ResolvedSite<TerminalSymbol<Term>>],
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
+    ) where
+        Term: Ord + Copy + Hash,
+        NonTerm: Copy + Ord + Hash,
+    {
+        if !diags.enabled || resolved_sites.is_empty() {
+            return;
+        }
+        let prefixes = StatePrefixes::compute(states);
+        let mut lr0 = Lr0Fallback::new(self, augmented_name);
+
+        for site in resolved_sites {
+            match site {
+                ResolvedSite::ShiftReduceShift {
+                    state_id,
+                    term,
+                    shift_rules,
+                    removed_reduces,
+                } => {
+                    let key = (*term, shift_rules.clone());
+                    if diags
+                        .shift_reduce_resolved_shift_counterexamples
+                        .get(&key)
+                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    {
+                        continue;
+                    }
+                    let shift_rule_ids: Vec<usize> =
+                        shift_rules.iter().map(|r| r.production_idx).collect();
+                    let ces = analyze_resolved_shift_reduce(
+                        self,
+                        &mut lr0,
+                        &prefixes,
+                        augmented_name,
+                        *state_id,
+                        *term,
+                        &shift_rule_ids,
+                        removed_reduces,
+                        true,
+                    );
+                    diags.add_shift_reduce_resolved_shift_counterexamples(
+                        *term,
+                        shift_rules.clone(),
+                        ces,
+                    );
+                }
+                ResolvedSite::ShiftReduceReduce {
+                    state_id,
+                    term,
+                    shift_rules,
+                    kept_reduces,
+                } => {
+                    let key = (*term, shift_rules.clone());
+                    if diags
+                        .shift_reduce_resolved_reduce_counterexamples
+                        .get(&key)
+                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    {
+                        continue;
+                    }
+                    let shift_rule_ids: Vec<usize> =
+                        shift_rules.iter().map(|r| r.production_idx).collect();
+                    let ces = analyze_resolved_shift_reduce(
+                        self,
+                        &mut lr0,
+                        &prefixes,
+                        augmented_name,
+                        *state_id,
+                        *term,
+                        &shift_rule_ids,
+                        kept_reduces,
+                        false,
+                    );
+                    diags.add_shift_reduce_resolved_reduce_counterexamples(
+                        *term,
+                        shift_rules.clone(),
+                        ces,
+                    );
+                }
+                ResolvedSite::ReduceReduce {
+                    state_id,
+                    term,
+                    kept_rules,
+                    deleted_rules,
+                } => {
+                    let key = (kept_rules.clone(), deleted_rules.clone());
+                    if diags
+                        .reduce_reduce_resolved_counterexamples
+                        .get(&key)
+                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    {
+                        continue;
+                    }
+                    let kept_vec: Vec<usize> = kept_rules.iter().copied().collect();
+                    let deleted_vec: Vec<usize> = deleted_rules.iter().copied().collect();
+                    let ces = analyze_resolved_reduce_reduce(
+                        self,
+                        &mut lr0,
+                        &prefixes,
+                        augmented_name,
+                        *state_id,
+                        *term,
+                        &kept_vec,
+                        &deleted_vec,
+                    );
+                    diags.add_reduce_reduce_resolved_counterexamples(
+                        kept_rules.clone(),
+                        deleted_rules.clone(),
+                        ces,
+                    );
+                }
+            }
+        }
+    }
+
     /// check for any shift/reduce or reduce/reduce conflicts and report them to `diags`.
     fn check_conflicts(
         &self,
+        augmented_name: NonTerm,
         states: &[State<TerminalSymbol<Term>, NonTerm>],
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>>,
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) where
         Term: Ord + Copy + Hash,
-        NonTerm: Copy + PartialEq + Ord,
+        NonTerm: Copy + PartialEq + Ord + Hash,
     {
         if !diags.enabled {
             return;
@@ -492,6 +639,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 from[next_state] = from[next_state].min(state_id);
             }
         }
+        let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
+
         for (state_id, state) in states.iter().enumerate() {
             for (&term, reduce_rules) in state.reduce_map.iter() {
                 if let Some(&next_shift_state) = state.shift_goto_map_term.get(&term) {
@@ -509,20 +658,90 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         states[next_shift_state].unshifted_ruleset().collect();
                     let mut shift_rules_backtrace = shift_rules.clone();
                     self.expand_backward(&mut shift_rules_backtrace, &states[state_id].ruleset);
-                    let reduce_rules = reduce_rules
+                    let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
+                    let reduce_rules_bt = reduce_rules
                         .iter()
                         .map(|&rule| {
                             let backtrace = self.reduction_backtrace(rule, state_id, &from, states);
                             (rule, backtrace)
                         })
                         .collect();
+                    let order = state
+                        .shift_reduce_orders
+                        .get(&term)
+                        .copied()
+                        .unwrap_or(ShiftReduceOrder::ReduceFirst);
+                    diags.record_shift_reduce_order(term, shift_rules.clone(), order);
+
+                    let ce_key = (term, shift_rules.clone());
+                    if !diags
+                        .shift_reduce_counterexamples
+                        .get(&ce_key)
+                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    {
+                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                        let shift_rule_ids: Vec<usize> =
+                            shift_rules.iter().map(|r| r.production_idx).collect();
+                        let mut ces = analyze_unresolved_shift_reduce(
+                            self,
+                            states,
+                            pfx,
+                            augmented_name,
+                            state_id,
+                            term,
+                            &shift_rule_ids,
+                            &reduce_rule_ids,
+                            order,
+                        );
+                        if reduce_rule_ids.len() > 1 && ces.len() < MAX_COUNTEREXAMPLES_PER_CONFLICT
+                        {
+                            let rr_ces = analyze_unresolved_reduce_reduce(
+                                self,
+                                states,
+                                pfx,
+                                augmented_name,
+                                state_id,
+                                term,
+                                &reduce_rule_ids,
+                            );
+                            for ce in rr_ces {
+                                if ces.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
+                                    break;
+                                }
+                                if !ces.contains(&ce) {
+                                    ces.push(ce);
+                                }
+                            }
+                        }
+                        diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
+                    }
+
                     diags.add_shift_reduce_conflict(
                         term,
                         shift_rules,
                         shift_rules_backtrace,
-                        reduce_rules,
+                        reduce_rules_bt,
                     );
                 } else if reduce_rules.len() > 1 {
+                    let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
+                    if !diags
+                        .reduce_reduce_counterexamples
+                        .get(&reduce_rule_ids)
+                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    {
+                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                        let ces = analyze_unresolved_reduce_reduce(
+                            self,
+                            states,
+                            pfx,
+                            augmented_name,
+                            state_id,
+                            term,
+                            &reduce_rule_ids,
+                        );
+                        diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
+                    }
+
                     let reduce_rules = reduce_rules
                         .iter()
                         .map(|&rule| {
@@ -542,7 +761,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     fn build_full(
         &mut self,
         augmented_name: NonTerm,
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>>,
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) -> Result<States<TerminalSymbol<Term>, NonTerm>, BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Copy + Ord + Hash,
@@ -574,13 +793,20 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         let mut states = Vec::new();
         let mut state_map = BTreeMap::new();
-        let main_state =
-            self.build_recursive(augmented_rule_set, &mut states, &mut state_map, diags)?;
+        let mut resolved_sites = Vec::new();
+        let main_state = self.build_recursive(
+            augmented_rule_set,
+            &mut states,
+            &mut state_map,
+            diags,
+            &mut resolved_sites,
+        )?;
         if main_state != 0 {
             panic!("main state is not 0");
         }
 
         self.populate_shift_reduce_orders(&mut states);
+        self.populate_resolved_counterexamples(augmented_name, &states, &resolved_sites, diags);
 
         Ok(States { states })
     }
@@ -589,7 +815,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     pub fn build(
         &mut self,
         augmented_name: NonTerm,
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>>,
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) -> Result<States<TerminalSymbol<Term>, NonTerm>, BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Copy + Ord + Hash,
@@ -765,7 +991,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         states = new_states;
         self.populate_shift_reduce_orders(&mut states);
-        self.check_conflicts(&states, diags);
+        self.check_conflicts(augmented_name, &states, diags);
 
         Ok(States { states })
     }
@@ -774,7 +1000,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     pub fn build_lalr(
         &mut self,
         augmented_name: NonTerm,
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>>,
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) -> Result<States<TerminalSymbol<Term>, NonTerm>, BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Copy + Ord + Hash,
@@ -844,9 +1070,10 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
         states = new_states;
 
-        for state in &mut states {
+        let mut lalr_resolved_sites = Vec::new();
+        for (state_id, state) in states.iter_mut().enumerate() {
             // check reduce/reduce conflicts resolving by its priority
-            for reduce_rules in state.reduce_map.values_mut() {
+            for (&term, reduce_rules) in state.reduce_map.iter_mut() {
                 if reduce_rules.len() <= 1 {
                     continue;
                 }
@@ -867,7 +1094,20 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 }
                 reduce_rules.retain(|rule| self.rules[*rule].priority == max_priority);
 
-                diags.add_reduce_reduce_resolved(max_priority, reduce_rules.clone(), deleted_rules);
+                if diags.enabled {
+                    lalr_resolved_sites.push(ResolvedSite::ReduceReduce {
+                        state_id,
+                        term,
+                        kept_rules: reduce_rules.clone(),
+                        deleted_rules: deleted_rules.clone(),
+                    });
+                }
+                diags.add_reduce_reduce_resolved(
+                    term,
+                    max_priority,
+                    reduce_rules.clone(),
+                    deleted_rules,
+                );
             }
 
             // check shift/reduce conflicts resolving
@@ -925,7 +1165,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     }
                 }
 
-                let shift_rules = state
+                let shift_rules: Vec<LR0ItemRef> = state
                     .ruleset
                     .iter()
                     .filter_map(|rule_ref| {
@@ -964,8 +1204,24 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 }
 
                 if remove_shift {
+                    if diags.enabled {
+                        lalr_resolved_sites.push(ResolvedSite::ShiftReduceReduce {
+                            state_id,
+                            term,
+                            shift_rules: shift_rules.clone(),
+                            kept_reduces: reduces.keys().copied().collect(),
+                        });
+                    }
                     diags.add_shift_reduce_resolved_reduce(term, shift_rules, shift_prec, reduces);
                 } else {
+                    if diags.enabled {
+                        lalr_resolved_sites.push(ResolvedSite::ShiftReduceShift {
+                            state_id,
+                            term,
+                            shift_rules: shift_rules.clone(),
+                            removed_reduces: remove_reduces.keys().copied().collect(),
+                        });
+                    }
                     diags.add_shift_reduce_resolved_shift(
                         term,
                         shift_rules,
@@ -980,7 +1236,13 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         self.populate_shift_reduce_orders(&mut states);
-        self.check_conflicts(&states, diags);
+        self.populate_resolved_counterexamples(
+            augmented_name,
+            &states,
+            &lalr_resolved_sites,
+            diags,
+        );
+        self.check_conflicts(augmented_name, &states, diags);
 
         Ok(States { states })
     }
@@ -991,7 +1253,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         mut rules: ItemSet<TerminalSymbol<Term>>,
         states: &mut Vec<State<TerminalSymbol<Term>, NonTerm>>,
         state_map: &mut BTreeMap<ItemSet<TerminalSymbol<Term>>, usize>,
-        diags: &mut DiagnosticCollector<TerminalSymbol<Term>>,
+        diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
+        resolved_sites: &mut Vec<ResolvedSite<TerminalSymbol<Term>>>,
     ) -> Result<usize, BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Hash + Ord + Copy,
@@ -1047,7 +1310,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         // remove reduce/reduce conflicts by its priority
-        for reduce_rules in reduce_map.values_mut() {
+        for (&term, reduce_rules) in reduce_map.iter_mut() {
             if reduce_rules.len() <= 1 {
                 continue;
             }
@@ -1069,7 +1332,20 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             }
             reduce_rules.retain(|rule| self.rules[*rule].priority == max_priority);
 
-            diags.add_reduce_reduce_resolved(max_priority, reduce_rules.clone(), deleted_rules);
+            if diags.enabled {
+                resolved_sites.push(ResolvedSite::ReduceReduce {
+                    state_id,
+                    term,
+                    kept_rules: reduce_rules.clone(),
+                    deleted_rules: deleted_rules.clone(),
+                });
+            }
+            diags.add_reduce_reduce_resolved(
+                term,
+                max_priority,
+                reduce_rules.clone(),
+                deleted_rules,
+            );
         }
 
         // check shift/reduce conflicts
@@ -1128,7 +1404,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 }
             }
 
-            let shift_rules = if remove_shift {
+            let shift_rules: Vec<LR0ItemRef> = if remove_shift {
                 // remove rules that start with `term`
                 states[state_id].ruleset.retain(|rule_ref| {
                     self.rules[rule_ref.production_idx]
@@ -1164,8 +1440,24 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             }
 
             if remove_shift {
+                if diags.enabled {
+                    resolved_sites.push(ResolvedSite::ShiftReduceReduce {
+                        state_id,
+                        term,
+                        shift_rules: shift_rules.clone(),
+                        kept_reduces: reduces.keys().copied().collect(),
+                    });
+                }
                 diags.add_shift_reduce_resolved_reduce(term, shift_rules, shift_prec, reduces);
             } else {
+                if diags.enabled {
+                    resolved_sites.push(ResolvedSite::ShiftReduceShift {
+                        state_id,
+                        term,
+                        shift_rules: shift_rules.clone(),
+                        removed_reduces: remove_reduces.keys().copied().collect(),
+                    });
+                }
                 diags.add_shift_reduce_resolved_shift(
                     term,
                     shift_rules,
@@ -1181,7 +1473,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         // process next rules with token
         // add shift and goto action
         for (next_term, next_rule_set) in next_rules_term.into_iter() {
-            let next_state_id = self.build_recursive(next_rule_set, states, state_map, diags)?;
+            let next_state_id =
+                self.build_recursive(next_rule_set, states, state_map, diags, resolved_sites)?;
 
             states[state_id]
                 .shift_goto_map_term
@@ -1189,7 +1482,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         for (next_nonterm, next_rule_set) in next_rules_nonterm.into_iter() {
-            let next_state_id = self.build_recursive(next_rule_set, states, state_map, diags)?;
+            let next_state_id =
+                self.build_recursive(next_rule_set, states, state_map, diags, resolved_sites)?;
 
             states[state_id]
                 .shift_goto_map_nonterm
@@ -1242,7 +1536,7 @@ mod tests {
                 states[2].ruleset.insert(item(a, 1));
             }
             let mut diagnostics = DiagnosticCollector::new(true);
-            grammar.check_conflicts(&states, &mut diagnostics);
+            grammar.check_conflicts('S', &states, &mut diagnostics);
             if has_shift {
                 assert_eq!(diagnostics.shift_reduce_conflicts.len(), 1);
                 assert_eq!(
