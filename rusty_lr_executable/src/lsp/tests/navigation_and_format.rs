@@ -1,0 +1,287 @@
+use super::super::diagnostics::{compile_and_get_diagnostics, split_stream};
+use super::super::formatter::{directive_edits, format_reduce_action, formatting};
+use super::super::goto_definition::find_definition;
+use super::super::position::{offset_to_position, position_to_offset};
+use super::super::references::find_references;
+use lsp_types::{DiagnosticSeverity, TextEdit};
+use proc_macro2::TokenStream;
+use serde_json::json;
+use std::str::FromStr;
+
+fn apply_edits(content: &str, edits: Vec<TextEdit>) -> String {
+    let mut edits: Vec<_> = edits
+        .into_iter()
+        .map(|edit| {
+            (
+                position_to_offset(content, edit.range.start),
+                position_to_offset(content, edit.range.end),
+                edit.new_text,
+            )
+        })
+        .collect();
+    edits.sort_by_key(|(start, _, _)| *start);
+    let mut out = String::new();
+    let mut cursor = 0;
+    for (start, end, text) in edits {
+        out.push_str(&content[cursor..start]);
+        out.push_str(&text);
+        cursor = end;
+    }
+    out.push_str(&content[cursor..]);
+    out
+}
+
+#[test]
+fn goto_definition_and_references_cover_terminals_nonterminals_prec_and_error() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32), Plus, Minus }
+%%
+%tokentype Token;
+%start E;
+%left plus;
+%left minus;
+%token num Token::Num(_);
+%token plus Token::Plus;
+%token minus Token::Minus;
+E(_) : E plus num { 0 }
+     | minus E %prec minus
+     | error
+     ;
+"#;
+
+    // Definition of `plus` & `minus`
+    let plus_def = find_definition(
+        grammar,
+        offset_to_position(grammar, grammar.find("plus num").unwrap()),
+    )
+    .unwrap();
+    assert_eq!(
+        plus_def.start,
+        offset_to_position(grammar, grammar.find("%token plus").unwrap() + 7)
+    );
+
+    let prec_def = find_definition(
+        grammar,
+        offset_to_position(grammar, grammar.find("%prec minus").unwrap() + 6),
+    )
+    .unwrap();
+    assert_eq!(
+        prec_def.start,
+        offset_to_position(grammar, grammar.find("%token minus").unwrap() + 7)
+    );
+
+    // References for terminal, non-terminal, precedence/error, and no action leak
+    let minus_refs = find_references(
+        grammar,
+        offset_to_position(grammar, grammar.find("%prec minus").unwrap() + 6),
+    )
+    .unwrap();
+    assert_eq!(minus_refs.len(), 4);
+    for r in minus_refs {
+        assert_eq!(
+            &grammar[position_to_offset(grammar, r.start)..position_to_offset(grammar, r.end)],
+            "minus"
+        );
+    }
+
+    let e_refs = find_references(
+        grammar,
+        offset_to_position(grammar, grammar.find("%start E").unwrap() + 7),
+    )
+    .unwrap();
+    assert_eq!(e_refs.len(), 4);
+
+    let err_refs = find_references(
+        grammar,
+        offset_to_position(grammar, grammar.find("error").unwrap()),
+    )
+    .unwrap();
+    assert_eq!(err_refs.len(), 1);
+
+    assert!(
+        find_references(
+            grammar,
+            offset_to_position(grammar, grammar.find("{ 0 }").unwrap() + 2),
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
+    let basic = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(_) : E plus num { 0 } | num { 0 };\n";
+    let (out, macro_ts) = split_stream(TokenStream::from_str(basic).unwrap()).unwrap();
+    assert!(out.to_string().contains("enum Token"));
+    assert!(macro_ts.to_string().contains("tokentype") && macro_ts.to_string().contains("start E"));
+
+    let bad_diags = compile_and_get_diagnostics("%%\n%start E;\nE : num plus error ;\n");
+    assert!(
+        bad_diags
+            .iter()
+            .any(|d| d.message.contains("not defined") || d.message.contains("error"))
+    );
+
+    // Shift/Reduce conflict counterexample
+    let sr_diags = compile_and_get_diagnostics(
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(i32) : E plus E { 0 } | num { 0 };\n",
+    );
+    let sr = sr_diags
+        .iter()
+        .find(|d| d.message.contains("Shift/Reduce conflict"))
+        .unwrap();
+    assert!(
+        sr.message
+            .contains("Shift/Reduce conflict on `plus`: grammar is ambiguous")
+    );
+    assert!(sr.message.contains("example: `E plus E plus E`"));
+    assert!(
+        sr.message.contains("Conflicting rules:")
+            && sr.message.contains("- Shift:")
+            && sr.message.contains("- Reduce:")
+    );
+    assert!(!sr.message.contains("backtrace") && !sr.message.contains("item trace"));
+
+    // Reduce/Reduce conflict counterexample
+    let rr_diags = compile_and_get_diagnostics(
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
+    );
+    let rr = rr_diags
+        .iter()
+        .find(|d| d.message.contains("Reduce/Reduce conflict"))
+        .unwrap();
+    assert!(
+        rr.message
+            .contains("Reduce/Reduce conflict on `eof`: grammar is ambiguous")
+    );
+    assert!(rr.message.contains("example: `num`") && rr.message.contains(">>> S -> num"));
+
+    // GLR ambiguity information + %allow quick fix
+    let glr_diags = compile_and_get_diagnostics(
+        "%%\n%glr;\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
+    );
+    let glr_info = glr_diags
+        .iter()
+        .find(|d| {
+            d.severity == Some(DiagnosticSeverity::INFORMATION)
+                && d.message.contains("GLR Shift/Reduce conflict on '*'")
+        })
+        .unwrap();
+    assert!(glr_info.message.contains("chosen (DFS") && glr_info.message.contains("shadowed (DFS"));
+    assert_eq!(
+        glr_info.data,
+        Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
+    );
+
+    // Unambiguous LR(2) lookahead diagnosis
+    let lr2_diags = compile_and_get_diagnostics(
+        "%%\n%tokentype char;\n%start S;\nS : A ',' ';' | B ',' '.';\nA : 'x' 'y';\nB : 'x' 'y';\n",
+    );
+    let lr2 = lr2_diags
+        .iter()
+        .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
+        .unwrap();
+    assert!(
+        lr2.message
+            .contains("non-LR(1) lookahead (grammar is unambiguous)")
+    );
+    assert!(lr2.message.contains("expects ';'") && lr2.message.contains("expects '.'"));
+
+    // Lazy quantifier without %glr warning + quick fix
+    let lazy_diags =
+        compile_and_get_diagnostics("%%\n%tokentype char;\n%start S;\nS : 'a'*? ';';\n");
+    let lazy_w = lazy_diags
+        .iter()
+        .find(|d| {
+            d.severity == Some(DiagnosticSeverity::WARNING)
+                && d.message.contains("has no effect without `%glr;`")
+        })
+        .unwrap();
+    assert_eq!(
+        lazy_w.data,
+        Some(json!({ "rustylr_allow": "%allow lazy_quantifier_without_glr(S);" }))
+    );
+}
+
+#[test]
+fn formatter_rules_directives_actions_and_comment_preservation() {
+    let mock = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32), Plus }
+%%
+%tokentype
+    Token;
+%start    E;
+%userdata
+    ParserState;
+%allow
+    unused_terminals([
+        'a'-'z'
+        '+'
+    ]);
+%left    plus   "spaced literal";
+%token n Token::Num(_);
+%token plus   Token::Plus;
+
+E(i32):left=E plus n { left }
+| n {
+    n
+}
+;
+"#;
+    let formatted = apply_edits(mock, formatting(mock));
+    assert!(formatted.contains("%token n Token::Num(_);"));
+    assert!(formatted.contains("%tokentype Token;"));
+    assert!(formatted.contains("%userdata ParserState;"));
+    assert!(formatted.contains("%allow unused_terminals([ 'a'-'z' '+' ]);"));
+    assert!(formatted.contains("%left plus \"spaced literal\";"));
+    assert!(
+        formatted
+            .contains("E(i32)\n    : left=E plus n { left }\n    | n {\n        n\n    }\n    ;")
+    );
+
+    assert_eq!(
+        format_reduce_action(
+            "{\n                if n > 0 {\n                    n\n                } else {\n                    0\n                }\n            }"
+        ),
+        "{\n        if n > 0 {\n            n\n        } else {\n            0\n        }\n    }"
+    );
+
+    let ml = "%%\n%tokentype\n    [u8; 32];\n%userdata\n    &'a   str;\n%start\n    E;\n";
+    let ml_f = apply_edits(ml, directive_edits(ml));
+    assert!(
+        ml_f.contains("%tokentype [u8; 32];")
+            && ml_f.contains("%userdata &'a str;")
+            && ml_f.contains("%start E;")
+    );
+
+    // Comment preservation across grammar rules, actions, directives, and parser.rustylr fixture
+    let rule_cmt =
+        "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a { 1 }\n// | a { 2 }\n;\n";
+    assert!(
+        apply_edits(rule_cmt, formatting(rule_cmt)).contains("Rule(i32): a { 1 }\n// | a { 2 }\n;")
+    );
+
+    let act_cmt = "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a {\n    // keep this comment\n    1\n}\n;\n";
+    assert!(
+        apply_edits(act_cmt, formatting(act_cmt)).contains(
+            "Rule(i32)\n    : a {\n        // keep this comment\n        1\n    }\n    ;"
+        )
+    );
+
+    let dir_cmt = "%%\n%tokentype\n    // token type comment\n    Token;\n";
+    assert!(
+        apply_edits(dir_cmt, directive_edits(dir_cmt))
+            .contains("%tokentype\n    // token type comment\n    Token;")
+    );
+
+    let semi1 = "%%\n%token num Token::Num(_); // comment; here\n";
+    assert_eq!(apply_edits(semi1, formatting(semi1)), semi1);
+    let semi2 = "%%\n%token num Token::Num(_) /* comment; here */ ;\n";
+    assert_eq!(apply_edits(semi2, formatting(semi2)), semi2);
+
+    let fixture = include_str!("../../../../rusty_lr_parser/src/parser/parser.rustylr");
+    let fixture_fmt = apply_edits(fixture, formatting(fixture));
+    assert!(fixture_fmt.contains("// | Pattern error {"));
+    assert!(super::super::grammar::parse_args(&fixture_fmt).is_ok());
+}

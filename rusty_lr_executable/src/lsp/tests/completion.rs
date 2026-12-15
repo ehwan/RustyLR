@@ -1,0 +1,359 @@
+use super::super::completion::{
+    LocationType, completions, location_type_for_offset, location_type_for_rule_line,
+};
+use super::super::grammar::parse_args;
+use super::super::position::{offset_to_position, position_to_offset};
+use lsp_types::{CompletionItem, CompletionResponse, CompletionTextEdit, Documentation, Position};
+use std::collections::BTreeSet;
+
+const MOCK_GRAMMAR: &str = r#"
+#[derive(Debug, Clone)]
+pub enum Token {
+    Num(i32),
+    Plus,
+}
+
+%%
+
+%tokentype Token;
+%start E;
+
+%token num Token::Num(_);
+%token plus Token::Plus;
+
+E(i32) : left=E plus num { $ }
+       | num { num }
+       ;
+
+Boxed(box $tokentype) : num { num };
+"#;
+
+fn labels(response: CompletionResponse) -> BTreeSet<String> {
+    match response {
+        CompletionResponse::Array(items) => items.into_iter().map(|i| i.label).collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+fn items(response: CompletionResponse) -> Vec<CompletionItem> {
+    match response {
+        CompletionResponse::Array(items) => items,
+        _ => Vec::new(),
+    }
+}
+
+fn markdown_value(item: &CompletionItem) -> &str {
+    let Some(Documentation::MarkupContent(markup)) = item.documentation.as_ref() else {
+        panic!("expected markdown documentation");
+    };
+    &markup.value
+}
+
+#[test]
+fn completes_symbols_and_directives() {
+    let pos = offset_to_position(MOCK_GRAMMAR, MOCK_GRAMMAR.find("plus num").unwrap());
+    let syms = labels(completions(MOCK_GRAMMAR, pos));
+    for expected in ["E", "num", "plus", "error"] {
+        assert!(syms.contains(expected));
+    }
+
+    let dirs = labels(completions("%%\n%", Position::new(1, 1)));
+    assert!(dirs.contains("%token") && dirs.contains("%start"));
+
+    // Unhandled directive space yields empty completions
+    let unhandled = "%%\n%token ";
+    assert!(
+        labels(completions(
+            unhandled,
+            offset_to_position(unhandled, unhandled.len())
+        ))
+        .is_empty()
+    );
+}
+
+#[test]
+fn classifies_rule_line_action_and_nonterminal_header_without_overlap() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32), Plus }
+%%
+%tokentype Token;
+%start Expr;
+%token num Token::Num(_);
+%token plus Token::Plus;
+Expr : num { 0 }
+     | plus
+     ;
+"#;
+    let args = parse_args(grammar).unwrap();
+    let rule = &args.rules[0];
+    let action_start = grammar.find("{ 0 }").unwrap();
+    let action_end = action_start + grammar[action_start..].find('}').unwrap() + 1;
+
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 0, grammar.find("Expr :").unwrap() + 5),
+        LocationType::ProductionLine
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 0, action_start - 1),
+        LocationType::ProductionLine
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 0, action_start),
+        LocationType::ReduceAction
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 0, grammar.find('0').unwrap()),
+        LocationType::ReduceAction
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 0, action_end),
+        LocationType::Outside
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 1, grammar.find('|').unwrap()),
+        LocationType::ProductionLine
+    );
+    assert_eq!(
+        location_type_for_rule_line(&args, grammar, rule, 1, grammar.rfind(';').unwrap()),
+        LocationType::Outside
+    );
+
+    let header = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr($tokentype) : num { num };\nBad(%) : num { num };\n";
+    let h_args = parse_args(header).unwrap();
+    let type_off = header.find("$tokentype").unwrap() + 1;
+    assert_eq!(
+        location_type_for_offset(&h_args, header, type_off),
+        LocationType::NonTerminalDefinition
+    );
+    let type_labels = labels(completions(header, offset_to_position(header, type_off)));
+    assert!(
+        type_labels.contains("$tokentype")
+            && type_labels.contains("$Expr")
+            && type_labels.contains("$num")
+    );
+
+    let pct_off = header.find("Bad(%").unwrap() + 5;
+    let pct_labels = labels(completions(header, offset_to_position(header, pct_off)));
+    assert!(
+        !pct_labels.contains("%token")
+            && !pct_labels.contains("%start")
+            && !pct_labels.contains("%prec")
+    );
+}
+
+#[test]
+fn completes_dollar_helpers_in_actions_vs_production_lines() {
+    let action_off = MOCK_GRAMMAR.find("$ }").unwrap() + 1;
+    let action_labels = labels(completions(
+        MOCK_GRAMMAR,
+        offset_to_position(MOCK_GRAMMAR, action_off),
+    ));
+    for expected in [
+        "$num",
+        "$plus",
+        "$1",
+        "$error",
+        "$errortype",
+        "$tokentype",
+        "$E",
+    ] {
+        assert!(action_labels.contains(expected));
+    }
+    for forbidden in ["$left", "$sep", "error"] {
+        assert!(!action_labels.contains(forbidden));
+    }
+
+    let prod = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Comma }\n%%\n%tokentype Token;\n%start List;\n%token num Token::Num(_);\n%token comma Token::Comma;\nList(Vec<i32>) : $sep(num, comma, +) { num };\n";
+    let prod_labels = labels(completions(
+        prod,
+        offset_to_position(prod, prod.find("$sep").unwrap() + 1),
+    ));
+    assert!(prod_labels.contains("$sep"));
+    assert!(
+        !prod_labels.contains("error")
+            && !prod_labels.contains("$tokentype")
+            && !prod_labels.contains("$1")
+    );
+}
+
+#[test]
+fn completes_start_and_allow_directive_targets() {
+    let start_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start ;\n%token num Token::Num(_);\nExpr : num { num };\nTerm : num { num };\n";
+    let s_labels = labels(completions(
+        start_g,
+        offset_to_position(start_g, start_g.find("%start ").unwrap() + 7),
+    ));
+    assert!(s_labels.contains("Expr") && s_labels.contains("Term"));
+    assert!(
+        !s_labels.contains("num") && !s_labels.contains("%token") && !s_labels.contains("error")
+    );
+
+    let allow_space = "%%\n%allow ";
+    let a_labels = labels(completions(
+        allow_space,
+        offset_to_position(allow_space, allow_space.len()),
+    ));
+    assert!(
+        a_labels.contains("unused_terminals")
+            && a_labels.contains("nonterm_unreachable")
+            && !a_labels.contains("%token")
+    );
+
+    let term_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow unused_terminals(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
+    let t_labels = labels(completions(
+        term_g,
+        offset_to_position(
+            term_g,
+            term_g.find("unused_terminals(").unwrap() + "unused_terminals(".len(),
+        ),
+    ));
+    assert!(
+        t_labels.contains("num")
+            && t_labels.contains("plus")
+            && !t_labels.contains("Expr")
+            && !t_labels.contains("error")
+    );
+
+    let nt_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%allow nonterm_unreachable(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { num };\nTerm : num { num };\n";
+    let nt_labels = labels(completions(
+        nt_g,
+        offset_to_position(
+            nt_g,
+            nt_g.find("nonterm_unreachable(").unwrap() + "nonterm_unreachable(".len(),
+        ),
+    ));
+    assert!(
+        nt_labels.contains("Expr")
+            && nt_labels.contains("Term")
+            && !nt_labels.contains("num")
+            && !nt_labels.contains("$")
+    );
+
+    let conf_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow shift_reduce_conflict_glr(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
+    let c_labels = labels(completions(
+        conf_g,
+        offset_to_position(
+            conf_g,
+            conf_g.find("shift_reduce_conflict_glr(").unwrap() + "shift_reduce_conflict_glr(".len(),
+        ),
+    ));
+    assert!(
+        c_labels.contains("num")
+            && c_labels.contains("plus")
+            && c_labels.contains("error")
+            && c_labels.contains("$")
+            && !c_labels.contains("Expr")
+    );
+
+    let pref_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow unused_terminals(pl\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
+    let pref_items = items(completions(
+        pref_g,
+        offset_to_position(
+            pref_g,
+            pref_g.find("unused_terminals(pl").unwrap() + "unused_terminals(pl".len(),
+        ),
+    ));
+    let plus = pref_items.iter().find(|i| i.label == "plus").unwrap();
+    let Some(CompletionTextEdit::Edit(edit)) = &plus.text_edit else {
+        panic!("expected text edit");
+    };
+    assert_eq!(
+        &pref_g[position_to_offset(pref_g, edit.range.start)
+            ..position_to_offset(pref_g, edit.range.end)],
+        "pl"
+    );
+}
+
+#[test]
+fn completion_items_include_markdown_and_action_docs() {
+    let pos = offset_to_position(MOCK_GRAMMAR, MOCK_GRAMMAR.find("plus num").unwrap());
+    let sym_items = items(completions(MOCK_GRAMMAR, pos));
+
+    let term = markdown_value(sym_items.iter().find(|i| i.label == "plus").unwrap());
+    assert!(term.contains("Rust type: `Token`") && term.contains("%token plus Token::Plus;"));
+
+    let nt = markdown_value(sym_items.iter().find(|i| i.label == "E").unwrap());
+    assert!(
+        nt.contains("Rust type: `i32`")
+            && nt.contains("E(i32)\n : E plus num")
+            && !nt.contains("left=E")
+            && !nt.contains("{ $ }")
+    );
+
+    let boxed = markdown_value(sym_items.iter().find(|i| i.label == "Boxed").unwrap());
+    assert!(
+        boxed.contains("Rust type: `Token` (boxed)") && boxed.contains("Boxed(box $tokentype)")
+    );
+
+    let subst = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%moduleprefix ::my_prefix;\n%userdata $moduleprefix::UserData;\n%location $moduleprefix::Span;\n%error $userdata;\n%tokentype $moduleprefix::Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { let _ = ; let _ = @0; 0 };\n";
+    let act_items = items(completions(
+        subst,
+        offset_to_position(subst, subst.find("let _ = ;").unwrap() + 8),
+    ));
+    for (label, detail) in [
+        ("data", "data: &mut ::my_prefix::UserData"),
+        ("lookahead", "lookahead: &::my_prefix::Token"),
+        ("shift", "shift: &mut bool"),
+        ("Err", "Result::Err(::my_prefix::UserData)"),
+    ] {
+        let item = act_items.iter().find(|i| i.label == label).unwrap();
+        assert_eq!(item.detail.as_deref(), Some(detail));
+        assert!(markdown_value(item).contains(detail));
+    }
+    let loc_items = items(completions(
+        subst,
+        offset_to_position(subst, subst.find("@0").unwrap() + 1),
+    ));
+    let at0 = loc_items.iter().find(|i| i.label == "@0").unwrap();
+    assert_eq!(at0.detail.as_deref(), Some("@0: &mut ::my_prefix::Span"));
+
+    // Mapped symbols, $1, and @1 inside reduce action
+    let mapped = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr(i32) : left=Expr plus right=Expr {  };\n";
+    let m_items = items(completions(
+        mapped,
+        offset_to_position(mapped, mapped.find("{  }").unwrap() + 2),
+    ));
+    assert_eq!(
+        m_items
+            .iter()
+            .find(|i| i.label == "left")
+            .unwrap()
+            .detail
+            .as_deref(),
+        Some("left: i32")
+    );
+    assert_eq!(
+        m_items
+            .iter()
+            .find(|i| i.label == "right")
+            .unwrap()
+            .detail
+            .as_deref(),
+        Some("right: i32")
+    );
+
+    let d_g = mapped.replacen("{  }", "{ $ }", 1);
+    let d_items = items(completions(
+        &d_g,
+        offset_to_position(&d_g, d_g.find("{ $").unwrap() + 3),
+    ));
+    assert_eq!(
+        d_items
+            .iter()
+            .find(|i| i.label == "$1")
+            .unwrap()
+            .detail
+            .as_deref(),
+        Some("$1: i32")
+    );
+
+    let l_g = mapped.replacen("{  }", "{ @ }", 1);
+    let l_items = items(completions(
+        &l_g,
+        offset_to_position(&l_g, l_g.find("{ @").unwrap() + 3),
+    ));
+    assert!(
+        markdown_value(l_items.iter().find(|i| i.label == "@1").unwrap()).contains("^^^^^^^^^")
+    );
+}

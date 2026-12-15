@@ -1,0 +1,326 @@
+use super::super::hover::hover;
+use super::super::position::{offset_to_position, range_to_lsp_range};
+use lsp_types::HoverContents;
+
+const MOCK_GRAMMAR: &str = r#"
+#[derive(Debug, Clone)]
+pub enum Token {
+    Num(i32),
+    Plus,
+    Comma,
+}
+
+%%
+
+%tokentype Token;
+%start List;
+
+%token num Token::Num(_);
+%token plus Token::Plus;
+%token comma Token::Comma;
+
+E(i32) : value=num { 0 };
+List(Vec<i32>) : $sep(E, comma, +) { E };
+"#;
+
+fn hover_markup(content: &str, offset: usize) -> String {
+    let h = hover(content, offset_to_position(content, offset)).expect("expected hover");
+    let HoverContents::Markup(m) = h.contents else {
+        panic!("expected markup hover");
+    };
+    m.value
+}
+
+#[test]
+fn hovers_keywords_and_symbol_definitions() {
+    let kw = hover_markup(MOCK_GRAMMAR, MOCK_GRAMMAR.find("%token num").unwrap() + 1);
+    assert!(kw.contains("Defines a terminal symbol"));
+
+    let tok = hover_markup(
+        MOCK_GRAMMAR,
+        MOCK_GRAMMAR.find("%token num").unwrap() + "%token ".len(),
+    );
+    assert!(tok.contains("**Terminal `num`**"));
+    assert!(tok.contains("Defined by `%token`"));
+    assert!(tok.contains("```rustylr\n%token num Token::Num(_);\n```"));
+
+    let start = hover_markup(
+        MOCK_GRAMMAR,
+        MOCK_GRAMMAR.find("%start List").unwrap() + "%start ".len(),
+    );
+    assert!(start.contains("**Start symbol `List`**"));
+    assert!(start.contains("```rustylr\n%start List;\n```"));
+    assert!(start.contains("List(Vec<i32>)"));
+
+    let nt = hover_markup(MOCK_GRAMMAR, MOCK_GRAMMAR.find("List(Vec<i32>)").unwrap());
+    assert!(nt.contains("**Non-terminal `List`**"));
+    assert!(nt.contains("Defined by production rule"));
+    assert!(nt.contains("Final type: `Vec"));
+}
+
+#[test]
+fn hovers_directive_operands_plain_and_multiline() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32) }
+struct ParserState;
+struct Span;
+%%
+%userdata ParserState;
+%location Span;
+%tokentype Token;
+%start Expr;
+%token num Token::Num(_);
+Expr : num { num };
+"#;
+    let ud = hover_markup(
+        grammar,
+        grammar.find("%userdata ParserState").unwrap() + "%userdata ".len(),
+    );
+    assert!(ud.contains("Sets the mutable user-data type"));
+    assert!(ud.contains("data.seen_numbers += 1"));
+
+    let loc = hover_markup(
+        grammar,
+        grammar.find("%location Span").unwrap() + "%location ".len(),
+    );
+    assert!(loc.contains("Sets the source-location type"));
+    assert!(loc.contains("report_span(@left, @right)"));
+
+    let tt = hover_markup(
+        grammar,
+        grammar.find("%tokentype Token").unwrap() + "%tokentype ".len(),
+    );
+    assert!(tt.contains("Sets the Rust type used as the parser's input terminal token type"));
+
+    let multiline =
+        "%tokentype\n    Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { num };\n";
+    let full = format!("#[derive(Debug, Clone)]\npub enum Token {{ Num(i32) }}\n%%\n{multiline}");
+    let ml = hover_markup(&full, full.find("Token;").unwrap());
+    assert!(ml.contains("Sets the Rust type used as the parser's input terminal token type"));
+}
+
+#[test]
+fn hovers_patterns_identifier_sep_inner_and_lazy() {
+    let e_line = MOCK_GRAMMAR.find("E(i32) : value=num").unwrap();
+    let id_offset = MOCK_GRAMMAR[e_line..].find("num").unwrap() + e_line;
+    let id_m = hover_markup(MOCK_GRAMMAR, id_offset);
+    assert!(id_m.contains("Final type: `Token`"));
+    assert!(id_m.contains("**Terminal `num`**"));
+    assert!(!id_m.contains("Pattern `num`"));
+
+    for offset in [
+        MOCK_GRAMMAR.find("$sep").unwrap() + 1,
+        MOCK_GRAMMAR[MOCK_GRAMMAR.find("$sep").unwrap()..]
+            .find("comma")
+            .unwrap()
+            + MOCK_GRAMMAR.find("$sep").unwrap()
+            + 1,
+    ] {
+        let m = hover_markup(MOCK_GRAMMAR, offset);
+        assert!(m.contains("Pattern `$sep(E, comma, +)`"));
+        assert!(m.contains("Final type: `Vec<i32>`"));
+        assert!(m.contains("**Non-terminal `E`**"));
+        assert!(m.contains("**Terminal `comma`**"));
+        assert!(m.contains("Pattern helper for separated repetition"));
+        assert_eq!(m.matches("**Non-terminal `E`**").count(), 1);
+    }
+
+    let lazy_grammar =
+        "%%\n%glr;\n%tokentype char;\n%start S;\nS : 'a'*? 'b'+? 'c'?? $sep('d', ',', +?) ;\n";
+    for (snippet, expected) in [
+        ("'a'*?", "`A*?`"),
+        ("'b'+?", "`A+?`"),
+        ("'c'??", "`A??`"),
+        ("$sep('d', ',', +?)", "lazy / reduce-first"),
+    ] {
+        let offset = lazy_grammar.find(snippet).unwrap() + snippet.len() - 1;
+        assert!(hover_markup(lazy_grammar, offset).contains(expected));
+    }
+}
+
+#[test]
+fn hovers_reduce_action_builtins_and_outside_action_guard() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32) }
+%%
+%glr;
+%error MyError;
+%location Span;
+%userdata MyCoolData;
+%tokentype Token;
+%start Expr;
+%token num Token::Num(_);
+Expr : num {
+    *data += 1;
+    *shift = false;
+    let _ = lookahead.to_term();
+    let _ = (@1, @0, @$);
+    let _ = $errortype;
+    Err(MyError)?;
+    0
+};
+"#;
+    let outside = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\nconst data: i32 = 0;\n%%\n%error MyError;\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num %prec num { let _ = $errortype; let _ = $sep; 0 };\n";
+    assert!(
+        hover(
+            outside,
+            offset_to_position(outside, outside.find("data:").unwrap())
+        )
+        .is_none()
+    );
+    assert!(
+        hover(
+            outside,
+            offset_to_position(outside, outside.find("$sep").unwrap())
+        )
+        .is_none()
+    );
+    assert!(
+        hover_markup(outside, outside.find("%prec").unwrap()).contains("Overrides the precedence")
+    );
+    assert!(
+        hover_markup(outside, outside.find("$errortype").unwrap())
+            .contains("alias for the configured reduce-action error type")
+    );
+
+    let data_m = hover_markup(grammar, grammar.find("*data").unwrap() + 1);
+    assert!(data_m.contains("data: &mut MyCoolData") && data_m.contains("%userdata MyCoolData;"));
+
+    let shift_m = hover_markup(grammar, grammar.find("shift").unwrap());
+    assert!(
+        shift_m.contains("shift: &mut bool")
+            && shift_m.contains("GLR reduce-action control binding")
+    );
+
+    let la_m = hover_markup(grammar, grammar.find("lookahead").unwrap());
+    assert!(la_m.contains("lookahead: &Token") && la_m.contains("%tokentype Token;"));
+
+    let err_m = hover_markup(grammar, grammar.find("Err(").unwrap());
+    assert!(err_m.contains("Result::Err(MyError)") && err_m.contains("%error MyError;"));
+
+    let s1 = hover_markup(grammar, grammar.find("@1").unwrap());
+    assert!(
+        s1.contains("@1: Span") && s1.contains("Expr : num"),
+        "s1={s1:?}"
+    );
+    assert!(hover_markup(grammar, grammar.find("@0").unwrap()).contains("@0: &mut Span"));
+    assert!(hover_markup(grammar, grammar.find("@$").unwrap()).contains("@$: &mut Span"));
+
+    // Default error type without and with %moduleprefix
+    let def_err = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { Err(Default::default())?; 0 };\n";
+    let def_m = hover_markup(def_err, def_err.find("Err(").unwrap());
+    assert!(
+        def_m.contains("Result::Err(::rusty_lr::DefaultReduceActionError)")
+            && !def_m.contains("moduleprefix")
+    );
+
+    let pref_err = def_err.replace("%tokentype", "%moduleprefix ::my_prefix;\n%tokentype");
+    let pref_m = hover_markup(&pref_err, pref_err.find("Err(").unwrap());
+    assert!(
+        pref_m.contains("Result::Err(::my_prefix::DefaultReduceActionError)")
+            && !pref_m.contains("moduleprefix")
+    );
+}
+
+#[test]
+fn hovers_substituted_types_mapped_symbols_and_dollar_names() {
+    let subst = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32) }
+%%
+%moduleprefix ::my_prefix;
+%userdata $moduleprefix::UserData;
+%location $moduleprefix::Span;
+%error $userdata;
+%tokentype $moduleprefix::Token;
+%start Expr;
+%token num Token::Num(_);
+Expr : num { let _ = data; let _ = @$; let _ = lookahead; Err(Default::default())?; 0 };
+"#;
+    let dm = hover_markup(
+        subst,
+        subst.find("let _ = data").unwrap() + "let _ = ".len(),
+    );
+    assert!(dm.contains("data: &mut ::my_prefix::UserData") && !dm.contains("$moduleprefix"));
+    let lm = hover_markup(subst, subst.find("@$").unwrap());
+    assert!(lm.contains("@$: &mut ::my_prefix::Span") && !lm.contains("$location"));
+    let lam = hover_markup(subst, subst.find("lookahead").unwrap());
+    assert!(lam.contains("lookahead: &::my_prefix::Token") && !lam.contains("$moduleprefix"));
+    let em = hover_markup(subst, subst.find("Err(").unwrap());
+    assert!(em.contains("Result::Err(::my_prefix::UserData)") && !em.contains("$userdata"));
+
+    let mapped = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32), Plus }
+%%
+%tokentype Token;
+%start Expr;
+%token num Token::Num(_);
+%token plus Token::Plus;
+Expr(i32) : left=Expr plus right=Expr { let _ = $1; let _ = @2; let $num = left; left + right };
+"#;
+    let lm2 = hover_markup(mapped, mapped.find("left + right").unwrap());
+    assert!(
+        lm2.contains("left: i32")
+            && lm2.contains("Semantic value bound")
+            && lm2.contains("Expr : left=Expr plus right=Expr")
+    );
+    let rm2 = hover_markup(mapped, mapped.find("+ right").unwrap() + 2);
+    assert!(rm2.contains("right: i32"));
+    assert!(hover_markup(mapped, mapped.find("$1").unwrap()).contains("$1: i32"));
+    assert!(hover_markup(mapped, mapped.find("@2").unwrap()).contains("@2:"));
+
+    let dnum = hover_markup(mapped, mapped.find("$num").unwrap());
+    assert!(dnum.contains("$num") && dnum.contains("Token::Num(_)") && dnum.contains("substitut"));
+}
+
+#[test]
+fn hovers_precedence_symbol_and_reduce_action_braces() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token { Num(i32), Plus }
+%%
+%userdata MyCoolData;
+%tokentype Token;
+%start Expr;
+%left plus minus;
+%token num Token::Num(_);
+%token plus Token::Plus;
+Expr : Expr plus Expr
+     | num %prec minus { 0 }
+     | num plus num {{ 0 }}
+     ;
+"#;
+    let pm = hover_markup(grammar, grammar.find("minus").unwrap());
+    assert!(
+        pm.contains("Precedence Symbol `minus`")
+            && pm.contains("```rustylr\n%left plus minus;\n```")
+    );
+
+    let s_start = grammar.find("{ 0 }").unwrap();
+    let s_end = s_start + 4;
+    let d_start = grammar.find("{{ 0 }}").unwrap();
+    let d_end = grammar.find("}}").unwrap();
+
+    for (cursor, expected_range) in [
+        (s_start, s_start..s_start + 1),
+        (s_end, s_end..s_end + 1),
+        (d_start, d_start..d_start + 2),
+        (d_start + 1, d_start..d_start + 2),
+        (d_end, d_end..d_end + 2),
+    ] {
+        let h = hover(grammar, offset_to_position(grammar, cursor)).unwrap();
+        let HoverContents::Markup(m) = h.contents else {
+            panic!("expected markup hover");
+        };
+        assert!(
+            m.value.contains("### Reduce Action") && m.value.contains("#reduceaction-optional")
+        );
+        assert_eq!(
+            h.range.unwrap(),
+            range_to_lsp_range(grammar, expected_range)
+        );
+    }
+}

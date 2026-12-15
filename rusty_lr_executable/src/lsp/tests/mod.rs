@@ -1,0 +1,289 @@
+use super::code_action::code_actions;
+use super::completion_trigger_characters;
+use super::goto_definition::find_definition;
+use super::inlay_hint::inlay_hints;
+use super::position::{offset_to_position, position_to_offset, range_to_lsp_range};
+use super::references::find_references;
+use super::semantic_tokens::semantic_tokens;
+use lsp_types::{
+    CodeActionOrCommand, Diagnostic, DiagnosticSeverity, InlayHintLabel, InlayHintTooltip,
+    Position, Range,
+};
+use serde_json::json;
+
+mod completion;
+mod hover;
+mod navigation_and_format;
+
+#[test]
+fn position_utf8_utf16_roundtrip_and_completion_triggers() {
+    let content = "hello\nworld\n안녕 하세요\n😀 hello";
+    for (offset, expected_line, expected_char) in [
+        (0, 0, 0),
+        (6, 1, 0),
+        (12, 2, 0),
+        (15, 2, 1),
+        (29, 3, 0),
+        (33, 3, 2),
+    ] {
+        let pos = offset_to_position(content, offset);
+        assert_eq!((pos.line, pos.character), (expected_line, expected_char));
+        assert_eq!(position_to_offset(content, pos), offset);
+    }
+
+    let triggers = completion_trigger_characters();
+    assert!(triggers.contains(&" ".to_string()));
+    assert!(triggers.contains(&"(".to_string()));
+}
+
+#[test]
+fn semantic_tokens_cover_directives_symbols_bindings_and_vars() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token {
+    Num(i32),
+    Plus,
+    Comma,
+}
+
+%%
+
+%tokentype Token;
+%start List;
+
+%left plus minus;
+
+%token num Token::Num(_);
+%token plus Token::Plus;
+%token comma Token::Comma;
+
+E(i32) : left=E plus num { $1 + $3 }
+       | error { *data += 1; 0 }
+       | num %prec minus { 0 }
+       ;
+List(Vec<i32>) : $sep(E, comma, +) { E };
+"#;
+    let res = semantic_tokens(grammar).expect("Failed to parse semantic tokens");
+    assert!(!res.data.is_empty());
+
+    let mut decoded = Vec::new();
+    let (mut line, mut ch) = (0, 0);
+    for tok in &res.data {
+        line += tok.delta_line;
+        ch = if tok.delta_line == 0 {
+            ch + tok.delta_start
+        } else {
+            tok.delta_start
+        };
+        let start = position_to_offset(grammar, Position::new(line, ch));
+        decoded.push((
+            grammar[start..start + tok.length as usize].to_string(),
+            tok.token_type,
+        ));
+    }
+
+    for kw in ["%tokentype", "%start", "%token", "%left", "%prec"] {
+        assert!(decoded.contains(&(kw.to_string(), 2)));
+    }
+    for term in ["num", "plus", "comma", "minus", "error"] {
+        assert!(decoded.contains(&(term.to_string(), 0)));
+    }
+    for nt in ["E", "List"] {
+        assert!(decoded.contains(&(nt.to_string(), 1)));
+    }
+    for binding in ["left", "data"] {
+        assert!(decoded.contains(&(binding.to_string(), 3)));
+    }
+    for var in ["$1", "$3", "$sep"] {
+        assert!(decoded.contains(&(var.to_string(), 4)));
+    }
+}
+
+#[test]
+fn code_actions_create_and_deduplicate_allow_quick_fixes() {
+    let uri: lsp_types::Uri = "file:///test.rustylr".parse().unwrap();
+    let make_diag = |allow: &str| Diagnostic {
+        range: Range::default(),
+        severity: Some(DiagnosticSeverity::WARNING),
+        code: None,
+        code_description: None,
+        source: Some("rusty_lr".to_string()),
+        message: "unused".to_string(),
+        related_information: None,
+        tags: None,
+        data: Some(json!({ "rustylr_allow": allow })),
+    };
+
+    let actions = code_actions(
+        "mod x {}\n%%\n%start E;\n",
+        uri.clone(),
+        vec![make_diag("%allow unused_terminals(num);")],
+    );
+    assert_eq!(actions.len(), 1);
+    let CodeActionOrCommand::CodeAction(action) = &actions[0] else {
+        panic!("expected code action");
+    };
+    assert_eq!(action.title, "Insert `%allow unused_terminals(num);`");
+    let text_edit = action
+        .edit
+        .as_ref()
+        .unwrap()
+        .changes
+        .as_ref()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .first()
+        .unwrap();
+    assert_eq!(text_edit.range.start, Position::new(2, 0));
+    assert_eq!(text_edit.new_text, "%allow unused_terminals(num);\n");
+
+    let dup_diag = make_diag("%allow nonterm_unreachable(E);");
+    assert_eq!(
+        code_actions("%%\n%start E;\n", uri, vec![dup_diag.clone(), dup_diag]).len(),
+        1
+    );
+}
+
+#[test]
+fn inlay_hints_cover_top_level_patterns_and_reduce_action_tooltips() {
+    let grammar = r#"
+#[derive(Debug, Clone)]
+pub enum Token {
+    Num(i32),
+    Plus,
+    Comma,
+}
+
+%%
+
+%tokentype Token;
+%start List;
+
+%token num Token::Num(_);
+%token plus Token::Plus;
+%token comma Token::Comma;
+
+E(i32) : left=E plus num { 0 }
+       | num { 0 }
+       ;
+List(Vec<i32>) : $sep(E, comma, +) { E };
+"#;
+    let hints = inlay_hints(
+        grammar,
+        Range::new(Position::new(0, 0), Position::new(100, 0)),
+    );
+    let labels: Vec<_> = hints
+        .iter()
+        .map(|h| match &h.label {
+            InlayHintLabel::String(s) => s.as_str(),
+            InlayHintLabel::LabelParts(_) => "",
+        })
+        .collect();
+    assert!(labels.contains(&": i32"));
+    assert!(labels.contains(&": Token"));
+    assert!(labels.contains(&": Vec<i32>"));
+
+    let reduce_hints: Vec<_> = hints
+        .iter()
+        .filter(|h| matches!(&h.label, InlayHintLabel::String(l) if l == "ReduceAction"))
+        .collect();
+    assert!(!reduce_hints.is_empty());
+    for h in reduce_hints {
+        let Some(InlayHintTooltip::MarkupContent(markup)) = &h.tooltip else {
+            panic!("expected MarkupContent tooltip");
+        };
+        assert!(
+            markup
+                .value
+                .contains("A block of Rust code executed when this production rule is reduced")
+        );
+        assert!(markup.value.contains("#reduceaction-optional"));
+    }
+
+    // Nested $sep children must not receive separate inlay hints.
+    let sep_start = grammar.find("List(Vec<i32>)").unwrap();
+    let sep_end = grammar[sep_start..].find(';').unwrap() + sep_start;
+    let sep_hints = inlay_hints(
+        grammar,
+        Range::new(
+            offset_to_position(grammar, sep_start),
+            offset_to_position(grammar, sep_end),
+        ),
+    );
+    let sep_labels: Vec<_> = sep_hints
+        .iter()
+        .map(|h| match &h.label {
+            InlayHintLabel::String(s) => s.as_str(),
+            InlayHintLabel::LabelParts(_) => "",
+        })
+        .collect();
+    assert_eq!(sep_labels, vec![": Vec<i32>", "ReduceAction"]);
+}
+
+#[test]
+fn grammar_navigation_covers_nested_patterns_and_respects_scope() {
+    let content = r#"
+%%
+%tokentype char;
+%start E;
+%token a 'a';
+%token z 'z';
+%left a;
+E : (a+ | a* | a? | a!) $sep(a, z, +) [a-z] [a z]-z %prec a;
+"#;
+    for name in ["a", "z"] {
+        let decl = content.find(&format!("%token {name}")).unwrap() + 7;
+        let expected = range_to_lsp_range(content, decl..decl + name.len());
+        let offsets: Vec<_> = content
+            .match_indices(name)
+            .filter(|(offset, _)| {
+                let prev = content[..*offset].chars().next_back();
+                let next = content[*offset + name.len()..].chars().next();
+                !prev.is_some_and(|c| c.is_alphanumeric() || c == '\'')
+                    && !next.is_some_and(|c| c.is_alphanumeric() || c == '\'')
+            })
+            .map(|(offset, _)| offset)
+            .collect();
+        let expected_refs: Vec<_> = offsets
+            .iter()
+            .map(|&o| range_to_lsp_range(content, o..o + name.len()))
+            .collect();
+        for offset in offsets {
+            let pos = offset_to_position(content, offset);
+            assert_eq!(find_definition(content, pos), Some(expected));
+            let mut actual = find_references(content, pos).unwrap();
+            actual.sort_by_key(|r| (r.start.line, r.start.character));
+            assert_eq!(actual, expected_refs);
+        }
+    }
+
+    let scoped = "\n%%\n%tokentype char;\n%start E;\n%token a 'a';\n%allow a;\nE : a=a { a };\n";
+    let decl = scoped.find("%token a").unwrap() + 7;
+    let expected = range_to_lsp_range(scoped, decl..decl + 1);
+    for offset in [
+        scoped.find("%allow a").unwrap() + 7,
+        scoped.find("a=a").unwrap(),
+    ] {
+        let pos = offset_to_position(scoped, offset);
+        assert_eq!(find_definition(scoped, pos), Some(expected));
+        assert_eq!(find_references(scoped, pos), None);
+    }
+    let usage = scoped.find("a=a").unwrap() + 2;
+    assert_eq!(
+        find_references(scoped, offset_to_position(scoped, usage)),
+        Some(vec![expected, range_to_lsp_range(scoped, usage..usage + 1)])
+    );
+    for offset in [usage + 1, scoped.find("{ a }").unwrap() + 2] {
+        let pos = offset_to_position(scoped, offset);
+        assert_eq!(find_definition(scoped, pos), None);
+        assert_eq!(find_references(scoped, pos), None);
+    }
+
+    for invalid in ["", "%% E : (", "%% %start E; E : missing;"] {
+        let pos = offset_to_position(invalid, invalid.find("missing").unwrap_or(0));
+        assert_eq!(find_definition(invalid, pos), None);
+        assert_eq!(find_references(invalid, pos), None);
+    }
+}

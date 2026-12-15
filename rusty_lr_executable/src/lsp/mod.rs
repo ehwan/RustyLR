@@ -404,7 +404,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     Ok(())
 }
 
-fn completion_trigger_characters() -> Vec<String> {
+pub(super) fn completion_trigger_characters() -> Vec<String> {
     "%@$_( abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         .chars()
         .map(|ch| ch.to_string())
@@ -412,16 +412,7 @@ fn completion_trigger_characters() -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn completion_triggers_include_directive_operand_space() {
-        let triggers = completion_trigger_characters();
-        assert!(triggers.contains(&" ".to_string()));
-        assert!(triggers.contains(&"(".to_string()));
-    }
-}
+mod tests;
 
 fn publish_diagnostics(connection: &Connection, uri: Uri, content: &str) {
     let diags = match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics(content)) {

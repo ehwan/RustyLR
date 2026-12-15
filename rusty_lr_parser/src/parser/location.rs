@@ -202,106 +202,46 @@ mod tests {
     use rusty_lr_core::Location as CoreLocation;
 
     #[test]
-    fn test_location_default() {
-        let loc = Location::default();
-        assert!(matches!(loc, Location::CallSite));
+    fn location_construction_and_merge() {
+        assert!(matches!(Location::default(), Location::CallSite));
+        assert!(matches!(
+            Location::Range(1, 3).merge(&Location::Range(2, 5)),
+            Location::Range(1, 5)
+        ));
+        assert!(matches!(
+            Location::Range(1, 3).merge(&Location::CallSite),
+            Location::CallSite
+        ));
+
+        let empty: Vec<Location> = vec![];
+        assert!(matches!(Location::new(empty.iter(), 0), Location::CallSite));
+        assert!(matches!(
+            Location::new([Location::Range(2, 4)].iter(), 0),
+            Location::Range(4, 4)
+        ));
+        assert!(matches!(
+            Location::new([Location::Range(1, 3)].iter(), 1),
+            Location::Range(1, 3)
+        ));
+        assert!(matches!(
+            Location::new([Location::Range(4, 6), Location::Range(1, 3)].iter(), 2),
+            Location::Range(1, 6)
+        ));
     }
 
     #[test]
-    fn test_location_merge() {
-        let loc1 = Location::Range(1, 3);
-        let loc2 = Location::Range(2, 5);
-        let merged = loc1.merge(&loc2);
-        if let Location::Range(start, end) = merged {
-            assert_eq!(start, 1);
-            assert_eq!(end, 5);
-        } else {
-            panic!("Expected Location::Range");
-        }
-
-        let loc3 = Location::Range(1, 3);
-        let loc4 = Location::CallSite;
-        let merged_gen = loc3.merge(&loc4);
-        assert!(matches!(merged_gen, Location::CallSite));
-    }
-
-    #[test]
-    fn test_location_new_empty_stack() {
-        let stack: Vec<Location> = vec![];
-        let loc = Location::new(stack.iter(), 0);
-        assert!(matches!(loc, Location::CallSite));
-    }
-
-    #[test]
-    fn test_location_new_zero_len() {
-        let stack = vec![Location::Range(2, 4)];
-        let loc = Location::new(stack.iter(), 0);
-        if let Location::Range(start, end) = loc {
-            assert_eq!(start, 4);
-            assert_eq!(end, 4);
-        } else {
-            panic!("Expected Location::Range");
-        }
-    }
-
-    #[test]
-    fn test_location_new_with_len() {
-        let stack = vec![Location::Range(4, 6), Location::Range(1, 3)];
-        let loc = Location::new(stack.iter(), 2);
-        if let Location::Range(start, end) = loc {
-            assert_eq!(start, 1);
-            assert_eq!(end, 6);
-        } else {
-            panic!("Expected Location::Range");
-        }
-    }
-
-    #[test]
-    fn test_location_new_single_item() {
-        let stack = vec![Location::Range(1, 3)];
-        let loc = Location::new(stack.iter(), 1);
-        if let Location::Range(start, end) = loc {
-            assert_eq!(start, 1);
-            assert_eq!(end, 3);
-        } else {
-            panic!("Expected Location::Range");
-        }
-    }
-
-    #[test]
-    fn test_span_manager() {
+    fn span_manager_lookup() {
         let mut manager = SpanManager::new();
-        let span1 = Span::call_site();
-        let span2 = Span::call_site();
-
-        let idx1 = manager.add_span(span1);
-        let idx2 = manager.add_span(span2);
-
-        assert_eq!(idx1, 0);
-        assert_eq!(idx2, 1);
+        assert_eq!(manager.add_span(Span::call_site()), 0);
+        assert_eq!(manager.add_span(Span::call_site()), 1);
 
         let loc = Location::Range(0, 2);
-        let spans = manager.get_spans_in_location(&loc);
-        assert_eq!(spans.len(), 2);
-
-        let single_span = manager.get_span_in_location(&loc);
+        assert_eq!(manager.get_spans_in_location(&loc).len(), 2);
         assert_eq!(
-            manager.spans.first().unwrap().byte_range(),
-            single_span.byte_range()
+            manager.spans[0].byte_range(),
+            manager.get_span_in_location(&loc).byte_range()
         );
-
-        let empty_loc = Location::CallSite;
-        assert!(manager.get_spans_in_location(&empty_loc).len() == 1);
-    }
-
-    #[test]
-    fn test_span_manager_byterange() {
-        let mut manager = SpanManager::new();
-        let span = Span::call_site();
-        manager.add_span(span);
-
-        let loc = Location::Range(0, 1);
-        let byte_range = manager.get_byterange(&loc);
-        assert!(byte_range.is_some());
+        assert_eq!(manager.get_spans_in_location(&Location::CallSite).len(), 1);
+        assert!(manager.get_byterange(&Location::Range(0, 1)).is_some());
     }
 }

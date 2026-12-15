@@ -1,0 +1,1016 @@
+use super::*;
+use crate::error::{Info, ParseError};
+use crate::nonterminal_info::ReduceAction;
+use crate::parser::args::TableLayout;
+use crate::terminal_info::TerminalName;
+use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::parser::nonterminal::NonTerminalType;
+use rusty_lr_core::parser::state::IntermediateState;
+use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
+
+#[test]
+fn shift_reduce_order_and_codegen_validity() {
+    use rusty_lr_core::production::ShiftReduceOrder;
+
+    let g_simple = build_grammar_only(quote! {
+        %tokentype Token; %start Expr; %token a Token::A(_);
+        Expr(i32) : a { 1 };
+    });
+    let code = g_simple.emit_compiletime();
+    assert!(syn::parse2::<syn::File>(code.clone()).is_ok());
+    assert!(code.to_string().contains("Empty"));
+
+    let mut grammar = build_grammar_only(quote! {
+        %glr; %tokentype char; %start S;
+        S : Rep 'a' | Unit;
+        Rep : 'a' | 'a' Rep;
+        Unit : 'b';
+    });
+    let rep_idx = grammar.nonterminals_index["Rep"];
+    grammar.nonterminals[rep_idx].rules[0].shift_reduce_order = Some(ShiftReduceOrder::ShiftFirst);
+    let unit_idx = grammar.nonterminals_index["Unit"];
+    grammar.nonterminals[unit_idx].rules[0].shift_reduce_order =
+        Some(ShiftReduceOrder::ReduceFirst);
+    grammar.optimize(10);
+    assert!(grammar.nonterminals_index.contains_key("Unit"));
+    grammar.builder = grammar.create_builder().unwrap();
+    let _ = grammar.build_grammar();
+
+    let a_term = grammar.terminals_index[&TerminalName::CharRange('a', 'a')];
+    let a_class = grammar.terminal_class_id[a_term];
+    let a_sym = TerminalSymbol::Terminal(a_class);
+    assert!(
+        grammar
+            .states
+            .iter()
+            .any(|s| s.shift_first_terms.binary_search(&a_sym).is_ok())
+    );
+    let emitted = grammar.emit_compiletime().to_string();
+    let packed = ((a_class as u32) | (1u32 << 31)).to_string();
+    assert!(emitted.contains(&packed) && emitted.contains("shift_first_terms"));
+}
+
+#[test]
+fn identity_unit_reduce_emission_and_bypass() {
+    let build_no_opt_pass = |input: proc_macro2::TokenStream| {
+        let mut grammar = build_grammar_only(input);
+        grammar.builder = grammar.create_builder().unwrap();
+        let _ = grammar.build_grammar();
+        grammar
+    };
+
+    // Issue #90: Statement -> LetStatement keeps its reduce function
+    let g_keep = build_no_opt_pass(quote! {
+        %tokentype Token; %glr; %start Program;
+        %token LET Token::Let; %token IDENT Token::Ident(_); %token SEMI Token::Semi;
+        Program(Vec<Statement>) : statements=Statement* { statements };
+        Statement(Statement) : SEMI! { Statement::Empty } | statement=LetStatement { statement };
+        LetStatement(LetStatement) : LET! name=IDENT SEMI! {
+            let Token::Ident(name) = name else { unreachable!() };
+            Statement::Let(name)
+        };
+    });
+    let code_keep = g_keep.emit_compiletime().to_string();
+    assert!(code_keep.contains("fn reduce_Statement_1"));
+    assert!(code_keep.contains("2usize => Self :: reduce_Statement_1"));
+
+    // Matching type can be bypassed unless %nooptim;
+    let g_bypass = build_no_opt_pass(quote! {
+        %tokentype Token; %glr; %start Program; %token ITEM Token::Item(_);
+        Program(Node) : item=Item { item };
+        Item(Node) : ITEM { Node };
+    });
+    let code_bypass = g_bypass.emit_compiletime().to_string();
+    assert!(!code_bypass.contains("fn reduce_Program_0"));
+
+    let g_noopt = build_full(quote! {
+        %nooptim; %tokentype Token; %glr; %start Program; %token ITEM Token::Item(_);
+        Program(Node) : item=Item { item };
+        Item(Node) : ITEM { Node };
+    });
+    assert!(!g_noopt.optimize);
+    let code_noopt = g_noopt.emit_compiletime().to_string();
+    assert!(code_noopt.contains("fn reduce_Program_0"));
+    assert!(code_noopt.contains("0usize => Self :: reduce_Program_0"));
+}
+
+#[test]
+fn glr_epsilon_self_loop_expansion_and_errors() {
+    let mut g = build_grammar_only(quote! {
+        %nooptim; %glr; %tokentype char; %start Expr;
+        Expr(Ast) : 't' { Ast::True } | '!'? left=Expr '&' right=Expr { Ast::And(Box::new(left), Box::new(right)) };
+    });
+    g.builder = g.create_builder().unwrap();
+    let exp = g
+        .infos
+        .iter()
+        .find_map(|i| match i {
+            Info::GlrOptionalExpanded { before, after, .. } => Some((before, after)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(exp.0, "Expr -> '!'? Expr '&' Expr");
+    assert_eq!(
+        exp.1,
+        &vec![
+            "Expr -> Expr '&' Expr".to_string(),
+            "Expr -> '!' Expr '&' Expr".to_string()
+        ]
+    );
+    let _ = g.build_grammar();
+    for (s_idx, state) in g.states.iter().enumerate() {
+        for (_, rules) in &state.reduce_map {
+            for &r in rules {
+                let Some((nt_idx, l_idx)) = g.rule_id_to_indices(r) else {
+                    continue;
+                };
+                let nt = &g.nonterminals[nt_idx];
+                if nt.nonterm_type == Some(NonTerminalType::Optional)
+                    && nt.rules[l_idx].tokens.is_empty()
+                {
+                    assert!(
+                        !state
+                            .shift_goto_map_nonterm
+                            .iter()
+                            .any(|(n, t)| *n == nt_idx && t.state == s_idx)
+                    );
+                }
+            }
+        }
+    }
+
+    let mut used_opt = build_grammar_only(quote! {
+        %glr; %tokentype char; %start Expr;
+        Expr(Ast) : 't' { Ast::True } | opt='!'? left=Expr '&' right=Expr { let _ = opt; Ast::And(Box::new(left), Box::new(right)) };
+    });
+    used_opt.optimize(25);
+    assert!(matches!(
+        used_opt.create_builder(),
+        Err(ParseError::GlrNullableReduceCycle { ref nullable_rule, ref reason, ref help, .. })
+        if nullable_rule == "'!'? ->" && reason.contains("`opt`") && help.contains("Rewrite")
+    ));
+
+    let mut star = build_grammar_only(quote! {
+        %glr; %tokentype char; %start Expr;
+        Expr(Ast) : 't' { Ast::True } | '!'* left=Expr '&' right=Expr { Ast::And(Box::new(left), Box::new(right)) };
+    });
+    star.optimize(25);
+    assert!(matches!(
+        star.create_builder(),
+        Err(ParseError::GlrNullableReduceCycle { ref reason, ref help, .. })
+        if reason.contains("zero-or-more repetition helper") && help.contains("non-empty list helper")
+    ));
+}
+
+#[test]
+fn linear_shift_chain_topologies_and_nooptim() {
+    let make_linear = |term: usize, target: usize, push: bool| IntermediateState {
+        shift_goto_map_term: vec![(
+            TerminalSymbol::Terminal(term),
+            IntermediateShift::new(target, push),
+        )],
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+    let states = vec![
+        IntermediateState {
+            shift_goto_map_term: vec![(
+                TerminalSymbol::VirtualStart(0),
+                IntermediateShift::new(1, false),
+            )],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        IntermediateState {
+            shift_goto_map_term: vec![
+                (
+                    TerminalSymbol::Terminal(0),
+                    IntermediateShift::new(2, false),
+                ),
+                (
+                    TerminalSymbol::Terminal(9),
+                    IntermediateShift::new(4, false),
+                ),
+            ],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        make_linear(1, 3, true),
+        make_linear(2, 4, false),
+        make_linear(3, 5, false),
+        make_linear(4, 6, true),
+        IntermediateState {
+            shift_goto_map_term: vec![],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        },
+        make_linear(5, 8, false),
+        make_linear(6, 7, true),
+    ];
+    let compressed = Grammar::compress_linear_shift_chains(states);
+    assert_eq!(compressed.len(), 6);
+    assert!(compressed[0].chain.is_none() && compressed[1].chain.is_none());
+    let ca = compressed[2].chain.as_ref().unwrap();
+    assert_eq!(
+        ca.steps,
+        vec![
+            (TerminalSymbol::Terminal(1), true),
+            (TerminalSymbol::Terminal(2), false)
+        ]
+    );
+    assert_eq!(ca.target, 3);
+    assert!(compressed[2].shift_goto_map_term.is_empty());
+    let cb = compressed[3].chain.as_ref().unwrap();
+    assert_eq!(
+        cb.steps,
+        vec![
+            (TerminalSymbol::Terminal(3), false),
+            (TerminalSymbol::Terminal(4), true)
+        ]
+    );
+    assert_eq!(cb.target, 4);
+    let cc = compressed[5].chain.as_ref().unwrap();
+    assert_eq!(
+        cc.steps,
+        vec![
+            (TerminalSymbol::Terminal(5), false),
+            (TerminalSymbol::Terminal(6), true)
+        ]
+    );
+    assert_eq!(cc.target, 5);
+
+    let opt = build_full(quote! { %tokentype char; %start S; S : "true" | "false" | "null"; });
+    let noopt =
+        build_full(quote! { %nooptim; %tokentype char; %start S; S : "true" | "false" | "null"; });
+    assert!(opt.states.iter().any(|s| s.chain.is_some()));
+    assert!(noopt.states.iter().all(|s| s.chain.is_none()));
+    assert!(opt.states.len() < noopt.states.len());
+    assert!(
+        opt.emit_compiletime()
+            .to_string()
+            .contains("CHAIN_STATE_META")
+    );
+    assert!(
+        !noopt
+            .emit_compiletime()
+            .to_string()
+            .contains("CHAIN_STATE_META")
+    );
+}
+
+#[test]
+fn pattern_desugaring_structured_actions_and_ident_lookup() {
+    use crate::nonterminal_info::Rule;
+    use crate::parser::location::{Located, Location};
+    use crate::symbol::MappedSymbol;
+
+    for input in [
+        quote! {
+            %tokentype char; %start Root;
+            Root : 'a'+ 'b'* 'c'? ('d' 'e') ('f' 'g'! 'h') ('i'! 'j') $sep('k', ',', +) $sep('l', ',', *);
+        },
+        quote! {
+            %glr; %tokentype char; %start Root;
+            Root : 'a'+ 'b'* 'c'? $sep('d', ',', +) $sep('e', ',', *);
+        },
+    ] {
+        let g = build_grammar_only(input);
+        for nt in g.nonterminals.iter().filter(|nt| nt.is_auto_generated()) {
+            for r in &nt.rules {
+                if let Some(a) = &r.reduce_action {
+                    assert!(!a.is_custom() && a.is_pure_pattern());
+                }
+            }
+        }
+    }
+
+    let make_tok = |name: Option<&str>| MappedSymbol {
+        symbol: rusty_lr_core::Symbol::Terminal(TerminalSymbol::Terminal(0)),
+        mapto: name.map(|s| Located::new(s.to_string(), Location::CallSite)),
+        location: Location::CallSite,
+        reduce_action_chains: Vec::new(),
+    };
+    let make_rule = |tokens, reduce_action| Rule {
+        tokens,
+        reduce_action,
+        separator_location: Location::CallSite,
+        prec: None,
+        dprec: None,
+        shift_reduce_order: None,
+        is_used: true,
+    };
+    let vp = make_rule(
+        vec![
+            make_tok(Some("acc")),
+            make_tok(None),
+            make_tok(Some("item")),
+        ],
+        Some(ReduceAction::VecPush {
+            vec_idx: 0,
+            elem_idx: 2,
+        }),
+    );
+    assert!(vp.reduce_action_contains_ident("acc") && vp.reduce_action_contains_ident("item"));
+    assert!(!vp.reduce_action_contains_ident("__rustylr_data_1"));
+
+    let tuple = make_rule(
+        vec![make_tok(None), make_tok(Some("mid")), make_tok(None)],
+        Some(ReduceAction::Tuple(vec![0, 2])),
+    );
+    assert!(tuple.reduce_action_contains_ident("__rustylr_data_0"));
+    assert!(!tuple.reduce_action_contains_ident("mid"));
+    assert!(tuple.reduce_action_contains_ident("__rustylr_data_2"));
+}
+
+#[test]
+fn reduce_only_state_bypass_push_safety_hardening() {
+    use crate::parser::location::{Located, Location};
+    use rusty_lr_core::production::{Precedence, ShiftReduceOrder};
+
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root : Valueless | SameType | DiffType;
+        Valueless : 'a'!;
+        SameType(char) : x='a' { x };
+        DiffType(usize) : x='a' { x as usize };
+    });
+    for c in &mut g.terminal_classes {
+        c.data_used = true;
+    }
+    let val_idx = g.nonterminals_index["Valueless"];
+    let same_idx = g.nonterminals_index["SameType"];
+    let diff_idx = g.nonterminals_index["DiffType"];
+    let val_rule = g.nonterminals[val_idx].rules[0].clone();
+    let same_rule = g.nonterminals[same_idx].rules[0].clone();
+
+    assert_eq!(
+        g.reduce_only_state_bypass_push(val_idx, &val_rule),
+        Some(false)
+    );
+    g.nonterminals[val_idx].ruletype = Some(quote! { () });
+    assert_eq!(g.reduce_only_state_bypass_push(val_idx, &val_rule), None);
+    g.nonterminals[val_idx].ruletype = None;
+
+    assert!(matches!(
+        same_rule.reduce_action,
+        Some(ReduceAction::Identity(0))
+    ));
+    assert_eq!(
+        g.reduce_only_state_bypass_push(same_idx, &same_rule),
+        Some(true)
+    );
+
+    let mut diff_rule = g.nonterminals[diff_idx].rules[0].clone();
+    diff_rule.reduce_action = Some(ReduceAction::Identity(0));
+    assert_eq!(g.reduce_only_state_bypass_push(diff_idx, &diff_rule), None);
+
+    let mut chained = same_rule.clone();
+    chained.tokens[0].reduce_action_chains.push(0);
+    assert_eq!(g.reduce_only_state_bypass_push(same_idx, &chained), None);
+
+    let mut with_prec = same_rule.clone();
+    with_prec.prec = Some(Located::new(Precedence::Fixed(1), Location::CallSite));
+    assert_eq!(g.reduce_only_state_bypass_push(same_idx, &with_prec), None);
+
+    let mut with_dprec = same_rule.clone();
+    with_dprec.dprec = Some(Located::new(1, Location::CallSite));
+    assert_eq!(g.reduce_only_state_bypass_push(same_idx, &with_dprec), None);
+
+    let mut with_order = same_rule.clone();
+    with_order.shift_reduce_order = Some(ShiftReduceOrder::ShiftFirst);
+    assert_eq!(g.reduce_only_state_bypass_push(same_idx, &with_order), None);
+
+    for action in [
+        ReduceAction::VecInit(0),
+        ReduceAction::VecPush {
+            vec_idx: 0,
+            elem_idx: 0,
+        },
+        ReduceAction::VecEmpty,
+        ReduceAction::OptionSome(0),
+        ReduceAction::OptionNone,
+        ReduceAction::Tuple(vec![0]),
+        ReduceAction::new_custom(quote! { x }),
+    ] {
+        let mut r = same_rule.clone();
+        r.reduce_action = Some(action);
+        assert_eq!(g.reduce_only_state_bypass_push(same_idx, &r), None);
+    }
+}
+
+fn collect_folds(g: &Grammar) -> Vec<FoldAction> {
+    g.states
+        .iter()
+        .flat_map(|s| {
+            s.shift_goto_map_term
+                .iter()
+                .map(|(_, t)| t.fold)
+                .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
+        })
+        .filter(|f| *f != FoldAction::None)
+        .collect()
+}
+
+#[test]
+fn pattern_reduce_folding_and_safety_guards() {
+    let opt = build_full(quote! {
+        %tokentype char; %start Root;
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+    let noopt = build_full(quote! {
+        %nooptim; %tokentype char; %start Root;
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+    let glr = build_full(quote! {
+        %glr; %tokentype char; %start Root;
+        Root(usize)
+            : '1' xs='a'+ ';' { xs.len() }
+            | '2' xs=$sep('a', ',', +) ';' { xs.len() }
+            | '3' x='a'? ';' { usize::from(x.is_some()) }
+            | '4' 'b'+ ';' { 0 }
+            ;
+    });
+
+    let folds = collect_folds(&opt);
+    assert!(folds.iter().any(|f| matches!(f, FoldAction::Init { .. })));
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendLoop { pop_extra: 0, .. }))
+    );
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendLoop { pop_extra: 1, .. }))
+    );
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
+    );
+    assert!(opt.states.len() < noopt.states.len());
+    assert!(collect_folds(&noopt).is_empty() && collect_folds(&glr).is_empty());
+
+    let opt_code = opt.emit_compiletime().to_string();
+    assert!(
+        opt_code.contains("fn fold_init")
+            && opt_code.contains("fn fold_append")
+            && opt_code.contains("SHIFT_TERM_FOLDS")
+    );
+    let noopt_code = noopt.emit_compiletime().to_string();
+    assert!(!noopt_code.contains("fn fold_init") && !noopt_code.contains("SHIFT_TERM_FOLDS"));
+
+    // Lookahead mismatch & error-intermediate state guards
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root(usize) : xs=$sep('a', ',', +) ';' { xs.len() } | 'x' { 0 };
+    });
+    g.optimize(100);
+    g.builder = g.create_builder().unwrap();
+    let aug = g.nonterminals_index[utils::AUGMENTED_NAME];
+    let build_states =
+        |g: &mut Grammar| -> Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> {
+            let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+            let mut st: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> = g
+                .builder
+                .build(aug, &mut collector)
+                .unwrap()
+                .states
+                .into_iter()
+                .map(Into::into)
+                .collect();
+            for s in &mut st {
+                for (term, t) in &mut s.shift_goto_map_term {
+                    if let TerminalSymbol::Terminal(tid) = *term {
+                        t.push = g.terminal_classes[tid].data_used;
+                    }
+                }
+            }
+            st
+        };
+    let mut states = build_states(&mut g);
+    let sep_append = states
+        .iter()
+        .position(|s| {
+            s.shift_goto_map_term.is_empty()
+                && s.shift_goto_map_nonterm.is_empty()
+                && s.reduce_map.iter().any(|(_, rs)| {
+                    rs.len() == 1
+                        && g.rule_id_to_indices(rs[0]).is_some_and(|(nt, r)| {
+                            matches!(
+                                g.nonterminals[nt].rules[r].reduce_action,
+                                Some(ReduceAction::VecPush {
+                                    vec_idx: 0,
+                                    elem_idx: 2
+                                })
+                            )
+                        })
+                })
+        })
+        .unwrap();
+    let rid = states[sep_append].reduce_map[0].1[0];
+    states[sep_append].reduce_map = vec![(TerminalSymbol::VirtualStart(99), vec![rid])];
+    g.fold_pattern_reduce_states(&mut states);
+    assert!(!states.iter().any(|s| {
+        s.shift_goto_map_term
+            .iter()
+            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
+    }));
+
+    let mut states2 = build_states(&mut g);
+    let sep_inter = states2
+        .iter()
+        .position(|s| {
+            s.shift_goto_map_term
+                .iter()
+                .any(|(_, t)| t.state == sep_append)
+        })
+        .unwrap();
+    states2[sep_inter]
+        .shift_goto_map_term
+        .push((TerminalSymbol::Error, IntermediateShift::new(0, false)));
+    states2[sep_inter]
+        .shift_goto_map_term
+        .sort_by_key(|(t, _)| *t);
+    g.error_used = true;
+    g.fold_pattern_reduce_states(&mut states2);
+    assert!(!states2.iter().any(|s| {
+        s.shift_goto_map_term
+            .iter()
+            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
+    }));
+}
+
+#[test]
+fn linear_shift_chain_protects_folded_shifts_and_coexists() {
+    let make_state = |term: usize, shift: IntermediateShift<usize>| IntermediateState {
+        shift_goto_map_term: vec![(TerminalSymbol::Terminal(term), shift)],
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+    for fold in [
+        FoldAction::Init { rule: 1 },
+        FoldAction::InitEmpty { rule: 4 },
+        FoldAction::AppendLoop {
+            rule: 2,
+            pop_extra: 2,
+        },
+        FoldAction::AppendEmptyLoop {
+            rule: 3,
+            pop_extra: 2,
+        },
+    ] {
+        let states = vec![
+            IntermediateState {
+                shift_goto_map_term: vec![(
+                    TerminalSymbol::VirtualStart(0),
+                    IntermediateShift::new(1, false),
+                )],
+                shift_goto_map_nonterm: vec![],
+                reduce_map: vec![],
+                shift_first_terms: vec![],
+                chain: None,
+                ruleset: vec![],
+            },
+            make_state(0, IntermediateShift::new(2, false)),
+            make_state(1, IntermediateShift::new(3, true)),
+            make_state(2, IntermediateShift::new(4, false)),
+            make_state(3, IntermediateShift::with_fold(5, true, fold)),
+            IntermediateState {
+                shift_goto_map_term: vec![],
+                shift_goto_map_nonterm: vec![],
+                reduce_map: vec![],
+                shift_first_terms: vec![],
+                chain: None,
+                ruleset: vec![],
+            },
+        ];
+        let compressed = Grammar::compress_linear_shift_chains(states);
+        assert_eq!(compressed.len(), 5);
+        assert!(compressed[3].chain.is_none());
+        assert_eq!(
+            compressed[3].shift_goto_map_term,
+            vec![(
+                TerminalSymbol::Terminal(3),
+                IntermediateShift::with_fold(4, true, fold)
+            )]
+        );
+    }
+
+    let opt = build_full(quote! {
+        %tokentype char; %start Root;
+        LitChain(char): "key" c='w' { c };
+        Abc: "abc";
+        Root(usize)
+            : "begin" xs=$sep('x', "->", +) "end" { xs.len() }
+            | "sep3" xs=$sep('y', "==>", +) "done" { xs.len() }
+            | "kw" xs=LitChain+ ';' { xs.len() }
+            | "loop" Abc+ ';' { 0 }
+            ;
+    });
+    assert!(opt.states.iter().any(|s| s.chain.is_some()));
+    assert!(!collect_folds(&opt).is_empty());
+    for s in opt.states.iter().filter(|s| s.chain.is_some()) {
+        assert!(
+            s.shift_goto_map_term.is_empty()
+                && s.shift_goto_map_nonterm.is_empty()
+                && s.reduce_map.is_empty()
+        );
+    }
+    let code = opt.emit_compiletime().to_string();
+    assert!(code.contains("CHAIN_STATE_META") && code.contains("SHIFT_TERM_FOLDS"));
+}
+
+#[test]
+fn valueless_repetitions_plus_left_vs_plus_right() {
+    let det_opt = build_full(quote! {
+        %tokentype char; %start Root;
+        Elem : '(' 'a' ')';
+        Root : '1' 'a'!+ ';' | '2' 'a'!* ';' | '3' Elem+ ';' | '4' Elem* ';'
+             | '5' $sep('a'!, ',', +) ';' | '6' $sep('a'!, ':', *) ';'
+             | '7' $sep(Elem, ',', +) ';' | '8' $sep(Elem, ':', *) ';';
+    });
+    let det_noopt = build_full(quote! {
+        %nooptim; %tokentype char; %start Root;
+        Elem : '(' 'a' ')';
+        Root : '1' 'a'!+ ';' | '2' 'a'!* ';' | '3' Elem+ ';' | '4' Elem* ';'
+             | '5' $sep('a'!, ',', +) ';' | '6' $sep('a'!, ':', *) ';'
+             | '7' $sep(Elem, ',', +) ';' | '8' $sep(Elem, ':', *) ';';
+    });
+    let glr = build_full(quote! {
+        %glr; %tokentype char; %start Root;
+        Elem : '(' 'a' ')';
+        Root : '1' 'a'!+ ';' | '2' 'a'!* ';' | '3' Elem+ ';' | '4' Elem* ';'
+             | '5' $sep('a'!, ',', +) ';' | '6' $sep('a'!, ':', *) ';'
+             | '7' $sep(Elem, ',', +) ';' | '8' $sep(Elem, ':', *) ';';
+    });
+
+    for g in [&det_opt, &det_noopt] {
+        assert!(
+            g.nonterminals
+                .iter()
+                .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft)
+                    && nt.ruletype.is_none())
+        );
+        assert!(
+            !g.nonterminals
+                .iter()
+                .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight))
+        );
+    }
+    assert!(
+        glr.nonterminals
+            .iter()
+            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight) && nt.ruletype.is_none())
+    );
+    assert!(
+        !glr.nonterminals
+            .iter()
+            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft))
+    );
+
+    let folds = collect_folds(&det_opt);
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::InitEmpty { .. }))
+    );
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
+    );
+    assert!(
+        folds
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 1, .. }))
+    );
+    assert!(det_opt.states.len() < det_noopt.states.len());
+    assert!(collect_folds(&det_noopt).is_empty() && collect_folds(&glr).is_empty());
+
+    let code = det_opt.emit_compiletime().to_string();
+    assert!(!code.contains("fn fold_init") && !code.contains("fn fold_append"));
+    assert!(code.contains("SHIFT_TERM_FOLDS") && code.contains("SHIFT_NONTERM_FOLDS"));
+}
+
+#[test]
+fn u8_and_char_lut_emission_and_u16_widening() {
+    let mut u8_g = build_full(quote! {
+        %tokentype u8; %start Root;
+        Digit : [b'0'-b'9']; Alpha : [b'a'-b'z'];
+        Root : b'\x00' Digit+ b'+' Alpha+ b'\xff' | b"true";
+    });
+    let u8_code = u8_g.emit_compiletime().to_string();
+    assert!(u8_code.contains("static BYTE_TO_CLASS : [u8 ; 256]"));
+    assert!(u8_code.contains("Self :: from_usize (BYTE_TO_CLASS [* terminal as usize] as usize)"));
+
+    let lut_prefix = "static BYTE_TO_CLASS : [u8 ; 256] = [";
+    let start = u8_code.find(lut_prefix).unwrap() + lut_prefix.len();
+    let end = u8_code[start..].find(']').unwrap() + start;
+    let lut: Vec<usize> = u8_code[start..end]
+        .split(',')
+        .map(|e| e.trim().trim_end_matches("u8").parse::<usize>().unwrap())
+        .collect();
+    assert_eq!(lut.len(), 256);
+    assert_eq!(lut[0x01], u8_g.other_terminal_class_id);
+    assert_ne!(lut[0x00], u8_g.other_terminal_class_id);
+    assert_ne!(lut[0xff], u8_g.other_terminal_class_id);
+
+    while u8_g.terminal_classes.len() < 256 {
+        u8_g.terminal_classes.push(TerminalClassDefinition {
+            terminals: Vec::new(),
+            multiterm_counter: 0,
+            ranges: Vec::new(),
+            data_used: false,
+        });
+    }
+    assert!(
+        u8_g.emit_compiletime()
+            .to_string()
+            .contains("static BYTE_TO_CLASS : [u8 ; 256]")
+    );
+    u8_g.terminal_classes.push(TerminalClassDefinition {
+        terminals: Vec::new(),
+        multiterm_counter: 0,
+        ranges: Vec::new(),
+        data_used: false,
+    });
+    assert!(
+        u8_g.emit_compiletime()
+            .to_string()
+            .contains("static BYTE_TO_CLASS : [u16 ; 256]")
+    );
+
+    let mut char_g = build_full(quote! {
+        %tokentype char; %start Root;
+        Digit : ['0'-'9']; Alpha : ['a'-'z'];
+        Root : Digit+ '+' Alpha+;
+    });
+    let char_code = char_g.emit_compiletime().to_string();
+    assert!(!char_code.contains("BYTE_TO_CLASS"));
+    assert!(char_code.contains("static ASCII_TO_CLASS : [u8 ; 128]"));
+    assert!(!char_code.contains("match terminal"));
+
+    let uni_code = build_full(quote! {
+        %tokentype char; %start Root;
+        Digit : ['0'-'9']; Hangul : ['가'-'힣']; Mixed : ['a'-'é'];
+        Root : Digit Hangul Mixed;
+    })
+    .emit_compiletime()
+    .to_string();
+    assert!(
+        uni_code.contains("static ASCII_TO_CLASS : [u8 ; 128]")
+            && uni_code.contains("match terminal")
+    );
+
+    while char_g.terminal_classes.len() < 257 {
+        char_g.terminal_classes.push(TerminalClassDefinition {
+            terminals: Vec::new(),
+            multiterm_counter: 0,
+            ranges: Vec::new(),
+            data_used: false,
+        });
+    }
+    assert!(
+        char_g
+            .emit_compiletime()
+            .to_string()
+            .contains("static ASCII_TO_CLASS : [u16 ; 128]")
+    );
+}
+
+#[test]
+fn per_transition_push_and_noop_reduce_deduplication() {
+    let collect_a_pushes = |g: &Grammar| -> Vec<bool> {
+        let a_class = g
+            .terminal_classes
+            .iter()
+            .enumerate()
+            .find(|(id, def)| {
+                *id != g.other_terminal_class_id
+                    && def
+                        .ranges
+                        .iter()
+                        .any(|&(s, e)| (b'a' as u32) >= s && (b'a' as u32) <= e)
+            })
+            .map(|(id, _)| id)
+            .unwrap();
+        let mut pushes = Vec::new();
+        for s in &g.states {
+            for (t, target) in &s.shift_goto_map_term {
+                if *t == TerminalSymbol::Terminal(a_class) {
+                    pushes.push(target.push);
+                }
+            }
+            if let Some(chain) = &s.chain {
+                for &(t, push) in &chain.steps {
+                    if t == TerminalSymbol::Terminal(a_class) {
+                        pushes.push(push);
+                    }
+                }
+            }
+        }
+        pushes
+    };
+
+    let opt = build_full(
+        quote! { %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
+    );
+    let noopt = build_full(
+        quote! { %nooptim; %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
+    );
+    let opt_p = collect_a_pushes(&opt);
+    assert!(opt_p.contains(&true) && opt_p.contains(&false));
+    let noopt_p = collect_a_pushes(&noopt);
+    assert!(!noopt_p.is_empty() && noopt_p.iter().all(|&p| p));
+    assert!(
+        opt.emit_compiletime()
+            .to_string()
+            .contains("| & Data :: Empty")
+    );
+
+    for dir in [quote! { %lalr; }, quote! { %glr; }] {
+        let g = build_full(quote! {
+            #dir %tokentype u8; %start Root;
+            Root(usize) : b'v' xs=b'a'+ { xs.len() } | b'o' opt=b'a'? { usize::from(opt.is_some()) }
+                        | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize } | b'd' b'a' { 0 };
+        });
+        let p = collect_a_pushes(&g);
+        assert!(p.contains(&true) && p.contains(&false));
+    }
+
+    // No-op reduce deduplication by RHS length
+    let dedup = build_full(quote! {
+        %nooptim; %tokentype u8; %userdata usize; %start Root;
+        Root : EmptyA | EmptyB | UnitA | UnitB | PairA | PairB | WithAction | Valued;
+        EmptyA : ; EmptyB : ; UnitA : b'x'; UnitB : b'y'; PairA : b'a' b'b'; PairB : b'c' b'd';
+        WithAction : b'e' b'f' { *userdata += 1; };
+        Valued(u8) : v=b'v' { v };
+    });
+    let code = dedup.emit_compiletime().to_string();
+    for skipped in [
+        "fn reduce_EmptyA_0",
+        "fn reduce_EmptyB_0",
+        "fn reduce_UnitA_0",
+        "fn reduce_UnitB_0",
+        "fn reduce_PairA_0",
+        "fn reduce_PairB_0",
+    ] {
+        assert!(!code.contains(skipped));
+    }
+    assert!(
+        code.contains("# [inline] fn reduce_WithAction_0")
+            && code.contains("# [inline] fn reduce_Valued_0")
+    );
+    assert!(code.contains("data_stack . push (Self :: Empty)"));
+
+    let chained = build_full(quote! {
+        %tokentype u8; %userdata usize; %start Root;
+        Root : b'(' Step b')'; Step : b'z' { *userdata += 1; };
+    })
+    .emit_compiletime()
+    .to_string();
+    assert!(chained.contains("fn reduce_Root_0") && chained.contains("custom_reduce_action_0"));
+}
+
+#[test]
+fn table_layout_selection_repr_and_capability_consts() {
+    let mut g = build_full(quote! { %tokentype u8; %start Root; Root : b'a'!+ b"hello"; });
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    let sc = g.emit_compiletime().to_string();
+    assert!(sc.contains("# [repr (u8)] pub enum TerminalClasses"));
+    assert!(sc.contains("# [repr (u8)] pub enum NonTerminals"));
+    assert!(
+        sc.contains("const HAS_CHAINS : bool = true")
+            && sc.contains("const HAS_FOLDS : bool = true")
+            && sc.contains("const HAS_EMPTY_LOOP_FOLDS : bool = true")
+    );
+
+    for dense in [
+        ResolvedTableLayout::DenseFlat,
+        ResolvedTableLayout::DirectDense,
+    ] {
+        g.resolved_layout = dense;
+        let dc = g.emit_compiletime().to_string();
+        assert!(dc.contains("# [repr (usize)] pub enum TerminalClasses"));
+        assert!(dc.contains("# [repr (usize)] pub enum NonTerminals"));
+    }
+    g.resolved_layout = ResolvedTableLayout::DirectDense;
+    assert!(
+        g.emit_compiletime()
+            .to_string()
+            .contains("DirectDenseTables <")
+    );
+
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    while g.terminal_classes.len() < 260 {
+        g.terminal_classes.push(TerminalClassDefinition {
+            terminals: Vec::new(),
+            multiterm_counter: 0,
+            ranges: Vec::new(),
+            data_used: false,
+        });
+    }
+    assert!(
+        g.emit_compiletime()
+            .to_string()
+            .contains("# [repr (u16)] pub enum TerminalClasses")
+    );
+
+    let plain = build_full(quote! { %nooptim; %tokentype u8; %start Root; Root : b'a' b'b'; })
+        .emit_compiletime()
+        .to_string();
+    assert!(
+        plain.contains("const HAS_CHAINS : bool = false")
+            && plain.contains("const HAS_FOLDS : bool = false")
+            && plain.contains("const ELIDE_NOOP_LOCATION_STACK : bool = <")
+    );
+
+    // 3-tier layout selection
+    let build_layout =
+        |input: proc_macro2::TokenStream, layout: TableLayout, dense_limit: usize| {
+            let mut args = Grammar::parse_args(input).unwrap();
+            args.layout = layout;
+            args.dense_limit = dense_limit;
+            let mut gr = Grammar::from_grammar_args(args).unwrap();
+            gr.optimize(100);
+            gr.builder = gr.create_builder().unwrap();
+            gr.build_grammar();
+            gr
+        };
+
+    assert_eq!(
+        build_layout(
+            quote! { %tokentype u8; %start Root; Root : b'a' b'b'; },
+            TableLayout::Auto,
+            32_768
+        )
+        .resolved_layout,
+        ResolvedTableLayout::DirectDense
+    );
+    assert_eq!(
+        build_layout(
+            quote! { %tokentype u8; %start Root; Root : b'a' b'b'; },
+            TableLayout::Sparse,
+            32_768
+        )
+        .resolved_layout,
+        ResolvedTableLayout::SparseFlat
+    );
+    assert_ne!(
+        build_layout(
+            quote! { %tokentype u8; %start Root; Root : b'a' b'b'; },
+            TableLayout::Auto,
+            0
+        )
+        .resolved_layout,
+        ResolvedTableLayout::DirectDense
+    );
+
+    let mut rules = proc_macro2::TokenStream::new();
+    let mut alts = proc_macro2::TokenStream::new();
+    for i in 0u8..40 {
+        let b1 = proc_macro2::Literal::byte_character(b'!' + i);
+        let b2 = proc_macro2::Literal::byte_character(b'I' + i);
+        let nt = quote::format_ident!("R{}", i);
+        rules.extend(quote! { #nt : #b1 #b2; });
+        if i > 0 {
+            alts.extend(quote! { | });
+        }
+        alts.extend(quote! { #nt });
+    }
+    let large = quote! { %nooptim; %tokentype u8; %start Root; #rules Root : #alts; };
+    assert_eq!(
+        build_layout(large.clone(), TableLayout::Dense, 32_768).resolved_layout,
+        ResolvedTableLayout::DenseFlat
+    );
+    assert_ne!(
+        build_layout(large, TableLayout::Auto, 32_768).resolved_layout,
+        ResolvedTableLayout::DirectDense
+    );
+}

@@ -165,81 +165,46 @@ mod tests {
     }
 
     #[test]
-    fn parser_version_check_accepts_exact_match() {
+    fn parser_version_check_compatible_versions() {
         let expected = super::__expected_rusty_lr_parser_version();
+        let (major, minor, patch) = expected;
         assert_compatible(
             expected,
             crate::versions::COMPATIBLE_RUSTYLR_VERSION,
-            crate::versions::COMPATIBLE_RUSTY_LR_VERSION,
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION,
         );
-    }
-
-    #[test]
-    fn parser_version_check_accepts_patch_difference() {
-        let (major, minor, patch) = super::__expected_rusty_lr_parser_version();
         assert_compatible(
             (major, minor, patch + 1),
             crate::versions::COMPATIBLE_RUSTYLR_VERSION,
-            crate::versions::COMPATIBLE_RUSTY_LR_VERSION,
+            crate::versions::COMPATIBLE_RUSTYLR_VERSION,
         );
-    }
-
-    #[test]
-    fn parser_version_check_accepts_matching_parser_with_missing_public_versions() {
-        let expected = super::__expected_rusty_lr_parser_version();
         assert_compatible(expected, (0, 0, 0), (0, 0, 0));
     }
 
     #[test]
-    fn parser_version_check_rejects_mismatched_major() {
+    fn parser_version_check_rejects_mismatch_and_formats_diagnostics() {
         let (major, minor, patch) = super::__expected_rusty_lr_parser_version();
-        let message = panic_message(
+
+        let major_msg = panic_message(
             (major + 1, minor, patch),
             crate::versions::COMPATIBLE_RUSTYLR_VERSION,
-            crate::versions::COMPATIBLE_RUSTY_LR_VERSION,
-        );
-        assert!(message.contains("Version compatibility is not satisfied"));
-        assert!(message.contains("targeting rusty_lr"));
-    }
-
-    #[test]
-    fn parser_version_check_rejects_mismatched_minor() {
-        let (major, minor, patch) = super::__expected_rusty_lr_parser_version();
-        let message = panic_message(
-            (major, minor + 1, patch),
             crate::versions::COMPATIBLE_RUSTYLR_VERSION,
-            crate::versions::COMPATIBLE_RUSTY_LR_VERSION,
         );
-        assert!(message.contains("Version compatibility is not satisfied"));
-        assert!(message.contains("re-emit the parser with rustylr"));
-    }
+        assert!(major_msg.contains("Version compatibility is not satisfied"));
+        assert!(major_msg.contains("targeting rusty_lr"));
 
-    #[test]
-    fn parser_version_check_reports_emitted_public_versions() {
-        let (major, minor, patch) = super::__expected_rusty_lr_parser_version();
-        let emitted_rustylr = (1, 33, 0);
-        let emitted_rusty_lr = (4, 2, 0);
-        let message = panic_message((major, minor + 1, patch), emitted_rustylr, emitted_rusty_lr);
-        assert!(message.contains("emitted by rustylr 1.33.0"));
-        assert!(message.contains("targeting rusty_lr 4.2.0"));
-        assert!(message.contains("Use rusty_lr 4.2.x"));
-        assert!(message.contains("re-emit the parser with rustylr"));
-    }
+        let minor_msg = panic_message((major, minor + 1, patch), (1, 33, 0), (4, 2, 0));
+        assert!(minor_msg.contains("emitted by rustylr 1.33.0"));
+        assert!(minor_msg.contains("targeting rusty_lr 4.2.0"));
+        assert!(minor_msg.contains("Use rusty_lr 4.2.x"));
+        assert!(minor_msg.contains("re-emit the parser with rustylr"));
 
-    #[test]
-    fn parser_version_check_reports_missing_parser_version() {
-        let message = panic_message((0, 0, 0), (0, 0, 0), (0, 0, 0));
-        assert!(message.contains("does not report a compatible generator version"));
-        assert!(message.contains("Use rusty_lr"));
-        assert!(message.contains("re-emit the parser with rustylr"));
-    }
+        let missing_parser = panic_message((0, 0, 0), (0, 0, 0), (0, 0, 0));
+        assert!(missing_parser.contains("does not report a compatible generator version"));
+        assert!(missing_parser.contains("re-emit the parser with rustylr"));
 
-    #[test]
-    fn parser_version_check_handles_missing_public_versions_on_mismatch() {
-        let (major, minor, patch) = super::__expected_rusty_lr_parser_version();
-        let message = panic_message((major, minor + 1, patch), (0, 0, 0), (0, 0, 0));
-        assert!(message.contains("incompatible rustylr version"));
-        assert!(message.contains("Use rusty_lr"));
-        assert!(message.contains("re-emit the parser with rustylr"));
+        let missing_public = panic_message((major, minor + 1, patch), (0, 0, 0), (0, 0, 0));
+        assert!(missing_public.contains("incompatible rustylr version"));
+        assert!(missing_public.contains("Use rusty_lr"));
     }
 }

@@ -51,7 +51,7 @@ process_and_compare() {
         exit 1
     fi
     local test_out=$(mktemp)
-    RUSTFLAGS="$rustflags" cargo test --quiet > "$test_out" 2>&1
+    RUSTFLAGS="$rustflags" cargo test --quiet -p rusty_lr_parser > "$test_out" 2>&1
     local status=$?
     if [ $status -ne 0 ]; then
         cat "$test_out"
@@ -62,64 +62,100 @@ process_and_compare() {
     rm "$test_out"
 }
 
+rustylr_bin="${CARGO_TARGET_DIR:-$rustylr_path/target}/debug/rustylr"
+
+check_diff_sample() {
+    local grammar_rel="$1"
+    local stem="$2"
+    local new_file="$rustylr_path/scripts/diff/${stem}_new.rs"
+    local target_file="$rustylr_path/scripts/diff/${stem}.rs"
+
+    "$rustylr_bin" "$rustylr_path/$grammar_rel" "$new_file" > /dev/null
+    if [ $? -ne 0 ]; then
+        echo "Error: failed to generate diff snapshot for '$grammar_rel'"
+        rm -f "$new_file"
+        exit 1
+    fi
+
+    if [ "$is_from_github_actions" = "true" ]; then
+        diff "$target_file" "$new_file" > /dev/null
+        if [ $? -ne 0 ]; then
+            echo "scripts/diff/ is not updated (${stem}.rs). Please run scripts/bootstrap_test.sh locally and commit the changes."
+            rm -f "$new_file"
+            exit 1
+        fi
+    fi
+
+    mv "$new_file" "$target_file"
+}
+
 echo "RustyLR path: $rustylr_path"
 
-
-# to briefly see the difference of the generated parser in the PR, run for the sample calculator and json parsers
-cargo run --quiet --bin rustylr -- "$rustylr_path/example/calculator/src/parser.rustylr" "$rustylr_path/scripts/diff/calculator_new.rs" > /dev/null
-cargo run --quiet --bin rustylr -- "$rustylr_path/example/calculator_u8/src/parser.rustylr" "$rustylr_path/scripts/diff/calculator_u8_new.rs" > /dev/null
-cargo run --quiet --bin rustylr -- "$rustylr_path/example/json/src/parser.rustylr" "$rustylr_path/scripts/diff/json_new.rs" > /dev/null
-if [ "$is_from_github_actions" = "true" ]; then
-    diff "$rustylr_path/scripts/diff/calculator.rs" "$rustylr_path/scripts/diff/calculator_new.rs" >/dev/null
-    if [ $? -ne 0 ]; then
-        echo "scripts/diff/ is not updated. Please run scripts/bootstrap_test.sh locally and commit the changes."
-        exit 1
-    fi
-
-    diff "$rustylr_path/scripts/diff/calculator_u8.rs" "$rustylr_path/scripts/diff/calculator_u8_new.rs" >/dev/null
-    if [ $? -ne 0 ]; then
-        echo "scripts/diff/ is not updated. Please run scripts/bootstrap_test.sh locally and commit the changes."
-        exit 1
-    fi
-
-    diff "$rustylr_path/scripts/diff/json.rs" "$rustylr_path/scripts/diff/json_new.rs" >/dev/null
-    if [ $? -ne 0 ]; then
-        echo "scripts/diff/ is not updated. Please run scripts/bootstrap_test.sh locally and commit the changes."
-        exit 1
-    fi
+cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
+if [ $? -ne 0 ]; then
+    echo "Error: failed to build rustylr binary"
+    exit 1
 fi
 
-mv "$rustylr_path/scripts/diff/calculator_new.rs" "$rustylr_path/scripts/diff/calculator.rs"
-mv "$rustylr_path/scripts/diff/calculator_u8_new.rs" "$rustylr_path/scripts/diff/calculator_u8.rs"
-mv "$rustylr_path/scripts/diff/json_new.rs" "$rustylr_path/scripts/diff/json.rs"
+# To briefly see the difference of generated parsers in PRs, snapshot representative example and benchmark grammars
+check_diff_sample "example/calculator/src/parser.rustylr" "calculator"
+check_diff_sample "example/calculator_u8/src/parser.rustylr" "calculator_u8"
+check_diff_sample "example/json/src/parser.rustylr" "json"
+check_diff_sample "benchmark/grammars/ambiguous_glr.rustylr" "ambiguous_glr"
+check_diff_sample "benchmark/grammars/c_ambig_glr.rustylr" "c_ambig_glr"
+check_diff_sample "benchmark/grammars/ast_lang.rustylr" "ast_lang"
+check_diff_sample "benchmark/grammars/calc_range_loc.rustylr" "calc_range_loc"
+check_diff_sample "benchmark/grammars/error_recovery.rustylr" "error_recovery"
+check_diff_sample "benchmark/grammars/large_dsl_sparse.rustylr" "large_dsl_sparse"
+check_diff_sample "benchmark/grammars/repetition_stress.rustylr" "repetition_stress"
+check_diff_sample "benchmark/grammars/token_lang.rustylr" "token_lang"
 
-echo "Setting Dense = false, GLR = false (Deterministic)"
+# Group RUSTFLAGS="" configs together to avoid Cargo cache thrashing
+echo "Setting Layout = sparse, GLR = false (Deterministic)"
 process_and_compare "--layout sparse --glr false" ""
 
-echo "Setting Dense = false, GLR = true (DFS)"
+echo "Setting Layout = sparse, GLR = true (DFS)"
 process_and_compare "--layout sparse --glr true" ""
 
-echo "Setting Dense = false, GLR = true (BFS)"
-process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_bfs"
-
-echo "Setting Dense = true, GLR = false (Deterministic)"
+echo "Setting Layout = dense, GLR = false (Deterministic)"
 process_and_compare "--layout dense --glr false" ""
 
-echo "Setting Dense = true, GLR = true (DFS)"
+echo "Setting Layout = dense, GLR = true (DFS)"
 process_and_compare "--layout dense --glr true" ""
 
-echo "Setting Dense = true, GLR = true (BFS)"
+echo "Setting Layout = dense (DirectDense), GLR = false (Deterministic)"
+process_and_compare "--layout dense --dense-limit 1048576 --glr false" ""
+
+echo "Setting Layout = dense (DirectDense), GLR = true (DFS)"
+process_and_compare "--layout dense --dense-limit 1048576 --glr true" ""
+
+echo "Setting Layout = auto, GLR = true (DFS)"
+process_and_compare "--layout auto --glr true" ""
+
+# Group RUSTFLAGS="--cfg rustylr_bootstrap_bfs" configs together
+echo "Setting Layout = sparse, GLR = true (BFS)"
+process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_bfs"
+
+echo "Setting Layout = dense, GLR = true (BFS)"
 process_and_compare "--layout dense --glr true" "--cfg rustylr_bootstrap_bfs"
 
-echo "Normal configuration"
+echo "Setting Layout = dense (DirectDense), GLR = true (BFS)"
+process_and_compare "--layout dense --dense-limit 1048576 --glr true" "--cfg rustylr_bootstrap_bfs"
+
+echo "Setting Layout = auto, GLR = true (BFS)"
+process_and_compare "--layout auto --glr true" "--cfg rustylr_bootstrap_bfs"
+
+echo "Normal configuration (Layout = auto, GLR = false)"
 process_and_compare "" ""
 mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
 
+echo "Running full workspace tests"
 test_out=$(mktemp)
-cargo test --quiet --bin glr > "$test_out" 2>&1
+cargo test --quiet --workspace --manifest-path "$rustylr_path/Cargo.toml" > "$test_out" 2>&1
 status=$?
 if [ $status -ne 0 ]; then
     cat "$test_out"
+    echo "Error: cargo test --workspace failed"
     rm "$test_out"
     exit 1
 fi

@@ -1,0 +1,1442 @@
+use std::collections::BTreeSet;
+
+use rusty_lr::parser::Parser as ParserTrait;
+use rusty_lr::parser::table::ParserTables;
+use rusty_lr::{Location, lr1};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct CustomSpan {
+    pub start: usize,
+    pub end: usize,
+}
+
+impl Location for CustomSpan {
+    fn new<'a>(stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
+    where
+        Self: 'a,
+    {
+        if len == 0 {
+            let pos = stack.into_iter().next().map_or(0, |s| s.end);
+            return CustomSpan {
+                start: pos,
+                end: pos,
+            };
+        }
+        let mut iter = stack.take(len);
+        let last = iter.next().unwrap();
+        let (mut start, mut end) = (last.start, last.end);
+        for span in iter {
+            start = start.min(span.start);
+            end = end.max(span.end);
+        }
+        CustomSpan { start, end }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TraceLoc {
+    Token(usize),
+    Empty(Option<Box<TraceLoc>>),
+    Merge(Vec<TraceLoc>),
+}
+
+impl Default for TraceLoc {
+    fn default() -> Self {
+        TraceLoc::Token(0)
+    }
+}
+
+impl Location for TraceLoc {
+    fn new<'a>(mut stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
+    where
+        Self: 'a,
+    {
+        if len == 0 {
+            TraceLoc::Empty(stack.next().cloned().map(Box::new))
+        } else {
+            let mut items: Vec<TraceLoc> = stack.take(len).cloned().collect();
+            items.reverse();
+            TraceLoc::Merge(items)
+        }
+    }
+}
+
+fn count_chain_states<P: ParserTrait>() -> usize {
+    let tables = P::get_tables();
+    let mut count = 0;
+    for s in 0..tables.state_count() {
+        if tables.is_chain_state(s) {
+            assert!(!tables.is_accept(s), "chain state {s} must not accept");
+            count += 1;
+        }
+    }
+    count
+}
+
+mod linear_shift_chains {
+    use super::*;
+
+    mod token_enum {
+        use super::*;
+
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub enum Tok {
+            KwLet,
+            KwMut,
+            Ident(String),
+            Colon,
+            KwType,
+            Eq,
+            Num(i64),
+            Semi,
+            Other,
+        }
+
+        macro_rules! def_tok_grammar {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use super::Tok;
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype Tok;
+                        %userdata Vec<String>;
+                        %start Stmt;
+
+                        %token kw_let  Tok::KwLet;
+                        %token kw_mut  Tok::KwMut;
+                        %token ident   Tok::Ident(_);
+                        %token colon   Tok::Colon;
+                        %token kw_type Tok::KwType;
+                        %token eq      Tok::Eq;
+                        %token num     Tok::Num(_);
+                        %token semi    Tok::Semi;
+
+                        Stmt((String, i64))
+                            : kw_let kw_mut id=ident colon kw_type eq val=num semi {
+                                let Tok::Ident(name) = id else { unreachable!() };
+                                let Tok::Num(n) = val else { unreachable!() };
+                                data.push(format!("mut:{name}={n}"));
+                                (name, n)
+                            }
+                            | kw_let id=ident eq val=num semi {
+                                let Tok::Ident(name) = id else { unreachable!() };
+                                let Tok::Num(n) = val else { unreachable!() };
+                                data.push(format!("let:{name}={n}"));
+                                (name, n)
+                            }
+                            ;
+                    }
+                }
+            };
+        }
+        def_tok_grammar!(opt,);
+        def_tok_grammar!(noopt, %nooptim;);
+
+        #[test]
+        fn token_enum_chains_match_nooptim_with_valued_tokens_and_mid_chain_recovery() {
+            assert!(count_chain_states::<opt::Parser>() > 0);
+            assert_eq!(count_chain_states::<noopt::Parser>(), 0);
+            assert!(
+                opt::Parser::get_tables().state_count() < noopt::Parser::get_tables().state_count()
+            );
+
+            let probes = [
+                Tok::KwLet,
+                Tok::KwMut,
+                Tok::Ident("probe".into()),
+                Tok::Colon,
+                Tok::KwType,
+                Tok::Eq,
+                Tok::Num(0),
+                Tok::Semi,
+                Tok::Other,
+            ];
+            let sequences = [
+                vec![
+                    Tok::KwLet,
+                    Tok::KwMut,
+                    Tok::Ident("counter".into()),
+                    Tok::Colon,
+                    Tok::KwType,
+                    Tok::Eq,
+                    Tok::Num(42),
+                    Tok::Semi,
+                ],
+                vec![
+                    Tok::KwLet,
+                    Tok::Ident("answer".into()),
+                    Tok::Eq,
+                    Tok::Num(99),
+                    Tok::Semi,
+                ],
+            ];
+
+            for seq in sequences {
+                let mut o = opt::StmtContext::new(Vec::new());
+                let mut n = noopt::StmtContext::new(Vec::new());
+                for tok in &seq {
+                    assert_eq!(o.can_accept(), n.can_accept());
+                    assert_eq!(o.can_panic(), n.can_panic());
+                    for p in &probes {
+                        assert_eq!(o.can_feed(p), n.can_feed(p));
+                    }
+                    assert_eq!(
+                        o.expected_token_str().0.collect::<Vec<_>>(),
+                        n.expected_token_str().0.collect::<Vec<_>>()
+                    );
+                    assert!(o.feed(Tok::Other).is_err());
+                    assert!(n.feed(Tok::Other).is_err());
+                    assert!(o.accept().is_err());
+                    assert!(n.accept().is_err());
+
+                    let mut o_clone = o.clone();
+                    let mut n_clone = n.clone();
+                    o_clone.feed(tok.clone()).unwrap();
+                    n_clone.feed(tok.clone()).unwrap();
+                    assert_eq!(o_clone.can_accept(), n_clone.can_accept());
+
+                    o.feed(tok.clone()).unwrap();
+                    n.feed(tok.clone()).unwrap();
+
+                    #[cfg(feature = "tree")]
+                    assert_eq!(
+                        format!("{:?}", o.to_tree_list()),
+                        format!("{:?}", n.to_tree_list())
+                    );
+                }
+                assert_eq!(o.accept().unwrap(), n.accept().unwrap());
+            }
+        }
+    }
+
+    mod char_and_u8_literals {
+        use super::*;
+
+        macro_rules! def_char {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %userdata Vec<&'static str>;
+                        %start Root;
+
+                        Root(String): p=Prefix v=Val { format!("{}:{}", p, v) } | v=Val { v };
+                        Prefix(&'static str): '!' { data.push("prefix:!"); "bang" } | '?' { data.push("prefix:?"); "quest" };
+                        Val(String)
+                            : "true" { data.push("true"); "T".into() }
+                            | "false" { data.push("false"); "F".into() }
+                            | "null" { data.push("null"); "N".into() }
+                            | "for" { data.push("for"); "FOR".into() }
+                            | "format" { data.push("format"); "FORMAT".into() }
+                            ;
+                    }
+                }
+            };
+        }
+        def_char!(opt_char,);
+        def_char!(noopt_char, %nooptim;);
+
+        macro_rules! def_u8 {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype u8;
+                        %start Val;
+                        Val(&'static str)
+                            : b"true" { "T" } | b"false" { "F" } | b"null" { "N" }
+                            | b"for" { "FOR" } | b"format" { "FORMAT" }
+                            ;
+                    }
+                }
+            };
+        }
+        def_u8!(opt_u8,);
+        def_u8!(noopt_u8, %nooptim;);
+
+        #[test]
+        fn char_and_u8_literal_chains_match_nooptim() {
+            assert!(count_chain_states::<opt_char::Parser>() > 0);
+            assert_eq!(count_chain_states::<noopt_char::Parser>(), 0);
+            assert!(
+                opt_char::Parser::get_tables().state_count()
+                    < noopt_char::Parser::get_tables().state_count()
+            );
+
+            let probes: Vec<char> = "trufalseno!mxyz".chars().collect();
+            for input in [
+                "true", "false", "null", "for", "format", "!true", "!false", "!null", "!for",
+                "!format", "tru", "forma", "forx", "trxe", "!falsx", "",
+            ] {
+                let mut o = opt_char::RootContext::new(Vec::new());
+                let mut n = noopt_char::RootContext::new(Vec::new());
+                let mut failed = false;
+                for ch in input.chars() {
+                    assert_eq!(o.can_accept(), n.can_accept());
+                    for &p in &probes {
+                        assert_eq!(o.can_feed(&p), n.can_feed(&p));
+                    }
+                    assert_eq!(
+                        o.expected_token_str().0.collect::<Vec<_>>(),
+                        n.expected_token_str().0.collect::<Vec<_>>()
+                    );
+                    let or = o.feed(ch);
+                    let nr = n.feed(ch);
+                    assert_eq!(or.is_ok(), nr.is_ok());
+                    if or.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    let (oa, na) = (o.accept(), n.accept());
+                    assert_eq!(oa.is_ok(), na.is_ok());
+                    if let (Ok(ov), Ok(nv)) = (oa, na) {
+                        assert_eq!(ov, nv);
+                    }
+                }
+            }
+
+            assert!(count_chain_states::<opt_u8::Parser>() > 0);
+            assert_eq!(count_chain_states::<noopt_u8::Parser>(), 0);
+            for input in [
+                b"true".as_slice(),
+                b"false",
+                b"null",
+                b"for",
+                b"format",
+                b"fals",
+                b"forz",
+                b"nulx",
+            ] {
+                let mut o = opt_u8::ValContext::with_default_userdata();
+                let mut n = noopt_u8::ValContext::with_default_userdata();
+                let mut failed = false;
+                for &b in input {
+                    for &p in b"trufalsenomxyz" {
+                        assert_eq!(o.can_feed(&p), n.can_feed(&p));
+                    }
+                    let or = o.feed(b);
+                    let nr = n.feed(b);
+                    assert_eq!(or.is_ok(), nr.is_ok());
+                    if or.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    assert_eq!(o.accept().ok(), n.accept().ok());
+                }
+            }
+        }
+    }
+
+    mod panic_recovery {
+        use super::*;
+
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Stmt {
+            Alpha(CustomSpan),
+            Beta(CustomSpan),
+            Recovered(CustomSpan),
+            Synced(CustomSpan),
+        }
+
+        macro_rules! def_det_panic {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use super::{CustomSpan, Stmt};
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %location CustomSpan;
+                        %start Program;
+                        Program(Vec<Stmt>): items=$sep(Item, ';', +) { items };
+                        Item(Stmt)
+                            : "abcdef" { Stmt::Alpha(*@$) }
+                            | "ghijkl" { Stmt::Beta(*@$) }
+                            | error { Stmt::Recovered(@error) }
+                            ;
+                    }
+                }
+            };
+        }
+        def_det_panic!(det_opt,);
+        def_det_panic!(det_noopt, %nooptim;);
+
+        macro_rules! def_err_then_chain {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use super::{CustomSpan, Stmt};
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %location CustomSpan;
+                        %start Doc;
+                        Doc(Vec<Stmt>): items=Rec+ { items };
+                        Rec(Stmt): "true" ';' { Stmt::Alpha(*@$) } | error "sync" { Stmt::Synced(@error) };
+                    }
+                }
+            };
+        }
+        def_err_then_chain!(etc_opt,);
+        def_err_then_chain!(etc_noopt, %nooptim;);
+
+        macro_rules! def_glr_panic {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use super::{CustomSpan, Stmt};
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %glr;
+                        %tokentype char;
+                        %location CustomSpan;
+                        %start Program;
+                        Program(Vec<Stmt>): items=$sep(Item, ';', +) { items };
+                        Item(Stmt)
+                            : A "abcdef" { Stmt::Alpha(*@$) }
+                            | B "abcdxy" { Stmt::Beta(*@$) }
+                            | error { Stmt::Recovered(@error) }
+                            ;
+                        A(()): 'p' { () } | '1' { () };
+                        B(()): 'p' { () } | '2' { () };
+                    }
+                }
+            };
+        }
+        def_glr_panic!(glr_opt,);
+        def_glr_panic!(glr_noopt, %nooptim;);
+
+        #[test]
+        fn mid_chain_and_error_then_chain_panic_recovery_match_nooptim() {
+            // Nonzero sub-offset deterministic panic recovery
+            let tables = det_opt::Parser::get_tables();
+            assert!(count_chain_states::<det_opt::Parser>() >= 2);
+            assert_eq!(count_chain_states::<det_noopt::Parser>(), 0);
+
+            let mut o = det_opt::ProgramContext::with_default_userdata();
+            let mut n = det_noopt::ProgramContext::with_default_userdata();
+            let mut saw_nonzero_offset = false;
+            for (idx, ch) in "abc!;ghijkl;ghij?;abcdef".chars().enumerate() {
+                if ch == '!' || ch == '?' {
+                    let top = o.state();
+                    assert!(tables.is_chain_state(top));
+                    let pushes = o
+                        .state_stack()
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .take_while(|&s| s == top)
+                        .count();
+                    assert!(pushes >= 3);
+                    saw_nonzero_offset = true;
+                }
+                assert_eq!(o.can_panic(), n.can_panic());
+                let span = CustomSpan {
+                    start: idx,
+                    end: idx + 1,
+                };
+                o.feed_location(ch, span).unwrap();
+                n.feed_location(ch, span).unwrap();
+            }
+            assert!(saw_nonzero_offset);
+            assert_eq!(o.accept().unwrap(), n.accept().unwrap());
+
+            // Error followed immediately by chain
+            assert!(count_chain_states::<etc_opt::Parser>() > 0);
+            assert_eq!(count_chain_states::<etc_noopt::Parser>(), 0);
+            for input in ["true;xxxsynctrue;", "tr!synctrue;", "tr!abcsyncfalse?sync"] {
+                let mut o = etc_opt::DocContext::with_default_userdata();
+                let mut n = etc_noopt::DocContext::with_default_userdata();
+                for (idx, ch) in input.chars().enumerate() {
+                    let span = CustomSpan {
+                        start: idx,
+                        end: idx + 1,
+                    };
+                    let or = o.feed_location(ch, span);
+                    let nr = n.feed_location(ch, span);
+                    assert_eq!(or.is_ok(), nr.is_ok());
+                    if or.is_err() {
+                        break;
+                    }
+                }
+                assert_eq!(o.accept().ok(), n.accept().ok());
+            }
+
+            // GLR DFS + BFS nonzero sub-offset mid-chain panic recovery
+            let glr_tables = glr_opt::Parser::get_tables();
+            assert!(count_chain_states::<glr_opt::Parser>() >= 2);
+            assert_eq!(count_chain_states::<glr_noopt::Parser>(), 0);
+
+            for input in [
+                "pabcd!;pabcdef;pabc?;pabcdxy",
+                "1abcd!;2abcdxy;pabcd!;1abcdef",
+            ] {
+                let mut o_dfs = glr_opt::ProgramDfsContext::with_default_userdata();
+                let mut n_dfs = glr_noopt::ProgramDfsContext::with_default_userdata();
+                let mut o_bfs = glr_opt::ProgramBfsContext::with_default_userdata();
+                let mut n_bfs = glr_noopt::ProgramBfsContext::with_default_userdata();
+                let mut saw_glr_offset = false;
+
+                for (idx, ch) in input.chars().enumerate() {
+                    if ch == '!' || ch == '?' {
+                        let top = o_dfs.state();
+                        assert!(glr_tables.is_chain_state(top));
+                        assert!(o_dfs.state_stack().take_while(|&s| s == top).count() >= 3);
+                        for (bt, stack) in o_bfs.states().zip(o_bfs.state_stacks()) {
+                            assert!(glr_tables.is_chain_state(bt));
+                            assert!(stack.take_while(|&s| s == bt).count() >= 3);
+                        }
+                        saw_glr_offset = true;
+                    }
+                    assert_eq!(o_dfs.can_panic(), n_dfs.can_panic());
+                    assert_eq!(o_bfs.can_panic(), n_bfs.can_panic());
+                    let span = CustomSpan {
+                        start: idx,
+                        end: idx + 1,
+                    };
+                    o_dfs.feed_location(ch, span).unwrap();
+                    n_dfs.feed_location(ch, span).unwrap();
+                    o_bfs.feed_location(ch, span).unwrap();
+                    n_bfs.feed_location(ch, span).unwrap();
+                    o_dfs.debug_check();
+                    o_bfs.debug_check();
+                }
+                assert!(saw_glr_offset);
+                let od = o_dfs.accept().unwrap();
+                let nd = n_dfs.accept().unwrap();
+                let ob: BTreeSet<_> = o_bfs.accept_all().unwrap().collect();
+                let nb: BTreeSet<_> = n_bfs.accept_all().unwrap().collect();
+                assert_eq!(od, nd);
+                assert_eq!(ob, nb);
+                assert!(ob.contains(&od));
+            }
+        }
+    }
+
+    mod glr_chains {
+        use super::*;
+
+        macro_rules! def_glr {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %glr;
+                        %tokentype char;
+                        %userdata Vec<&'static str>;
+                        %error &'static str;
+                        %start S;
+
+                        S(String)
+                            : A "true" { data.push("A:true"); "A:true".into() }
+                            | B "trim" { data.push("B:trim"); "B:trim".into() }
+                            | C "false" { data.push("C:false"); "C:false".into() }
+                            | A "same" { data.push("A:same"); "A:same".into() }
+                            | B "same" { data.push("B:same"); "B:same".into() }
+                            | D "fail" {
+                                data.push("D:fail");
+                                if !data.is_empty() { return Err("semantic_fail"); }
+                                String::new()
+                            }
+                            | B "fail" { data.push("B:fail"); "B:fail".into() }
+                            ;
+                        A(()): 'x' { data.push("rA:x"); } | '1' { data.push("rA:1"); };
+                        B(()): 'x' { data.push("rB:x"); } | '2' { data.push("rB:2"); };
+                        C(()): 'x' { data.push("rC:x"); } | '3' { data.push("rC:3"); };
+                        D(()): 'x' { data.push("rD:x"); } | '4' { data.push("rD:4"); };
+                    }
+                }
+            };
+        }
+        def_glr!(opt,);
+        def_glr!(noopt, %nooptim;);
+
+        #[test]
+        fn glr_dfs_and_bfs_chains_backtracking_and_mid_chain_restore_match_nooptim() {
+            assert!(count_chain_states::<opt::Parser>() > 0);
+            assert_eq!(count_chain_states::<noopt::Parser>(), 0);
+
+            let probes: Vec<char> = "xtruimfalsenqz".chars().collect();
+            for input in ["xtrue", "xtrim", "xfalse", "xsame", "xfail", "xtrz", "xtr"] {
+                let mut o_dfs = opt::SDfsContext::new(Vec::new());
+                let mut n_dfs = noopt::SDfsContext::new(Vec::new());
+                let mut o_bfs = opt::SBfsContext::new(Vec::new());
+                let mut n_bfs = noopt::SBfsContext::new(Vec::new());
+
+                let mut failed = false;
+                for ch in input.chars() {
+                    assert_eq!(o_dfs.can_accept(), n_dfs.can_accept());
+                    assert_eq!(o_bfs.can_accept(), n_bfs.can_accept());
+                    for &p in &probes {
+                        let od = o_dfs.can_feed(&p);
+                        assert_eq!(od, n_dfs.can_feed(&p));
+                        assert_eq!(od, o_bfs.can_feed(&p));
+                        assert_eq!(o_bfs.can_feed(&p), n_bfs.can_feed(&p));
+                    }
+                    let r_od = o_dfs.feed(ch);
+                    let r_nd = n_dfs.feed(ch);
+                    let r_ob = o_bfs.feed(ch);
+                    let r_nb = n_bfs.feed(ch);
+                    assert_eq!(r_od.is_ok(), r_nd.is_ok());
+                    assert_eq!(r_ob.is_ok(), r_nb.is_ok());
+                    assert_eq!(r_od.is_ok(), r_ob.is_ok());
+                    o_dfs.debug_check();
+                    o_bfs.debug_check();
+                    if r_od.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    let b_opt: Result<BTreeSet<_>, _> = o_bfs.accept_all().map(|it| it.collect());
+                    let b_noopt: Result<BTreeSet<_>, _> = n_bfs.accept_all().map(|it| it.collect());
+                    if let (Ok(bo), Ok(bn)) = (b_opt, b_noopt) {
+                        assert_eq!(bo, bn);
+                        let mut d_opt = BTreeSet::new();
+                        while !o_dfs.is_empty() {
+                            if let Ok(res) = o_dfs.clone().accept() {
+                                d_opt.insert(res);
+                            }
+                            o_dfs.discard_branch();
+                        }
+                        assert_eq!(d_opt, bo);
+                    } else {
+                        assert!(o_dfs.accept().is_err());
+                        assert!(n_dfs.accept().is_err());
+                    }
+                }
+            }
+
+            // Mid-chain NoAction restores all branches
+            let mut o_dfs = opt::SDfsContext::new(Vec::new());
+            let mut n_dfs = noopt::SDfsContext::new(Vec::new());
+            let mut o_bfs = opt::SBfsContext::new(Vec::new());
+            let mut n_bfs = noopt::SBfsContext::new(Vec::new());
+            for ch in "xtr".chars() {
+                o_dfs.feed(ch).unwrap();
+                n_dfs.feed(ch).unwrap();
+                o_bfs.feed(ch).unwrap();
+                n_bfs.feed(ch).unwrap();
+            }
+            assert!(o_dfs.feed('?').is_err());
+            assert!(n_dfs.feed('?').is_err());
+            assert!(o_bfs.feed('?').is_err());
+            assert!(n_bfs.feed('?').is_err());
+            for ch in "im".chars() {
+                o_dfs.feed(ch).unwrap();
+                n_dfs.feed(ch).unwrap();
+                o_bfs.feed(ch).unwrap();
+                n_bfs.feed(ch).unwrap();
+            }
+            assert_eq!(o_dfs.accept().unwrap(), n_dfs.accept().unwrap());
+            assert_eq!(o_bfs.accept().unwrap(), n_bfs.accept().unwrap());
+        }
+    }
+}
+
+mod pattern_reduce_folding {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum Tok {
+        Tag(u8),
+        Letter(char),
+        Comma,
+        Semi,
+        LBracket,
+        RBracket,
+        Other(char),
+    }
+
+    impl std::fmt::Display for Tok {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{self:?}")
+        }
+    }
+
+    fn lex(s: &str) -> Vec<Tok> {
+        s.chars()
+            .map(|c| match c {
+                '0'..='9' => Tok::Tag(c as u8 - b'0'),
+                'a'..='z' => Tok::Letter(c),
+                ',' => Tok::Comma,
+                ';' => Tok::Semi,
+                '[' => Tok::LBracket,
+                ']' => Tok::RBracket,
+                other => Tok::Other(other),
+            })
+            .collect()
+    }
+
+    macro_rules! def_pattern_grammar {
+        ($m:ident, $($extra:tt)*) => {
+            mod $m {
+                use super::*;
+                lr1! {
+                    $($extra)*
+                    %tokentype Tok;
+                    %token T0 Tok::Tag(0);
+                    %token T1 Tok::Tag(1);
+                    %token T2 Tok::Tag(2);
+                    %token T3 Tok::Tag(3);
+                    %token T4 Tok::Tag(4);
+                    %token T5 Tok::Tag(5);
+                    %token T6 Tok::Tag(6);
+                    %token T7 Tok::Tag(7);
+                    %token T8 Tok::Tag(8);
+                    %token T9 Tok::Tag(9);
+                    %token Letter Tok::Letter(_);
+                    %token Comma Tok::Comma;
+                    %token Semi Tok::Semi;
+                    %token LBracket Tok::LBracket;
+                    %token RBracket Tok::RBracket;
+                    %location TraceLoc;
+                    %start Root;
+
+                    Item((char, TraceLoc)): LBracket c=Letter RBracket {
+                        let Tok::Letter(ch) = c else { unreachable!() };
+                        (ch, (@$).clone())
+                    };
+
+                    Root((String, TraceLoc))
+                        : T1 xs=Letter+ Semi {
+                            let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
+                            (format!("tplus:{s}"), (@$).clone())
+                        }
+                        | T2 xs=Letter* Semi {
+                            let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
+                            (format!("tstar:{s}"), (@$).clone())
+                        }
+                        | T3 x=Letter? Semi {
+                            let c = x.map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() });
+                            (format!("topt:{c:?}"), (@$).clone())
+                        }
+                        | T4 xs=$sep(Letter, Comma, +) Semi {
+                            let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
+                            (format!("tsep+:{s}"), (@$).clone())
+                        }
+                        | T5 xs=$sep(Letter, Comma, *) Semi {
+                            let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
+                            (format!("tsep*:{s}"), (@$).clone())
+                        }
+                        | T6 xs=Item+ Semi {
+                            let s: String = xs.into_iter().map(|(c, _)| c).collect();
+                            (format!("ntplus:{s}"), (@$).clone())
+                        }
+                        | T7 xs=Item* Semi {
+                            let s: String = xs.into_iter().map(|(c, _)| c).collect();
+                            (format!("ntstar:{s}"), (@$).clone())
+                        }
+                        | T8 x=Item? Semi {
+                            (format!("ntopt:{:?}", x.map(|(c, _)| c)), (@$).clone())
+                        }
+                        | T9 xs=$sep(Item, Comma, +) Semi {
+                            let s: String = xs.into_iter().map(|(c, _)| c).collect();
+                            (format!("ntsep+:{s}"), (@$).clone())
+                        }
+                        | T0 xs=$sep(Item, Comma, *) Semi {
+                            let s: String = xs.into_iter().map(|(c, _)| c).collect();
+                            (format!("ntsep*:{s}"), (@$).clone())
+                        }
+                        ;
+                }
+            }
+        };
+    }
+    def_pattern_grammar!(pat_opt,);
+    def_pattern_grammar!(pat_noopt, %nooptim;);
+
+    fn assert_pat_match(o: &pat_opt::RootContext, n: &pat_noopt::RootContext) {
+        assert_eq!(o.can_accept(), n.can_accept());
+        let mut ov: Vec<_> = o.expected_token_str().0.collect();
+        let mut nv: Vec<_> = n.expected_token_str().0.collect();
+        ov.sort();
+        nv.sort();
+        assert_eq!(ov, nv);
+        for tok in [
+            Tok::Letter('a'),
+            Tok::Comma,
+            Tok::Semi,
+            Tok::LBracket,
+            Tok::RBracket,
+            Tok::Other('!'),
+            Tok::Tag(1),
+        ] {
+            assert_eq!(o.can_feed(&tok), n.can_feed(&tok));
+        }
+    }
+
+    #[test]
+    fn patterns_noaction_retry_and_clone_match_nooptim() {
+        let cases = [
+            "1a;",
+            "1abcde;",
+            "1;",
+            "1a!",
+            "1a",
+            "2;",
+            "2abcd;",
+            "2a!",
+            "3;",
+            "3a;",
+            "3ab;",
+            "4a;",
+            "4a,b,c;",
+            "4;",
+            "4a,;",
+            "4a!",
+            "5;",
+            "5a,b;",
+            "5,a;",
+            "5a,;",
+            "6[a];",
+            "6[a][b];",
+            "6;",
+            "6[a]!",
+            "7;",
+            "7[a][b];",
+            "8;",
+            "8[a];",
+            "8[a][b];",
+            "9[a];",
+            "9[a],[b];",
+            "9;",
+            "9[a],;",
+            "0;",
+            "0[a],[b];",
+            "0,[a];",
+            "0[a],[b],!",
+        ];
+        for input in cases {
+            let mut o = pat_opt::RootContext::with_default_userdata();
+            let mut n = pat_noopt::RootContext::with_default_userdata();
+            assert_pat_match(&o, &n);
+            let mut failed = false;
+            for (i, tok) in lex(input).into_iter().enumerate() {
+                let loc = TraceLoc::Token(i + 1);
+                let ro = o.feed_location(tok.clone(), loc.clone());
+                let rn = n.feed_location(tok, loc);
+                assert_eq!(ro.is_ok(), rn.is_ok(), "input={input:?} idx={i}");
+                assert_pat_match(&o, &n);
+                if ro.is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            if !failed {
+                let ao = o.accept();
+                let an = n.accept();
+                assert_eq!(ao.is_ok(), an.is_ok(), "accept {input:?}");
+                if let (Ok((vo, _)), Ok((vn, _))) = (ao, an) {
+                    assert_eq!(vo, vn);
+                    #[cfg(feature = "tree")]
+                    assert_eq!(
+                        format!("{}", o.to_tree_list()),
+                        format!("{}", n.to_tree_list())
+                    );
+                }
+            }
+        }
+
+        // NoAction retry & mid-fold clone
+        let mut o = pat_opt::RootContext::with_default_userdata();
+        let mut n = pat_noopt::RootContext::with_default_userdata();
+        for (i, &(ch, ok)) in [
+            ('4', true),
+            ('a', true),
+            ('!', false),
+            (',', true),
+            ('!', false),
+            ('b', true),
+            ('!', false),
+            (',', true),
+            ('c', true),
+            (';', true),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let tok = lex(&ch.to_string()).into_iter().next().unwrap();
+            let loc = TraceLoc::Token(i + 1);
+            assert_eq!(o.feed_location(tok.clone(), loc.clone()).is_ok(), ok);
+            assert_eq!(n.feed_location(tok, loc).is_ok(), ok);
+            assert_pat_match(&o, &n);
+            if ch == 'b' {
+                let mut oc = o.clone();
+                let mut nc = n.clone();
+                oc.feed_location(Tok::Semi, TraceLoc::Token(99)).unwrap();
+                nc.feed_location(Tok::Semi, TraceLoc::Token(99)).unwrap();
+                assert_eq!(oc.accept().unwrap().0, nc.accept().unwrap().0);
+            }
+        }
+        assert_eq!(o.accept().unwrap().0, n.accept().unwrap().0);
+    }
+
+    mod edge_cases {
+        macro_rules! def_nonassoc {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %start Expr;
+                        %precedence '=';
+                        Letter(char): c=['a'-'z'] { c };
+                        Atom(String): xs=Letter+ { xs.into_iter().collect() };
+                        Expr(String): l=Expr '=' r=Expr { format!("({}={})", l, r) } | Atom;
+                    }
+                }
+            };
+        }
+        def_nonassoc!(na_opt,);
+        def_nonassoc!(na_noopt, %nooptim;);
+
+        macro_rules! def_reduce_err {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %userdata Vec<char>;
+                        %error String;
+                        %start Root;
+                        Elem(char): c=['a'-'z'] {
+                            data.push(c);
+                            if c == 'x' { return Err(format!("boom at {}", data.len())); }
+                            c
+                        };
+                        Root(String): '1' xs=Elem+ ';' { xs.into_iter().collect() } | '2' xs=$sep(Elem, ',', +) ';' { xs.into_iter().collect() };
+                    }
+                }
+            };
+        }
+        def_reduce_err!(re_opt,);
+        def_reduce_err!(re_noopt, %nooptim;);
+
+        macro_rules! def_nested_boxed {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %lalr;
+                        %tokentype box char;
+                        %location std::ops::Range<usize>;
+                        %start Root;
+                        BoxedItem(box String): c=['a'-'z'] { c.to_string() };
+                        Root((Vec<String>, std::ops::Range<usize>))
+                            : '1' xs=$sep(BoxedItem, ','+, +) ';' { (xs, (@$).clone()) }
+                            | '2' xs=('a'+)? ';' { (xs.map(|v| vec![v.into_iter().collect()]).unwrap_or_default(), (@$).clone()) }
+                            ;
+                    }
+                }
+            };
+        }
+        def_nested_boxed!(nb_opt,);
+        def_nested_boxed!(nb_noopt, %nooptim;);
+
+        macro_rules! def_recovery_and_chain {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %location std::ops::Range<usize>;
+                        %userdata Vec<std::ops::Range<usize>>;
+                        %start Root;
+                        Item(char): '(' c='a' ')' { c };
+                        LitChain(char): "key" c='w' { c };
+                        Abc: "abc";
+                        Root((String, Vec<std::ops::Range<usize>>))
+                            : '1' xs='a'+ ';' { (format!("1:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | '1' error ';' { data.push(@error.clone()); ("1:err".into(), vec![(@$).clone()]) }
+                            | '2' xs='a'+ error ';' { data.push(@error.clone()); (format!("2:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | '2' xs='a'+ ';' { (format!("2:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | '3' xs=$sep(Item, ',', +) ';' { (format!("3:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
+                            | '3' xs=$sep(Item, ',', +) ',' error ';' { data.push(@error.clone()); (format!("3:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | "begin" xs=$sep('x', "->", +) "end" { (format!("sep:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
+                            | "kw" xs=LitChain+ ';' { (format!("kw:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
+                            | "loop" Abc+ ';' { ("loop".into(), vec![(@$).clone()]) }
+                            ;
+                    }
+                }
+            };
+        }
+        def_recovery_and_chain!(rc_opt,);
+        def_recovery_and_chain!(rc_noopt, %nooptim;);
+
+        #[test]
+        fn nonassoc_reduce_errors_nested_boxed_recovery_and_chain_coexistence_match_nooptim() {
+            // nonassoc
+            for input in ["a", "abc", "a=b", "ab=cd", "a=b=c", "ab=cd=ef", "a=", "=a"] {
+                let mut o = na_opt::ExprContext::with_default_userdata();
+                let mut n = na_noopt::ExprContext::with_default_userdata();
+                let mut failed = false;
+                for ch in input.chars() {
+                    let (ro, rn) = (o.feed(ch), n.feed(ch));
+                    assert_eq!(ro.is_ok(), rn.is_ok());
+                    if ro.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    assert_eq!(o.accept().ok(), n.accept().ok());
+                }
+            }
+
+            // ReduceAction error + userdata
+            for input in ["1abc;", "1x;", "1abxc;", "2a,b,c;", "2x;", "2a,b,x,c;"] {
+                let mut o = re_opt::RootContext::new(Vec::new());
+                let mut n = re_noopt::RootContext::new(Vec::new());
+                let mut errored = false;
+                for ch in input.chars() {
+                    match (o.feed(ch), n.feed(ch)) {
+                        (Ok(()), Ok(())) => assert_eq!(o.userdata(), n.userdata()),
+                        (
+                            Err(re_opt::ParseError::ReduceAction(e1)),
+                            Err(re_noopt::ParseError::ReduceAction(e2)),
+                        ) => {
+                            assert_eq!(e1.source, e2.source);
+                            assert_eq!(e1.userdata, e2.userdata);
+                            assert!(matches!(
+                                o.feed(';'),
+                                Err(re_opt::ParseError::ConsumedContext(_))
+                            ));
+                            assert!(matches!(
+                                n.feed(';'),
+                                Err(re_noopt::ParseError::ConsumedContext(_))
+                            ));
+                            errored = true;
+                            break;
+                        }
+                        other => panic!("mismatch on {input:?}: {other:?}"),
+                    }
+                }
+                if !errored {
+                    assert_eq!(o.accept().unwrap(), n.accept().unwrap());
+                }
+            }
+
+            // Nested $sep & boxed LALR
+            for input in [
+                "1a;",
+                "1a,,,b,c;",
+                "1a,;",
+                "1a,,!",
+                "2;",
+                "2a;",
+                "2aaa;",
+                "2a!",
+            ] {
+                let mut o = nb_opt::RootContext::with_default_userdata();
+                let mut n = nb_noopt::RootContext::with_default_userdata();
+                let mut failed = false;
+                for (i, ch) in input.chars().enumerate() {
+                    let (ro, rn) = (
+                        o.feed_location(ch, i..(i + 1)),
+                        n.feed_location(ch, i..(i + 1)),
+                    );
+                    assert_eq!(ro.is_ok(), rn.is_ok());
+                    if ro.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    assert_eq!(o.accept().ok(), n.accept().ok());
+                }
+            }
+
+            // Panic recovery around patterns + chain/fold coexistence
+            for input in [
+                "1aaa;",
+                "1aax;",
+                "2aaa;",
+                "2aaxxx;",
+                "3(a),(a);",
+                "3(a),(a),x;",
+                "3(a),(a)x;",
+                "beginx->x->xend",
+                "beginx->x->end",
+                "kwkeywkeyw;",
+                "kwkeyx;",
+                "loopabcabc;",
+                "loopabcab;",
+            ] {
+                let mut o = rc_opt::RootContext::new(Vec::new());
+                let mut n = rc_noopt::RootContext::new(Vec::new());
+                let mut failed = false;
+                for (i, ch) in input.chars().enumerate() {
+                    assert_eq!(o.can_panic(), n.can_panic());
+                    let (ro, rn) = (
+                        o.feed_location(ch, i..(i + 1)),
+                        n.feed_location(ch, i..(i + 1)),
+                    );
+                    assert_eq!(ro.is_ok(), rn.is_ok(), "input={input:?} ch={ch:?}");
+                    if ro.is_err() {
+                        failed = true;
+                        break;
+                    }
+                }
+                if !failed {
+                    assert_eq!(o.accept().ok(), n.accept().ok(), "accept {input:?}");
+                }
+            }
+        }
+    }
+
+    mod char_ascii_lut_and_noop_loc {
+        mod det {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %tokentype char;
+                %start Root;
+                Digit(char): d=['0'-'9'] { let _ = @d; d };
+                Mixed(char): m=['a'-'é'] { let _ = @$; m };
+                Hangul(char): h=['가'-'힣'] { let _ = @h; h };
+                Root(String):
+                    Digit Mixed Hangul ';' { let _ = @1; format!("{}{}{}", $1, $2, $3) }
+                    | "kw" error ';' { let _ = @error; "recovered".to_string() }
+                    ;
+            }
+        }
+
+        mod glr {
+            use rusty_lr::lr1;
+
+            lr1! {
+                %glr;
+                %tokentype char;
+                %start Root;
+                Digit(char): d=['0'-'9'] { let _ = @d; d };
+                Mixed(char): m=['a'-'é'] { let _ = @$; m };
+                Hangul(char): h=['가'-'힣'] { let _ = @h; h };
+                Root(String):
+                    Digit Mixed Hangul ';' { let _ = @1; format!("{}{}{}", $1, $2, $3) }
+                    | "kw" error ';' { let _ = @error; "recovered".to_string() }
+                    ;
+            }
+        }
+
+        #[test]
+        fn char_ascii_lut_unicode_fallback_and_noop_location_bindings_work() {
+            for (input, expected) in [
+                ("5a가;", "5a가"),
+                ("9~힣;", "9~힣"),
+                ("0\u{0080}한;", "0\u{0080}한"),
+                ("3é글;", "3é글"),
+                ("kw€!;", "recovered"),
+            ] {
+                let mut d = det::RootContext::with_default_userdata();
+                let mut dfs = glr::RootDfsContext::with_default_userdata();
+                let mut bfs = glr::RootBfsContext::with_default_userdata();
+                for ch in input.chars() {
+                    d.feed(ch).unwrap();
+                    dfs.feed(ch).unwrap();
+                    bfs.feed(ch).unwrap();
+                }
+                assert_eq!(d.accept().unwrap().0, expected);
+                assert_eq!(dfs.accept().unwrap().0, expected);
+                let res: Vec<_> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+                assert_eq!(res, [expected]);
+            }
+
+            for bad in ["5€가;", "5a€;", "€a가;"] {
+                let mut d = det::RootContext::with_default_userdata();
+                assert!(bad.chars().any(|ch| d.feed(ch).is_err()));
+            }
+        }
+    }
+}
+
+mod valueless_left_recursion {
+    macro_rules! def_valueless {
+        ($m:ident, $($extra:tt)*) => {
+            mod $m {
+                use rusty_lr::lr1;
+                lr1! {
+                    $($extra)*
+                    %tokentype char;
+                    %location std::ops::Range<usize>;
+                    %start Root;
+                    Item: '(' 'a' ')';
+                    Root((&'static str, std::ops::Range<usize>, std::ops::Range<usize>)):
+                        '1' 'a'!+ ';' { ("t+", (@2).clone(), (@$).clone()) }
+                        | '2' 'a'!* ';' { ("t*", (@2).clone(), (@$).clone()) }
+                        | '3' Item+ ';' { ("NT+", (@2).clone(), (@$).clone()) }
+                        | '4' Item* ';' { ("NT*", (@2).clone(), (@$).clone()) }
+                        | '5' $sep('a'!, ',', +) ';' { ("sep_t+", (@2).clone(), (@$).clone()) }
+                        | '6' $sep('a'!, ',', *) ';' { ("sep_t*", (@2).clone(), (@$).clone()) }
+                        | '7' $sep(Item, ',', +) ';' { ("sep_NT+", (@2).clone(), (@$).clone()) }
+                        | '8' $sep(Item, ',', *) ';' { ("sep_NT*", (@2).clone(), (@$).clone()) }
+                        ;
+                }
+            }
+        };
+    }
+    def_valueless!(opt,);
+    def_valueless!(noopt, %nooptim;);
+    def_valueless!(glr, %glr;);
+
+    mod stripped_and_recovery {
+        macro_rules! def_rec {
+            ($m:ident, $($extra:tt)*) => {
+                mod $m {
+                    use rusty_lr::lr1;
+                    lr1! {
+                        $($extra)*
+                        %tokentype char;
+                        %location std::ops::Range<usize>;
+                        %userdata Vec<std::ops::Range<usize>>;
+                        %start Root;
+                        Item: '(' 'a' ')';
+                        Root((&'static str, std::ops::Range<usize>)):
+                            'v' c='a' ';' { let _ = c; ("val", (@$).clone()) }
+                            | '1' 'a'+ ';' { ("plus", (@$).clone()) }
+                            | '2' 'a'* ';' { ("star", (@$).clone()) }
+                            | '3' $sep('a', ',', +) ';' { ("sep+", (@$).clone()) }
+                            | '4' $sep('a', ',', *) ';' { ("sep*", (@$).clone()) }
+                            | '5' 'a'!+ ';' { ("5:ok", (@$).clone()) }
+                            | '5' error ';' { data.push(@error.clone()); ("5:err", (@$).clone()) }
+                            | '6' 'a'!+ error ';' { data.push(@error.clone()); ("6:err_after", (@$).clone()) }
+                            | '7' $sep(Item, ',', +) ';' { ("7:ok", (@$).clone()) }
+                            | '7' $sep(Item, ',', +) ',' error ';' { data.push(@error.clone()); ("7:err_after_comma", (@$).clone()) }
+                            | '8' Item* ';' { ("8:ok", (@$).clone()) }
+                            | '8' error ';' { data.push(@error.clone()); ("8:err", (@$).clone()) }
+                            ;
+                    }
+                }
+            };
+        }
+        def_rec!(opt,);
+        def_rec!(noopt, %nooptim;);
+
+        pub fn check_all() {
+            for input in [
+                "va;",
+                "1a;",
+                "1aaaa;",
+                "2;",
+                "2aaa;",
+                "3a,a,a;",
+                "4;",
+                "4a,a,a;",
+                "5a;",
+                "5aaaxxx;",
+                "6aaxxx;",
+                "7(a),(a);",
+                "7(a),(a),xxx;",
+                "8;",
+                "8(a)(a);",
+                "8(a)(x);",
+            ] {
+                let mut o = opt::RootContext::new(Vec::new());
+                let mut n = noopt::RootContext::new(Vec::new());
+                for (i, ch) in input.chars().enumerate() {
+                    assert_eq!(o.can_panic(), n.can_panic());
+                    o.feed_location(ch, i..(i + 1)).unwrap();
+                    n.feed_location(ch, i..(i + 1)).unwrap();
+                }
+                #[cfg(feature = "tree")]
+                assert_eq!(
+                    format!("{}", o.to_tree_list()),
+                    format!("{}", n.to_tree_list())
+                );
+                assert_eq!(o.accept().unwrap(), n.accept().unwrap(), "input={input:?}");
+            }
+        }
+    }
+
+    mod o1_stack {
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %location std::ops::Range<usize>;
+            %start Root;
+            Item: '(' 'a' ')';
+            Root(std::ops::Range<usize>):
+                '1' 'a'!+ ';' { (@$).clone() }
+                | '2' 'a'!* ';' { (@$).clone() }
+                | '3' $sep('a'!, ',', +) ';' { (@$).clone() }
+                | '4' Item+ ';' { (@$).clone() }
+                | '5' $sep(Item, ',', +) ';' { (@$).clone() }
+                ;
+        }
+    }
+
+    #[test]
+    fn o1_stack_depth_20k_for_valueless_repetitions() {
+        const N: usize = 20_000;
+
+        // t+ ('1') and t* ('2')
+        for prefix in ['1', '2'] {
+            let mut ctx = o1_stack::RootContext::with_default_userdata();
+            ctx.feed_location(prefix, 0..1).unwrap();
+            for i in 0..N {
+                ctx.feed_location('a', (i + 1)..(i + 2)).unwrap();
+                assert!(ctx.state_stack.len() <= 4);
+            }
+            ctx.feed_location(';', (N + 1)..(N + 2)).unwrap();
+            let (loc, _) = ctx.accept().unwrap();
+            assert_eq!(loc, 0..(N + 2));
+        }
+
+        // $sep(t!, ',', +) ('3')
+        let mut ctx = o1_stack::RootContext::with_default_userdata();
+        let mut pos = 0;
+        ctx.feed_location('3', pos..(pos + 1)).unwrap();
+        pos += 1;
+        for i in 0..N {
+            if i > 0 {
+                ctx.feed_location(',', pos..(pos + 1)).unwrap();
+                pos += 1;
+                assert!(ctx.state_stack.len() <= 4);
+            }
+            ctx.feed_location('a', pos..(pos + 1)).unwrap();
+            pos += 1;
+            assert!(ctx.state_stack.len() <= 4);
+        }
+        ctx.feed_location(';', pos..(pos + 1)).unwrap();
+        let (loc, _) = ctx.accept().unwrap();
+        assert_eq!(loc, 0..(pos + 1));
+
+        // NT+ ('4') and $sep(NT, ',', +) ('5')
+        for (prefix, is_sep) in [('4', false), ('5', true)] {
+            let mut ctx = o1_stack::RootContext::with_default_userdata();
+            let mut pos = 0;
+            ctx.feed_location(prefix, pos..(pos + 1)).unwrap();
+            pos += 1;
+            for i in 0..N {
+                if is_sep && i > 0 {
+                    ctx.feed_location(',', pos..(pos + 1)).unwrap();
+                    pos += 1;
+                    assert!(ctx.state_stack.len() <= 7);
+                }
+                for ch in ['(', 'a', ')'] {
+                    ctx.feed_location(ch, pos..(pos + 1)).unwrap();
+                    pos += 1;
+                    assert!(ctx.state_stack.len() <= 7);
+                }
+            }
+            ctx.feed_location(';', pos..(pos + 1)).unwrap();
+            let (loc, _) = ctx.accept().unwrap();
+            assert_eq!(loc, 0..(pos + 1));
+        }
+    }
+
+    #[test]
+    fn three_way_differential_retry_recovery_and_stripped_patterns() {
+        let cases = [
+            "1a;",
+            "1aaaaa;",
+            "1;",
+            "1aax",
+            "2;",
+            "2aaaaa;",
+            "2aax",
+            "3(a);",
+            "3(a)(a)(a);",
+            "3;",
+            "3(a)(x)",
+            "4;",
+            "4(a)(a);",
+            "4x",
+            "5a;",
+            "5a,a,a;",
+            "5;",
+            "5a,;",
+            "5ax",
+            "6;",
+            "6a,a;",
+            "6,a;",
+            "7(a);",
+            "7(a),(a),(a);",
+            "7;",
+            "7(a),;",
+            "8;",
+            "8(a),(a);",
+            "8,(a);",
+        ];
+        for input in cases {
+            let mut o = opt::RootContext::with_default_userdata();
+            let mut n = noopt::RootContext::with_default_userdata();
+            let mut g = glr::RootContext::with_default_userdata();
+            let mut failed = false;
+            for (i, ch) in input.chars().enumerate() {
+                assert_eq!(o.can_accept(), n.can_accept());
+                assert_eq!(o.can_accept(), g.can_accept());
+                let loc = i..(i + 1);
+                let ro = o.feed_location(ch, loc.clone());
+                let rn = n.feed_location(ch, loc.clone());
+                let rg = g.feed_location(ch, loc);
+                assert_eq!(ro.is_ok(), rn.is_ok());
+                assert_eq!(ro.is_ok(), rg.is_ok());
+                if ro.is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            if !failed {
+                #[cfg(feature = "tree")]
+                if input.ends_with(';') {
+                    assert_eq!(
+                        format!("{}", o.to_tree_list()),
+                        format!("{}", n.to_tree_list())
+                    );
+                    assert_eq!(
+                        format!("{}", o.to_tree_list()),
+                        format!("{}", g.to_tree_list())
+                    );
+                }
+                assert_eq!(o.accept().ok(), n.accept().ok());
+            }
+        }
+
+        // NoAction retry matching noopt & glr
+        let mut o = opt::RootContext::with_default_userdata();
+        let mut n = noopt::RootContext::with_default_userdata();
+        let mut g = glr::RootContext::with_default_userdata();
+        let mut pos = 0;
+        for &(ch, ok) in &[
+            ('7', true),
+            ('(', true),
+            ('a', true),
+            (')', true),
+            ('x', false),
+            (',', true),
+            ('x', false),
+            ('(', true),
+            ('a', true),
+            (')', true),
+            ('x', false),
+            (';', true),
+        ] {
+            let loc = pos..(pos + 1);
+            assert_eq!(o.feed_location(ch, loc.clone()).is_ok(), ok);
+            assert_eq!(n.feed_location(ch, loc.clone()).is_ok(), ok);
+            assert_eq!(g.feed_location(ch, loc).is_ok(), ok);
+            if ok {
+                pos += 1;
+            }
+        }
+        let vo = o.accept().unwrap().0;
+        assert_eq!(vo, n.accept().unwrap().0);
+        assert_eq!(vo, g.accept().unwrap().0);
+
+        stripped_and_recovery::check_all();
+    }
+}
