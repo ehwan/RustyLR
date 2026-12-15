@@ -14,6 +14,17 @@ use crate::nonterminal_info::ReduceAction;
 use crate::parser::location::Located;
 use crate::terminal_info::TerminalName;
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum PureActionKey {
+    Identity(usize),
+    VecInit(usize),
+    VecPush { vec_idx: usize, elem_idx: usize },
+    VecEmpty,
+    OptionSome(usize),
+    OptionNone,
+    Tuple(Vec<usize>),
+}
+
 impl Grammar {
     /// Merge terminals that share precedence and appear in identical rule contexts into
     /// a single `TerminalClass`, removing redundant duplicate productions.
@@ -51,15 +62,31 @@ impl Grammar {
             for rule in &nonterm_def.rules {
                 for (token_idx, term_mapped) in rule.tokens.iter().enumerate() {
                     if let Symbol::Terminal(TerminalSymbol::Terminal(term)) = term_mapped.symbol {
-                        // if this rule has reduce action, and it is not auto-generated,
-                        // this terminal should be completely distinct from others (for user-defined inspection action)
-                        // so put this terminal into separate class
-                        if rule.reduce_action.is_some()
-                            && !rule.reduce_action.as_ref().unwrap().is_identity()
-                        {
-                            term_sets.insert(BTreeSet::from([term]));
-                            continue;
-                        }
+                        let pure_action_key = match rule.reduce_action.as_ref() {
+                            None => None,
+                            Some(ReduceAction::Custom(_)) => {
+                                term_sets.insert(BTreeSet::from([term]));
+                                continue;
+                            }
+                            Some(ReduceAction::Identity(idx)) => {
+                                Some(PureActionKey::Identity(*idx))
+                            }
+                            Some(ReduceAction::VecInit(idx)) => Some(PureActionKey::VecInit(*idx)),
+                            Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
+                                Some(PureActionKey::VecPush {
+                                    vec_idx: *vec_idx,
+                                    elem_idx: *elem_idx,
+                                })
+                            }
+                            Some(ReduceAction::VecEmpty) => Some(PureActionKey::VecEmpty),
+                            Some(ReduceAction::OptionSome(idx)) => {
+                                Some(PureActionKey::OptionSome(*idx))
+                            }
+                            Some(ReduceAction::OptionNone) => Some(PureActionKey::OptionNone),
+                            Some(ReduceAction::Tuple(indices)) => {
+                                Some(PureActionKey::Tuple(indices.clone()))
+                            }
+                        };
 
                         // tokens before this token
                         let prefix = rule
@@ -79,13 +106,6 @@ impl Grammar {
                         let prec = rule.prec.map(Located::into_value);
                         let dprec = rule.dprec.map_or(0, Located::into_value);
                         let shift_reduce_order = rule.shift_reduce_order;
-                        let reduce_action_token_index =
-                            rule.reduce_action
-                                .as_ref()
-                                .map(|reduce_action| match reduce_action {
-                                    ReduceAction::Identity(idx) => *idx,
-                                    _ => unreachable!("only identity reduce action should be here"),
-                                });
 
                         if !same_ruleset
                             .entry((
@@ -95,7 +115,7 @@ impl Grammar {
                                 prec,
                                 dprec,
                                 shift_reduce_order,
-                                reduce_action_token_index,
+                                pure_action_key,
                             ))
                             .or_insert_with(BTreeSet::new)
                             .insert(term)
@@ -156,7 +176,9 @@ impl Grammar {
                 terminals: terms,
                 multiterm_counter,
                 ranges: Vec::new(),
-                data_used: self.terminal_classes[old_classes[0]].data_used,
+                data_used: old_classes
+                    .iter()
+                    .any(|&c| self.terminal_classes[c].data_used),
             };
             new_class_defs.push(class_def);
         }

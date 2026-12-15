@@ -53,13 +53,7 @@ impl Grammar {
                             }
 
                             // nonterm_i's data was used in this rule
-                            let used = rule.reduce_action_contains_ident(&format!(
-                                "__rustylr_data_{token_idx}"
-                            )) || token.mapto.as_ref().is_some_and(|mapto| {
-                                rule.reduce_action_contains_ident(mapto.value().as_str())
-                            });
-
-                            if used {
+                            if self.rule_token_data_observed(rule, token_idx) {
                                 // nonterm_i's data cannot be removed
                                 can_remove = false;
                                 break;
@@ -121,11 +115,21 @@ impl Grammar {
                 break;
             }
         }
+        let already_warned: BTreeSet<String> = self
+            .warnings
+            .iter()
+            .filter_map(|w| match w {
+                Warning::UnusedNonTermData { nonterm_name } => Some(nonterm_name.value().clone()),
+                _ => None,
+            })
+            .collect();
         for i in add_to_diags {
             let nonterm = &self.nonterminals[i];
-            self.warnings.push(Warning::UnusedNonTermData {
-                nonterm_name: nonterm.name.clone(),
-            });
+            if !already_warned.contains(nonterm.name.value()) {
+                self.warnings.push(Warning::UnusedNonTermData {
+                    nonterm_name: nonterm.name.clone(),
+                });
+            }
         }
     }
 
@@ -139,12 +143,7 @@ impl Grammar {
             for rule in &nonterm.rules {
                 for (token_idx, token) in rule.tokens.iter().enumerate() {
                     if let Symbol::Terminal(TerminalSymbol::Terminal(term)) = token.symbol {
-                        let used = rule
-                            .reduce_action_contains_ident(&format!("__rustylr_data_{token_idx}"))
-                            || token.mapto.as_ref().is_some_and(|mapto| {
-                                rule.reduce_action_contains_ident(mapto.value().as_str())
-                            });
-                        if used {
+                        if self.rule_token_data_observed(rule, token_idx) {
                             self.terminal_classes[term].data_used = true;
                         }
                     }

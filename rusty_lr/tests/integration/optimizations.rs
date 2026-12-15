@@ -1440,3 +1440,107 @@ mod valueless_left_recursion {
         stripped_and_recovery::check_all();
     }
 }
+
+mod grammar_ir_unit_and_merge_equivalence {
+    use super::*;
+
+    mod opt {
+        use super::CustomSpan;
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %location CustomSpan;
+            %userdata Vec<String>;
+            %start Root;
+
+            Root((usize, usize, (char, char)))
+                : w=Wrap a=A p=('p' 'x' | 'q' 'x') { (w, a, p) }
+                ;
+            Wrap(usize)
+                : 'w' {
+                    data.push(format!("wrap:{}-{}", @1.start, @1.end));
+                    ($1 as usize) * 10 + @1.start
+                }
+                ;
+            A(usize)
+                : b=B {
+                    data.push("A".into());
+                    b + 1
+                }
+                ;
+            B(usize)
+                : c=C {
+                    data.push("B".into());
+                    c + 2
+                }
+                ;
+            C(usize)
+                : ch='a' {
+                    data.push("C".into());
+                    ch as usize
+                }
+                ;
+        }
+    }
+
+    mod noopt {
+        use super::CustomSpan;
+        use rusty_lr::lr1;
+        lr1! {
+            %nooptim;
+            %tokentype char;
+            %location CustomSpan;
+            %userdata Vec<String>;
+            %start Root;
+
+            Root((usize, usize, (char, char)))
+                : w=Wrap a=A p=('p' 'x' | 'q' 'x') { (w, a, p) }
+                ;
+            Wrap(usize)
+                : 'w' {
+                    data.push(format!("wrap:{}-{}", @1.start, @1.end));
+                    ($1 as usize) * 10 + @1.start
+                }
+                ;
+            A(usize)
+                : b=B {
+                    data.push("A".into());
+                    b + 1
+                }
+                ;
+            B(usize)
+                : c=C {
+                    data.push("B".into());
+                    c + 2
+                }
+                ;
+            C(usize)
+                : ch='a' {
+                    data.push("C".into());
+                    ch as usize
+                }
+                ;
+        }
+    }
+
+    #[test]
+    fn runtime_positional_unit_chain_and_pure_tuple_merge_match_nooptim() {
+        for input in ["wapx", "waqx"] {
+            let mut o = opt::RootContext::new(Vec::new());
+            let mut n = noopt::RootContext::new(Vec::new());
+            for (idx, ch) in input.chars().enumerate() {
+                let loc = CustomSpan {
+                    start: idx,
+                    end: idx + 1,
+                };
+                o.feed_location(ch, loc).unwrap();
+                n.feed_location(ch, loc).unwrap();
+            }
+            let (o_val, o_log) = o.accept().unwrap();
+            let (n_val, n_log) = n.accept().unwrap();
+            assert_eq!(o_val, n_val);
+            assert_eq!(o_log, n_log);
+            assert_eq!(o_log, vec!["wrap:0-1", "C", "B", "A"]);
+        }
+    }
+}

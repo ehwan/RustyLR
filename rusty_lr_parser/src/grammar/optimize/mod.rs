@@ -10,13 +10,13 @@
 //!      - [`terminal_merge`]: merge contextually equivalent terminals into `TerminalClass`es.
 //!      - [`pruning`]: prune unreachable and unproductive non-terminals/rules.
 //!      - [`unit_elim`]: inline single-rule, single-symbol unit productions.
-//!    - Post-loop cleanup: compact non-terminals, coalesce `char`/`u8` ranges, and emit merge/unused diagnostics.
+//!    - Post-loop cleanup: compact non-terminals, refresh data liveness, coalesce `char`/`u8` ranges, and emit merge/unused diagnostics.
 //!
 //! 2. **Automaton/state passes** ([`Grammar::optimize_states`]):
 //!    - [`push_liveness`]: set per-`(state, terminal)` shift `push` flags from state `ruleset` liveness.
 //!    - [`state_bypass`]: bypass unambiguous unit reduce-only states directly to parent goto targets.
 //!    - [`pattern_fold`]: (deterministic mode only) fold pure auto-generated pattern reduce states (`FoldAction`).
-//!    - [`pruning`]: prune unreachable states and mark `rule.is_used`.
+//!    - [`pruning`]: prune unreachable states, mark `rule.is_used`, and prune dead custom reduce actions.
 //!    - [`shift_chain`]: compress maximal linear terminal-shift chains into `IntermediateChain` states.
 
 use proc_macro2::TokenStream;
@@ -143,6 +143,8 @@ impl Grammar {
         }
 
         self.compact_nonterminals();
+        self.eliminate_unused_nonterm_data();
+        self.compute_terminal_data_liveness();
         self.coalesce_terminal_ranges();
         self.collect_terminal_merge_diagnostics();
     }
@@ -169,6 +171,7 @@ impl Grammar {
         self.mark_used_rules(&new_states);
 
         if self.optimize {
+            self.prune_dead_custom_reduce_actions();
             new_states = Self::compress_linear_shift_chains(new_states);
         }
 
