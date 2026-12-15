@@ -15,7 +15,9 @@ To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar d
 Once the `%glr;` directive is active, grammar conflicts will not be reported as compiler errors. However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
-> If you are using the `rustylr` CLI, run it with the `--verbose` flag to inspect any grammar conflicts and trace the resulting non-deterministic paths.
+> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the `chosen` vs `shadowed` DFS parse trees) from unambiguous non-LR(1) lookahead backtracking points (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
+
+![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
 ---
 
