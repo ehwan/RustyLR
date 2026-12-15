@@ -8187,7 +8187,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (4, 9, 0)
+        (4, 9, 1)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
