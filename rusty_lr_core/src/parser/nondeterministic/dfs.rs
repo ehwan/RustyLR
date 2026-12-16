@@ -467,7 +467,7 @@ impl<
     }
 
     fn plan_feed_for_node(&mut self, node: NodeId, class: P::TermClass) -> Option<usize> {
-        let mut container = std::mem::take(&mut self.feed_plan_container);
+        let container = &mut self.feed_plan_container;
         let mut extra_state_stack = container.take_extra_state_stack();
         let node_range =
             FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
@@ -496,7 +496,6 @@ impl<
             )
         };
         container.put_extra_state_stack(extra_state_stack);
-        self.feed_plan_container = container;
         plan_id
     }
 
@@ -2115,12 +2114,30 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        let Some(active_branch) = self.active.take() else {
+        let Some(active) = self.active.as_ref() else {
             return Err(self.context_consumed_error(TerminalSymbol::Terminal(term), location));
         };
-
-        let target_idx = self.next_input_index;
         let class = P::TermClass::from_term(&term);
+        // With no checkpoint the token can move straight to the stack, even inside a chain.
+        if self.checkpoints.is_empty() {
+            if let Some((shift, offset)) =
+                super::plan::direct_shift::<P, _>(&self.pool, self.tables, active.node, class)
+            {
+                let node = self.shift_node_for_terminal(
+                    active.node,
+                    shift,
+                    offset,
+                    Some(TerminalSymbol::Terminal(term)),
+                    location,
+                );
+                self.active.as_mut().unwrap().node = node;
+                self.next_input_index += 1;
+                self.buffer_start_index = self.next_input_index;
+                return Ok(());
+            }
+        }
+        let active_branch = self.active.take().unwrap();
+        let target_idx = self.next_input_index;
         let mut current_input = Some(BufferedInput {
             term: TerminalSymbol::Terminal(term),
             class,

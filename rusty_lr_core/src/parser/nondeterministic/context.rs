@@ -1023,43 +1023,8 @@ impl<
             let branch_node = self.current_branches[0].node;
             let node_ref = self.pool.node(branch_node);
             if node_ref.is_exclusive() {
-                let (last_state, sub_offset) = if let Some(&top_state) = node_ref.state_stack.last()
-                {
-                    (top_state.into_usize(), node_ref.sub_offset)
-                } else {
-                    (
-                        self.pool.state(branch_node),
-                        self.pool.sub_offset(branch_node),
-                    )
-                };
-
-                let direct_shift = match self.tables.term_action(last_state, class) {
-                    Some(action) => {
-                        if action.reduce().is_none() {
-                            action.shift().map(|shift| (shift, 0u16))
-                        } else {
-                            None
-                        }
-                    }
-                    None => {
-                        if P::HAS_CHAINS {
-                            if let Some(step) =
-                                self.tables.chain_step(last_state, sub_offset as usize)
-                            {
-                                if class.to_usize() == step.expected.to_usize() {
-                                    Some((step.target, step.next_offset))
-                                } else {
-                                    None
-                                }
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    }
-                };
-
+                let direct_shift =
+                    super::plan::direct_shift::<P, _>(&self.pool, self.tables, branch_node, class);
                 if let Some((shift, next_sub_offset)) = direct_shift {
                     debug_assert!(self.branch_errors.is_empty());
                     debug_assert!(self.fallback_branches.is_empty());
