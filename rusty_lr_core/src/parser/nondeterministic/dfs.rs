@@ -15,6 +15,7 @@ use super::ParseErrorBranch;
 use super::node::NodePool;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
+use super::plan::PlannedGlrReduction;
 use super::plan::expected_token_from_simulated_stack;
 
 use crate::Location;
@@ -85,15 +86,39 @@ struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize>
     kind: CheckpointKind<StateIndex, Location, MAX_REDUCE_RULES>,
 }
 
+enum Reduction<'a, NonTerm, StateIndex> {
+    Rule(usize),
+    Planned(&'a PlannedGlrReduction<NonTerm, StateIndex>),
+}
+
+enum Lookahead<'a, Term> {
+    Borrowed(&'a TerminalSymbol<Term>),
+    Buffered(usize),
+}
+
+impl<Term> Lookahead<'_, Term> {
+    #[inline]
+    fn term<'a, Class, Location>(
+        &'a self,
+        buffer: &'a VecDeque<BufferedInput<Term, Class, Location>>,
+    ) -> &'a TerminalSymbol<Term> {
+        match self {
+            Self::Borrowed(t) => t,
+            Self::Buffered(pos) => &buffer[*pos].term,
+        }
+    }
+}
+
+enum PlanEnd<StateIndex> {
+    Shift(ShiftTarget<StateIndex>, u16),
+    Conflict(usize),
+}
+
 enum StepEntry<StateIndex> {
     Fresh,
-    SingleReduction {
-        rule_index: usize,
-        /// Continuation plan index in `self.feed_plan_container` when advancing within the same
-        /// token step; `None` when resuming from a checkpoint (where `feed_plan_container` may
-        /// have been overwritten by later tokens).
-        next_plan: Option<usize>,
-    },
+    /// Continuation within the same token. Plans never survive a checkpoint restore.
+    Planned(usize),
+    ResumeReduction(usize),
     BranchReduction {
         rule_index: usize,
         checkpoint_idx: usize,
@@ -499,11 +524,12 @@ impl<
         plan_id
     }
 
+    #[inline]
     fn execute_reduce(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,
         node: NodeId,
-        rule_index: usize,
+        reduction: Reduction<P::NonTerm, StateIndex>,
         term: &TerminalSymbol<P::Term>,
         shift: &mut bool,
         can_reuse_node_for_reduce: bool,
@@ -513,8 +539,18 @@ impl<
         Data: Clone,
         P::Term: Clone,
     {
-        let rule_info = *tables.rule(rule_index);
-        let count = rule_info.len;
+        let (rule_index, count, lhs, planned_goto) = match reduction {
+            Reduction::Planned(red) => (
+                red.rule_index,
+                red.tokens_len,
+                red.lhs,
+                Some(red.next_nonterm_shift),
+            ),
+            Reduction::Rule(rule_index) => {
+                let rule = tables.rule(rule_index);
+                (rule_index, rule.len, rule.lhs, None)
+            }
+        };
         let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
             Data::Location::new(std::iter::empty(), 0)
         } else {
@@ -523,13 +559,12 @@ impl<
 
         let node_to_shift = pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce);
 
-        let last_state = pool.state(node_to_shift);
-        let Some(next_nonterm_shift) = tables.shift_goto_nonterm(last_state, rule_info.lhs) else {
-            unreachable!(
-                "unreachable: nonterminal shift should always succeed after reduce operation, but failed for nonterminal '{}' from state {:?}",
-                rule_info.lhs.as_str(),
-                last_state
-            );
+        // A resumed checkpoint has only a rule index. Fresh plans already computed the goto.
+        let next_nonterm_shift = match planned_goto {
+            Some(target) => target,
+            None => tables
+                .shift_goto_nonterm(pool.state(node_to_shift), lhs)
+                .expect("missing goto after reduction"),
         };
 
         let node_mut = pool.node_mut(node_to_shift);
@@ -558,7 +593,7 @@ impl<
                 {
                     node_mut
                         .tree_stack
-                        .push(crate::tree::Tree::new_nonterminal(rule_info.lhs, trees));
+                        .push(crate::tree::Tree::new_nonterminal(lhs, trees));
                 }
                 Ok(node_to_shift)
             }
@@ -568,6 +603,47 @@ impl<
                 Err(ReduceFailure { state, source: err })
             }
         }
+    }
+
+    /// Apply only the forced prefix of a viable CFG plan. Stop before a conflict
+    /// so checkpoint creation still sees the correct stack and user data.
+    #[inline(always)]
+    fn reduce_linear_prefix(
+        pool: &mut NodePool<Data, StateIndex>,
+        tables: &'static P::Tables,
+        plans: &FeedPlanContainer<P::NonTerm, StateIndex>,
+        mut id: usize,
+        node: &mut NodeId,
+        term: &TerminalSymbol<P::Term>,
+        userdata: &mut Data::UserData,
+    ) -> Result<PlanEnd<StateIndex>, ReduceFailure<Data::ReduceActionError>>
+    where
+        Data: Clone,
+        P::Term: Clone,
+    {
+        loop {
+            let plan = &plans.plans[id];
+            let Some(first) = plan.first_reduction else {
+                return Ok(PlanEnd::Shift(plan.shift.unwrap(), plan.next_sub_offset));
+            };
+            let red = &plans.reductions[first];
+            if plan.shift.is_some() || red.next_sibling.is_some() {
+                break;
+            }
+            let mut pass = false;
+            *node = Self::execute_reduce(
+                pool,
+                tables,
+                *node,
+                Reduction::Planned(red),
+                term,
+                &mut pass,
+                true,
+                userdata,
+            )?;
+            id = red.next_plan;
+        }
+        Ok(PlanEnd::Conflict(id))
     }
 
     fn update_checkpoint_after_reduce(&mut self, checkpoint_idx: usize, pass: bool) {
@@ -595,6 +671,7 @@ impl<
         }
     }
 
+    #[inline]
     fn shift_node_for_terminal(
         &mut self,
         node: NodeId,
@@ -649,11 +726,9 @@ impl<
         shift_node
     }
 
-    /// Extract the next DFS action from `self.feed_plan_container.plans[plan_id]` and push a
-    /// `PendingActions` (or `PendingErrorActions` when `error_location` is `Some`) checkpoint
-    /// whenever multiple alternatives exist.
+    /// Pin the branch before exploring competing actions.
     #[inline]
-    fn enter_plan_actions(
+    fn enter_conflict(
         &mut self,
         plan_id: usize,
         node: NodeId,
@@ -666,22 +741,9 @@ impl<
     {
         let plan = self.feed_plan_container.plans[plan_id];
         let shift = plan.shift;
-        let Some(first_rid) = plan.first_reduction else {
-            return (
-                userdata,
-                StepEntry::ResumeShift(shift.unwrap(), plan.next_sub_offset),
-            );
-        };
+        let first_rid = plan.first_reduction.expect("conflict needs a reduction");
         let first_red = self.feed_plan_container.reductions[first_rid];
-        if first_red.next_sibling.is_none() && shift.is_none() {
-            return (
-                userdata,
-                StepEntry::SingleReduction {
-                    rule_index: first_red.rule_index,
-                    next_plan: Some(first_red.next_plan),
-                },
-            );
-        }
+        debug_assert!(first_red.next_sibling.is_some() || shift.is_some());
 
         if let Some(shift_target) = shift
             && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
@@ -762,71 +824,86 @@ impl<
         }
     }
 
-    /// Run a single-token DFS step starting from `(node, userdata, entry)` using a buffered token
-    /// at `input_index`.
-    ///
-    /// When shifting the terminal and no live checkpoint remains (`checkpoints.is_empty()`) and
-    /// `input_index == buffer_start_index`, the buffered token is popped and moved directly into the
-    /// stack without cloning.
-    fn run_buffered_token_step(
+    /// The input buffer stays fixed until shift. Resolve replay tokens by index so
+    /// planning can borrow the context mutably without cloning the lookahead.
+    #[inline(always)]
+    fn run_reductions(
         &mut self,
         mut node: NodeId,
         mut userdata: Data::UserData,
         input_index: usize,
         mut entry: StepEntry<StateIndex>,
-    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+        class: P::TermClass,
+        lookahead: Lookahead<P::Term>,
+        error_location: Option<&Data::Location>,
+        feedable_flag: &mut bool,
+    ) -> Result<
+        (NodeId, Data::UserData, ShiftTarget<StateIndex>, u16),
+        StepOutcome<Data::UserData, Data::ReduceActionError>,
+    >
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
         loop {
-            let buf_pos = input_index - self.buffer_start_index;
-            let class = self.input_buffer[buf_pos].class;
-
             match entry {
-                StepEntry::Fresh => {
-                    let Some(plan_id) = self.plan_feed_for_node(node, class) else {
-                        return StepOutcome::NoAction(ActiveBranch { node, userdata });
+                StepEntry::Fresh | StepEntry::Planned(_) => {
+                    let plan_id = if let StepEntry::Planned(id) = entry {
+                        id
+                    } else if let Some(id) = self.plan_feed_for_node(node, class) {
+                        id
+                    } else {
+                        return Err(StepOutcome::NoAction(ActiveBranch { node, userdata }));
+                    };
+                    *feedable_flag = true;
+                    let plan_id = match Self::reduce_linear_prefix(
+                        &mut self.pool,
+                        self.tables,
+                        &self.feed_plan_container,
+                        plan_id,
+                        &mut node,
+                        lookahead.term(&self.input_buffer),
+                        &mut userdata,
+                    ) {
+                        Ok(PlanEnd::Shift(target, offset)) => {
+                            return Ok((node, userdata, target, offset));
+                        }
+                        Ok(PlanEnd::Conflict(id)) => id,
+                        Err(err) => {
+                            return Err(StepOutcome::ReduceError {
+                                state: err.state,
+                                source: err.source,
+                                userdata,
+                            });
+                        }
                     };
                     (userdata, entry) =
-                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
+                        self.enter_conflict(plan_id, node, userdata, input_index, error_location);
                 }
-                StepEntry::SingleReduction {
-                    rule_index,
-                    next_plan,
-                } => {
+                StepEntry::ResumeReduction(rule_index) => {
+                    let term_ref = lookahead.term(&self.input_buffer);
                     let mut pass = false;
                     match Self::execute_reduce(
                         &mut self.pool,
                         self.tables,
                         node,
-                        rule_index,
-                        &self.input_buffer[buf_pos].term,
+                        Reduction::Rule(rule_index),
+                        term_ref,
                         &mut pass,
                         true,
                         &mut userdata,
                     ) {
                         Ok(next_node) => {
                             node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
+                            entry = StepEntry::Fresh;
                         }
                         Err(err) => {
-                            return StepOutcome::ReduceError {
+                            return Err(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
                                 userdata,
-                            };
+                            });
                         }
                     }
                 }
@@ -836,13 +913,14 @@ impl<
                     has_shift,
                     next_plan,
                 } => {
+                    let term_ref = lookahead.term(&self.input_buffer);
                     let mut pass = has_shift;
                     match Self::execute_reduce(
                         &mut self.pool,
                         self.tables,
                         node,
-                        rule_index,
-                        &self.input_buffer[buf_pos].term,
+                        Reduction::Rule(rule_index),
+                        term_ref,
                         &mut pass,
                         false,
                         &mut userdata,
@@ -850,59 +928,81 @@ impl<
                         Ok(next_node) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
+                            entry = next_plan.map_or(StepEntry::Fresh, StepEntry::Planned);
                         }
                         Err(err) => {
                             self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            return StepOutcome::ReduceError {
+                            return Err(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
                                 userdata,
-                            };
+                            });
                         }
                     }
                 }
-                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
-                    let can_move_from_front =
-                        self.checkpoints.is_empty() && input_index == self.buffer_start_index;
-                    let (term_opt, location) = if can_move_from_front {
-                        let buffered = self.input_buffer.pop_front().unwrap();
-                        self.buffer_start_index += 1;
-                        (Some(buffered.term), buffered.location)
-                    } else {
-                        let buffered = &self.input_buffer[buf_pos];
-                        let need_term = shift_target.push || cfg!(feature = "tree");
-                        let term_opt = if need_term {
-                            Some(buffered.term.clone())
-                        } else {
-                            None
-                        };
-                        (term_opt, buffered.location.clone())
-                    };
-                    let shift_node = self.shift_node_for_terminal(
-                        node,
-                        shift_target,
-                        next_sub_offset,
-                        term_opt,
-                        location,
-                    );
-                    return StepOutcome::Shifted(ActiveBranch {
-                        node: shift_node,
-                        userdata,
-                    });
+                StepEntry::ResumeShift(target, offset) => {
+                    return Ok((node, userdata, target, offset));
                 }
             }
         }
+    }
+
+    /// Run a single-token DFS step starting from `(node, userdata, entry)` using a buffered token
+    /// at `input_index`.
+    ///
+    /// When shifting the terminal and no live checkpoint remains (`checkpoints.is_empty()`) and
+    /// `input_index == buffer_start_index`, the buffered token is popped and moved directly into the
+    /// stack without cloning.
+    fn run_buffered_token_step(
+        &mut self,
+        node: NodeId,
+        userdata: Data::UserData,
+        input_index: usize,
+        entry: StepEntry<StateIndex>,
+    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+    {
+        let buf_pos = input_index - self.buffer_start_index;
+        let class = self.input_buffer[buf_pos].class;
+        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+            node,
+            userdata,
+            input_index,
+            entry,
+            class,
+            Lookahead::Buffered(buf_pos),
+            None,
+            &mut false,
+        ) {
+            Ok(shift) => shift,
+            Err(failure) => return failure,
+        };
+
+        let can_move_from_front =
+            self.checkpoints.is_empty() && input_index == self.buffer_start_index;
+        let (term_opt, location) = if can_move_from_front {
+            let buffered = self.input_buffer.pop_front().unwrap();
+            self.buffer_start_index += 1;
+            (Some(buffered.term), buffered.location)
+        } else {
+            let buffered = &self.input_buffer[buf_pos];
+            let need_term = shift_target.push || cfg!(feature = "tree");
+            let term_opt = if need_term {
+                Some(buffered.term.clone())
+            } else {
+                None
+            };
+            (term_opt, buffered.location.clone())
+        };
+        let shift_node =
+            self.shift_node_for_terminal(node, shift_target, next_sub_offset, term_opt, location);
+        StepOutcome::Shifted(ActiveBranch {
+            node: shift_node,
+            userdata,
+        })
     }
 
     /// Run a single-token DFS step for an owned target terminal at `input_index`.
@@ -912,11 +1012,11 @@ impl<
     /// `input_buffer`, and `term` is cloned only if `shift.push` or `feature = "tree"` needs it.
     fn run_owned_terminal_step(
         &mut self,
-        mut node: NodeId,
-        mut userdata: Data::UserData,
+        node: NodeId,
+        userdata: Data::UserData,
         input_index: usize,
         input_slot: &mut Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
-        mut entry: StepEntry<StateIndex>,
+        entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
@@ -925,135 +1025,48 @@ impl<
         P::Term: Clone,
     {
         let class = input_slot.as_ref().unwrap().class;
-        loop {
-            match entry {
-                StepEntry::Fresh => {
-                    let Some(plan_id) = self.plan_feed_for_node(node, class) else {
-                        return StepOutcome::NoAction(ActiveBranch { node, userdata });
-                    };
-                    *feedable_flag = true;
-                    (userdata, entry) =
-                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
-                }
-                StepEntry::SingleReduction {
-                    rule_index,
-                    next_plan,
-                } => {
-                    let term_ref = &input_slot.as_ref().unwrap().term;
-                    let mut pass = false;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        term_ref,
-                        &mut pass,
-                        true,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::BranchReduction {
-                    rule_index,
-                    checkpoint_idx,
-                    has_shift,
-                    next_plan,
-                } => {
-                    let term_ref = &input_slot.as_ref().unwrap().term;
-                    let mut pass = has_shift;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        term_ref,
-                        &mut pass,
-                        false,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
-                    let (term_opt, location) = if self.checkpoints.is_empty() {
-                        let owned = input_slot.take().unwrap();
-                        (Some(owned.term), owned.location)
-                    } else {
-                        let borrowed = input_slot.as_ref().unwrap();
-                        let need_term = shift_target.push || cfg!(feature = "tree");
-                        let term_opt = if need_term {
-                            Some(borrowed.term.clone())
-                        } else {
-                            None
-                        };
-                        (term_opt, borrowed.location.clone())
-                    };
-                    let shift_node = self.shift_node_for_terminal(
-                        node,
-                        shift_target,
-                        next_sub_offset,
-                        term_opt,
-                        location,
-                    );
-                    return StepOutcome::Shifted(ActiveBranch {
-                        node: shift_node,
-                        userdata,
-                    });
-                }
-            }
-        }
+        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+            node,
+            userdata,
+            input_index,
+            entry,
+            class,
+            Lookahead::Borrowed(&input_slot.as_ref().unwrap().term),
+            None,
+            feedable_flag,
+        ) {
+            Ok(shift) => shift,
+            Err(failure) => return failure,
+        };
+
+        let (term_opt, location) = if self.checkpoints.is_empty() {
+            let owned = input_slot.take().unwrap();
+            (Some(owned.term), owned.location)
+        } else {
+            let borrowed = input_slot.as_ref().unwrap();
+            let need_term = shift_target.push || cfg!(feature = "tree");
+            let term_opt = if need_term {
+                Some(borrowed.term.clone())
+            } else {
+                None
+            };
+            (term_opt, borrowed.location.clone())
+        };
+        let shift_node =
+            self.shift_node_for_terminal(node, shift_target, next_sub_offset, term_opt, location);
+        StepOutcome::Shifted(ActiveBranch {
+            node: shift_node,
+            userdata,
+        })
     }
 
     /// Run a single-token DFS step for `TerminalSymbol::Eof` at `input_index`.
     fn run_eof_step(
         &mut self,
-        mut node: NodeId,
-        mut userdata: Data::UserData,
+        node: NodeId,
+        userdata: Data::UserData,
         input_index: usize,
-        mut entry: StepEntry<StateIndex>,
+        entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
@@ -1067,111 +1080,31 @@ impl<
             Data::Location::new(self.pool.location_iter(node), 0)
         };
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Eof;
-        loop {
-            match entry {
-                StepEntry::Fresh => {
-                    let Some(plan_id) = self.plan_feed_for_node(node, P::TermClass::EOF) else {
-                        return StepOutcome::NoAction(ActiveBranch { node, userdata });
-                    };
-                    *feedable_flag = true;
-                    (userdata, entry) =
-                        self.enter_plan_actions(plan_id, node, userdata, input_index, None);
-                }
-                StepEntry::SingleReduction {
-                    rule_index,
-                    next_plan,
-                } => {
-                    let mut pass = false;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        &term_sym,
-                        &mut pass,
-                        true,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::BranchReduction {
-                    rule_index,
-                    checkpoint_idx,
-                    has_shift,
-                    next_plan,
-                } => {
-                    let mut pass = has_shift;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        &term_sym,
-                        &mut pass,
-                        false,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    None,
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
-                    let shift_node = self.shift_node_for_terminal(
-                        node,
-                        shift_target,
-                        next_sub_offset,
-                        Some(TerminalSymbol::Eof),
-                        eof_location,
-                    );
-                    return StepOutcome::Shifted(ActiveBranch {
-                        node: shift_node,
-                        userdata,
-                    });
-                }
-            }
-        }
+        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+            node,
+            userdata,
+            input_index,
+            entry,
+            P::TermClass::EOF,
+            Lookahead::Borrowed(&term_sym),
+            None,
+            feedable_flag,
+        ) {
+            Ok(shift) => shift,
+            Err(failure) => return failure,
+        };
+
+        let shift_node = self.shift_node_for_terminal(
+            node,
+            shift_target,
+            next_sub_offset,
+            Some(TerminalSymbol::Eof),
+            eof_location,
+        );
+        StepOutcome::Shifted(ActiveBranch {
+            node: shift_node,
+            userdata,
+        })
     }
 
     /// Run a single-token DFS step for `TerminalSymbol::Error` during panic-mode recovery at
@@ -1179,11 +1112,11 @@ impl<
     /// `CheckpointKind::PendingErrorActions`.
     fn run_error_shift_step(
         &mut self,
-        mut node: NodeId,
-        mut userdata: Data::UserData,
+        node: NodeId,
+        userdata: Data::UserData,
         input_index: usize,
         error_location: Data::Location,
-        mut entry: StepEntry<StateIndex>,
+        entry: StepEntry<StateIndex>,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
         Data: Clone,
@@ -1191,115 +1124,31 @@ impl<
         P::Term: Clone,
     {
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Error;
-        loop {
-            match entry {
-                StepEntry::Fresh => {
-                    let Some(plan_id) = self.plan_feed_for_node(node, P::TermClass::ERROR) else {
-                        return StepOutcome::NoAction(ActiveBranch { node, userdata });
-                    };
-                    (userdata, entry) = self.enter_plan_actions(
-                        plan_id,
-                        node,
-                        userdata,
-                        input_index,
-                        Some(&error_location),
-                    );
-                }
-                StepEntry::SingleReduction {
-                    rule_index,
-                    next_plan,
-                } => {
-                    let mut pass = false;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        &term_sym,
-                        &mut pass,
-                        true,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    Some(&error_location),
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::BranchReduction {
-                    rule_index,
-                    checkpoint_idx,
-                    has_shift,
-                    next_plan,
-                } => {
-                    let mut pass = has_shift;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        rule_index,
-                        &term_sym,
-                        &mut pass,
-                        false,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            node = next_node;
-                            if let Some(next_plan_id) = next_plan {
-                                (userdata, entry) = self.enter_plan_actions(
-                                    next_plan_id,
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    Some(&error_location),
-                                );
-                            } else {
-                                entry = StepEntry::Fresh;
-                            }
-                        }
-                        Err(err) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
-                            return StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            };
-                        }
-                    }
-                }
-                StepEntry::ResumeShift(shift_target, next_sub_offset) => {
-                    let shift_node = self.shift_node_for_terminal(
-                        node,
-                        shift_target,
-                        next_sub_offset,
-                        Some(TerminalSymbol::Error),
-                        error_location,
-                    );
-                    return StepOutcome::Shifted(ActiveBranch {
-                        node: shift_node,
-                        userdata,
-                    });
-                }
-            }
-        }
+        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+            node,
+            userdata,
+            input_index,
+            entry,
+            P::TermClass::ERROR,
+            Lookahead::Borrowed(&term_sym),
+            Some(&error_location),
+            &mut false,
+        ) {
+            Ok(shift) => shift,
+            Err(failure) => return failure,
+        };
+
+        let shift_node = self.shift_node_for_terminal(
+            node,
+            shift_target,
+            next_sub_offset,
+            Some(TerminalSymbol::Error),
+            error_location,
+        );
+        StepOutcome::Shifted(ActiveBranch {
+            node: shift_node,
+            userdata,
+        })
     }
 
     /// Scan `start_node` upward (read-only) for the shallowest concrete stack prefix that can
@@ -1764,10 +1613,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::SingleReduction {
-                                    rule_index,
-                                    next_plan: None,
-                                },
+                                entry: StepEntry::ResumeReduction(rule_index),
                             }
                         } else {
                             let has_shift = pending_shift.is_some();
@@ -1827,10 +1673,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::SingleReduction {
-                                    rule_index,
-                                    next_plan: None,
-                                },
+                                entry: StepEntry::ResumeReduction(rule_index),
                                 error_location,
                             }
                         } else {
