@@ -558,6 +558,52 @@ impl<
         }
     }
 
+    /// Plan first: NoAction must leave both the stack and user data unchanged.
+    #[inline(always)]
+    fn prepare_step(
+        &mut self,
+        mut branch: ActiveBranch<Data::UserData>,
+        class: P::TermClass,
+        lookahead: &Lookahead<P::Term>,
+        feedable: &mut bool,
+    ) -> Result<
+        (ActiveBranch<Data::UserData>, FeedPath<StateIndex>),
+        StepOutcome<Data::UserData, Data::ReduceActionError>,
+    >
+    where
+        Data: Clone,
+        P::Term: Clone,
+    {
+        let Some(path) = self.plan_feed_for_node(branch.node, class) else {
+            return Err(StepOutcome::NoAction(branch));
+        };
+        *feedable = true;
+        let term = lookahead.term(&self.input_buffer);
+        for &(rule, goto) in &self.linear {
+            let mut pass = false;
+            match Self::execute_reduce(
+                &mut self.pool,
+                self.tables,
+                branch.node,
+                Reduction::Linear(rule, goto),
+                term,
+                &mut pass,
+                true,
+                &mut branch.userdata,
+            ) {
+                Ok(next) => branch.node = next,
+                Err(err) => {
+                    return Err(StepOutcome::ReduceError {
+                        state: err.state,
+                        source: err.source,
+                        userdata: branch.userdata,
+                    });
+                }
+            }
+        }
+        Ok((branch, path))
+    }
+
     #[inline]
     fn execute_reduce(
         pool: &mut NodePool<Data, StateIndex>,
@@ -890,32 +936,14 @@ impl<
                     let plan_id = if let StepEntry::Planned(id) = entry {
                         id
                     } else {
-                        let Some(path) = self.plan_feed_for_node(node, class) else {
-                            return Err(StepOutcome::NoAction(ActiveBranch { node, userdata }));
-                        };
-                        *feedable_flag = true;
-                        for &(rule, goto) in &self.linear {
-                            let mut pass = false;
-                            match Self::execute_reduce(
-                                &mut self.pool,
-                                self.tables,
-                                node,
-                                Reduction::Linear(rule, goto),
-                                lookahead.term(&self.input_buffer),
-                                &mut pass,
-                                true,
-                                &mut userdata,
-                            ) {
-                                Ok(next) => node = next,
-                                Err(err) => {
-                                    return Err(StepOutcome::ReduceError {
-                                        state: err.state,
-                                        source: err.source,
-                                        userdata,
-                                    });
-                                }
-                            }
-                        }
+                        let (branch, path) = self.prepare_step(
+                            ActiveBranch { node, userdata },
+                            class,
+                            &lookahead,
+                            feedable_flag,
+                        )?;
+                        node = branch.node;
+                        userdata = branch.userdata;
                         match path {
                             FeedPath::Shift(target, offset) => {
                                 return Ok((node, userdata, target, offset));
@@ -2076,14 +2104,44 @@ impl<
         let mut feedable_at_target = false;
 
         // 1. Try the active branch first.
-        match self.run_owned_terminal_step(
-            active_branch.node,
-            active_branch.userdata,
-            target_idx,
-            &mut current_input,
-            StepEntry::Fresh,
+        let first = self.prepare_step(
+            active_branch,
+            class,
+            &Lookahead::Borrowed(&current_input.as_ref().unwrap().term),
             &mut feedable_at_target,
-        ) {
+        );
+        let outcome = match first {
+            Err(failure) => failure,
+            Ok((mut branch, FeedPath::Shift(target, offset))) if self.checkpoints.is_empty() => {
+                let input = current_input.take().unwrap();
+                branch.node = self.shift_node_for_terminal(
+                    branch.node,
+                    target,
+                    offset,
+                    Some(input.term),
+                    input.location,
+                );
+                self.active = Some(branch);
+                self.next_input_index += 1;
+                self.buffer_start_index = self.next_input_index;
+                return Ok(());
+            }
+            Ok((branch, path)) => {
+                let entry = match path {
+                    FeedPath::Shift(target, offset) => StepEntry::ResumeShift(target, offset),
+                    FeedPath::Plan(id) => StepEntry::Planned(id),
+                };
+                self.run_owned_terminal_step(
+                    branch.node,
+                    branch.userdata,
+                    target_idx,
+                    &mut current_input,
+                    entry,
+                    &mut feedable_at_target,
+                )
+            }
+        };
+        match outcome {
             StepOutcome::Shifted(next_active) => {
                 if let Some(input) = current_input {
                     self.push_accepted_input_if_needed(input, target_idx);
