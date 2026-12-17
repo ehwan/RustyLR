@@ -809,14 +809,14 @@ mod greedy_and_lazy_quantifiers {
         }
     }
 
-    mod det_lazy_compat {
+    mod lazy_patterns {
         use super::*;
 
         lr1! {
             %tokentype char;
-            %start Det;
+            %start Patterns;
 
-            Det((Vec<char>, Vec<char>, Option<char>, Vec<char>, Option<Vec<char>>))
+            Patterns((Vec<char>, Vec<char>, Option<char>, Vec<char>, Option<Vec<char>>))
                 : a='a'*? ';' b='b'+? ';' c='c'?? ';' d=$sep('d', ',', +?) ';' e=('e'+)? {
                     (a, b, c, d, e)
                 };
@@ -987,10 +987,10 @@ mod greedy_and_lazy_quantifiers {
         assert_eq!(lss.accept().unwrap().0, (0, 2));
         assert_eq!(gss.accept().unwrap().0, (2, 0));
 
-        let mut det = det_lazy_compat::DetContext::with_default_userdata();
-        feed_all(&mut det, "aa;bb;c;d,d;ee", |c, ch| c.feed(ch).unwrap());
+        let mut patterns = lazy_patterns::PatternsContext::with_default_userdata();
+        feed_all(&mut patterns, "aa;bb;c;d,d;ee", |c, ch| c.feed(ch).unwrap());
         assert_eq!(
-            det.accept().unwrap().0,
+            patterns.accept().unwrap().0,
             (
                 vec!['a', 'a'],
                 vec!['b', 'b'],

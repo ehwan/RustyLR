@@ -771,7 +771,6 @@ impl Grammar {
             nonterminals_index: Default::default(),
 
             lalr: grammar_args.lalr,
-            glr: grammar_args.glr,
             deny_conflicts: grammar_args.deny_conflicts,
             deny_ambiguity: grammar_args.deny_ambiguity,
 

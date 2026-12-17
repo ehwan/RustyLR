@@ -39,7 +39,7 @@ impl Grammar {
             // `fold_pattern_reduce_states` (`FoldAction::InitEmpty`) so tree flattening, location
             // merges, and lookahead subset checks stay exact.
             None => {
-                if (!self.glr || self.glr_foldable.contains(&nonterm_idx))
+                if self.glr_foldable.contains(&nonterm_idx)
                     && self.nonterminals[nonterm_idx].nonterm_type
                         == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
                 {

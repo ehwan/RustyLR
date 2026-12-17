@@ -11,8 +11,7 @@ use crate::nonterminal_info::ReduceAction;
 impl Grammar {
     /// Fold unambiguous reduce-only states belonging to pure
     /// auto-generated pattern rules (`VecInit`, `OptionSome`, `VecPush`, and valueless
-    /// left-recursive `None`) directly into their incoming shift/goto transitions.
-    /// GLR admits only verified terminal patterns.
+    /// left-recursive `None`) directly into verified incoming terminal shifts.
     pub(in crate::grammar) fn fold_pattern_reduce_states(
         &self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
@@ -86,7 +85,7 @@ impl Grammar {
             let nonterm = &self.nonterminals[nonterm_idx];
             let rule = &nonterm.rules[local_rule_id];
 
-            if (self.glr && !self.glr_foldable.contains(&nonterm_idx))
+            if !self.glr_foldable.contains(&nonterm_idx)
                 || !nonterm.is_auto_generated()
                 || rule
                     .tokens
@@ -232,12 +231,12 @@ impl Grammar {
         }
 
         // 3. Pass 1: Fold `AppendLoop` / `AppendEmptyLoop` reduce-only states into self-loops.
-        let mut append_rewrites: Vec<(usize, bool, usize, IntermediateShift<usize>)> = Vec::new();
+        let mut append_rewrites: Vec<(usize, usize, IntermediateShift<usize>)> = Vec::new();
         for s_prev in 0..states.len() {
-            let check_append = |sym: Symbol<TerminalSymbol<TerminalClass>, usize>,
+            let check_append = |term: TerminalSymbol<TerminalClass>,
                                 orig_target: IntermediateShift<usize>|
              -> Option<IntermediateShift<usize>> {
-                if self.glr && !matches!(sym, Symbol::Terminal(_)) {
+                if !matches!(term, TerminalSymbol::Terminal(_)) {
                     return None;
                 }
                 if orig_target.fold != FoldAction::None {
@@ -252,15 +251,8 @@ impl Grammar {
                         elem_symbol,
                     } => {
                         if !orig_target.push
-                            || matches!(
-                                sym,
-                                Symbol::Terminal(
-                                    TerminalSymbol::Error
-                                        | TerminalSymbol::Eof
-                                        | TerminalSymbol::VirtualStart(_)
-                                )
-                            )
-                            || self.symbol_data_key(sym) != self.symbol_data_key(elem_symbol)
+                            || self.symbol_data_key(Symbol::Terminal(term))
+                                != self.symbol_data_key(elem_symbol)
                         {
                             return None;
                         }
@@ -270,19 +262,7 @@ impl Grammar {
                         rule_id,
                         nonterm_idx,
                         pop_extra,
-                    } => {
-                        if matches!(
-                            sym,
-                            Symbol::Terminal(
-                                TerminalSymbol::Error
-                                    | TerminalSymbol::Eof
-                                    | TerminalSymbol::VirtualStart(_)
-                            )
-                        ) {
-                            return None;
-                        }
-                        (rule_id, nonterm_idx, pop_extra, false)
-                    }
+                    } => (rule_id, nonterm_idx, pop_extra, false),
                     PatternFoldCandidate::Init { .. } | PatternFoldCandidate::InitEmpty { .. } => {
                         return None;
                     }
@@ -389,95 +369,18 @@ impl Grammar {
             for (entry_idx, &(term, orig_target)) in
                 states[s_prev].shift_goto_map_term.iter().enumerate()
             {
-                if let Some(new_target) = check_append(Symbol::Terminal(term), orig_target) {
-                    append_rewrites.push((s_prev, true, entry_idx, new_target));
-                }
-            }
-            for (entry_idx, &(nt, orig_target)) in
-                states[s_prev].shift_goto_map_nonterm.iter().enumerate()
-            {
-                if let Some(new_target) = check_append(Symbol::NonTerminal(nt), orig_target) {
-                    append_rewrites.push((s_prev, false, entry_idx, new_target));
+                if let Some(new_target) = check_append(term, orig_target) {
+                    append_rewrites.push((s_prev, entry_idx, new_target));
                 }
             }
         }
-
-        for (s_prev, is_term, entry_idx, new_target) in append_rewrites {
-            if is_term {
-                states[s_prev].shift_goto_map_term[entry_idx].1 = new_target;
-            } else {
-                states[s_prev].shift_goto_map_nonterm[entry_idx].1 = new_target;
-            }
+        for (s_prev, entry_idx, new_target) in append_rewrites {
+            states[s_prev].shift_goto_map_term[entry_idx].1 = new_target;
         }
 
         // 4. Pass 2: Fold length-1 `Init` (`VecInit`, `OptionSome`) and `InitEmpty`
         //    (valueless `PlusLeft` base rule) reduce-only states.
-        //    Update live (non-terminal gotos before terminal shifts) so we never double-fold
-        //    onto a `next_target` that already carries a `FoldAction`.
         for s_prev in 0..states.len() {
-            let nonterm_len = if self.glr {
-                0
-            } else {
-                states[s_prev].shift_goto_map_nonterm.len()
-            };
-            for entry_idx in 0..nonterm_len {
-                let (nt, orig_target) = states[s_prev].shift_goto_map_nonterm[entry_idx];
-                if orig_target.fold != FoldAction::None {
-                    continue;
-                }
-                let s_r = orig_target.state;
-                let (nonterm_idx, require_next_push, rewritten_push, fold_action) =
-                    match candidates[s_r] {
-                        Some(PatternFoldCandidate::Init {
-                            rule_id,
-                            nonterm_idx,
-                            elem_symbol,
-                        }) => {
-                            if !orig_target.push
-                                || nt == nonterm_idx
-                                || self.symbol_data_key(Symbol::NonTerminal(nt))
-                                    != self.symbol_data_key(elem_symbol)
-                            {
-                                continue;
-                            }
-                            (nonterm_idx, true, true, FoldAction::Init { rule: rule_id })
-                        }
-                        Some(PatternFoldCandidate::InitEmpty {
-                            rule_id,
-                            nonterm_idx,
-                        }) => {
-                            if nt == nonterm_idx {
-                                continue;
-                            }
-                            (
-                                nonterm_idx,
-                                false,
-                                false,
-                                FoldAction::InitEmpty { rule: rule_id },
-                            )
-                        }
-                        _ => continue,
-                    };
-                let Ok(next_idx) = states[s_prev]
-                    .shift_goto_map_nonterm
-                    .binary_search_by_key(&nonterm_idx, |(k, _)| *k)
-                else {
-                    continue;
-                };
-                let next_target = states[s_prev].shift_goto_map_nonterm[next_idx].1;
-                if next_target.fold != FoldAction::None
-                    || (require_next_push && !next_target.push)
-                    || next_target.state == s_r
-                {
-                    continue;
-                }
-                if !valid_next_subset_of_la(states, next_target.state, s_r) {
-                    continue;
-                }
-                states[s_prev].shift_goto_map_nonterm[entry_idx].1 =
-                    IntermediateShift::with_fold(next_target.state, rewritten_push, fold_action);
-            }
-
             let term_len = states[s_prev].shift_goto_map_term.len();
             for entry_idx in 0..term_len {
                 let (term, orig_target) = states[s_prev].shift_goto_map_term[entry_idx];

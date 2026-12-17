@@ -54,22 +54,6 @@ pub enum ArgError {
 }
 
 #[derive(Debug)]
-pub enum ConflictError {
-    /// error building given CFG
-    ShiftReduceConflict {
-        term: String,
-        reduce_rule: (usize, rusty_lr_core::production::Production<String, String>),
-        shift_rules: Vec<(usize, rusty_lr_core::production::LR0Item<String, String>)>,
-    },
-    /// error building given CFG
-    ReduceReduceConflict {
-        lookahead: String,
-        rule1: (usize, rusty_lr_core::production::Production<String, String>),
-        rule2: (usize, rusty_lr_core::production::Production<String, String>),
-    },
-}
-
-#[derive(Debug)]
 pub enum ParseError {
     /// different reduce type applied to the same terminal symbol
     MultipleReduceDefinition(Vec<Located<rusty_lr_core::production::Associativity>>),
@@ -413,55 +397,6 @@ impl ParseError {
                 format!(
                     "Nullable reduce cycle cannot be expanded safely: `{}` ({})",
                     nullable_rule, reason
-                )
-            }
-        }
-    }
-}
-
-impl ConflictError {
-    pub fn to_compile_error(&self) -> TokenStream {
-        let span = self.span();
-        let message = self.short_message();
-        quote_spanned! {
-            span=>
-            compile_error!(#message);
-        }
-    }
-
-    pub fn span(&self) -> Span {
-        match self {
-            ConflictError::ShiftReduceConflict { .. } => Span::call_site(),
-            ConflictError::ReduceReduceConflict { .. } => Span::call_site(),
-        }
-    }
-
-    pub fn short_message(&self) -> String {
-        match self {
-            ConflictError::ShiftReduceConflict {
-                term,
-                reduce_rule: (_, rule),
-                shift_rules,
-            } => {
-                format!(
-                    "Shift-Reduce conflict with terminal symbol: {}\n>>> Reduce: {}\n>>> Shifts: {}",
-                    term,
-                    rule,
-                    shift_rules
-                        .iter()
-                        .map(|(_, rule)| format!("{}", rule))
-                        .collect::<Vec<_>>()
-                        .join("\n>>>")
-                )
-            }
-            ConflictError::ReduceReduceConflict {
-                lookahead,
-                rule1: (_, rule1),
-                rule2: (_, rule2),
-            } => {
-                format!(
-                    "Reduce-Reduce conflict with lookahead symbol: {}\n>>> Rule1: {}\n>>> Rule2: {}",
-                    lookahead, rule1, rule2
                 )
             }
         }

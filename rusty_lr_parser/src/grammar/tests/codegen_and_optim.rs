@@ -34,7 +34,7 @@ fn shift_reduce_order_and_codegen_validity() {
     grammar.optimize(10);
     assert!(grammar.nonterminals_index.contains_key("Unit"));
     grammar.builder = grammar.create_builder().unwrap();
-    let _ = grammar.build_grammar();
+    grammar.build_grammar();
 
     let a_term = grammar.terminals_index[&TerminalName::CharRange('a', 'a')];
     let a_class = grammar.terminal_class_id[a_term];
@@ -55,7 +55,7 @@ fn identity_unit_reduce_emission_and_bypass() {
     let build_no_opt_pass = |input: proc_macro2::TokenStream| {
         let mut grammar = build_grammar_only(input);
         grammar.builder = grammar.create_builder().unwrap();
-        let _ = grammar.build_grammar();
+        grammar.build_grammar();
         grammar
     };
 
@@ -126,7 +126,7 @@ fn glr_epsilon_self_loop_expansion_and_errors() {
             "Expr -> '!' Expr '&' Expr".to_string()
         ]
     );
-    let _ = g.build_grammar();
+    g.build_grammar();
     for (s_idx, state) in g.states.iter().enumerate() {
         for (_, rules) in &state.reduce_map {
             for &r in rules {
@@ -646,33 +646,6 @@ fn linear_shift_chain_protects_folded_shifts_and_coexists() {
 }
 
 #[test]
-fn deterministic_benchmark_baseline_folds_nonterminal_repetitions() {
-    let mut args = Grammar::parse_args(quote! {
-        %tokentype char; %start Root;
-        Elem: '(' 'a' ')';
-        Root: Elem+ ';';
-    })
-    .unwrap();
-    args.glr = false;
-    let mut grammar = Grammar::from_grammar_args(args).unwrap();
-    grammar.optimize(100);
-    grammar.builder = grammar.create_builder().unwrap();
-    grammar.build_grammar();
-    assert!(
-        grammar
-            .nonterminals
-            .iter()
-            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft))
-    );
-    assert!(
-        grammar
-            .emit_compiletime()
-            .to_string()
-            .contains("SHIFT_NONTERM_FOLDS")
-    );
-}
-
-#[test]
 fn valueless_repetitions_plus_left_vs_plus_right() {
     let opt = build_full(quote! {
         %tokentype char; %start Root;
@@ -923,8 +896,7 @@ fn table_layout_selection_repr_and_capability_consts() {
     assert!(sc.contains("# [repr (u8)] pub enum NonTerminals"));
     assert!(
         sc.contains("const HAS_CHAINS : bool = true")
-            && sc.contains("const HAS_FOLDS : bool = true")
-            && sc.contains("const HAS_EMPTY_LOOP_FOLDS : bool = true")
+            && sc.contains("const HAS_TERMINAL_FOLDS : bool = true")
     );
 
     for dense in [
@@ -963,7 +935,7 @@ fn table_layout_selection_repr_and_capability_consts() {
         .to_string();
     assert!(
         plain.contains("const HAS_CHAINS : bool = false")
-            && plain.contains("const HAS_FOLDS : bool = false")
+            && plain.contains("const HAS_TERMINAL_FOLDS : bool = false")
             && plain.contains("const ELIDE_NOOP_LOCATION_STACK : bool = <")
     );
 
@@ -1334,7 +1306,7 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
         assert!(
             safe.emit_compiletime()
                 .to_string()
-                .contains("HAS_GLR_EMPTY_FOLDS")
+                .contains("HAS_TERMINAL_FOLDS : bool = true")
         );
         let mixed = build(quote! {
             S: 's' 'a'!+ ';' | 'l' 'b'!+? 'b' | 'g' 'c'!+ 'c'

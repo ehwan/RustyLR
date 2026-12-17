@@ -12,11 +12,6 @@ type Term = TerminalSymbol<TerminalClass>;
 // A goto from a particular stack base, with the lookahead held fixed.
 type Goto = (usize, usize, Term);
 
-pub(super) struct CycleCandidates {
-    pub(super) preserve_units: Vec<bool>,
-    pub(super) nullable_prefix: bool,
-}
-
 struct Reduction {
     target: Goto,
     first: Option<Goto>,
@@ -95,19 +90,12 @@ impl Grammar {
 
     // Keep original unit productions on paths to nullable-context cycles.
     // Inlining B in A -> B | x, B -> A would hide B and its source location.
-    pub(super) fn cycle_candidates(&self) -> CycleCandidates {
-        let mut nullable_prefix = false;
+    pub(super) fn cycle_candidates(&self) -> Vec<bool> {
         let nullable = self.derivable(false);
         let mut parents = vec![Vec::new(); nullable.len()];
         let mut degree = vec![0usize; nullable.len()];
         for (lhs, nt) in self.nonterminals.iter().enumerate() {
             for rule in &nt.rules {
-                // Prefix recursion like X -> A X t, A -> epsilon can grow
-                // the stack forever even though the suffix contains a terminal.
-                if let [first, second, ..] = rule.tokens.as_slice() {
-                    nullable_prefix |= matches!(first.symbol, Symbol::NonTerminal(n) if nullable[n])
-                        && matches!(second.symbol, Symbol::NonTerminal(_));
-                }
                 let nonempty = rule
                     .tokens
                     .iter()
@@ -135,15 +123,7 @@ impl Grammar {
                 }
             }
         }
-        CycleCandidates {
-            preserve_units: degree.into_iter().map(|d| d != 0).collect(),
-            nullable_prefix,
-        }
-    }
-
-    pub(super) fn needs_cycle_check(&self) -> bool {
-        let candidates = self.cycle_candidates();
-        candidates.nullable_prefix || candidates.preserve_units.contains(&true)
+        degree.into_iter().map(|d| d != 0).collect()
     }
 
     pub(super) fn reduction_cycle(&self, states: &[State<Term, usize>]) -> Option<ParseError> {

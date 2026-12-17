@@ -30,12 +30,7 @@ fn directives_rules_sep_and_box() {
         assert!(args.error_recovered.is_empty());
     }
 
-    let glr = Grammar::parse_args(quote! {
-        %tokentype u8; %start Expr; Expr : b'a';
-    })
-    .unwrap();
-    assert!(glr.glr);
-    assert_eq!(glr.layout, TableLayout::Auto);
+    assert_eq!(simple.layout, TableLayout::Auto);
 
     let boxed = build_grammar_only(quote! {
         %tokentype box MyToken;
@@ -96,7 +91,6 @@ fn lazy_quantifiers_work_by_default() {
         %tokentype char; %start S;
         S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?);
     });
-    assert!(default.glr);
     assert!(default.warnings.is_empty());
 }
 

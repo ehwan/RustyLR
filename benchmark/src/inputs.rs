@@ -11,39 +11,14 @@ pub struct ByteInput {
 }
 
 /// Named input payload for token-oriented grammars.
-///
-/// When `glr_prefix_len` is `Some(cap)`, deterministic runs process the full `data` slice
-/// while GLR runs (`glr-dfs` / `glr-bfs`) process `&data[..cap]` so right-recursive valueless
-/// repetitions remain fast and stack-safe in both debug tests and release benchmarks.
 pub struct TokenInput<T> {
     pub name: &'static str,
     pub data: Vec<T>,
-    pub glr_prefix_len: Option<usize>,
 }
 
 impl<T> TokenInput<T> {
     pub fn full(name: &'static str, data: Vec<T>) -> Self {
-        Self {
-            name,
-            data,
-            glr_prefix_len: None,
-        }
-    }
-
-    pub fn with_glr_cap(name: &'static str, data: Vec<T>, glr_prefix_len: usize) -> Self {
-        assert!(glr_prefix_len <= data.len());
-        Self {
-            name,
-            data,
-            glr_prefix_len: Some(glr_prefix_len),
-        }
-    }
-
-    pub fn glr_slice(&self) -> &[T] {
-        match self.glr_prefix_len {
-            Some(cap) => &self.data[..cap],
-            None => &self.data,
-        }
+        Self { name, data }
     }
 }
 
@@ -432,19 +407,8 @@ fn build_token_lang_optional_heavy() -> Vec<LangToken> {
 pub fn repetition_stress_inputs() -> Vec<TokenInput<RepToken>> {
     vec![
         TokenInput::full("valued_t_plus_4k", build_rep_valued_t_plus(4_000)),
-        // Valueless `t+!` / `t*!` expand right-recursively on `main` (pre-PR #105).
-        // Keep the full 10k run for `det` (exposing O(N) stack depth before PR #105),
-        // and cap GLR to 1k tokens so `glr-dfs`/`glr-bfs` stay fast and stack-safe.
-        TokenInput::with_glr_cap(
-            "valueless_t_plus_10k",
-            build_rep_valueless_t_plus(10_000),
-            1_001,
-        ),
-        TokenInput::with_glr_cap(
-            "valueless_t_star_10k",
-            build_rep_valueless_t_star(10_000),
-            1_001,
-        ),
+        TokenInput::full("valueless_t_plus_10k", build_rep_valueless_t_plus(10_000)),
+        TokenInput::full("valueless_t_star_10k", build_rep_valueless_t_star(10_000)),
         TokenInput::full("sep_list_4k", build_rep_sep_t(2_000)),
         TokenInput::full("sep_nt_2k", build_rep_sep_nt(650)),
         TokenInput::full("nt_plus_2k", build_rep_nt_plus(1_000)),
@@ -1141,7 +1105,7 @@ fn build_err_bursts(groups: usize) -> Vec<ErrToken> {
 pub fn deep_reduce_chain_inputs() -> Vec<TokenInput<ChainToken>> {
     vec![
         TokenInput::full("right_rec_500", build_chain_right_rec(500)),
-        TokenInput::with_glr_cap("right_rec_2000", build_chain_right_rec(2_000), 701),
+        TokenInput::full("right_rec_2000", build_chain_right_rec(2_000)),
         TokenInput::full("layered_expr_2k", build_chain_layered(1_000)),
     ]
 }

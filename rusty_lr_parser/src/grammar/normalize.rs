@@ -413,10 +413,6 @@ impl Grammar {
     }
 
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
-        if !self.glr {
-            return Ok(());
-        }
-
         // A rewrite can reveal another nullable self-loop through a different optional helper, so
         // iterate to a fixed point while bounding the pass against accidental expansion churn.
         for _ in 0..self.nonterminals.len() {

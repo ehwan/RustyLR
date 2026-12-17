@@ -60,8 +60,8 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
         Ok(builder) => builder,
         Err(e) => return e.to_compile_error(&span_manager).into(),
     };
-    let diags = grammar.build_grammar();
-    let conflict_errors = grammar.render_conflict_errors(&diags);
+    grammar.build_grammar();
+    let conflict_errors = grammar.render_conflict_errors();
     if !conflict_errors.is_empty() {
         let mut output = proc_macro2::TokenStream::new();
         for rendered in conflict_errors {

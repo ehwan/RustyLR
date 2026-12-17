@@ -3,10 +3,10 @@ use std::collections::BTreeSet;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::builder::{
-    ConflictAction, ConflictCounterexample, ConflictCoverage, DiagnosticCollector, LookaheadReason,
+    ConflictAction, ConflictCounterexample, ConflictCoverage, LookaheadReason,
     format_derivation_pair,
 };
-use rusty_lr_core::production::{LR0ItemRef, ShiftReduceOrder};
+use rusty_lr_core::production::ShiftReduceOrder;
 
 use crate::error::{Info, Warning};
 use crate::parser::location::Location;
@@ -160,8 +160,6 @@ impl RenderedDiagnostic {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CounterexampleDisplayMode {
-    /// Deterministic non-GLR error: show competing parses neutrally.
-    DeterministicConflict,
     /// GLR conflict: compare the order of two actions within the full DFS search.
     GlrConflict,
     /// Resolved conflict (`%left`/`%right`/`%prec`/`%dprec`): show `parsed as` vs `instead of`.
@@ -317,18 +315,6 @@ impl Grammar {
             .to_string()
     }
 
-    fn format_lr0_item_summary(&self, item: LR0ItemRef) -> String {
-        self.builder.rules[item.production_idx]
-            .rule
-            .clone()
-            .map(
-                |c| self.class_pretty_name_list(c, 5),
-                |nt| self.nonterm_pretty_name(nt),
-            )
-            .into_shifted(item.dot)
-            .to_string()
-    }
-
     fn format_symbol_sequence(
         &self,
         syms: &[Symbol<TerminalSymbol<TerminalClass>, usize>],
@@ -457,10 +443,6 @@ impl Grammar {
 
                     lines.push(format!("example{prefix_tag}: `{example_str}`"));
                     match mode {
-                        CounterexampleDisplayMode::DeterministicConflict => {
-                            lines.push(format!("  parse 1 ({a1}): `{tree1}`"));
-                            lines.push(format!("  parse 2 ({a2}): `{tree2}`"));
-                        }
                         CounterexampleDisplayMode::GlrConflict => {
                             lines.push("  Multiple parses found for the same input. Current exploration order:".into());
                             lines.push(format!("  1. ({a1}): `{tree1}`"));
@@ -629,30 +611,6 @@ impl Grammar {
                 "An unknown result alone does not imply ambiguity or rule out a finite bound."
                     .into(),
             );
-        }
-        lines
-    }
-
-    fn format_shift_reduce_rules_summary(
-        &self,
-        shift_rules: &[LR0ItemRef],
-        reduce_rules: &[usize],
-    ) -> Vec<String> {
-        let mut lines = Vec::new();
-        lines.push("Conflicting rules:".to_string());
-        lines.push("- Shift:".to_string());
-        for &shift_rule in shift_rules {
-            lines.push(format!(
-                "  >>> {}",
-                self.format_lr0_item_summary(shift_rule)
-            ));
-        }
-        lines.push("- Reduce:".to_string());
-        for &reduce_rule in reduce_rules {
-            lines.push(format!(
-                "  >>> {}",
-                self.format_production_summary(reduce_rule)
-            ));
         }
         lines
     }
@@ -1533,206 +1491,12 @@ impl Grammar {
     }
 
     /// Errors that prevent parser generation after applying targeted allowances.
-    pub fn render_conflict_errors(
-        &self,
-        collector: &DiagnosticCollector<TerminalSymbol<TerminalClass>, usize>,
-    ) -> Vec<RenderedDiagnostic> {
-        let mut diagnostics = Vec::new();
-
-        if self.glr {
-            return self
-                .infos
-                .iter()
-                .filter(|info| self.denies_conflict(info) && !self.is_info_allowed(info))
-                .map(|info| self.render_info(info))
-                .collect();
-        }
-
-        // 1. Shift/Reduce conflicts
-        for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
-            &collector.shift_reduce_conflicts
-        {
-            let term_prose = self.format_terminal_prose(*term);
-            let evidence = collector.shift_evidence.get(key);
-            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
-            let has_ambiguous = counterexamples
-                .iter()
-                .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
-            let only_lookahead = !counterexamples.is_empty()
-                && counterexamples
-                    .iter()
-                    .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
-
-            let title = if has_ambiguous {
-                format!(
-                    "Shift/Reduce conflict on {term_prose}: grammar is ambiguous (multiple parse trees)"
-                )
-            } else if only_lookahead {
-                format!(
-                    "Shift/Reduce conflict on {term_prose}: the current token does not distinguish the alternatives"
-                )
-            } else {
-                format!("Shift/Reduce conflict on {term_prose}")
-            };
-
-            let mut labels = Vec::new();
-            for shift_rule in shift_rules {
-                self.push_rule_labels(
-                    &mut labels,
-                    shift_rule.production_idx,
-                    true,
-                    "(Shift) ",
-                    &format!("Shift on {term_prose}"),
-                );
-            }
-            let reduce_rule_ids: Vec<usize> = reduce_rules.keys().copied().collect();
-            for &reduce_rule in &reduce_rule_ids {
-                self.push_rule_labels(
-                    &mut labels,
-                    reduce_rule,
-                    true,
-                    "(Reduce) ",
-                    &format!("Reduce on {term_prose}"),
-                );
-            }
-
-            let mut notes = self.format_counterexamples(
-                counterexamples,
-                Some(*term),
-                CounterexampleDisplayMode::DeterministicConflict,
-            );
-            notes.extend(self.format_shift_reduce_rules_summary(shift_rules, &reduce_rule_ids));
-
-            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
-            Self::describe_coverage(coverage, &mut notes);
-            let helps = if coverage.merge_only() {
-                vec![LALR_HELP.into()]
-            } else if only_lookahead {
-                vec!["Factor out the shared prefix.".to_string()]
-            } else {
-                vec![
-                    "Set operator precedence/associativity with `%left`, `%right`, or `%precedence` (use `%prec` to override a rule's operator)."
-                        .to_string(),
-                ]
-            };
-
-            let mut backtrace_notes = Vec::new();
-            if !shift_rules_backtrace.is_empty() {
-                backtrace_notes.push("Backtrace for the shift rule:".to_string());
-                for shift_rule in shift_rules_backtrace {
-                    backtrace_notes.push(format!(
-                        "\t>>> {}",
-                        self.format_lr0_item_summary(*shift_rule)
-                    ));
-                }
-            }
-            for (&reduce_rule, reduce_rule_backtrace) in reduce_rules {
-                let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
-                backtrace_notes.push(format!("Backtrace for the reduce rule ({name}):"));
-                for shifted_rule in reduce_rule_backtrace {
-                    backtrace_notes.push(format!(
-                        "\t>>> {}",
-                        self.format_lr0_item_summary(*shifted_rule)
-                    ));
-                }
-            }
-
-            diagnostics.push(RenderedDiagnostic {
-                level: DiagnosticLevel::Error,
-                code: None,
-                title,
-                labels,
-                notes,
-                helps,
-                allow_suggestion: None,
-                backtrace_notes,
-            });
-        }
-
-        // 2. Reduce/Reduce conflicts
-        for (reduce_rules, reduce_terms) in &collector.reduce_reduce_conflicts {
-            let terms_vec: Vec<TerminalSymbol<TerminalClass>> =
-                reduce_terms.iter().copied().collect();
-            let terms_str = self.format_terminal_list(&terms_vec, 5);
-            let reduce_rule_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-            let evidence = collector.reduce_evidence.get(reduce_rules);
-            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
-            let has_ambiguous = counterexamples
-                .iter()
-                .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
-            let only_lookahead = !counterexamples.is_empty()
-                && counterexamples
-                    .iter()
-                    .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
-
-            let title = if has_ambiguous {
-                format!(
-                    "Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (multiple parse trees)"
-                )
-            } else if only_lookahead {
-                format!(
-                    "Reduce/Reduce conflict on {terms_str}: the current token does not distinguish the alternatives"
-                )
-            } else {
-                format!("Reduce/Reduce conflict on {terms_str}")
-            };
-
-            let mut labels = Vec::new();
-            for &reduce_rule in &reduce_rule_ids {
-                self.push_rule_labels(
-                    &mut labels,
-                    reduce_rule,
-                    true,
-                    "(Reduce) ",
-                    &format!("Reduce on {terms_str}"),
-                );
-            }
-
-            let mut notes = self.format_counterexamples(
-                counterexamples,
-                terms_vec.first().copied(),
-                CounterexampleDisplayMode::DeterministicConflict,
-            );
-            notes.extend(self.format_reduce_reduce_rules_summary(&reduce_rule_ids));
-
-            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
-            Self::describe_coverage(coverage, &mut notes);
-            let helps = if coverage.merge_only() {
-                vec![LALR_HELP.into()]
-            } else if only_lookahead {
-                vec!["Factor out the shared prefix.".to_string()]
-            } else {
-                vec![
-                    "Assign rule priority with `%dprec` or refactor the overlapping rules."
-                        .to_string(),
-                ]
-            };
-
-            let mut backtrace_notes = Vec::new();
-            for (reduce_rule, reduce_rule_from) in reduce_rules {
-                let name = self.nonterm_pretty_name(self.builder.rules[*reduce_rule].rule.lhs);
-                backtrace_notes.push(format!("Backtrace for the reduce rule ({name}):"));
-                for shifted_rule in reduce_rule_from {
-                    backtrace_notes.push(format!(
-                        "\t>>> {}",
-                        self.format_lr0_item_summary(*shifted_rule)
-                    ));
-                }
-            }
-
-            diagnostics.push(RenderedDiagnostic {
-                level: DiagnosticLevel::Error,
-                code: None,
-                title,
-                labels,
-                notes,
-                helps,
-                allow_suggestion: None,
-                backtrace_notes,
-            });
-        }
-
-        diagnostics
+    pub fn render_conflict_errors(&self) -> Vec<RenderedDiagnostic> {
+        self.infos
+            .iter()
+            .filter(|info| self.denies_conflict(info) && !self.is_info_allowed(info))
+            .map(|info| self.render_info(info))
+            .collect()
     }
 }
 
@@ -1742,24 +1506,19 @@ mod tests {
 
     use super::*;
 
-    fn build_grammar_from_tokens(
-        tokens: proc_macro2::TokenStream,
-    ) -> (
-        Grammar,
-        DiagnosticCollector<TerminalSymbol<TerminalClass>, usize>,
-    ) {
+    fn build_grammar_from_tokens(tokens: proc_macro2::TokenStream) -> Grammar {
         let args = Grammar::parse_args(tokens).expect("parse_args failed");
         Grammar::arg_check_error(&args).expect("arg_check_error failed");
         let mut grammar = Grammar::from_grammar_args(args).expect("from_grammar_args failed");
         grammar.optimize(25);
         grammar.builder = grammar.create_builder().expect("create_builder failed");
-        let collector = grammar.build_grammar();
-        (grammar, collector)
+        grammar.build_grammar();
+        grammar
     }
 
     #[test]
     fn resolved_shift_reduce_shows_operator_names_and_parse_comparison() {
-        let (grammar, _collector) = build_grammar_from_tokens(quote! {
+        let grammar = build_grammar_from_tokens(quote! {
             %tokentype char;
             %start E;
             %left '+';
@@ -1823,7 +1582,7 @@ mod tests {
 
     #[test]
     fn resolved_reduce_reduce_dprec_shows_parsed_as_and_instead_of() {
-        let (grammar, _collector) = build_grammar_from_tokens(quote! {
+        let grammar = build_grammar_from_tokens(quote! {
             %tokentype char;
             %start S;
 
@@ -1851,7 +1610,7 @@ mod tests {
 
     #[test]
     fn unused_large_terminal_class_is_truncated_and_hides_internal_class_name() {
-        let (grammar, _collector) = build_grammar_from_tokens(quote! {
+        let grammar = build_grammar_from_tokens(quote! {
             %tokentype Token;
             %start S;
             %token a Token::A;
@@ -1894,7 +1653,7 @@ mod tests {
 
     #[test]
     fn warning_and_optimization_messages_avoid_low_level_deleted_jargon() {
-        let (grammar, _collector) = build_grammar_from_tokens(quote! {
+        let grammar = build_grammar_from_tokens(quote! {
             %tokentype char;
             %start S;
 

@@ -14,14 +14,12 @@ Special ref value:
   WORKTREE   Use the current repository working tree as-is (including uncommitted changes).
 
 Notes:
-  - If a ref does not yet contain `benchmark/`, the current repo's `benchmark/`
-    directory is temporarily overlaid inside that exported tree so older
-    commits or unmerged branches can be benchmarked without rebasing.
+  - Both refs must contain their own benchmark/Cargo.toml.
   - Set `CARGO_NET_OFFLINE=true` to force `--offline` Cargo builds.
 
 Examples:
   ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/linear-shift-chain --quick
-  ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main WORKTREE --mode det --filter json
+  ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main WORKTREE --mode dfs --filter json
 EOF
 }
 
@@ -82,13 +80,8 @@ prepare_worktree() {
         cp "$REPO_ROOT/Cargo.lock" "$wt_dir/Cargo.lock"
     fi
     if [[ ! -f "$wt_dir/benchmark/Cargo.toml" ]]; then
-        cp -R "$BENCH_SRC" "$wt_dir/benchmark"
-        # Standalone workspace marker prevents Cargo from rejecting a crate
-        # placed under a root Cargo.toml whose workspace.members omits it.
-        printf '\n[workspace]\n' >> "$wt_dir/benchmark/Cargo.toml"
-        if [[ -f "$REPO_ROOT/Cargo.lock" ]]; then
-            cp "$REPO_ROOT/Cargo.lock" "$wt_dir/benchmark/Cargo.lock"
-        fi
+        echo "Cannot benchmark $ref because it has no benchmark/Cargo.toml" >&2
+        exit 1
     fi
     PREPARED_WT="$wt_dir"
 }

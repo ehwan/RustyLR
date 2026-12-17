@@ -24,7 +24,7 @@ impl NodeId {
 /// leaf node through its parent links. Each `Node` stores a maximal contiguous
 /// LR stack segment that can still be handled deterministically. Splitting a
 /// path creates new nodes only at branch points, so grammars that do not branch
-/// keep memory usage and stack operations close to the deterministic parser.
+/// keep memory usage and stack operations low on unbranched paths.
 #[derive(Clone)]
 pub struct Node<Data: SemanticValue, StateIndex> {
     pub(super) parent: Option<NodeId>,
@@ -92,7 +92,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         StateIndex: Index,
     {
         // The most frequent discarded loop needs no stack traffic.
-        if P::HAS_GLR_EMPTY_FOLDS
+        if P::HAS_TERMINAL_FOLDS
             && !cfg!(feature = "tree")
             && matches!(fold, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })
         {
@@ -139,7 +139,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             }
             self.data_stack.push(Data::new_empty());
         }
-        if P::HAS_GLR_EMPTY_FOLDS && fold != FoldAction::None {
+        if P::HAS_TERMINAL_FOLDS && fold != FoldAction::None {
             debug_assert!(self.is_exclusive());
             crate::parser::fold::apply::<P, Data>(
                 &mut self.state_stack,

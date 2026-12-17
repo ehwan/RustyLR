@@ -345,7 +345,7 @@ We welcome issues and pull requests!
 This repository is organized as a Cargo workspace:
 
 - **`rusty_lr/`**: The main user-facing library. Add this to your `Cargo.toml`.
-- **`rusty_lr_core/`**: The runtime engine, defining stack logic, deterministic parsing (`src/parser/deterministic`), and GLR parsing (`src/parser/nondeterministic`).
+- **`rusty_lr_core/`**: Shared parser tables, branch stacks and the DFS and BFS runtimes.
 - **`rusty_lr_parser/`**: The grammar compilation engine. Parses RustyLR files, constructs parsing tables, and generates Rust output.
 - **`rusty_lr_derive/`**: Procedural macro wrapper around `rusty_lr_parser`, providing the `lr1!` macro.
 - **`rusty_lr_buildscript/`**: Helper API for running RustyLR in cargo build scripts.

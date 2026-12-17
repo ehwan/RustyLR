@@ -1046,8 +1046,7 @@ impl ::rusty_lr::parser::Parser for Parser {
     type Tables = Tables;
     const ERROR_USED: bool = false;
     const HAS_CHAINS: bool = true;
-    const HAS_FOLDS: bool = false;
-    const HAS_EMPTY_LOOP_FOLDS: bool = false;
+    const HAS_TERMINAL_FOLDS: bool = false;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES

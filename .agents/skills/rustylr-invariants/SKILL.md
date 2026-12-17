@@ -35,7 +35,6 @@ Keep the following design constraints and runtime behaviors consistent across co
 
 - `NoAction` means the CFG cannot consume the lookahead terminal, leaves the stack unchanged, and is the only failure kind that can enter panic-mode recovery.
 - `ReduceAction` means the terminal was grammatically feedable but a reduce action returned `Err`; it is a semantic failure, never a panic-mode recovery trigger.
-- Benchmark-only deterministic `NoAction` leaves the context reusable; deterministic `ReduceAction` moves user data into the error and consumes the context (subsequent `feed()`/`accept()` returns `ParseError::ConsumedContext`).
 - `accept()`/`accept_all()` borrow mutably: `NoAction` can be retried after more input, while success consumes the context.
 - In generated DFS and BFS contexts, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
 - In BFS mode (`<Start>BfsContext`), a successful `feed()` may also return pruned sibling branch errors via `FeedSuccess::errors`.
@@ -43,7 +42,7 @@ Keep the following design constraints and runtime behaviors consistent across co
 
 ## Traits & Diagnostics Inspection
 
-- Parsing requires `Clone` for tokens, stored semantic values and user data. The deterministic implementation is retained for benchmark comparisons.
+- Parsing requires `Clone` for tokens, stored semantic values and user data.
 - Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
 
 ## Conflict Diagnostics
@@ -70,7 +69,6 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Grammar Optimization
 
 - `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and auto-generated pure pattern reduce-state folding via `FoldAction`) for debugging while mandatory GLR correctness normalizations may still run.
-- Benchmark-only deterministic valueless repetitions (`P+`, `P*`, `$sep(..., +/*)`) desugar to left-recursive `PlusLeft` rules for O(1) LR stack depth and `InitEmpty`/`AppendEmptyLoop` folding.
 - GLR may rewrite only generated, action-free, valueless single-terminal repetitions with at most one terminal separator after checking their LR states in both original and trial tables.
 - Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback.
 - Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping.

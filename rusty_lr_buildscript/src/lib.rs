@@ -65,7 +65,6 @@ pub struct Builder {
     pub is_executable: bool,
 
     /// if Some, override the settings with these values
-    glr: Option<bool>,
     layout: Option<rusty_lr_parser::TableLayout>,
     dense_limit: Option<usize>,
 }
@@ -82,18 +81,11 @@ impl Builder {
             note_backtrace: true,
             is_executable: false,
 
-            glr: None,
             layout: None,
             dense_limit: None,
         }
     }
 
-    /// Temporary override for the deterministic benchmark baseline.
-    #[doc(hidden)]
-    pub fn glr(&mut self, glr: bool) -> &mut Self {
-        self.glr = Some(glr);
-        self
-    }
     /// override the settings
     /// Set layout strategy (dense, sparse, auto)
     pub fn layout(&mut self, layout: rusty_lr_parser::TableLayout) -> &mut Self {
@@ -614,9 +606,6 @@ impl Builder {
             }
         };
 
-        if let Some(glr) = self.glr {
-            grammar_args.glr = glr;
-        }
         if let Some(layout) = self.layout {
             grammar_args.layout = layout;
         }
@@ -984,10 +973,10 @@ impl Builder {
                 return Err(diag.message);
             }
         };
-        let diags_collector = grammar.build_grammar();
+        grammar.build_grammar();
 
         let conflict_errors: Vec<Diagnostic<usize>> = grammar
-            .render_conflict_errors(&diags_collector)
+            .render_conflict_errors()
             .iter()
             .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
             .collect();

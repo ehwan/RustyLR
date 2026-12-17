@@ -78,7 +78,7 @@ impl Grammar {
     /// `MappedSymbol::reduce_action_chains`.
     pub(super) fn eliminate_unit_productions(&mut self) -> bool {
         let num_nonterms = self.nonterminals.len();
-        let preserve = self.cycle_candidates().preserve_units;
+        let preserve = self.cycle_candidates();
         let mut candidates: Vec<Option<UnitCandidate>> = (0..num_nonterms).map(|_| None).collect();
 
         for (nonterm_id, nonterm) in self.nonterminals.iter().enumerate() {

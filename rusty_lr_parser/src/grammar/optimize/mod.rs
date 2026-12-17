@@ -165,8 +165,8 @@ impl Grammar {
             self.bypass_reduce_only_states(&mut states);
 
             // Fold unambiguous auto-generated pure pattern reduce-only
-            // states directly into their incoming shift/goto transitions.
-            if !self.glr || !self.glr_foldable.is_empty() {
+            // states directly into their incoming terminal shifts.
+            if !self.glr_foldable.is_empty() {
                 self.fold_pattern_reduce_states(&mut states);
             }
         }
