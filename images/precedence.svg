@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="424" viewBox="0 0 920 424" role="img" aria-labelledby="title desc">
+  <title id="title">Multiplication takes precedence over addition</title>
+  <desc id="desc">RustyLR marks the discarded reduction and the selected shift, then shows the two groupings.</desc>
+  <rect width="920" height="424" rx="12" fill="#141b26"/>
+  <path d="M0 12Q0 0 12 0H908Q920 0 920 12V49H0Z" fill="#202a39"/>
+  <circle cx="24" cy="25" r="5" fill="#ff817b"/><circle cx="41" cy="25" r="5" fill="#ffcd75"/><circle cx="58" cy="25" r="5" fill="#71d9a6"/>
+  <g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="16" fill="#d2ddea" xml:space="preserve">
+    <text x="82" y="30" font-size="15"><tspan fill="#75e3bc">$ </tspan>rustylr --analyze -b example/calculator_u8/src/parser.rustylr</text>
+    <text x="896" y="30" text-anchor="end" font-size="13" letter-spacing="1" fill="#75e3bc">PRECEDENCE</text>
+    <text x="24" y="80"><tspan fill="#75e3bc">note[shift_reduce_conflict_resolved]</tspan><tspan fill="#ecf2fb">: Shift/Reduce conflict on '*' resolved as Shift</tspan></text>
+    <text x="24" y="101"><tspan fill="#91a6bd">      ('*' &gt; '+' precedence)</tspan></text>
+    <text x="24" y="122"><tspan fill="#91a6bd">   ┌─ example/calculator_u8/src/parser.rustylr:26:1</tspan></text>
+    <text x="24" y="143"><tspan fill="#80c3ff">   │</tspan></text>
+    <text x="24" y="164"><tspan fill="#80c3ff">21 │</tspan><tspan fill="#ecf2fb"> E(_) : E '+' e2=E {</tspan></text>
+    <text x="24" y="185"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">      ------------</tspan></text>
+    <text x="24" y="206"><tspan fill="#80c3ff">   │</tspan><tspan fill="#75e3bc">      │   │</tspan></text>
+    <text x="24" y="227"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">      │   precedence of discarded rule comes from here</tspan></text>
+    <text x="24" y="248"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">      discarded (Reduce): '+' &lt; '*' precedence</tspan></text>
+    <text x="24" y="269"><tspan fill="#75e3bc">   ·</tspan></text>
+    <text x="24" y="290"><tspan fill="#80c3ff">26 │</tspan><tspan fill="#ecf2fb"> | E '*' e2=E {</tspan></text>
+    <text x="24" y="311"><tspan fill="#80c3ff">   │</tspan><tspan fill="#75e3bc"> ^^^^^^^^^^^^ selected (Shift on '*')</tspan></text>
+    <text x="24" y="332"><tspan fill="#80c3ff">   │</tspan></text>
+    <text x="24" y="353">  <tspan fill="#80c3ff"> = </tspan><tspan fill="#75e3bc">example:</tspan> <tspan fill="#c6a5ff">`E '+' E '*' Number`</tspan></text>
+    <text x="24" y="374">  <tspan fill="#80c3ff"> = </tspan>  parsed as (shift '*' in <tspan fill="#ffd080">`E -&gt; E '*' E`</tspan>):  <tspan fill="#ffd080">`E '+' (E '*' E(P(Number)))`</tspan></text>
+    <text x="24" y="395">  <tspan fill="#80c3ff"> = </tspan>  instead of (reduce <tspan fill="#70d9ee">`E -&gt; E '+' E`</tspan>): <tspan fill="#70d9ee">`(E '+' E) '*' E(P(Number))`</tspan></text>
+  </g>
+</svg>

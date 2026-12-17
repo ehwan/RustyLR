@@ -384,6 +384,10 @@ At equal precedence, the declaration determines what happens.
 | `%right` | Shift | `a^b^c` groups as `a^(b^c)` |
 | `%precedence` | Leave the choice unresolved | The level has no associativity |
 
+The [calculator](example/calculator_u8/src/parser.rustylr) gives `*` higher precedence than `+`. The CLI shows why the parser shifts `*` before reducing the addition, then compares the two groupings.
+
+![Terminal output comparing the selected shift with the discarded reduction for addition followed by multiplication](images/precedence.svg)
+
 ### Explicit precedence (`%prec`)
 
 Override one alternative's level with `%prec`. A name used only for precedence needs no corresponding input token. With the declarations above, unary minus binds more tightly than exponentiation.

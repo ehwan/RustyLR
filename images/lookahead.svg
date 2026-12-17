@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="361" viewBox="0 0 920 361" role="img" aria-labelledby="title desc">
+  <title id="title">No fixed lookahead suffices</title>
+  <desc id="desc">Both choices can accept arbitrarily long runs of d, starting from the same input prefix.</desc>
+  <rect width="920" height="361" rx="12" fill="#141b26"/>
+  <path d="M0 12Q0 0 12 0H908Q920 0 920 12V49H0Z" fill="#202a39"/>
+  <circle cx="24" cy="25" r="5" fill="#ff817b"/><circle cx="41" cy="25" r="5" fill="#ffcd75"/><circle cx="58" cy="25" r="5" fill="#71d9a6"/>
+  <g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="16" fill="#d2ddea" xml:space="preserve">
+    <text x="82" y="30" font-size="15"><tspan fill="#75e3bc">$ </tspan>rustylr --analyze -b example/diagnostics/multiple.rustylr</text>
+    <text x="896" y="30" text-anchor="end" font-size="13" letter-spacing="1" fill="#75e3bc">LOOKAHEAD</text>
+    <text x="24" y="80"><tspan fill="#75e3bc">note[reduce_reduce_conflict]</tspan><tspan fill="#ecf2fb">: Reduce/Reduce conflict on 'd'</tspan></text>
+    <text x="24" y="101"><tspan fill="#91a6bd">   ┌─ example/diagnostics/multiple.rustylr:18:14</tspan></text>
+    <text x="24" y="122"><tspan fill="#80c3ff">   │</tspan></text>
+    <text x="24" y="143"><tspan fill="#80c3ff">18 │</tspan><tspan fill="#ecf2fb"> C: 'a' C 'd' | 'p';</tspan></text>
+    <text x="24" y="164"><tspan fill="#80c3ff">   │</tspan><tspan fill="#75e3bc">              ^^^^^ DFS 1st (Reduce)</tspan></text>
+    <text x="24" y="185"><tspan fill="#80c3ff">19 │</tspan><tspan fill="#ecf2fb"> D: 'a' D 'd' | 'p';</tspan></text>
+    <text x="24" y="206"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">              ----- DFS #2 (Reduce)</tspan></text>
+    <text x="24" y="227"><tspan fill="#80c3ff">   │</tspan></text>
+    <text x="24" y="248">  <tspan fill="#80c3ff"> = </tspan><tspan fill="#75e3bc">Lookahead:</tspan> <tspan fill="#75e3bc">no fixed lookahead</tspan> is sufficient to distinguish these alternatives</text>
+    <text x="24" y="269">      (state 20 before compression).</text>
+    <text x="24" y="290">  <tspan fill="#80c3ff"> = </tspan>  Input before the conflict: '3' 'a' ('a')^n 'p' (n &gt;= 1)</text>
+    <text x="24" y="311">  <tspan fill="#80c3ff"> = </tspan>  Both branches can read arbitrarily long prefixes of 'd' ('d')… and still finish.</text>
+    <text x="24" y="332">  <tspan fill="#80c3ff"> = </tspan>  Current exploration order: reduce <tspan fill="#c6a5ff">`C -&gt; 'p'`</tspan> before reduce <tspan fill="#c6a5ff">`D -&gt; 'p'`</tspan>.</text>
+  </g>
+</svg>

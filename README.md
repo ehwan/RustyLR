@@ -7,18 +7,22 @@
 
 [Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
+**See why a grammar branches.** The [example grammar](example/diagnostics/multiple.rustylr) allows two ways to group the expression `n+n+n`. RustyLR points to the rule, shows both parses and tells you which one runs first.
+
+![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
+
+**Watch the parser backtrack.** In this animation, the parser tries the same rule for `1+2*3` and `4+5+6`. After `4+5`, it expects `*`. When it sees `+`, the parser returns to checkpoint **CP2** and replays `+5` on the other branch. The first expression stays on the stack.
+
+![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
+
+## Your first parser
+
 What is the extension of `archive.tar.gz`? A file browser might want `gz`. An archive tool might recognize `tar.gz`. One grammar can express both readings.
 
 | Stem | Extension | How to get it |
 | --- | --- | --- |
 | `archive.tar` | `gz` | Try the longest stem first |
 | `archive` | `tar.gz` | Try the shortest stem first, or reject `gz` in a Rust action |
-
-**While you write the grammar**, the CLI and editor show where the choices arise, which one runs first and whether later input can settle the question. When the generator finds two complete parses of the same input, it shows both.
-
-**While you parse**, RustyLR follows one branch at a time. It saves alternatives only at conflicts and revisits them when a branch fails or you ask for another result.
-
-## Your first parser
 
 ### 1. Create a project
 
@@ -107,13 +111,6 @@ Consider `notes.txt`. The greedy stem can consume the whole string, leaving no d
 
 The parser saves a **checkpoint** at a choice and returns to the most recent untried choice first. With no live checkpoints, it moves tokens directly through the parser without buffering input for replay or cloning the stack. A late failure can require replaying a long suffix. Asking for one more success can mean trying many failing paths.
 
-<details>
-<summary>Watch a parser backtrack through two arithmetic expressions</summary>
-
-![Active stack, saved choices and replayed input](images/glr_dfs.svg)
-
-</details>
-
 ### Using Rust to choose a parse
 
 Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the original greedy grammar. Add `%error &'static str;` below `%start Name;` and replace the action with this block.
@@ -144,7 +141,13 @@ A conflict means the parser has a choice. Sometimes later input settles it. Some
 rustylr --analyze src/grammar.rustylr
 ```
 
-For the filename grammar, the report shows two ways to use a dot. In other grammars you might see `k <= 3`. That means at most three tokens, counting the current one, suffice to distinguish this pair of actions. The [diagnostic examples](example/diagnostics/README.md#reading-conflict-diagnostics) also show when no fixed lookahead works and when the analysis is inconclusive.
+For the filename grammar, the report shows two ways to use a dot. In other grammars you might see `k <= 3`. That means at most three tokens, counting the current one, suffice to distinguish this pair of actions.
+
+RustyLR can also show **why no fixed amount of lookahead will work**. In the [recursive example](example/diagnostics/multiple.rustylr), each extra `a` lets both branches read one more `d` before they need different endings.
+
+![Terminal output showing two reductions that can share arbitrarily long runs of d](images/lookahead.svg)
+
+[Read the diagnostic examples](example/diagnostics/README.md#reading-conflict-diagnostics) to reproduce these reports and see where the analysis can stop.
 
 | What you want | What to use |
 | --- | --- |
