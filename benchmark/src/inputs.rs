@@ -409,6 +409,22 @@ pub fn repetition_stress_inputs() -> Vec<TokenInput<RepToken>> {
         TokenInput::full("valued_t_plus_4k", build_rep_valued_t_plus(4_000)),
         TokenInput::full("valueless_t_plus_10k", build_rep_valueless_t_plus(10_000)),
         TokenInput::full("valueless_t_star_10k", build_rep_valueless_t_star(10_000)),
+        TokenInput::full(
+            "valueless_nt_plus_20k",
+            build_rep_compound(RepToken::TagValuelessNtPlus, 20_000),
+        ),
+        TokenInput::full(
+            "valueless_nt_star_20k",
+            build_rep_compound(RepToken::TagValuelessNtStar, 20_000),
+        ),
+        TokenInput::full(
+            "valueless_sep_nt_20k",
+            build_rep_compound(RepToken::TagValuelessSepNt, 20_000),
+        ),
+        TokenInput::full(
+            "valueless_nt_action_20k",
+            build_rep_compound(RepToken::TagValuelessNtAction, 20_000),
+        ),
         TokenInput::full("sep_list_4k", build_rep_sep_t(2_000)),
         TokenInput::full("sep_nt_2k", build_rep_sep_nt(650)),
         TokenInput::full("nt_plus_2k", build_rep_nt_plus(1_000)),
@@ -440,6 +456,19 @@ fn build_rep_valueless_t_star(count: usize) -> Vec<RepToken> {
     out.push(RepToken::TagValuelessTStar);
     for i in 0..count {
         out.push(RepToken::Item((i % 13) as u32));
+    }
+    out
+}
+
+fn build_rep_compound(tag: RepToken, count: usize) -> Vec<RepToken> {
+    let separated = tag == RepToken::TagValuelessSepNt;
+    let mut out = Vec::with_capacity(1 + count * if separated { 4 } else { 3 });
+    out.push(tag);
+    for i in 0..count {
+        if separated && i > 0 {
+            out.push(RepToken::Comma);
+        }
+        out.extend([RepToken::LParen, RepToken::Item(i as u32), RepToken::RParen]);
     }
     out
 }

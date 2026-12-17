@@ -2,7 +2,7 @@
 // - valued t+
 // - valueless t+!
 // - valueless t*!
-// - valued NT+
+// - valued NT+ and valueless compound NT+, NT*, separated NT+ and NT+ with an action
 // - $sep(t, ',', +)
 // - $sep(NT, ',', *)
 // - A?
@@ -14,11 +14,16 @@ use crate::tokens::RepToken;
 
 %tokentype RepToken;
 %start Start;
+%userdata u64;
 
 %token tag_vtp   RepToken::TagValuedTPlus;
 %token tag_utp   RepToken::TagValuelessTPlus;
 %token tag_uts   RepToken::TagValuelessTStar;
 %token tag_ntp   RepToken::TagValuedNtPlus;
+%token tag_unp   RepToken::TagValuelessNtPlus;
+%token tag_uns   RepToken::TagValuelessNtStar;
+%token tag_usep  RepToken::TagValuelessSepNt;
+%token tag_uact  RepToken::TagValuelessNtAction;
 %token tag_sept  RepToken::TagSepT;
 %token tag_sepnt RepToken::TagSepNt;
 %token tag_opt   RepToken::TagOpt;
@@ -48,6 +53,10 @@ Start(u64)
     }
     | tag_utp! item+! { 1001 }
     | tag_uts! item*! { 1002 }
+    | tag_unp! Plain+ { 1003 }
+    | tag_uns! Plain* { 1004 }
+    | tag_usep! $sep(Plain, comma, +) { 1005 }
+    | tag_uact! Counted+ { *data }
     | tag_ntp! items=WrapNt+ {
         items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
     }
@@ -67,6 +76,9 @@ Start(u64)
         chains.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
     }
     ;
+
+Plain: lparen item rparen;
+Counted: lparen item rparen { *data += 1; };
 
 WrapNt(u64)
     : lparen! it=item rparen! {

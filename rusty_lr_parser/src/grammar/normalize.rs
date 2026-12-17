@@ -479,7 +479,7 @@ impl Grammar {
 
         if self.optimize && !self.custom_location {
             let mut blocked = Self::blocked_repetitions(&builder, &states, &collector);
-            self.try_left_recursive_repetitions(augmented_idx, &mut blocked);
+            self.try_left_recursive_repetitions(augmented_idx, &builder, &mut blocked);
             // Valued lists already have a left-recursive core. Only fold
             // terminal runs so the accumulator and separator stay on one
             // exclusive stack segment, even when the entry prefix is shared.
@@ -553,11 +553,13 @@ impl Grammar {
     fn try_left_recursive_repetitions(
         &mut self,
         augmented_idx: usize,
+        original: &rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
         blocked: &mut BTreeSet<usize>,
     ) {
         use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
         let mut changed = Vec::new();
-        for (idx, nt) in self.nonterminals.iter_mut().enumerate() {
+        for idx in 0..self.nonterminals.len() {
+            let nt = &self.nonterminals[idx];
             if nt.nonterm_type != Some(PlusRight)
                 || blocked.contains(&idx)
                 || nt.ruletype.is_some()
@@ -572,7 +574,7 @@ impl Grammar {
             {
                 continue;
             }
-            let [base, step] = nt.rules.as_mut_slice() else {
+            let [base, step] = nt.rules.as_slice() else {
                 continue;
             };
             let ([item], [first, middle @ .., tail]) =
@@ -587,16 +589,23 @@ impl Grammar {
             {
                 continue;
             }
-            if matches!(
-                item.symbol,
-                Symbol::Terminal(rusty_lr_core::TerminalSymbol::Terminal(_))
-            ) && first.symbol == item.symbol
-                && tail.symbol == Symbol::NonTerminal(idx)
-            {
-                changed.push((idx, base.shift_reduce_order.take()));
-                step.tokens.reverse();
-                nt.nonterm_type = Some(PlusLeft);
+            if first.symbol != item.symbol || tail.symbol != Symbol::NonTerminal(idx) {
+                continue;
             }
+            match item.symbol {
+                Symbol::Terminal(TerminalSymbol::Terminal(_)) => {}
+                // Discarding a value at this use site (Item!+) does not guarantee
+                // that Item has no stored value. Reducing earlier would drop it
+                // before the next action runs. Require progress even with a separator.
+                Symbol::NonTerminal(n)
+                    if self.nonterminals[n].ruletype.is_none()
+                        && matches!(original.firsts.get(&n), Some((_, false))) => {}
+                _ => continue,
+            }
+            let nt = &mut self.nonterminals[idx];
+            changed.push((idx, nt.rules[0].shift_reduce_order.take()));
+            nt.rules[1].tokens.reverse();
+            nt.nonterm_type = Some(PlusLeft);
         }
         // Removing a candidate can change which items share a state. Recheck
         // the remaining batch once and fall back if it still conflicts.

@@ -68,7 +68,7 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Grammar Optimization
 
 - `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and auto-generated pure pattern reduce-state folding via `FoldAction`) for debugging while mandatory GLR correctness normalizations may still run.
-- GLR may rewrite only generated, action-free, valueless single-terminal repetitions with at most one terminal separator after checking their LR states in both original and trial tables.
+- GLR may rewrite generated, action-free, valueless repetitions of a single terminal or nonterminal with at most one terminal separator after checking the original and trial LR tables. Require a non-nullable nonterminal with no stored semantic value even for `Item!+`. Preserve the left-recursive base node during unit-state bypass so tree flattening retains the first item.
 - Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback.
 - Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping.
 - Restrict GLR folds to verified generated terminal helpers for discarded runs, vector construction and optional values. Account for the separator when appending across a shared prefix.

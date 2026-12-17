@@ -413,12 +413,19 @@ fn verify_rep(input: &[RepToken]) -> (u64, usize) {
         dfs.feed(tok).unwrap();
         peak_stack = peak_stack.max(dfs.state_stack().count());
     }
-    let dfs_val = first.accept().unwrap().0;
+    let (dfs_val, userdata) = first.accept().unwrap();
     assert_eq!(
         dfs.accept_all().unwrap().collect::<Vec<_>>(),
-        vec![(dfs_val, ())]
+        vec![(dfs_val, userdata)]
     );
 
+    match input[0] {
+        RepToken::TagValuelessNtPlus => assert_eq!(dfs_val, 1003),
+        RepToken::TagValuelessNtStar => assert_eq!(dfs_val, 1004),
+        RepToken::TagValuelessSepNt => assert_eq!(dfs_val, 1005),
+        RepToken::TagValuelessNtAction => assert_eq!(dfs_val, ((input.len() - 1) / 3) as u64),
+        _ => {}
+    }
     (dfs_val, peak_stack)
 }
 
