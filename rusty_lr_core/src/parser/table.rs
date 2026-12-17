@@ -168,27 +168,16 @@ pub struct ChainStep<TermClass, StateIndex> {
     pub next_offset: u16,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct ChainEntry<StateIndex> {
-    start: u32,
-    len: u16,
-    target: StateIndex,
-}
-
 #[derive(Debug, Clone)]
 struct ChainTable<TermClass, StateIndex> {
-    /// Per-chain metadata (`start` into `steps`, `len`, and `target` exit state).
-    chains: Vec<ChainEntry<StateIndex>>,
-    /// Flattened `(expected_term_class, push_data)` steps for all chains.
-    steps: Vec<(TermClass, bool)>,
+    // Each tagged row points directly to its first step. Precomputing the
+    // exit and cursor removes a dependent metadata load on every shift.
+    steps: Vec<ChainStep<TermClass, StateIndex>>,
 }
 
 impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
     fn new() -> Self {
-        ChainTable {
-            chains: Vec::new(),
-            steps: Vec::new(),
-        }
+        ChainTable { steps: Vec::new() }
     }
 
     fn push_chain(&mut self, state_idx: usize, chain: IntermediateChain<TermClass>) -> u32
@@ -207,49 +196,39 @@ impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
             "chain state {} must not match ERROR or EOF",
             state_idx
         );
-        let chain_idx = u32::try_from(self.chains.len()).expect("chain count exceeds u32::MAX");
         let start = u32::try_from(self.steps.len()).expect("chain step count exceeds u32::MAX");
         let len = u16::try_from(chain.steps.len()).expect("chain length exceeds u16::MAX");
-        self.chains.push(ChainEntry {
-            start,
-            len,
-            target: StateIndex::from_usize_unchecked(chain.target),
-        });
-        self.steps.extend(chain.steps);
-        chain_idx
+        let state = StateIndex::from_usize_unchecked(state_idx);
+        let exit = StateIndex::from_usize_unchecked(chain.target);
+        self.steps.extend(
+            chain
+                .steps
+                .into_iter()
+                .enumerate()
+                .map(|(i, (expected, push))| {
+                    let next = i as u16 + 1;
+                    let last = next == len;
+                    ChainStep {
+                        expected,
+                        target: ShiftTarget::new(if last { exit } else { state }, push),
+                        next_offset: if last { 0 } else { next },
+                    }
+                }),
+        );
+        start
     }
 
     #[inline]
-    fn step(
-        &self,
-        state: usize,
-        chain_idx: usize,
-        offset: usize,
-    ) -> ChainStep<TermClass, StateIndex>
+    fn step(&self, state: usize, start: usize, offset: usize) -> ChainStep<TermClass, StateIndex>
     where
         TermClass: Copy,
         StateIndex: Index,
     {
-        let entry = self.chains[chain_idx];
         debug_assert!(
-            offset < entry.len as usize,
-            "chain offset {} out of bounds for chain state {} (len {})",
-            offset,
-            state,
-            entry.len
+            offset == 0 || self.steps[start + offset - 1].next_offset as usize == offset,
+            "invalid chain offset {offset} in state {state}"
         );
-        let (expected, push) = self.steps[entry.start as usize + offset];
-        let is_last = offset + 1 == entry.len as usize;
-        let (target_state, next_offset) = if is_last {
-            (entry.target, 0)
-        } else {
-            (StateIndex::from_usize_unchecked(state), (offset + 1) as u16)
-        };
-        ChainStep {
-            expected,
-            target: ShiftTarget::new(target_state, push),
-            next_offset,
-        }
+        self.steps[start + offset]
     }
 }
 
@@ -259,7 +238,7 @@ impl<TermClass, StateIndex> ChainTable<TermClass, StateIndex> {
 /// loads (`offsets[state]` and `offsets[state + 1]`) with one aligned 8-byte load.
 ///
 /// For terminal rows (`term_rows`), `Self::CHAIN_BIT` (`1 << 31`) in `len` marks a compressed
-/// linear terminal-shift chain state and stores `chain_idx` directly in `offset`.
+/// linear terminal-shift chain state and stores `chain_start` directly in `offset`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, align(8))]
 struct SparseRowMeta {
@@ -284,9 +263,9 @@ impl SparseRowMeta {
     }
 
     #[inline]
-    const fn chain(chain_idx: u32) -> Self {
+    const fn chain(chain_start: u32) -> Self {
         SparseRowMeta {
-            offset: chain_idx,
+            offset: chain_start,
             len: Self::CHAIN_BIT,
         }
     }
@@ -303,7 +282,7 @@ impl SparseRowMeta {
 /// load all row bounds in one aligned 8-byte memory access.
 ///
 /// For terminal rows (`term_rows`), `len == Self::CHAIN_TAG` (`u16::MAX`) marks a compressed
-/// linear terminal-shift chain state and stores `chain_idx` directly in `offset`.
+/// linear terminal-shift chain state and stores `chain_start` directly in `offset`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, align(8))]
 struct DenseRowMeta {
@@ -334,9 +313,9 @@ impl DenseRowMeta {
     }
 
     #[inline]
-    const fn chain(chain_idx: u32) -> Self {
+    const fn chain(chain_start: u32) -> Self {
         DenseRowMeta {
-            offset: chain_idx,
+            offset: chain_start,
             min: 0,
             len: Self::CHAIN_TAG,
         }
@@ -822,7 +801,7 @@ impl<T: Index, const CAP: usize> ReduceRules for ArrayVec<T, CAP> {
 
 #[derive(Debug, Clone)]
 pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
-    /// Per-state row metadata into `term_actions` (or chain tag + `chain_idx` for chain states).
+    /// Per-state row metadata into `term_actions` (or chain tag + `chain_start` for chain states).
     term_rows: Vec<SparseRowMeta>,
     /// Sorted `(terminal_class, action)` pairs for all states concatenated together.
     ///
@@ -876,8 +855,8 @@ where
                     "chain state {} must have empty terminal/nonterminal actions",
                     state_idx
                 );
-                let chain_idx = chains.push_chain(state_idx, chain);
-                term_rows.push(SparseRowMeta::chain(chain_idx));
+                let chain_start = chains.push_chain(state_idx, chain);
+                term_rows.push(SparseRowMeta::chain(chain_start));
             } else {
                 // Merge the separately serialized shift and reduce maps into one sorted action row.
                 // The generated source stays compact, while the runtime table answers the hot-path
@@ -1169,7 +1148,7 @@ where
 
 #[derive(Debug, Clone)]
 pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
-    /// Per-state dense terminal row metadata (`offset`, `min`, `len`), or chain tag + `chain_idx`.
+    /// Per-state dense terminal row metadata (`offset`, `min`, `len`), or chain tag + `chain_start`.
     term_rows: Vec<DenseRowMeta>,
     /// Dense terminal action slots for all rows concatenated together.
     ///
@@ -1239,8 +1218,8 @@ where
                     "chain state {} must have empty terminal/nonterminal actions",
                     state_idx
                 );
-                let chain_idx = chains.push_chain(state_idx, chain);
-                term_rows.push(DenseRowMeta::chain(chain_idx));
+                let chain_start = chains.push_chain(state_idx, chain);
+                term_rows.push(DenseRowMeta::chain(chain_start));
                 term_keys_offsets.push(term_keys.len());
             } else {
                 // Build a per-row dense terminal span, then append it to the shared backing vector.
@@ -1617,8 +1596,8 @@ where
                     "chain state {} must have empty terminal/nonterminal actions",
                     state_idx
                 );
-                let chain_idx = chains.push_chain(state_idx, chain);
-                state_to_chain[state_idx] = Some(chain_idx);
+                let chain_start = chains.push_chain(state_idx, chain);
+                state_to_chain[state_idx] = Some(chain_start);
                 term_keys_offsets.push(term_keys.len());
                 nonterm_keys_offsets.push(nonterm_keys.len());
                 continue;
@@ -1741,7 +1720,7 @@ where
             nonterm_keys_offsets.push(nonterm_keys.len());
         }
 
-        if chains.chains.is_empty() {
+        if chains.steps.is_empty() {
             state_to_chain.clear();
             state_to_chain.shrink_to_fit();
         }
@@ -1856,8 +1835,8 @@ where
         state: usize,
         offset: usize,
     ) -> Option<ChainStep<Self::TermClass, Self::StateIndex>> {
-        let chain_idx = (*self.state_to_chain.get(state)?)?;
-        Some(self.chains.step(state, chain_idx as usize, offset))
+        let chain_start = (*self.state_to_chain.get(state)?)?;
+        Some(self.chains.step(state, chain_start as usize, offset))
     }
 
     #[inline]
@@ -2093,6 +2072,51 @@ mod tests {
         for action in cases {
             assert_eq!(FoldAction::from_packed(action.to_packed()), action);
         }
+    }
+
+    #[test]
+    fn adjacent_chains_keep_independent_cursors_and_exit_targets() {
+        let mut table = ChainTable::<T, u8>::new();
+        let first = table.push_chain(
+            1,
+            IntermediateChain {
+                steps: vec![(T::A, false), (T::B, true)],
+                target: 2,
+            },
+        ) as usize;
+        let second = table.push_chain(
+            2,
+            IntermediateChain {
+                steps: vec![(T::C, true); u16::MAX as usize],
+                target: 3,
+            },
+        ) as usize;
+        assert_eq!(
+            table.step(1, first, 1),
+            ChainStep {
+                expected: T::B,
+                target: ShiftTarget::new(2, true),
+                next_offset: 0,
+            }
+        );
+        assert_eq!(table.step(2, second, 0).next_offset, 1);
+        let last = u16::MAX as usize - 1;
+        assert_eq!(
+            table.step(2, second, last - 1),
+            ChainStep {
+                expected: T::C,
+                target: ShiftTarget::new(2, true),
+                next_offset: u16::MAX - 1,
+            }
+        );
+        assert_eq!(
+            table.step(2, second, last),
+            ChainStep {
+                expected: T::C,
+                target: ShiftTarget::new(3, true),
+                next_offset: 0,
+            }
+        );
     }
 
     #[test]

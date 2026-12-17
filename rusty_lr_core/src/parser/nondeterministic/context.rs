@@ -955,6 +955,7 @@ impl<
     ///   are reported in `FeedSuccess::errors`.
     /// - If no branch succeeds and no reusable `NoAction` branch remains, the whole context is
     ///   consumed and later feeds or accepts return a consumed-context error.
+    #[inline]
     pub fn feed_location(
         &mut self,
         term: P::Term,
@@ -969,8 +970,6 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        use crate::Location;
-
         if self.is_consumed() {
             return Err(self.context_consumed_error(TerminalSymbol::Terminal(term), location));
         }
@@ -1003,6 +1002,27 @@ impl<
             }
         }
 
+        self.feed_with_plan(term, location, class)
+    }
+
+    // Keep the planning and recovery frame off the direct shift path.
+    #[inline(never)]
+    fn feed_with_plan(
+        &mut self,
+        term: P::Term,
+        location: Data::Location,
+        class: P::TermClass,
+    ) -> Result<
+        FeedSuccess<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        use crate::Location;
         self.branch_errors.clear();
         self.fallback_branches.clear();
         self.next_branches.clear();
