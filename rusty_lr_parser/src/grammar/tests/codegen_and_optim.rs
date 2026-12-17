@@ -1400,3 +1400,19 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
         }
     }
 }
+
+#[test]
+fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
+    for flags in [quote! {}, quote! {%lalr;}] {
+        for (mode, expected) in [(quote! {%glr;}, true), (quote! {%glr; %nooptim;}, false)] {
+            let grammar = build_full(quote! {
+                #flags #mode %tokentype char; %start S;
+                S(Vec<String>): items=$sep(Item, ',', +) { items };
+                Item(String): '(' c=['a'-'z'] ')' { c.to_string() };
+            });
+            let code = grammar.emit_compiletime();
+            assert_eq!(code.to_string().contains("__rustylr_items"), expected);
+            syn::parse2::<syn::File>(code).unwrap();
+        }
+    }
+}

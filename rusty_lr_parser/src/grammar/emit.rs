@@ -1461,6 +1461,32 @@ impl Grammar {
                         }
                     }
 
+                    // An unfused list reduction can append in its existing slot.
+                    // Keep the location pops and any user action chains unchanged.
+                    let append_in_place = match &rule.reduce_action {
+                        Some(ReduceAction::VecPush {
+                            vec_idx: 0,
+                            elem_idx,
+                        }) if self.glr
+                            && self.optimize
+                            && !nonterm.ruletype_boxed
+                            && nonterm.nonterm_type
+                                == Some(
+                                    rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft,
+                                )
+                            && rule.tokens[0].symbol == Symbol::NonTerminal(nonterm_idx)
+                            && matches!(rule.tokens[*elem_idx].symbol, Symbol::NonTerminal(_))
+                            && rule
+                                .tokens
+                                .iter()
+                                .all(|t| t.reduce_action_chains.is_empty())
+                            && data_maptos.last().is_some_and(Option::is_some) =>
+                        {
+                            data_maptos.pop();
+                            Some(rule.token_binding_ident(*elem_idx))
+                        }
+                        _ => None,
+                    };
                     // 2. Generate data stack pops/truncates
                     {
                         let mut consecutive_unneeded = 0;
@@ -1680,6 +1706,27 @@ impl Grammar {
                         } else {
                             quote! { __res }
                         };
+                        let commit_value = if let Some(elem) = append_in_place {
+                            quote! {
+                                let __rustylr_slot = __data_stack.last_mut().unwrap();
+                                match __rustylr_slot {
+                                    Self::#variant_name(__rustylr_items) => __rustylr_items.push(#elem),
+                                    _ => unreachable!(),
+                                }
+                                if !__push_data {
+                                    *__rustylr_slot = Self::Empty;
+                                }
+                            }
+                        } else {
+                            quote! {
+                                let __res = #res_expr;
+                                if __push_data {
+                                    __data_stack.push(Self::#variant_name(#push_val));
+                                } else {
+                                    __data_stack.push(Self::Empty);
+                                }
+                            }
+                        };
                         fn_reduce_for_each_rule_stream.extend(quote! {
                             #[doc = #rule_debug_str]
                             #[inline]
@@ -1701,13 +1748,7 @@ impl Grammar {
                                 #alias_stream
                                 #custom_reduce_action_stream
 
-                                let __res = #res_expr;
-                                if __push_data {
-                                    __data_stack.push(Self::#variant_name(#push_val));
-                                } else {
-                                    __data_stack.push(Self::Empty);
-                                }
-
+                                #commit_value
                                 Ok(())
                             }
                         });

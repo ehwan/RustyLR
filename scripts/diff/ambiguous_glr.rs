@@ -648,18 +648,13 @@ impl Data {
             Data::__variant1(val) => val,
             _ => unreachable!(),
         };
-        let mut Ap = match __data_stack.pop().unwrap() {
-            Data::__variant2(val) => val,
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(A),
             _ => unreachable!(),
-        };
-        let __res = {
-            Ap.push(A);
-            Ap
-        };
-        if __push_data {
-            __data_stack.push(Self::__variant2(__res));
-        } else {
-            __data_stack.push(Self::Empty);
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
         }
         Ok(())
     }
