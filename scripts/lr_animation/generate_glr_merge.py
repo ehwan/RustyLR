@@ -134,7 +134,7 @@ def storyboard() -> list[Scene]:
             DFS_TIMING["backtrack_duration"],
             "fork",
             "Resume CP1",
-            ("Return to the saved x.", "Keep the first Name on hold."),
+            ("Set the first Name aside.", "Resume from x at CP1."),
         ),
         reduction(other[4], "Read x as a type.", "Lookahead stays ')'"),
         reduction(other[5], "Same range [2, 3).", "Same stack prefix."),
@@ -208,20 +208,25 @@ def render(scenes: list[Scene], theme: str) -> str:
         # The fallback for static viewers is the completed call.
         add(f'<g opacity="{int(end == len(scenes))}">{anim}{content}</g>')
 
-    def animate(attr, values, *, edge=False):
+    def animate(attr, values, *, edge=False, restore=False):
         # Keep shift landings and reduction drops on the DFS timeline.
         # Opacity changes reveal the token before it leaves the input strip.
         keys, track = [0.0], [values[0]]
         for i, scene in enumerate(scenes[1:], 1):
             if edge and attr == "opacity" and i == 6:
-                # Draw the alternative branch only after the restored x clears Name.
+                # Disconnect the first Name before it moves. Connect x as it lands.
                 begin, finish = (0.61, 0.78) if values[i] == "1" else (0.04, 0.17)
             elif edge and attr == "opacity" and scene.color == "shift":
                 begin, finish = 0.56, 0.72
             elif scene.color == "shift":
                 begin, finish = (0.04, 0.14) if attr == "opacity" else (0.14, 0.64)
-            elif i == 6:  # Save the first reading at the left and restore CP1.
-                begin, finish = 0.14, 0.78
+            elif i == 6:
+                # Leave a copy of x at CP1 as the first subtree slides right,
+                # then lift x into the free slot beside the shared prefix.
+                if attr == "opacity":
+                    begin, finish = 0.04, 0.14
+                else:
+                    begin, finish = (0.36, 0.76) if restore else (0.12, 0.52)
             elif i == 9:  # Move the two Name nodes together before revealing the ring.
                 begin, finish = (0.29, 0.52) if attr == "opacity" else (0.04, 0.56)
             else:
@@ -235,7 +240,7 @@ def render(scenes: list[Scene], theme: str) -> str:
 
     def move(name, content, points, start, end):
         coords = [f"{x} {y}" for x, y in points]
-        trans = animate("transform", coords).replace(
+        trans = animate("transform", coords, restore=name == "x2").replace(
             '<animate attributeName="transform"',
             '<animateTransform type="translate" attributeName="transform"',
         )
@@ -333,6 +338,10 @@ def render(scenes: list[Scene], theme: str) -> str:
 
     # A shifted terminal starts under the caret. It joins the horizontal
     # stack at y=144, then each reduction lowers the handle by one level.
+    # The pending result is off the active stack. Keep its subtree on
+    # the right after the join so neither derivation crosses the other.
+    held_x = 534
+    slot_x = 382
     poses = {
         "f": track(
             (centers[0], 42),
@@ -341,7 +350,6 @@ def render(scenes: list[Scene], theme: str) -> str:
                 2: (298, 144),
                 3: (268, 144),
                 5: (230, 144),
-                6: (149, 144),
                 9: (238, 144),
                 10: (202, 144),
                 11: (174, 144),
@@ -354,7 +362,6 @@ def render(scenes: list[Scene], theme: str) -> str:
                 2: (358, 144),
                 3: (328, 144),
                 5: (290, 144),
-                6: (209, 144),
                 9: (298, 144),
                 10: (262, 144),
                 11: (234, 144),
@@ -367,55 +374,65 @@ def render(scenes: list[Scene], theme: str) -> str:
                 3: (388, 144),
                 4: (388, 208),
                 5: (388, 272),
-                6: (310, 272),
-                9: (306, 272),
-                10: (276, 272),
-                11: (250, 272),
-                12: (273, 336),
-            },
-        ),
-        "var": track(
-            (388, 144),
-            {
-                5: (388, 208),
-                6: (310, 208),
-                9: (306, 208),
-                10: (276, 208),
-                11: (250, 208),
-                12: (273, 272),
-            },
-        ),
-        "lhs": track(
-            (388, 144),
-            {6: (310, 144), 9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)},
-        ),
-        "x2": track(
-            (388, 272),
-            {
-                6: (488, 144),
-                7: (488, 208),
-                8: (488, 272),
+                6: (held_x, 272),
                 9: (458, 272),
                 10: (428, 272),
                 11: (402, 272),
                 12: (383, 336),
             },
         ),
-        "type": track(
-            (488, 144),
-            {8: (488, 208), 9: (458, 208), 10: (428, 208), 11: (402, 208), 12: (383, 272)},
+        "var": track(
+            (388, 144),
+            {
+                5: (388, 208),
+                6: (held_x, 208),
+                9: (458, 208),
+                10: (428, 208),
+                11: (402, 208),
+                12: (383, 272),
+            },
         ),
-        "rhs": track((488, 144), {9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)}),
+        "lhs": track(
+            (388, 144),
+            {6: (held_x, 144), 9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)},
+        ),
+        "x2": track(
+            (388, 272),
+            {
+                6: (slot_x, 144),
+                7: (slot_x, 208),
+                8: (slot_x, 272),
+                9: (306, 272),
+                10: (276, 272),
+                11: (250, 272),
+                12: (273, 336),
+            },
+        ),
+        "type": track(
+            (slot_x, 144),
+            {8: (slot_x, 208), 9: (306, 208), 10: (276, 208), 11: (250, 208), 12: (273, 272)},
+        ),
+        "rhs": track(
+            (slot_x, 144), {9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)}
+        ),
         "close": track((centers[3], 42), {10: (454, 144), 11: (422, 144), 12: (422, 208)}),
         "semi": track((centers[4], 42), {11: (482, 144), 12: (482, 208)}),
         "call": [(328, 144)] * end,
     }
 
-    def edge(a, b, start, stop, color, arch=False):
+    show(
+        6,
+        9,
+        f'<rect x="{held_x - 56}" y="94" width="112" height="244" rx="8" '
+        f'fill="{c["header_bg"]}" stroke="{c["canvas_border"]}" stroke-dasharray="4 4"/>'
+        + text(held_x, 115, "lhs · on hold", gray, 10, "mono", "middle"),
+        delay=scenes[6].seconds * 0.1,
+    )
+
+    def edge(a, b, start, stop, color):
         paths = []
         for (x, y), (u, v) in zip(poses[a], poses[b]):
-            lift = 46 if arch else 0
-            paths.append(f"M{x} {y} Q{(x + u) / 2} {(y + v) / 2 - lift * 2} {u} {v}")
+            paths.append(f"M{x} {y} L{u} {v}")
         alpha = [str(int(start <= i < stop)) for i in range(end)]
         stroke_width = 1.6 if color == "tree_edge" else 2.2
         add(
@@ -428,16 +445,16 @@ def render(scenes: list[Scene], theme: str) -> str:
         ("open", "x1", 3, 4),
         ("open", "var", 4, 5),
         ("open", "lhs", 5, 6),
-        ("open", "lhs", 9, 12),
-        ("lhs", "close", 10, 12),
+        ("open", "x2", 6, 7),
+        ("open", "type", 7, 8),
+        ("open", "rhs", 8, 12),
+        ("rhs", "close", 10, 12),
         ("close", "semi", 11, 12),
     ]:
         edge(a, b, start, stop, "spine_edge")
-    for j, node in enumerate(("x2", "type", "rhs")):
-        edge("open", node, 6 + j, 7 + j, "branch_edge", arch=True)
     for a, b, start in [("var", "x1", 4), ("lhs", "var", 5), ("type", "x2", 7), ("rhs", "type", 8)]:
         edge(a, b, start, end, "tree_edge")
-    for child in ("f", "open", "lhs", "close", "semi"):
+    for child in ("f", "open", "rhs", "close", "semi"):
         edge("call", child, 12, end, "tree_edge")
 
     for key, label, start in [
@@ -478,19 +495,11 @@ def render(scenes: list[Scene], theme: str) -> str:
         f'<ellipse rx="29" ry="15.3" fill="none" stroke="{c["fork_border"]}"/>'
     )
     merged += text(0, 4.7, "Name", teal, 13.78, "serif", "middle", 700)
-    move("packed", merged, poses["lhs"], 9, end)
+    move("packed", merged, poses["rhs"], 9, end)
     cp = box(-15, 20, 30, 16, c["fork_bg"], c["fork_border"], 3.5, 1.1)
     cp += text(0, 31, "CP1", teal, 9.2, "mono", "middle", 700)
     cp += box(-18, -18, 36, 36, "none", c["fork_border"], 8.5, 1.5)
     move("cp1", cp, poses["x1"], 4, 6)
-    show(
-        6,
-        9,
-        f'<path d="M223 144H281" stroke="{c["tree_edge"]}" stroke-dasharray="4 4"/>'
-        + box(284, 168, 52, 16, c["canvas_bg"])
-        + text(310, 180, "on hold", gray, 10, "mono", "middle"),
-        delay=scenes[6].seconds * 0.78,
-    )
     show(
         9,
         10,
@@ -498,20 +507,16 @@ def render(scenes: list[Scene], theme: str) -> str:
         delay=scenes[9].seconds * 0.56,
     )
 
-    # Keep the interpretations visible through the join and parent reduction.
-    show(5, end, '<text x="20" y="396" class="font-ui label-muted">Name value</text>')
+    # Move the value with the pending subtree. The two readings rejoin
+    # in fold order, regardless of which one is nearer the active stack.
+    value_label = '<text x="20" y="396" class="font-ui label-muted">Name value</text>'
+    show(5, 6, value_label + text(244, 396, "lhs", gray, 10.5, "mono"))
+    show(8, 9, text(244, 396, "rhs", gray, 10.5, "mono"))
+    show(8, end, value_label)
     readings = [
-        ("variable", 5, 246, 298, 44, "lhs"),
-        ("type", 8, 462, 372, 30, "rhs"),
+        ("variable", 5, 44, track((328, 396), {6: (held_x, 318), 9: (298, 396)})),
+        ("type", 8, 30, track((328, 396), {9: (372, 396)})),
     ]
-    for _, start, x, _, half, binding in readings:
-        show(
-            start,
-            9,
-            text(x - half - 48, 396, binding, gray, 10.5, "mono")
-            + text(x - half, 396, "[", ink, 12, "mono", "middle")
-            + text(x + half, 396, "]", ink, 12, "mono", "middle"),
-        )
     show(
         9,
         end,
@@ -527,11 +532,16 @@ def render(scenes: list[Scene], theme: str) -> str:
         ),
         delay=scenes[9].seconds * 0.56,
     )
-    for label, start, x, dest, _, _ in readings:
+    before_merge = build_discrete_visibility(0, times[9], duration)
+    for label, start, half, points in readings:
+        brackets = text(-half, 0, "[", ink, 12, "mono", "middle") + text(
+            half, 0, "]", ink, 12, "mono", "middle"
+        )
         move(
             "value-" + label,
-            text(0, 0, f'"{label}"', ink, 12, "mono", "middle", 600),
-            track((x, 396), {9: (dest, 396)}),
+            f'<g opacity="0">{before_merge}{brackets}</g>'
+            + text(0, 0, f'"{label}"', ink, 12, "mono", "middle", 600),
+            points,
             start,
             end,
         )
