@@ -14,6 +14,7 @@ from itertools import accumulate
 from pathlib import Path
 
 from generate_glr import (
+    EASE_OUT,
     EASE_STD,
     EOF_SYMBOL,
     THEMES,
@@ -23,9 +24,15 @@ from generate_glr import (
     build_discrete_visibility,
     build_spline_animate,
     compute_token_cell_centers,
-    fmt_num,
 )
-from generate_glr_dfs import DFSStep, simulate_dfs, stack_chain
+from generate_glr_dfs import (
+    DFS_TIMING,
+    DFSStep,
+    dfs_frame,
+    finish_dfs_frame,
+    simulate_dfs,
+    stack_chain,
+)
 
 RULES = [
     Production(1, "Call", ("f", "(", "Name", ")", ";")),
@@ -78,66 +85,73 @@ def storyboard() -> list[Scene]:
     ):
         raise ValueError("The two traces no longer join at Name on [2, 3).")
 
-    def reduction(step: DFSStep, seconds: float, line1: str, line2: str):
-        rule = step.active_productions[0]
-        return Scene(step, seconds, "reduce", "Reduce " + rule.lhs, (line1, line2), rule.index)
+    def shift(i: int, detail: str):
+        step = first[i]
+        token = INPUT[step.action_lookahead_index]
+        return Scene(
+            step,
+            DFS_TIMING["shift_duration"],
+            "shift",
+            f"Shift '{token}'",
+            (detail, f"Next lookahead: '{step.lookahead_lexeme}'"),
+        )
 
+    def reduction(step: DFSStep, line1: str, line2: str):
+        rule = step.active_productions[0]
+        return Scene(
+            step,
+            DFS_TIMING["reduce_duration"],
+            "reduce",
+            "Reduce " + rule.format_rule(),
+            (line1, line2),
+            rule.index,
+        )
+
+    # As in the backtracking walkthrough, saving CP1 and taking its first
+    # reduction are one transition. Resuming CP1 does not consume input.
     scenes = [
-        Scene(first[1], 0.9, "shift", "Shift f", ("Read the function name.", "The input is f(x);")),
         Scene(
-            first[2],
-            0.8,
-            "shift",
-            "Shift (",
-            ("Start the argument.", "Both readings share this prefix."),
+            first[0],
+            DFS_TIMING["initial_pause"],
+            "init",
+            "Initial",
+            ("Single active branch, no checkpoints.", "Lookahead: 'f'"),
         ),
+        shift(1, "Read the function name."),
+        shift(2, "Start the argument."),
+        shift(3, "Two rules can reduce x."),
         Scene(
-            first[3],
-            1.2,
-            "shift",
-            "Shift x",
-            ("Look ahead to the closing “)”.", "Two rules can reduce x."),
+            first[4],
+            DFS_TIMING["fork_duration"],
+            "fork",
+            "Checkpoint CP1",
+            ("Save Type at CP1.", "Reduce Var → x first."),
+            4,
         ),
-        Scene(
-            first[3], 1.7, "fork", "Save CP1", ("Try Var first.", "Save Type at checkpoint CP1.")
-        ),
-        reduction(first[4], 1.1, "Read x as a variable.", "CP1 keeps the other choice."),
-        reduction(
-            first[5], 1.9, "Hold the first Name at [2, 3).", "Check CP1 before shifting “)”."
-        ),
+        reduction(first[5], "Hold Name at [2, 3).", "Check CP1 before shifting ')'."),
         Scene(
             other[3],
-            1.5,
+            DFS_TIMING["backtrack_duration"],
             "fork",
             "Resume CP1",
             ("Return to the saved x.", "Keep the first Name on hold."),
         ),
-        reduction(other[4], 1.2, "Read the same x as a type.", "The lookahead is still “)”."),
-        reduction(
-            other[5], 2.0, "Both readings cover [2, 3).", "Both follow the same stack prefix."
-        ),
+        reduction(other[4], "Read x as a type.", "Lookahead stays ')'"),
+        reduction(other[5], "Same range [2, 3).", "Same stack prefix."),
         Scene(
             first[5],
-            2.7,
+            DFS_TIMING["fork_duration"],
             "fork",
             "Merge Name",
-            ("Combine the two values.", "Keep both readings in one Name."),
+            ("Combine both values.", "Keep one Name on the stack."),
             MERGE_ROW,
         ),
-        Scene(
-            first[6],
-            1.0,
-            "shift",
-            "Shift )",
-            ("Continue from the merged Name.", "Read the closing parenthesis."),
-        ),
-        Scene(
-            first[7], 0.9, "shift", "Shift ;", ("Finish the statement.", "The next symbol is EOF.")
-        ),
-        reduction(first[8], 1.7, "Build the call once.", "Its argument holds both readings."),
+        shift(6, "Continue from the merged Name."),
+        shift(7, "Finish the statement."),
+        reduction(first[8], "Build the call once.", "Keep both readings of x."),
         Scene(
             first[9],
-            2.5,
+            DFS_TIMING["accept_pause"],
             "accept",
             "Accept",
             ("One call, two readings of x.", "Name lookup can decide later."),
@@ -149,8 +163,9 @@ def storyboard() -> list[Scene]:
 
 
 def text(x, y, value, color, size=12, font="ui", anchor="start", weight=400):
+    style = ' font-style="italic"' if font == "serif" else ""
     return (
-        f'<text x="{x}" y="{y}" class="{font}" fill="{color}" font-size="{size}" '
+        f'<text x="{x}" y="{y}" class="font-{font}"{style} fill="{color}" font-size="{size}" '
         f'font-weight="{weight}" text-anchor="{anchor}">{escape(str(value))}</text>'
     )
 
@@ -164,22 +179,28 @@ def box(x, y, w, h, fill, stroke="none", radius=5, width=1):
 
 def render(scenes: list[Scene], theme: str) -> str:
     c = THEMES[theme]
-    ink, gray, rule = c["text_primary"], c["text_secondary"], c["panel_border"]
+    ink, gray, muted = c["text_primary"], c["text_secondary"], c["text_muted"]
     teal = c["fork_fg"]
     times = list(accumulate((s.seconds for s in scenes), initial=0.0))
     duration = times[-1]
-    svg = [
-        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 460"
-    width="920" height="460" role="img" aria-labelledby="title desc">
-<title id="title">DFS parsing with %merge Name</title>
-<desc id="desc">The parser saves a checkpoint at x in f(x);, reduces x as a variable
-and as a type, merges the two Name values and builds the call once.</desc>
-<style>
-.ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif }
-.serif { font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif; font-style: italic }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace }
-</style>"""
+    highlights = [
+        (times[i], times[i + 1], scene.color == "fork", [scene.rule])
+        for i, scene in enumerate(scenes)
+        if scene.rule
     ]
+    svg, detail_y = dfs_frame(
+        "DFS parsing with %merge Name",
+        c,
+        RULES,
+        "x: variable or type  |  EOF: $",
+        highlights,
+        duration,
+        merge_target="Name",
+        description=(
+            "DFS reduces x as a variable and as a type, merges the two Name values "
+            "and builds the call once."
+        ),
+    )
     add = svg.append
 
     def show(start, end, content, delay=0):
@@ -187,16 +208,30 @@ and as a type, merges the two Name values and builds the call once.</desc>
         # The fallback for static viewers is the completed call.
         add(f'<g opacity="{int(end == len(scenes))}">{anim}{content}</g>')
 
-    def animate(attr, values):
-        # Ease into each pose and hold it while the explanation is visible.
+    def animate(attr, values, *, edge=False):
+        # Keep shift landings and reduction drops on the DFS timeline.
+        # Opacity changes reveal the token before it leaves the input strip.
         keys, track = [0.0], [values[0]]
-        for i in range(1, len(values)):
-            t = times[i]
-            keys.extend((t, t + min(0.57, scenes[i].seconds * 0.55)))
+        for i, scene in enumerate(scenes[1:], 1):
+            if edge and attr == "opacity" and i == 6:
+                # Draw the alternative branch only after the restored x clears Name.
+                begin, finish = (0.61, 0.78) if values[i] == "1" else (0.04, 0.17)
+            elif edge and attr == "opacity" and scene.color == "shift":
+                begin, finish = 0.56, 0.72
+            elif scene.color == "shift":
+                begin, finish = (0.04, 0.14) if attr == "opacity" else (0.14, 0.64)
+            elif i == 6:  # Save the first reading at the left and restore CP1.
+                begin, finish = 0.14, 0.78
+            elif i == 9:  # Move the two Name nodes together before revealing the ring.
+                begin, finish = (0.29, 0.52) if attr == "opacity" else (0.04, 0.56)
+            else:
+                begin, finish = (0.34, 0.55) if attr == "opacity" else (0.24, 0.72)
+            keys.extend(times[i] + fraction * scene.seconds for fraction in (begin, finish))
             track.extend((values[i - 1], values[i]))
         keys.append(duration)
         track.append(values[-1])
-        return build_spline_animate(attr, keys, track, [EASE_STD] * (len(keys) - 1), duration) or ""
+        ease = EASE_OUT if attr == "opacity" else EASE_STD
+        return build_spline_animate(attr, keys, track, [ease] * (len(keys) - 1), duration) or ""
 
     def move(name, content, points, start, end):
         coords = [f"{x} {y}" for x, y in points]
@@ -210,106 +245,80 @@ and as a type, merges the two Name values and builds the call once.</desc>
             f"{trans}{animate('opacity', alpha)}{content}</g>"
         )
 
-    add(box(0, 0, 920, 460, c["canvas_bg"], radius=8))
-    add(box(1, 1, 918, 55, c["header_bg"], radius=7))
-    add(f'<path d="M0 56H920 M656 0V460 M674 263H902 M674 350H902 M20 360H636" stroke="{rule}"/>')
-    for x, y, label in [
-        (20, 32, "Input"),
-        (20, 78, "DFS stack and checkpoints"),
-        (674, 78, "Grammar"),
-        (674, 284, "Step detail"),
-        (674, 371, "Legend"),
-        (20, 394, "Name value"),
-    ]:
-        add(text(x, y, label, gray, 11.5, weight=500))
+    def pulse(shape, index, color):
+        # As in the DFS trace, a brief ring follows a token onto the stack
+        # or marks the new parent while the handle moves down one level.
+        fractions = (
+            (0.04, 0.14, 0.64, 0.80) if scenes[index].color == "shift" else (0.24, 0.36, 0.72, 0.86)
+        )
+        keys = [0.0, *(times[index] + scenes[index].seconds * f for f in fractions), duration]
+        opacity = build_spline_animate(
+            "opacity", keys, ["0", "0", "0.7", "0.6", "0", "0"], [EASE_OUT] * 5, duration
+        )
+        return (
+            f'<g opacity="0" fill="none" stroke="{color}" stroke-width="1.5">{opacity}{shape}</g>'
+        )
 
     centers, width = compute_token_cell_centers(len(INPUT) + 1)
-    for j, symbol in enumerate(INPUT + EOF_SYMBOL):
-        x = centers[j]
-        for status in ("tok", "tok_la", "tok_consumed"):
-            indices = []
-            for i, scene in enumerate(scenes):
-                pos = scene.step.pos_after if i in (3, 6) else scene.step.action_lookahead_index
-                if ("tok" if j > pos else "tok_la" if j == pos else "tok_consumed") == status:
-                    indices.append(i)
-            if not indices:
-                continue
-            content = box(x - width / 2, 13, width, 26, c[status + "_bg"], c[status + "_border"])
-            content += text(x, 31, symbol, c[status + "_fg"], 14, "mono", "middle", 600)
-            if status == "tok_la":
-                content += f'<path d="M{x - 4} 47l4 -5 4 5Z" fill="{c["tok_la_border"]}"/>'
-            show(indices[0], indices[-1] + 1, content)
 
-    # Show the span independently from the lookahead. The cursor remains
-    # on ')' throughout the two reductions and the merge.
-    x = centers[2]
-    show(
-        3,
-        10,
-        box(x - width / 2, 13, width, 26, c["fork_bg"], c["fork_border"])
-        + text(x, 31, "x", teal, 14, "mono", "middle", 600)
-        + text(x, 51, "[2, 3)", teal, 10, "mono", "middle"),
-    )
+    def stack(head):
+        labels = " ".join(n.label for n in stack_chain(head))
+        return f"[ {labels or 'ε'} ]"
 
     for i, scene in enumerate(scenes):
+        step = scene.step
         color = c[scene.color + "_fg"]
-        panel = f'<circle cx="678" cy="28" r="3.7" fill="{color}"/>'
-        panel += text(690, 33, scene.title, color, 14, weight=600)
-        panel += text(902, 32, f"{i + 1}/{len(scenes)}", gray, 11, "mono", "end")
+        panel = f'<circle cx="678" cy="28" r="3.5" fill="{color}"/>'
+        panel += text(688, 32, scene.title, ink, 12, weight=600)
+        panel += text(902, 32, f"{i:02d}/{len(scenes) - 1:02d}", muted, 11, "mono", "end")
         for n, line in enumerate(scene.detail):
-            panel += text(674, 308 + n * 20, line, gray if n else ink, 12)
-        if scene.rule:
-            y = 101 + 25 * (scene.rule - 1) + (9 if scene.rule == MERGE_ROW else 0)
-            panel += box(668, y - 15, 240, 22, c[scene.color + "_bg"])
-            panel += box(668, y - 12, 3, 16, color, radius=1)
-        stack = "  ".join(n.label for n in stack_chain(scene.step.head_after))
-        panel += text(20, 440, f"Stack   [ {stack} ]", gray, 12, "mono")
+            panel += text(
+                674,
+                detail_y + 43 + n * 19,
+                line,
+                gray if n else ink,
+                11.2,
+                weight=400 if n else 500,
+            )
+
+        pos = step.pos_after if i == 6 else step.action_lookahead_index
+        for j, symbol in enumerate(INPUT + EOF_SYMBOL):
+            x = centers[j]
+            if j == pos and scene.color not in ("shift", "init"):
+                bg, border, fg = c[scene.color + "_bg"], color, color
+            else:
+                status = "tok" if j > pos else "tok_la" if j == pos else "tok_consumed"
+                bg, border, fg = (c[status + suffix] for suffix in ("_bg", "_border", "_fg"))
+            if j == 2 and 4 <= i <= 9:
+                bg, border, fg = c["fork_bg"], c["fork_border"], teal
+                panel += text(x, 51, "[2, 3)", teal, 9.5, "mono", "middle")
+            panel += box(x - width / 2, 13, width, 26, bg, border, 4.5, 1.5 if j == pos else 1)
+            panel += text(x, 30.3, symbol, fg, 12.5, "mono", "middle", 600)
+        x = centers[pos]
+        panel += f'<path d="M{x} 42.5l-3.8 5h7.6Z" fill="{color}"/>'
+
+        summary = stack(step.head_after)
+        if i == 6:
+            summary = f"{stack(scenes[5].step.head_after)}  ↺  {summary}"
+        elif i == 9:
+            summary = f"{summary}  ·  two readings, one Name"
+        elif scene.color in ("shift", "reduce") or i == 4:
+            arrow = "→" if scene.color == "shift" else "⇒"
+            summary = f"{stack(step.head_before)}  {arrow}  {summary}"
+        panel += text(20, 442, summary, teal if scene.color == "fork" else muted, 10.5, "mono")
         status = (
-            "1 checkpoint"
-            if 3 <= i < 6
-            else "1 candidate on hold"
+            "1 branch · 1 checkpoint"
+            if 4 <= i < 6
+            else "1 branch · 1 candidate on hold"
             if 6 <= i < 8
             else "2 matching candidates"
             if i == 8
-            else "1 merged value"
+            else "1 branch · 1 merged value"
             if i >= 9
-            else "1 branch"
+            else "1 branch · 0 checkpoints"
         )
-        panel += text(636, 78, status, teal if 3 <= i <= 9 else gray, 11.5, "mono", "end")
+        panel += text(636, 77, status, teal if 4 <= i <= 9 else muted, 10, "mono", "end")
         show(i, i + 1, panel)
-
-    for prod in RULES:
-        y = 101 + 25 * (prod.index - 1)
-        add(text(674, y, f"{prod.index}.", gray, 11, "mono"))
-        add(text(697, y, prod.lhs, c["nonterm_text"], 15, "serif", weight=700))
-        add(text(744, y, "→", gray, 14))
-        for sym, x in zip(prod.rhs, [768, 786, 805, 856, 876]):
-            if sym.isalpha() and sym[0].isupper():
-                add(text(x, y, sym, c["nonterm_text"], 15, "serif", weight=700))
-            else:
-                add(text(x, y, sym, c["term_text"], 13, "mono", weight=600))
-    add(text(675, 235, "%merge Name", teal, 14, "mono", weight=700))
-    add(text(675, 252, "Join the two lists of readings.", gray, 11.5))
-    for j, (label, kind) in enumerate(
-        [
-            ("Terminal", "term"),
-            ("Reduction", "nonterm"),
-            ("Checkpoint", "cp"),
-            ("Merged node", "fork"),
-        ]
-    ):
-        x, y = 682 + (j % 2) * 113, 395 + (j // 2) * 28
-        if kind == "cp":
-            add(box(x - 10, y - 7, 20, 14, c["fork_bg"], c["fork_border"], 3))
-            add(text(x, y + 3, "CP", teal, 9, "mono", "middle", 600))
-        elif kind == "term":
-            add(box(x - 7, y - 7, 14, 14, c["term_fill"], c["term_stroke"], 3))
-        else:
-            color = teal if kind == "fork" else c["nonterm_stroke"]
-            add(f'<ellipse cx="{x}" cy="{y}" rx="9" ry="7" stroke="{color}" fill="none"/>')
-            if kind == "fork":
-                add(f'<ellipse cx="{x}" cy="{y}" rx="6" ry="4" stroke="{teal}" fill="none"/>')
-        add(text(x + 17, y + 4, label, gray, 11.5))
 
     # Persistent nodes have one track each. In particular, shifting ')' and
     # ';' after the join never creates a second copy of the call prefix.
@@ -322,57 +331,101 @@ and as a type, merges the two Name values and builds the call once.</desc>
             points.append(initial)
         return points
 
+    # A shifted terminal starts under the caret. It joins the horizontal
+    # stack at y=144, then each reduction lowers the handle by one level.
     poses = {
         "f": track(
-            (328, 209),
+            (centers[0], 42),
             {
-                1: (276, 209),
-                2: (218, 209),
-                4: (177, 170),
-                5: (141, 152),
-                6: (85, 152),
-                9: (151, 152),
-                12: (103, 189),
+                1: (328, 144),
+                2: (298, 144),
+                3: (268, 144),
+                5: (230, 144),
+                6: (149, 144),
+                9: (238, 144),
+                10: (202, 144),
+                11: (174, 144),
+                12: (174, 208),
             },
         ),
         "open": track(
-            (380, 209),
+            (centers[1], 42),
             {
-                2: (328, 209),
-                4: (261, 170),
-                5: (224, 152),
-                6: (161, 152),
-                9: (226, 152),
-                12: (199, 189),
+                2: (358, 144),
+                3: (328, 144),
+                5: (290, 144),
+                6: (209, 144),
+                9: (298, 144),
+                10: (262, 144),
+                11: (234, 144),
+                12: (234, 208),
             },
         ),
         "x1": track(
-            (438, 209), {4: (391, 265), 5: (367, 312), 6: (273, 312), 9: (265, 312), 12: (265, 327)}
+            (centers[2], 42),
+            {
+                3: (388, 144),
+                4: (388, 208),
+                5: (388, 272),
+                6: (310, 272),
+                9: (306, 272),
+                10: (276, 272),
+                11: (250, 272),
+                12: (273, 336),
+            },
         ),
-        "var": track((391, 170), {5: (367, 231), 6: (273, 231), 9: (265, 231), 12: (265, 260)}),
-        "lhs": track((367, 152), {6: (273, 152), 9: (328, 152), 12: (328, 189)}),
-        "x2": track((462, 152), {7: (462, 247), 8: (462, 312), 9: (391, 312), 12: (391, 327)}),
-        "type": track((462, 152), {8: (462, 231), 9: (391, 231), 12: (391, 260)}),
-        "rhs": track((462, 152), {9: (328, 152), 12: (328, 189)}),
-        "close": track((430, 152), {12: (457, 189)}),
-        "semi": track((505, 152), {12: (553, 189)}),
-        "call": [(328, 115)] * end,
+        "var": track(
+            (388, 144),
+            {
+                5: (388, 208),
+                6: (310, 208),
+                9: (306, 208),
+                10: (276, 208),
+                11: (250, 208),
+                12: (273, 272),
+            },
+        ),
+        "lhs": track(
+            (388, 144),
+            {6: (310, 144), 9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)},
+        ),
+        "x2": track(
+            (388, 272),
+            {
+                6: (488, 144),
+                7: (488, 208),
+                8: (488, 272),
+                9: (458, 272),
+                10: (428, 272),
+                11: (402, 272),
+                12: (383, 336),
+            },
+        ),
+        "type": track(
+            (488, 144),
+            {8: (488, 208), 9: (458, 208), 10: (428, 208), 11: (402, 208), 12: (383, 272)},
+        ),
+        "rhs": track((488, 144), {9: (382, 144), 10: (352, 144), 11: (326, 144), 12: (328, 208)}),
+        "close": track((centers[3], 42), {10: (454, 144), 11: (422, 144), 12: (422, 208)}),
+        "semi": track((centers[4], 42), {11: (482, 144), 12: (482, 208)}),
+        "call": [(328, 144)] * end,
     }
 
     def edge(a, b, start, stop, color, arch=False):
         paths = []
         for (x, y), (u, v) in zip(poses[a], poses[b]):
-            lift = 66 if arch else 0
+            lift = 46 if arch else 0
             paths.append(f"M{x} {y} Q{(x + u) / 2} {(y + v) / 2 - lift * 2} {u} {v}")
         alpha = [str(int(start <= i < stop)) for i in range(end)]
+        stroke_width = 1.6 if color == "tree_edge" else 2.2
         add(
-            f'<path d="{paths[-1]}" fill="none" stroke="{c[color]}" stroke-width="1.6" '
-            f'opacity="{alpha[-1]}">{animate("d", paths)}{animate("opacity", alpha)}</path>'
+            f'<path d="{paths[-1]}" fill="none" stroke="{c[color]}" stroke-width="{stroke_width}" '
+            f'opacity="{alpha[-1]}">{animate("d", paths)}{animate("opacity", alpha, edge=True)}</path>'
         )
 
     for a, b, start, stop in [
-        ("f", "open", 1, 12),
-        ("open", "x1", 2, 4),
+        ("f", "open", 2, 12),
+        ("open", "x1", 3, 4),
         ("open", "var", 4, 5),
         ("open", "lhs", 5, 6),
         ("open", "lhs", 9, 12),
@@ -388,15 +441,20 @@ and as a type, merges the two Name values and builds the call once.</desc>
         edge("call", child, 12, end, "tree_edge")
 
     for key, label, start in [
-        ("f", "f", 0),
-        ("open", "(", 1),
-        ("x1", "x", 2),
+        ("f", "f", 1),
+        ("open", "(", 2),
+        ("x1", "x", 3),
         ("x2", "x", 6),
         ("close", ")", 10),
         ("semi", ";", 11),
     ]:
-        shape = box(-17, -17, 34, 34, c["term_fill"], c["term_stroke"], 6, 1.5)
-        shape += text(0, 5, label, c["term_text"], 16, "mono", "middle", 600)
+        shape = box(-14, -14, 28, 28, c["term_fill"], c["term_stroke"], 5.5, 1.6)
+        shape += pulse(
+            '<rect x="-18" y="-18" width="36" height="36" rx="8.5"/>',
+            start,
+            c[scenes[start].color + "_fg"],
+        )
+        shape += text(0, 4, label, c["term_text"], 11.94, "mono", "middle", 700)
         move(key, shape, poses[key], start, end)
     for key, label, start, stop in [
         ("var", "Var", 4, end),
@@ -406,70 +464,79 @@ and as a type, merges the two Name values and builds the call once.</desc>
         ("call", "Call", 12, end),
     ]:
         shape = (
-            f'<ellipse rx="34" ry="20" fill="{c["nonterm_fill"]}" '
+            f'<ellipse rx="29" ry="15.3" fill="{c["nonterm_fill"]}" '
             f'stroke="{c["nonterm_stroke"]}" stroke-width="1.6"/>'
         )
-        shape += text(0, 5, label, c["nonterm_text"], 16, "serif", "middle", 700)
+        shape += pulse('<ellipse rx="33.2" ry="19.5"/>', start, c[scenes[start].color + "_fg"])
+        shape += text(0, 4.7, label, c["nonterm_text"], 13.78, "serif", "middle", 700)
+        if key == "call":
+            shape += pulse('<ellipse rx="33.2" ry="19.5"/>', 13, c["accept_fg"])
         move(key, shape, poses[key], start, stop)
 
     merged = (
-        f'<ellipse rx="41" ry="24" fill="{c["fork_bg"]}" stroke="{teal}" stroke-width="1.7"/>'
-        f'<ellipse rx="36" ry="19" fill="none" stroke="{c["fork_border"]}"/>'
+        f'<ellipse rx="34" ry="19.5" fill="{c["fork_bg"]}" stroke="{teal}" stroke-width="1.7"/>'
+        f'<ellipse rx="29" ry="15.3" fill="none" stroke="{c["fork_border"]}"/>'
     )
-    merged += text(0, 5, "Name", teal, 16, "serif", "middle", 700)
+    merged += text(0, 4.7, "Name", teal, 13.78, "serif", "middle", 700)
     move("packed", merged, poses["lhs"], 9, end)
-    cp = box(-20, -10, 40, 20, c["fork_bg"], c["fork_border"], 4)
-    cp += text(0, 4, "CP1", teal, 11, "mono", "middle", 700)
-    move("cp1", cp, [(x, y + 31) for x, y in poses["x1"]], 3, 6)
+    cp = box(-15, 20, 30, 16, c["fork_bg"], c["fork_border"], 3.5, 1.1)
+    cp += text(0, 31, "CP1", teal, 9.2, "mono", "middle", 700)
+    cp += box(-18, -18, 36, 36, "none", c["fork_border"], 8.5, 1.5)
+    move("cp1", cp, poses["x1"], 4, 6)
     show(
         6,
         9,
-        f'<path d="M178 152H238" stroke="{c["tree_edge"]}" stroke-dasharray="4 4"/>'
-        + box(244, 182, 58, 18, c["canvas_bg"])
-        + text(273, 195, "on hold", gray, 11, "mono", "middle"),
-        delay=0.57,
+        f'<path d="M223 144H281" stroke="{c["tree_edge"]}" stroke-dasharray="4 4"/>'
+        + box(284, 168, 52, 16, c["canvas_bg"])
+        + text(310, 180, "on hold", gray, 10, "mono", "middle"),
+        delay=scenes[6].seconds * 0.78,
     )
-    show(9, 12, text(328, 110, "Name [2, 3)", teal, 12, "mono", "middle", 600), delay=0.57)
+    show(
+        9,
+        10,
+        text(382, 109, "Name [2, 3)", teal, 10, "mono", "middle", 600),
+        delay=scenes[9].seconds * 0.56,
+    )
 
     # Keep the interpretations visible through the join and parent reduction.
-    show(0, 5, text(328, 394, "Waiting for Name", c["text_muted"], 12, "mono", "middle"))
+    show(5, end, '<text x="20" y="396" class="font-ui label-muted">Name value</text>')
     readings = [
-        ("variable", 5, 246, 292, 50, "lhs"),
-        ("type", 8, 462, 384, 34, "rhs"),
+        ("variable", 5, 246, 298, 44, "lhs"),
+        ("type", 8, 462, 372, 30, "rhs"),
     ]
     for _, start, x, _, half, binding in readings:
         show(
             start,
             9,
-            text(x - half - 48, 394, binding, gray, 12, "mono")
-            + text(x - half, 394, "[", ink, 15, "mono", "middle")
-            + text(x + half, 394, "]", ink, 15, "mono", "middle"),
+            text(x - half - 48, 396, binding, gray, 10.5, "mono")
+            + text(x - half, 396, "[", ink, 12, "mono", "middle")
+            + text(x + half, 396, "]", ink, 12, "mono", "middle"),
         )
-    show(9, end, box(215, 370, 226, 39, c["fork_bg"], c["fork_border"], 7))
+    show(
+        9,
+        end,
+        box(239, 376, 178, 30, c["fork_bg"], c["fork_border"], 4.5),
+        delay=scenes[9].seconds * 0.38,
+    )
     show(
         9,
         end,
         "".join(
-            text(x, 394, char, teal, 15, "mono", "middle", 600)
-            for x, char in [(237, "["), (342, ","), (419, "]")]
+            text(x, 396, char, teal, 12, "mono", "middle", 600)
+            for x, char in [(252, "["), (341, ","), (404, "]")]
         ),
-        delay=0.57,
+        delay=scenes[9].seconds * 0.56,
     )
     for label, start, x, dest, _, _ in readings:
         move(
             "value-" + label,
-            text(0, 0, f'"{label}"', ink, 14, "mono", "middle", 600),
-            track((x, 394), {9: (dest, 394)}),
+            text(0, 0, f'"{label}"', ink, 12, "mono", "middle", 600),
+            track((x, 396), {9: (dest, 396)}),
             start,
             end,
         )
-    add(
-        f'<rect x="3" y="457" width="914" height="2" fill="{c["progress_fill"]}">'
-        f'<animate attributeName="width" values="0;914" dur="{fmt_num(duration)}s" repeatCount="indefinite"/></rect>'
-    )
-    add(box(0.5, 0.5, 919, 459, "none", c["canvas_border"], 8))
-    add("</svg>")
-    return "\n".join(svg) + "\n"
+    finish_dfs_frame(svg, c, duration)
+    return "\n".join(svg)
 
 
 if __name__ == "__main__":

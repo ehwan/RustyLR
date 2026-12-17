@@ -436,6 +436,290 @@ def compute_dfs_metrics(steps: list[DFSStep]) -> LayoutMetrics:
     )
 
 
+# Both README walkthroughs use the same frame, timing defaults and progress bar.
+W, H = 920, 460
+DIVIDER_X = 656
+CONTENT_X, CONTENT_RIGHT = DIVIDER_X + 18, W - 18
+DFS_TIMING = {
+    "initial_pause": 0.45,
+    "shift_duration": 0.52,
+    "replay_shift_duration": 0.78,
+    "reduce_duration": 0.80,
+    "fork_duration": 1.10,
+    "backtrack_duration": 2.35,
+    "accept_pause": 1.90,
+}
+
+
+def dfs_frame(
+    title: str,
+    colors: dict[str, str],
+    productions: list[Production],
+    terminal_note: str,
+    highlights: list[tuple[float, float, bool, list[int]]],
+    total_dur: float,
+    *,
+    merge_target: str | None = None,
+    description: str | None = None,
+) -> tuple[list[str], int]:
+    """Draw the common frame and sidebar, returning the step detail panel's top edge."""
+    top_h = 56
+    svg_parts: list[str] = []
+    aria = 'aria-labelledby="title" aria-describedby="desc"' if description else f'aria-label="{html.escape(title)}"'
+    svg_parts.append(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" '
+        f'width="{W}" height="{H}" role="img" '
+        f'{aria}>'
+    )
+    if description:
+        svg_parts.append(f'  <title id="title">{html.escape(title)}</title>')
+        svg_parts.append(f'  <desc id="desc">{html.escape(description)}</desc>')
+
+    svg_parts.append(
+        f"""  <defs>
+    <clipPath id="frame-clip">
+      <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8"/>
+    </clipPath>
+    <style>
+      .font-ui {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
+      .font-serif {{ font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif; }}
+      .font-mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }}
+      .label-muted {{ font-size: 10.5px; font-weight: 500; fill: {colors["text_muted"]}; }}
+    </style>
+  </defs>"""
+    )
+
+    svg_parts.append('  <g clip-path="url(#frame-clip)">')
+    svg_parts.append(
+        f'    <rect x="0" y="0" width="{W}" height="{H}" fill="{colors["canvas_bg"]}"/>'
+    )
+    svg_parts.append(
+        f'    <rect x="0" y="0" width="{W}" height="{top_h}" fill="{colors["header_bg"]}"/>'
+    )
+    svg_parts.append(
+        f'    <line x1="0" y1="{top_h}" x2="{W}" y2="{top_h}" stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+    svg_parts.append(
+        f'    <line x1="{DIVIDER_X}" y1="0" x2="{DIVIDER_X}" y2="{H}" stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+    svg_parts.append("  </g>")
+
+    svg_parts.append('  <text x="20" y="32" class="font-ui label-muted">Input</text>')
+    svg_parts.append(
+        '  <text x="20" y="77" class="font-ui label-muted">DFS single-branch stack &amp; checkpoints</text>'
+    )
+
+    # Right Sidebar
+    panel_pad = 18
+    panel_w = W - DIVIDER_X
+
+    # Zone 1: Grammar Productions
+    prod_row_h = 24 if len(productions) <= 6 else max(18, int(146 / len(productions)))
+    prod_list_top = 88
+    svg_parts.append(
+        f'  <text x="{CONTENT_X}" y="77" class="font-ui label-muted">Grammar</text>'
+    )
+
+    svg_parts.append('  <g id="prod-highlight-layer">')
+    for st, et, is_fork, rows in highlights:
+        vis_anim = build_discrete_visibility(st, et, total_dur)
+        bg_c = colors["fork_bg" if is_fork else "prod_active_bg"]
+        bar_c = colors["fork_fg" if is_fork else "reduce_fg"]
+        svg_parts.append('    <g opacity="0">')
+        if vis_anim:
+            svg_parts.append(f"      {vis_anim}")
+        for row in rows:
+            ry = prod_list_top + (row - 1) * prod_row_h
+            rh = prod_row_h - 3
+            svg_parts.append(
+                f'      <rect x="{CONTENT_X - 6}" y="{ry}" width="{panel_w - panel_pad * 2 + 12}" '
+                f'height="{rh}" rx="4" fill="{bg_c}"/>'
+            )
+            svg_parts.append(
+                f'      <rect x="{CONTENT_X - 6}" y="{ry + 3}" width="2.5" height="{rh - 6}" '
+                f'rx="1.25" fill="{bar_c}"/>'
+            )
+        svg_parts.append("    </g>")
+    svg_parts.append("  </g>")
+
+    nonterminals = {prod.lhs for prod in productions}
+    for idx_p, prod in enumerate(productions):
+        ry = prod_list_top + idx_p * prod_row_h
+        text_y = ry + (15 if prod_row_h >= 22 else 13)
+        svg_parts.append(
+            f'  <text x="{CONTENT_X + 2}" y="{text_y}" class="font-mono" font-size="10.5" '
+            f'fill="{colors["text_muted"]}">{prod.index}.</text>'
+        )
+        rule_spans = [
+            f'<tspan class="font-serif" font-style="italic" font-weight="700" font-size="13.5" fill="{colors["nonterm_text"]}">{html.escape(prod.lhs)}</tspan>',
+            f'<tspan class="font-ui" font-size="12" fill="{colors["text_muted"]}">\u00a0\u00a0\u2192\u00a0\u00a0</tspan>',
+        ]
+        for s_i, sym in enumerate(prod.rhs):
+            if s_i > 0:
+                rule_spans.append("<tspan>\u00a0\u00a0</tspan>")
+            if sym in nonterminals:
+                rule_spans.append(
+                    f'<tspan class="font-serif" font-style="italic" font-weight="700" font-size="13.5" fill="{colors["nonterm_text"]}">{html.escape(sym)}</tspan>'
+                )
+            else:
+                rule_spans.append(
+                    f'<tspan class="font-mono" font-weight="600" font-size="12" fill="{colors["term_text"]}">{html.escape(sym)}</tspan>'
+                )
+        svg_parts.append(
+            f'  <text x="{CONTENT_X + 26}" y="{text_y}">{"".join(rule_spans)}</text>'
+        )
+
+    prod_bottom = prod_list_top + len(productions) * prod_row_h
+    if merge_target:
+        svg_parts.append(
+            f'  <text x="{CONTENT_X + 26}" y="{prod_bottom + 15}" class="font-mono" '
+            f'font-size="12" font-weight="600" fill="{colors["fork_fg"]}">%merge {html.escape(merge_target)}</text>'
+        )
+        prod_bottom += prod_row_h
+    if terminal_note:
+        note_clean = terminal_note.replace("  |  ", "  \u00b7  ")
+        svg_parts.append(
+            f'  <text x="{CONTENT_X}" y="{prod_bottom + 14}" class="font-mono" '
+            f'font-size="9.5" fill="{colors["text_muted"]}">{html.escape(note_clean)}</text>'
+        )
+        div1_y = prod_bottom + 26
+    else:
+        div1_y = prod_bottom + 10
+
+    svg_parts.append(
+        f'  <line x1="{CONTENT_X}" y1="{div1_y}" x2="{CONTENT_RIGHT}" y2="{div1_y}" '
+        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+
+    act_y = div1_y
+    div2_y = min(358, act_y + 84)
+    svg_parts.append(
+        f'  <text x="{CONTENT_X}" y="{act_y + 21}" class="font-ui label-muted">Step detail</text>'
+    )
+    svg_parts.append(
+        f'  <line x1="{CONTENT_X}" y1="{div2_y}" x2="{CONTENT_RIGHT}" y2="{div2_y}" '
+        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
+    )
+
+    # Zone 3: Compact 2-Column Legend (DFS-specific entries)
+    leg_col1 = CONTENT_X
+    leg_col2 = CONTENT_X + 114
+    leg_avail = (H - 18) - div2_y
+    leg_step = min(25.0, max(21.0, leg_avail / 3.4))
+    leg_row1 = div2_y + (leg_avail - 2.0 * leg_step) / 2.0 + 3.0
+    leg_row2 = leg_row1 + leg_step
+    leg_row3 = leg_row2 + leg_step
+
+    # Terminal
+    svg_parts.append(
+        f'  <rect x="{leg_col1}" y="{fmt_num(leg_row1 - 9.5)}" width="13" height="13" rx="3.2" '
+        f'fill="{colors["term_fill"]}" stroke="{colors["term_stroke"]}" stroke-width="1.3"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 6.5}" y="{fmt_num(leg_row1 - 0.5)}" text-anchor="middle" class="font-mono" '
+        f'font-size="8" font-weight="700" fill="{colors["term_text"]}">d</text>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Terminal</text>'
+    )
+
+    # Non-terminal
+    svg_parts.append(
+        f'  <circle cx="{leg_col2 + 6.5}" cy="{fmt_num(leg_row1 - 3)}" r="6.5" '
+        f'fill="{colors["nonterm_fill"]}" stroke="{colors["nonterm_stroke"]}" stroke-width="1.3"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 6.5}" y="{fmt_num(leg_row1 - 0.2)}" text-anchor="middle" class="font-serif" '
+        f'font-style="italic" font-size="8.2" font-weight="700" fill="{colors["nonterm_text"]}">A</text>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Non-terminal</text>'
+    )
+
+    # Active stack edge
+    svg_parts.append(
+        f'  <line x1="{leg_col1}" y1="{fmt_num(leg_row2 - 3)}" x2="{leg_col1 + 14}" y2="{fmt_num(leg_row2 - 3)}" '
+        f'stroke="{colors["spine_edge"]}" stroke-width="2.2" stroke-linecap="round"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Active stack</text>'
+    )
+
+    # Checkpoint pin icon
+    svg_parts.append(
+        f'  <rect x="{leg_col2 - 1}" y="{fmt_num(leg_row2 - 9.5)}" width="16" height="12.5" rx="3" '
+        f'fill="{colors["fork_bg"]}" stroke="{colors["fork_border"]}" stroke-width="1.1"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 7}" y="{fmt_num(leg_row2 - 0.8)}" text-anchor="middle" class="font-mono" '
+        f'font-size="7.2" font-weight="700" fill="{colors["fork_fg"]}">CP</text>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Checkpoint</text>'
+    )
+
+    # Derivation edge
+    svg_parts.append(
+        f'  <line x1="{leg_col1 + 6.5}" y1="{fmt_num(leg_row3 - 8.5)}" x2="{leg_col1 + 6.5}" y2="{fmt_num(leg_row3 + 2.5)}" '
+        f'stroke="{colors["tree_edge"]}" stroke-width="1.6" stroke-linecap="round"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Derivation edge</text>'
+    )
+
+    # The merge example keeps two readings at one node instead of replaying input.
+    if merge_target:
+        svg_parts.append(
+            f'  <g fill="{colors["fork_bg"]}" stroke="{colors["fork_fg"]}" stroke-width="1.2" transform="translate({leg_col2 + 7} {leg_row3 - 3})">'
+            '<ellipse rx="8" ry="6.5"/><ellipse rx="5" ry="3.5"/></g>'
+            f'<text x="{leg_col2 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
+            f'fill="{colors["text_secondary"]}">Merged node</text>'
+        )
+        return svg_parts, act_y
+
+    # Buffered / replay token indicator
+    svg_parts.append(
+        f'  <rect x="{leg_col2}" y="{fmt_num(leg_row3 - 9.5)}" width="13" height="13" rx="3" '
+        f'fill="{colors["fork_bg"]}" stroke="{colors["fork_fg"]}" stroke-width="1.2" stroke-dasharray="2.5 1.8"/>'
+    )
+    svg_parts.append(
+        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
+        f'fill="{colors["text_secondary"]}">Buffered input</text>'
+    )
+
+    return svg_parts, act_y
+
+
+def finish_dfs_frame(svg_parts: list[str], colors: dict[str, str], total_dur: float) -> None:
+    # Bottom progress hairline
+    svg_parts.append('  <g id="progress-bar" clip-path="url(#frame-clip)">')
+    svg_parts.append(
+        f'    <rect x="0" y="{H - 3}" width="{W}" height="3" fill="{colors["progress_track"]}"/>'
+    )
+    svg_parts.append(
+        f'    <rect x="0" y="{H - 3}" width="0" height="3" fill="{colors["progress_fill"]}">'
+    )
+    svg_parts.append(
+        f'      <animate attributeName="width" from="0" to="{W}" '
+        f'dur="{fmt_num(total_dur)}s" repeatCount="indefinite" />'
+    )
+    svg_parts.append("    </rect>")
+    svg_parts.append("  </g>")
+
+    # Outer border
+    svg_parts.append(
+        f'  <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8" '
+        f'fill="none" stroke="{colors["canvas_border"]}" stroke-width="1"/>'
+    )
+
+    svg_parts.append("</svg>\n")
+
+
 def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], float]:
     title = config.get("dfs_title", "DFS Backtracking GLR Parsing")
     terminal_note = config.get("terminal_note", "")
@@ -458,14 +742,14 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
     steps = simulate_dfs(automaton, tokens)
     metrics = compute_dfs_metrics(steps)
 
-    timing = config.get("timing", {})
-    t_initial = float(timing.get("initial_pause", 0.45))
-    t_shift = float(timing.get("shift_duration", 0.52))
-    t_replay = float(timing.get("replay_shift_duration", 0.78))
-    t_reduce = float(timing.get("reduce_duration", 0.80))
-    t_checkpoint = float(timing.get("fork_duration", 1.10))
-    t_backtrack = float(timing.get("backtrack_duration", 2.35))
-    t_accept = float(timing.get("accept_pause", 1.90))
+    timing = {**DFS_TIMING, **config.get("timing", {})}
+    t_initial = float(timing["initial_pause"])
+    t_shift = float(timing["shift_duration"])
+    t_replay = float(timing["replay_shift_duration"])
+    t_reduce = float(timing["reduce_duration"])
+    t_checkpoint = float(timing["fork_duration"])
+    t_backtrack = float(timing["backtrack_duration"])
+    t_accept = float(timing["accept_pause"])
 
     stream = tokens + [Token(EOF_SYMBOL, EOF_SYMBOL)]
     tok_centers, tok_cell_w = compute_token_cell_centers(len(stream))
@@ -1097,227 +1381,11 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
     # Assemble SVG Document (Exact same 920x460 clean academic frame as BFS)
     # -----------------------------------------------------------------------
 
-    W, H = 920, 460
-    divider_x = 656
-    top_h = 56
-    svg_parts: list[str] = []
-    svg_parts.append(
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" '
-        f'width="{W}" height="{H}" role="img" '
-        f'aria-label="{html.escape(title)}">'
-    )
-
-    svg_parts.append(
-        f"""  <defs>
-    <clipPath id="frame-clip">
-      <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8"/>
-    </clipPath>
-    <style>
-      .font-ui {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
-      .font-serif {{ font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Georgia, serif; }}
-      .font-mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }}
-      .label-muted {{ font-size: 10.5px; font-weight: 500; fill: {colors["text_muted"]}; }}
-    </style>
-  </defs>"""
-    )
-
-    svg_parts.append('  <g clip-path="url(#frame-clip)">')
-    svg_parts.append(
-        f'    <rect x="0" y="0" width="{W}" height="{H}" fill="{colors["canvas_bg"]}"/>'
-    )
-    svg_parts.append(
-        f'    <rect x="0" y="0" width="{W}" height="{top_h}" fill="{colors["header_bg"]}"/>'
-    )
-    svg_parts.append(
-        f'    <line x1="0" y1="{top_h}" x2="{W}" y2="{top_h}" stroke="{colors["header_border"]}" stroke-width="1"/>'
-    )
-    svg_parts.append(
-        f'    <line x1="{divider_x}" y1="0" x2="{divider_x}" y2="{H}" stroke="{colors["header_border"]}" stroke-width="1"/>'
-    )
-    svg_parts.append("  </g>")
-
-    svg_parts.append('  <text x="20" y="32" class="font-ui label-muted">Input</text>')
-    svg_parts.append(
-        '  <text x="20" y="77" class="font-ui label-muted">DFS single-branch stack &amp; checkpoints</text>'
-    )
-
-    # Right Sidebar
-    panel_x = divider_x
-    panel_pad = 18
-    panel_w = W - divider_x
-    content_x = panel_x + panel_pad
-    content_right = W - panel_pad
-
-    # Zone 1: Grammar Productions
-    prod_row_h = 24 if len(productions) <= 6 else max(18, int(146 / len(productions)))
-    prod_list_top = 88
-    svg_parts.append(
-        f'  <text x="{content_x}" y="77" class="font-ui label-muted">Grammar</text>'
-    )
-
-    svg_parts.append('  <g id="prod-highlight-layer">')
-    for step, (st, et) in zip(steps, step_windows):
-        if step.active_productions:
-            vis_anim = build_discrete_visibility(st, et, total_dur)
-            bg_c = (
-                colors["fork_bg"]
-                if step.kind == "checkpoint_reduce"
-                else colors["prod_active_bg"]
-            )
-            bar_c = (
-                colors["fork_fg"]
-                if step.kind == "checkpoint_reduce"
-                else colors["reduce_fg"]
-            )
-            svg_parts.append('    <g opacity="0">')
-            if vis_anim:
-                svg_parts.append(f"      {vis_anim}")
-            for prod in step.active_productions:
-                ry = prod_list_top + (prod.index - 1) * prod_row_h
-                rh = prod_row_h - 3
-                svg_parts.append(
-                    f'      <rect x="{content_x - 6}" y="{ry}" width="{panel_w - panel_pad * 2 + 12}" '
-                    f'height="{rh}" rx="4" fill="{bg_c}"/>'
-                )
-                svg_parts.append(
-                    f'      <rect x="{content_x - 6}" y="{ry + 3}" width="2.5" height="{rh - 6}" '
-                    f'rx="1.25" fill="{bar_c}"/>'
-                )
-            svg_parts.append("    </g>")
-    svg_parts.append("  </g>")
-
-    for idx_p, prod in enumerate(productions):
-        ry = prod_list_top + idx_p * prod_row_h
-        text_y = ry + (15 if prod_row_h >= 22 else 13)
-        svg_parts.append(
-            f'  <text x="{content_x + 2}" y="{text_y}" class="font-mono" font-size="10.5" '
-            f'fill="{colors["text_muted"]}">{prod.index}.</text>'
-        )
-        rule_spans = [
-            f'<tspan class="font-serif" font-style="italic" font-weight="700" font-size="13.5" fill="{colors["nonterm_text"]}">{html.escape(prod.lhs)}</tspan>',
-            f'<tspan class="font-ui" font-size="12" fill="{colors["text_muted"]}">\u00a0\u00a0\u2192\u00a0\u00a0</tspan>',
-        ]
-        for s_i, sym in enumerate(prod.rhs):
-            if s_i > 0:
-                rule_spans.append("<tspan>\u00a0\u00a0</tspan>")
-            if sym in automaton.nonterminals:
-                rule_spans.append(
-                    f'<tspan class="font-serif" font-style="italic" font-weight="700" font-size="13.5" fill="{colors["nonterm_text"]}">{html.escape(sym)}</tspan>'
-                )
-            else:
-                rule_spans.append(
-                    f'<tspan class="font-mono" font-weight="600" font-size="12" fill="{colors["term_text"]}">{html.escape(sym)}</tspan>'
-                )
-        svg_parts.append(
-            f'  <text x="{content_x + 26}" y="{text_y}">{"".join(rule_spans)}</text>'
-        )
-
-    prod_bottom = prod_list_top + len(productions) * prod_row_h
-    if terminal_note:
-        note_clean = terminal_note.replace("  |  ", "  \u00b7  ")
-        svg_parts.append(
-            f'  <text x="{content_x}" y="{prod_bottom + 14}" class="font-mono" '
-            f'font-size="9.5" fill="{colors["text_muted"]}">{html.escape(note_clean)}</text>'
-        )
-        div1_y = prod_bottom + 26
-    else:
-        div1_y = prod_bottom + 10
-
-    svg_parts.append(
-        f'  <line x1="{content_x}" y1="{div1_y}" x2="{content_right}" y2="{div1_y}" '
-        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
-    )
-
-    act_y = div1_y
-    div2_y = min(358, act_y + 84)
-    svg_parts.append(
-        f'  <text x="{content_x}" y="{act_y + 21}" class="font-ui label-muted">Step detail</text>'
-    )
-    svg_parts.append(
-        f'  <line x1="{content_x}" y1="{div2_y}" x2="{content_right}" y2="{div2_y}" '
-        f'stroke="{colors["header_border"]}" stroke-width="1"/>'
-    )
-
-    # Zone 3: Compact 2-Column Legend (DFS-specific entries)
-    leg_col1 = content_x
-    leg_col2 = content_x + 114
-    leg_avail = (H - 18) - div2_y
-    leg_step = min(25.0, max(21.0, leg_avail / 3.4))
-    leg_row1 = div2_y + (leg_avail - 2.0 * leg_step) / 2.0 + 3.0
-    leg_row2 = leg_row1 + leg_step
-    leg_row3 = leg_row2 + leg_step
-
-    # Terminal
-    svg_parts.append(
-        f'  <rect x="{leg_col1}" y="{fmt_num(leg_row1 - 9.5)}" width="13" height="13" rx="3.2" '
-        f'fill="{colors["term_fill"]}" stroke="{colors["term_stroke"]}" stroke-width="1.3"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col1 + 6.5}" y="{fmt_num(leg_row1 - 0.5)}" text-anchor="middle" class="font-mono" '
-        f'font-size="8" font-weight="700" fill="{colors["term_text"]}">d</text>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Terminal</text>'
-    )
-
-    # Non-terminal
-    svg_parts.append(
-        f'  <circle cx="{leg_col2 + 6.5}" cy="{fmt_num(leg_row1 - 3)}" r="6.5" '
-        f'fill="{colors["nonterm_fill"]}" stroke="{colors["nonterm_stroke"]}" stroke-width="1.3"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col2 + 6.5}" y="{fmt_num(leg_row1 - 0.2)}" text-anchor="middle" class="font-serif" '
-        f'font-style="italic" font-size="8.2" font-weight="700" fill="{colors["nonterm_text"]}">A</text>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row1 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Non-terminal</text>'
-    )
-
-    # Active stack edge
-    svg_parts.append(
-        f'  <line x1="{leg_col1}" y1="{fmt_num(leg_row2 - 3)}" x2="{leg_col1 + 14}" y2="{fmt_num(leg_row2 - 3)}" '
-        f'stroke="{colors["spine_edge"]}" stroke-width="2.2" stroke-linecap="round"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Active stack</text>'
-    )
-
-    # Checkpoint pin icon
-    svg_parts.append(
-        f'  <rect x="{leg_col2 - 1}" y="{fmt_num(leg_row2 - 9.5)}" width="16" height="12.5" rx="3" '
-        f'fill="{colors["fork_bg"]}" stroke="{colors["fork_border"]}" stroke-width="1.1"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col2 + 7}" y="{fmt_num(leg_row2 - 0.8)}" text-anchor="middle" class="font-mono" '
-        f'font-size="7.2" font-weight="700" fill="{colors["fork_fg"]}">CP</text>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row2 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Checkpoint</text>'
-    )
-
-    # Derivation edge
-    svg_parts.append(
-        f'  <line x1="{leg_col1 + 6.5}" y1="{fmt_num(leg_row3 - 8.5)}" x2="{leg_col1 + 6.5}" y2="{fmt_num(leg_row3 + 2.5)}" '
-        f'stroke="{colors["tree_edge"]}" stroke-width="1.6" stroke-linecap="round"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col1 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Derivation edge</text>'
-    )
-
-    # Buffered / replay token indicator
-    svg_parts.append(
-        f'  <rect x="{leg_col2}" y="{fmt_num(leg_row3 - 9.5)}" width="13" height="13" rx="3" '
-        f'fill="{colors["fork_bg"]}" stroke="{colors["fork_fg"]}" stroke-width="1.2" stroke-dasharray="2.5 1.8"/>'
-    )
-    svg_parts.append(
-        f'  <text x="{leg_col2 + 20}" y="{fmt_num(leg_row3 + 0.5)}" class="font-ui" font-size="10.5" '
-        f'fill="{colors["text_secondary"]}">Buffered input</text>'
-    )
+    highlights = [
+        (st, et, step.kind == "checkpoint_reduce", [p.index for p in step.active_productions])
+        for step, (st, et) in zip(steps, step_windows) if step.active_productions
+    ]
+    svg_parts, act_y = dfs_frame(title, colors, productions, terminal_note, highlights, total_dur)
 
     # -----------------------------------------------------------------------
     # Backtrack Backdrop Layer (Crimson dead-suffix highlight box behind edges/nodes)
@@ -1832,14 +1900,14 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
 
         step_label = f"{step.step_index:02d}/{total_steps:02d}"
         svg_parts.append(
-            f'      <circle cx="{content_x + 4}" cy="28" r="3.5" fill="{status_fg}"/>'
+            f'      <circle cx="{CONTENT_X + 4}" cy="28" r="3.5" fill="{status_fg}"/>'
         )
         svg_parts.append(
-            f'      <text x="{content_x + 14}" y="32" class="font-ui" font-size="12" '
+            f'      <text x="{CONTENT_X + 14}" y="32" class="font-ui" font-size="12" '
             f'font-weight="600" fill="{colors["text_primary"]}">{html.escape(status_text)}</text>'
         )
         svg_parts.append(
-            f'      <text x="{content_right}" y="32" text-anchor="end" class="font-mono" '
+            f'      <text x="{CONTENT_RIGHT}" y="32" text-anchor="end" class="font-mono" '
             f'font-size="11" fill="{colors["text_muted"]}">{step_label}</text>'
         )
 
@@ -1872,7 +1940,7 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
             b_stat_col = colors["text_muted"]
 
         svg_parts.append(
-            f'      <text x="{divider_x - 20}" y="77" text-anchor="end" class="font-mono" '
+            f'      <text x="{DIVIDER_X - 20}" y="77" text-anchor="end" class="font-mono" '
             f'font-size="10" fill="{b_stat_col}">{html.escape(b_stat)}</text>'
         )
 
@@ -2039,7 +2107,7 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
             weight = "500" if l_i == 0 else "400"
             col = colors["text_primary"] if l_i == 0 else colors["text_secondary"]
             svg_parts.append(
-                f'      <text x="{content_x}" y="{act_y + 43 + l_i * 19}" class="font-ui" font-size="11.2" '
+                f'      <text x="{CONTENT_X}" y="{act_y + 43 + l_i * 19}" class="font-ui" font-size="11.2" '
                 f'font-weight="{weight}" fill="{col}">{html.escape(line_txt)}</text>'
             )
 
@@ -2070,28 +2138,7 @@ def generate_glr_dfs_svg(config: dict[str, Any]) -> tuple[str, list[DFSStep], fl
 
     svg_parts.append("  </g>")
 
-    # Bottom progress hairline
-    svg_parts.append('  <g id="progress-bar" clip-path="url(#frame-clip)">')
-    svg_parts.append(
-        f'    <rect x="0" y="{H - 3}" width="{W}" height="3" fill="{colors["progress_track"]}"/>'
-    )
-    svg_parts.append(
-        f'    <rect x="0" y="{H - 3}" width="0" height="3" fill="{colors["progress_fill"]}">'
-    )
-    svg_parts.append(
-        f'      <animate attributeName="width" from="0" to="{W}" '
-        f'dur="{fmt_num(total_dur)}s" repeatCount="indefinite" />'
-    )
-    svg_parts.append("    </rect>")
-    svg_parts.append("  </g>")
-
-    # Outer border
-    svg_parts.append(
-        f'  <rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="8" '
-        f'fill="none" stroke="{colors["canvas_border"]}" stroke-width="1"/>'
-    )
-
-    svg_parts.append("</svg>\n")
+    finish_dfs_frame(svg_parts, colors, total_dur)
     return "\n".join(svg_parts), steps, total_dur
 
 
