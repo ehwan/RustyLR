@@ -238,6 +238,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
             .map(|info| {
                 let brief = g.render_build_info(info);
                 let full = g.render_info(info);
+                assert_eq!(brief.level, full.level);
                 assert_eq!(brief.labels, full.labels);
                 assert_eq!(brief.allow_suggestion, full.allow_suggestion);
                 assert_eq!(brief.code, full.code);
@@ -254,4 +255,77 @@ fn build_summaries_keep_source_labels_and_local_results() {
             );
         }
     }
+}
+
+#[test]
+fn build_reports_prioritize_visible_conflicts_and_offer_working_suppressions() {
+    use DiagnosticLevel::{Help, Note, Warning};
+    let mut src = include_str!("../../../../example/diagnostics/multiple.rustylr")
+        .strip_prefix("%%")
+        .unwrap()
+        .to_string();
+    for (count, level, expected) in [
+        (4, Warning, "ambiguous"),
+        (3, Note, "no fixed lookahead"),
+        (2, Note, "unknown (64-token limit)"),
+        (1, Help, "k <= 3"),
+    ] {
+        let mut g = build_full(src.parse().unwrap());
+        // A lower-severity group may precede the first ambiguity.
+        if count == 4 {
+            g.infos.reverse();
+        }
+        let mut reports = g.render_build_conflicts(false);
+        assert_eq!(reports.len(), 1);
+        let report = reports.pop().unwrap();
+        assert_eq!(report.level, level);
+        assert!(
+            report.format_build_conflict(" | ").contains(expected),
+            "{}",
+            report.title
+        );
+        if count == 4 {
+            assert!(
+                report
+                    .title
+                    .contains("4 GLR conflict groups (1 warning, 2 notes, 1 hint)")
+            );
+        }
+        let all = g.render_build_conflicts(true);
+        assert_eq!(all.len(), count);
+        assert!(all.iter().all(|d| {
+            d.format_build_conflict(" | ")
+                .contains(d.allow_suggestion.as_ref().unwrap())
+        }));
+        let allow = report.allow_suggestion.clone().unwrap();
+        assert!(report.format_build_conflict(" | ").contains(&allow));
+        src = src.replace("%glr;", &format!("%glr; {allow}"));
+    }
+    let g = build_full(src.parse().unwrap());
+    assert!(g.render_build_conflicts(false).is_empty());
+    assert!(g.render_build_conflicts(true).is_empty());
+}
+
+#[test]
+fn quantifier_order_does_not_suppress_ambiguity() {
+    let g = build_full(
+        include_str!("../../../../example/diagnostics/order.rustylr")
+            .strip_prefix("%%")
+            .unwrap()
+            .parse()
+            .unwrap(),
+    );
+    let reports = g.render_build_conflicts(true);
+    assert_eq!(reports.len(), 2);
+    assert!(reports.iter().all(|r| r.level == DiagnosticLevel::Warning));
+    assert!(
+        reports[0]
+            .format_build_conflict(" | ")
+            .contains("shift_reduce_conflict_glr('a')")
+    );
+    assert!(
+        reports[1]
+            .format_build_conflict(" | ")
+            .contains("shift_reduce_conflict_glr('b')")
+    );
 }

@@ -531,6 +531,8 @@ mod linear_shift_chains {
                     lr1! {
                         $($extra)*
                         %glr;
+                        %allow reduce_reduce_conflict_glr('s');
+                        %allow reduce_reduce_conflict_glr('f');
                         %tokentype char;
                         %userdata Vec<&'static str>;
                         %error &'static str;
@@ -1579,6 +1581,7 @@ mod state_minimization_equivalence {
         use rusty_lr::lr1;
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr($);
             %tokentype char;
             %start Root;
             Root(usize)
@@ -1594,6 +1597,7 @@ mod state_minimization_equivalence {
         use rusty_lr::lr1;
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr($);
             %nooptim;
             %tokentype char;
             %start Root;
@@ -1706,6 +1710,7 @@ mod glr_valueless_overlap {
     use rusty_lr::lr1;
     lr1! {
         %glr;
+        %allow shift_reduce_conflict_glr('a');
         %tokentype char;
         %start Root;
         Root(usize): 'g' 'a'!+ tail='a'+ { tail.len() }

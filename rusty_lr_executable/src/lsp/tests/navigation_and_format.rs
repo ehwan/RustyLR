@@ -156,14 +156,14 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     );
     assert!(rr.message.contains("example: `num`") && rr.message.contains(">>> S -> num"));
 
-    // GLR ambiguity information + %allow quick fix
+    // GLR ambiguity warning + %allow quick fix
     let glr_diags = compile_and_get_diagnostics(
         "%%\n%glr;\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
     );
     let glr_info = glr_diags
         .iter()
         .find(|d| {
-            d.severity == Some(DiagnosticSeverity::INFORMATION)
+            d.severity == Some(DiagnosticSeverity::WARNING)
                 && d.message.contains("GLR Shift/Reduce conflict on '*'")
         })
         .unwrap();
@@ -443,16 +443,17 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
     let source = include_str!("../../../../example/diagnostics/multiple.rustylr");
     let diagnostics = compile_and_get_diagnostics(source);
     assert_eq!(diagnostics.len(), 4);
-    for (token, detail) in [
-        ('+', "shadowed (DFS"),
-        ('b', "expects 'x'"),
-        ('d', "('a')^n"),
-        ('q', "64-token limit"),
+    for (token, detail, severity) in [
+        ('+', "shadowed (DFS", DiagnosticSeverity::WARNING),
+        ('b', "expects 'x'", DiagnosticSeverity::HINT),
+        ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
+        ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
     ] {
         let d = diagnostics
             .iter()
             .find(|d| d.message.contains(&format!("conflict on '{token}'")))
             .unwrap();
+        assert_eq!(d.severity, Some(severity));
         assert!(d.message.contains(detail), "{}", d.message);
         let directive = d.data.as_ref().unwrap()["rustylr_allow"].as_str().unwrap();
         let remaining =

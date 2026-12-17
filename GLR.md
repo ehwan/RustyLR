@@ -69,12 +69,24 @@ For example, suppose both branches read 64 copies of `'b'` before one expects `'
 
 An unknown result alone establishes neither ambiguity nor unbounded lookahead. A separate ambiguity search can still show two derivations.
 
-Macro and build script summaries show the conflict kind, terminal, analysis result and DFS order. For example, `GLR Reduce/Reduce on 'b' | k <= 3 | DFS A before B` describes the displayed pair. A group marked `sampled pairs` lists the distinct results found for selected cases. Use the CLI or language server to see which actions each result covers. The [diagnostic examples](example/diagnostics/README.md) exercise all four interfaces with the same source files.
+### Conflict severity and suppression
 
-- **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints conflict notes too.
-- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards one Cargo warning per visible GLR conflict group with the primary file, line and column when available. A single follow-up line gives the analysis command for the file. Without forwarding, Cargo normally hides build script output on success. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
-- **Macros** — `rusty_lr::lr1_with_diagnostics!` accepts the same input as `lr1!` and emits one summary per visible GLR conflict group through Rust's `deprecated` lint. Projects that deny this lint or all warnings will treat them as errors. The ordinary `lr1!` macro keeps GLR notes silent.
-- **Editors** — the language server includes these details in diagnostics. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies across all four paths.
+Each visible conflict group gets the highest severity among its reported examples. A greedy or lazy quantifier determines DFS order but does not silence a conflict.
+
+| Evidence in the group | CLI | Editor | Build summary |
+| --- | --- | --- | --- |
+| Two parses for the same input | Warning | Warning | Warning |
+| No fixed lookahead, unknown or no example | Note | Information | Note |
+| All displayed pairs have a finite bound | Help | Hint | Hint |
+
+By default, `lr1!` and Cargo build scripts count the visible groups once per grammar and show the first group at the highest severity. The suggestion targets the conflict kind and terminal. Other groups matching the same directive are also hidden. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies before counting and leaves parsing unchanged.
+
+- **Macros** — `lr1_with_diagnostics!` reports each visible group separately. Both macros report confirmed ambiguity through Rust’s `deprecated` lint. Denying that lint or all warnings turns it into an error. Notes and hints go to standard error during macro expansion and do not trigger lints.
+- **Build scripts** — Cargo prefixes build script messages with `warning:` even for a RustyLR `[note]` or `[hint]`. Read the bracketed level. Set `.cargo_conflict_warnings(true)` for individual groups, `.cargo_conflict_warnings(false)` for ordinary build script output, or `.note_conflicts(false)` to disable GLR conflict reports. Use `.analyze()?` in place of `.build(&output)` to skip code generation.
+- **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints diagnostics too.
+- **Editors** — the language server includes detailed examples and offers suppression quick fixes.
+
+The [diagnostic examples](example/diagnostics/README.md) exercise all four interfaces with the same source files. A group marked `sampled pairs` lists distinct results for selected cases. The CLI and language server identify the corresponding actions.
 
 ## How Lazy-Backtracking GLR Works
 

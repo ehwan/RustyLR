@@ -22,6 +22,41 @@ pub enum DiagnosticLevel {
     Help,
 }
 
+impl Info {
+    fn glr_conflict_level(&self) -> Option<DiagnosticLevel> {
+        let examples = match self {
+            Info::ShiftReduceConflictGLR {
+                counterexamples, ..
+            }
+            | Info::ReduceReduceConflictGLR {
+                counterexamples, ..
+            } => counterexamples,
+            _ => return None,
+        };
+        // A group can contain several sampled pairs. A bound on one pair
+        // must not hide an ambiguity or an inconclusive result on another.
+        Some(
+            if examples
+                .iter()
+                .any(|e| matches!(e, ConflictCounterexample::Ambiguous { .. }))
+            {
+                DiagnosticLevel::Warning
+            } else if !examples.is_empty()
+                && examples.iter().all(|e| {
+                    matches!(
+                        e,
+                        ConflictCounterexample::LookaheadConflict { bound: Some(_), .. }
+                    )
+                })
+            {
+                DiagnosticLevel::Help
+            } else {
+                DiagnosticLevel::Note
+            },
+        )
+    }
+}
+
 /// Source highlight attached to a `RenderedDiagnostic`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiagnosticLabel {
@@ -51,6 +86,21 @@ pub struct RenderedDiagnostic {
 }
 
 impl RenderedDiagnostic {
+    /// Format a build report with a separate line for each part in rustc
+    /// and a single line in Cargo's build script protocol.
+    pub fn format_build_conflict(&self, separator: &str) -> String {
+        let mut message = self.title.clone();
+        for note in &self.notes {
+            message.push_str(separator);
+            message.push_str(note);
+        }
+        if let Some(allow) = &self.allow_suggestion {
+            message.push_str(separator);
+            message.push_str(&format!("suppress with `{allow}`"));
+        }
+        message
+    }
+
     /// Format into a concise, readable multi-line message suitable for LSP diagnostics and `compile_error!`.
     pub fn format_plain(&self, include_backtrace: bool) -> String {
         let mut out = self.title.clone();
@@ -840,12 +890,62 @@ impl Grammar {
         self.render_info_impl(info, true)
     }
 
+    /// One report per grammar by default. Filter before counting so the
+    /// suggested directive always targets the first visible highest priority group.
+    pub fn render_build_conflicts(&self, per_group: bool) -> Vec<RenderedDiagnostic> {
+        let mut counts = [0usize; 3];
+        let mut first = None;
+        let mut reports = Vec::new();
+        for info in &self.infos {
+            let Some(level) = info.glr_conflict_level() else {
+                continue;
+            };
+            if self.is_info_allowed(info) {
+                continue;
+            }
+            if per_group {
+                reports.push(self.render_build_info(info));
+                continue;
+            }
+            let rank = match level {
+                DiagnosticLevel::Warning => 0,
+                DiagnosticLevel::Note => 1,
+                DiagnosticLevel::Help => 2,
+                DiagnosticLevel::Error => unreachable!(),
+            };
+            counts[rank] += 1;
+            if first.is_none_or(|(best, _)| rank < best) {
+                first = Some((rank, info));
+            }
+        }
+        if let Some((_, info)) = first {
+            let mut report = self.render_build_info(info);
+            let total = counts.iter().sum::<usize>();
+            if total > 1 {
+                let breakdown = counts
+                    .into_iter()
+                    .zip(["warning", "note", "hint"])
+                    .filter(|(count, _)| *count != 0)
+                    .map(|(count, name)| {
+                        format!("{count} {name}{}", if count == 1 { "" } else { "s" })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                report.notes.push(report.title);
+                report.title = format!("{total} GLR conflict groups ({breakdown})");
+            }
+            reports.push(report);
+        }
+        reports
+    }
+
     fn render_info_impl(&self, info: &Info, brief: bool) -> RenderedDiagnostic {
         let code = Some(info.name());
         let allow_suggestion = Some(info.suggestion(self));
 
+        let level = info.glr_conflict_level().unwrap_or(DiagnosticLevel::Note);
         let summary = |title, labels| RenderedDiagnostic {
-            level: DiagnosticLevel::Help,
+            level,
             code,
             title,
             labels,
@@ -1184,9 +1284,7 @@ impl Grammar {
                 counterexamples,
             } => {
                 let term_prose = self.format_terminal_prose(*term);
-                let has_ambiguous = counterexamples
-                    .iter()
-                    .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
+                let has_ambiguous = level == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1289,7 +1387,7 @@ impl Grammar {
                 }
 
                 RenderedDiagnostic {
-                    level: DiagnosticLevel::Help,
+                    level,
                     code,
                     title,
                     labels,
@@ -1305,9 +1403,7 @@ impl Grammar {
                 counterexamples,
             } => {
                 let terms_str = self.format_terminal_list(terms, 5);
-                let has_ambiguous = counterexamples
-                    .iter()
-                    .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
+                let has_ambiguous = level == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1392,7 +1488,7 @@ impl Grammar {
                 }
 
                 RenderedDiagnostic {
-                    level: DiagnosticLevel::Help,
+                    level,
                     code,
                     title,
                     labels,

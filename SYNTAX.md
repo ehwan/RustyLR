@@ -720,9 +720,11 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 
 For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce groups that include EOF. Use `'$'` to target a literal dollar character instead.
 
-For GLR conflict summaries in macros and build scripts, use `rustylr --analyze` on the corresponding grammar file to see the full example and the exact `%allow` directive. The language server also offers a quick fix.
+The default GLR build summary suggests a directive for its highest priority conflict. For example, after checking that the DFS choice on `'+'` is intentional, add `%allow shift_reduce_conflict_glr('+');` to the grammar. This hides all shift/reduce groups on that terminal. The next build summarizes the remaining groups. Greedy and lazy quantifiers still report conflicts until you explicitly suppress them.
 
-The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an `unknown` result with the reason the prefix search stopped. Analysis limits do not restrict the number of tokens a running parser can read. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
+Use `rustylr --analyze` on a grammar file to see full examples and suppression directives. The language server also offers a quick fix.
+
+The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1!`, `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an `unknown` result with the reason the prefix search stopped. Analysis limits do not restrict the number of tokens a running parser can read. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
 
 #### Valid Diagnostic Names
 

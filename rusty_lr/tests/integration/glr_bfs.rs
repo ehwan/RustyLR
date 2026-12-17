@@ -7,6 +7,7 @@ mod ambiguous_and_dprec {
 
     lr1! {
         %glr;
+        %allow shift_reduce_conflict_glr('a');
         %tokentype char;
         %start S;
 
@@ -65,6 +66,7 @@ mod userdata_and_issue_89 {
 
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr($);
             %tokentype char;
             %userdata Vec<&'static str>;
             %start S;
@@ -265,6 +267,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %glr;
+            %allow shift_reduce_conflict_glr('y');
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -283,6 +286,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr('y');
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -336,6 +340,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr(error);
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -352,6 +357,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr('x');
             %nooptim;
             %tokentype char;
             %error &'static str;
