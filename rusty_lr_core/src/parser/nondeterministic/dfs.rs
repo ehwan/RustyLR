@@ -491,6 +491,7 @@ impl<
         }
     }
 
+    #[inline(always)]
     fn plan_feed_for_node(&mut self, node: NodeId, class: P::TermClass) -> Option<usize> {
         let container = &mut self.feed_plan_container;
         let mut extra_state_stack = container.take_extra_state_stack();
@@ -671,7 +672,7 @@ impl<
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn shift_node_for_terminal(
         &mut self,
         node: NodeId,
@@ -727,7 +728,7 @@ impl<
     }
 
     /// Pin the branch before exploring competing actions.
-    #[inline]
+    #[inline(never)]
     fn enter_conflict(
         &mut self,
         plan_id: usize,
@@ -1946,6 +1947,7 @@ impl<
     /// - When no branch succeeds, surviving `NoAction` branches are restored (keeping the context
     ///   reusable); the context is consumed only if every branch reaching this token failed in a
     ///   reduce action or recovery failed completely.
+    #[inline]
     pub fn feed_location(
         &mut self,
         term: P::Term,
@@ -1979,6 +1981,21 @@ impl<
                 return Ok(());
             }
         }
+        self.feed_with_plan(term, class, location)
+    }
+
+    fn feed_with_plan(
+        &mut self,
+        term: P::Term,
+        class: P::TermClass,
+        location: Data::Location,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
         let active_branch = self.active.take().unwrap();
         let target_idx = self.next_input_index;
         let mut current_input = Some(BufferedInput {
