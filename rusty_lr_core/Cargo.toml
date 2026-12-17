@@ -4,10 +4,10 @@ version = "4.9.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-description = "Core runtime and table definitions for RustyLR, a Bison-inspired parser generator for Rust."
+description = "The RustyLR runtime for incremental token input, depth-first backtracking and lazy parse results."
 repository = "https://github.com/ehwan/RustyLR"
 readme = "../README.md"
-keywords = ["parser", "bison", "lr", "glr", "compiler"]
+keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing"]
 
 [dependencies]

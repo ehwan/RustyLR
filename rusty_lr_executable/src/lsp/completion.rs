@@ -1375,7 +1375,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Overrides the precedence of a specific production line.\n\nExample:\n\n```rustylr\nExpr : minus Expr %prec unary_minus {{ Expr }};\n```\n\n[Explicit precedence]({SYNTAX_URL}#explicit-precedence-prec)"
         ),
         "%dprec" => format!(
-            "Assigns a dynamic precedence priority to a production, mainly for GLR reduce/reduce control.\n\nExample:\n\n```rustylr\nExpr : Expr star Expr %dprec 2 {{ ... }};\n```\n\n[Rule priority]({SYNTAX_URL}#rule-priority)"
+            "Assigns a production priority. When reductions compete, only those with the highest priority remain.\n\nExample:\n\n```rustylr\nExpr : Expr star Expr %dprec 2 {{ ... }};\n```\n\n[Rule priority]({SYNTAX_URL}#rule-priority)"
         ),
         "%lalr" => format!(
             "Generates LALR(1) parsing tables instead of the default LR construction.\n\nExample:\n\n```rustylr\n%lalr;\n```\n\n[LALR parser generation]({SYNTAX_URL}#lalr-parser-generation)"
@@ -1402,7 +1402,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"
         ),
         "lookahead" => format!(
-            "GLR reduce-action control binding for inspecting the next terminal.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
+            "Inspect the token that triggered this reduction.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Inspecting the next token]({SYNTAX_URL}#advanced-glr-reduce-controls)"
         ),
         // `Err` is a Rust stdlib variant, but the LSP provides grammar-aware context by
         // reflecting the `%error` type as `Result::Err(%error type)` in the detail string.

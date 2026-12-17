@@ -1,386 +1,211 @@
-# rusty_lr
+# RustyLR
 
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-**RustyLR is a Bison-like parser generator and compiler frontend for Rust.** Write a context-free grammar with reduce actions in Rust to build a parser and construct an abstract syntax tree.
+**RustyLR is a parser generator for Rust with lazy, depth-first backtracking.** Write a grammar with typed Rust actions. Feed each token once and take the first successful parse or iterate over as many as you need.
 
-RustyLR generates optimized LR(1) tables and explores competing actions with depth-first search (DFS). Built-in diagnostics show which branch runs first, when more input can distinguish the alternatives, and when the same input has two parses.
+[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
-![RustyLR Conflict Diagnostics and Precedence Resolution](images/title.svg)
+What is the extension of `archive.tar.gz`? A file browser might want `gz`. An archive tool might recognize `tar.gz`. One grammar can express both readings.
 
-*`<Start>Context` tries one branch at a time and replays buffered tokens when it backtracks.*
+| Stem | Extension | How to get it |
+| --- | --- | --- |
+| `archive.tar` | `gz` | Try the longest stem first |
+| `archive` | `tar.gz` | Try the shortest stem first, or reject `gz` in a Rust action |
 
-![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
+**While you write the grammar**, the CLI and editor show where the choices arise, which one runs first and whether later input can settle the question. When the generator finds two complete parses of the same input, it shows both.
 
-## Features
+**While you parse**, RustyLR follows one branch at a time. It saves alternatives only at conflicts and revisits them when a branch fails or you ask for another result.
 
-- **Optimized LR(1) tables** — The default minimal-LR(1) (IELR-style) construction keeps contexts separate when merging them would introduce conflicts. Use [`%lalr;`](SYNTAX.md#lalr-parser-generation) for LALR(1) tables.
-- **Lazy-backtracking GLR** — [Depth-first search](GLR.md) follows one branch and saves alternatives at conflicts. Deterministic spans without pending checkpoints require no token buffering or stack cloning.
-- **Static grammar analysis** — [Conflict diagnostics](GLR.md#reading-conflict-diagnostics) show competing parses, local lookahead bounds, DFS order and conflicts introduced by LALR state merging. Run `rustylr --analyze` to inspect a grammar without generating Rust.
-- **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
-- **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
-- **Bounded repetition stacks** — The parser uses constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
-- **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err` or `discard_branch()`. Use [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) to reject selected conflicts at generation time.
-- **Location tracking** — Track token and nonterminal spans for compiler diagnostics.
-- **State inspection** — Use `rustylr --state` to inspect parser states, transitions and competing actions.
+## Your first parser
 
----
+### 1. Create a project
 
-## Quick Start: Using the `rustylr` CLI
+Use Rust 1.85 or later. Install the `rustylr` generator and add the `rusty_lr` runtime to your project.
 
-The recommended way to use RustyLR is via the standalone `rustylr` CLI executable. It offers faster compilation, comprehensive grammar diagnostics, and interactive tools for debugging state machines.
-
-### 1. Add `rusty_lr` to your dependencies
-Add the runtime library to your `Cargo.toml`. The generated parser will depend on it.
-
-```toml
-[dependencies]
-rusty_lr = "4.9"
-```
-
-### 2. Install the `rustylr` CLI
-Install the command-line generator from crates.io using Cargo:
-
-```bash
+```sh
+cargo new extensions
+cd extensions
 cargo install rustylr
+cargo add rusty_lr
 ```
 
-### 3. Create a Grammar File
-Create a grammar file, e.g., `src/grammar.rustylr`. Any Rust code placed *above* the `%%` delimiter is copied directly to the generated parser file. The section *below* `%%` defines directives and production rules.
+The CLI and runtime have [separate version numbers](#version-compatibility). To try unreleased changes, use both from the same checkout.
+
+### 2. Write the grammar
+
+Create `src/grammar.rustylr`. Rust items above `%%` go into the generated module. We only need a grammar here, so the file starts with `%%`.
 
 ```rust
-// src/grammar.rustylr
-
-#[derive(Debug, Clone, Copy)]
-pub enum Token {
-    Num(i32),
-    Plus,
-    Minus,
-    Mul,
-    Div,
-    LParen,
-    RParen,
-}
-
 %%
+%tokentype char;
+%start Name;
 
-// Define the terminal symbol type (token type) and the start symbol
-%tokentype Token;
-%start Expr;
-
-// Declare operator precedence and associativity (lowest to highest)
-%left plus minus;
-%left mul div;
-
-// Map grammar terminals to Token enum variants
-%token num Token::Num(_);
-%token plus Token::Plus;
-%token minus Token::Minus;
-%token mul Token::Mul;
-%token div Token::Div;
-%token lparen Token::LParen;
-%token rparen Token::RParen;
-
-// Production rules
-// Expr(i32) means the non-terminal Expr returns an i32.
-// In the action block `{ ... }`, reference RHS symbols by their names.
-Expr(i32)
-    : e1=Expr plus e2=Expr   { e1 + e2 }
-    | e1=Expr minus e2=Expr  { e1 - e2 }
-    | e1=Expr mul e2=Expr    { e1 * e2 }
-    | e1=Expr div e2=Expr    { e1 / e2 }
-    | lparen e=Expr rparen   { e }
-    | num {
-        if let Token::Num(val) = num {
-            val
-        } else {
-            unreachable!()
-        }
+Name((String, String))
+    : stem=.+ '.' suffix=.+ {
+        (stem.into_iter().collect(), suffix.into_iter().collect())
     }
     ;
 ```
 
-### 4. Generate the Parser Code
-Run the CLI to compile your grammar into a Rust module:
+In this grammar, `%tokentype char;` makes each character a token. The pattern `.+` matches one or more characters, including dots. The quoted `'.'` matches one literal dot. Both sides must be nonempty. The Rust block turns the two character vectors into a pair of strings.
 
-```bash
+### 3. Generate the parser
+
+```sh
 rustylr src/grammar.rustylr src/parser.rs
 ```
 
-### 5. Parse a Token Stream
-Initialize the state context with initial user data (or `with_default_userdata()` when the user data type implements `Default`), and feed your terminal symbols (tokens) to it:
+Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep extending the stem (shift) or finish the stem here (reduce). The generator finds an input where both choices work and warns about the ambiguity. We want both, so we can use the generated parser as it stands.
+
+### 4. See both results
+
+`%start Name;` generates a `NameContext`. Replace `src/main.rs` with the following code.
 
 ```rust
-// src/main.rs
 mod parser;
-use parser::Token;
 
-fn main() {
-    // Represents the expression: 3 + 4 * 2
-    let tokens = vec![
-        Token::Num(3),
-        Token::Plus,
-        Token::Num(4),
-        Token::Mul,
-        Token::Num(2),
-    ];
-
-    let mut context = parser::ExprContext::with_default_userdata();
-
-    for token in tokens {
-        if let Err(err) = context.feed(token) {
-            eprintln!("Parse error: {err:?}");
-            return;
-        }
+fn main() -> Result<(), parser::ParseError> {
+    let mut context = parser::NameContext::with_default_userdata();
+    for ch in "archive.tar.gz".chars() {
+        context.feed(ch)?;
     }
 
-    match context.accept() {
-        Ok((result, _userdata)) => {
-            println!("Parsed result: {}", result); // Output: 11
-        }
-        Err(err) => {
-            eprintln!("Failed to finalize parsing: {err:?}");
-        }
+    for ((stem, extension), _) in context.accept_all()? {
+        println!("{stem} -> {extension}");
     }
+    Ok(())
 }
 ```
 
-> [!IMPORTANT]
-> Use compatible releases of the `rustylr` CLI and the `rusty_lr` runtime. They have separate version numbers. Generated parsers record an internal generator version, and `rusty_lr` checks that it is compatible when a parser context is created. If they do not match, the runtime panics with a message that tells you which `rusty_lr` version to use or which `rustylr` version to re-emit with.
-
----
-
-## Generated Code Structure
-
-The generated parser module contains several generated components tailored to your start symbol:
-- **`Parser`**: A lightweight struct containing the static parsing tables. [(docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/trait.Parser.html)
-- **`<Start>Context`**: The default parsing context for that start symbol. It initializes the correct start state, accepts input tokens (`feed()` / `feed_location()` returning `Result<(), ParseError>`), and returns the typed `(start_value, userdata)` pair when `accept()` finalizes parsing. It aliases `<Start>DfsContext`.
-- **`<Start>DfsContext`** explores one branch at a time. Use `accept()` for the first result or `accept_all()` to iterate over every successful path.
-
-The generated module also includes `Rule`, `Tables`, `ParseError`, `TerminalClasses`, `NonTerminals`, and `Data` types used by the runtime and debugging APIs.
-
-Token values, stored semantic values and user data must implement `Clone` for parsing. See [branch-local data](GLR.md#parsing-with-the-glr-parser).
-
-### Feeding Tokens
-You can feed terminal symbols either with or without location information:
-```rust
-// Basic feeding
-context.feed(token);
-
-// Location-aware feeding (requires %location in grammar)
-context.feed_location(token, token_location);
-```
-
-A syntax error (`NoAction`) can trigger panic-mode recovery. Returning `Err` from a reduce action rejects the current branch. See [error handling](SYNTAX.md#error-type-optional) for details.
-
----
-
-## Lazy-Backtracking GLR Parsing
-
-RustyLR explores unresolved conflicts at runtime. Use [`%deny conflicts;`](SYNTAX.md#diagnostic-suppression) to reject them when generating the parser.
-
-The default `<Start>Context` uses **Lazy-Backtracking GLR**.
-- It maintains **one active branch** at a time, recording lazy checkpoints at conflict points and automatically backtracking with buffered token replay if the active branch fails on a later token.
-- On deterministic spans with no live checkpoints, it performs **zero token buffering and zero `UserData`/stack cloning**, approaching deterministic parser performance (trade-off: failing after a long ambiguous span replays buffered tokens from the checkpoint).
-- `feed()` and `feed_location()` return `Result<(), ParseError>`, `accept()` returns the first valid `(start_value, userdata)` pair and consumes the context, and `discard_branch()` lets you explicitly reject the current branch and advance to the next valid alternative.
-- `UserData` is branch-local and cloned at checkpoints so each branch owns independent state. When every branch reaching a token fails, `ParseError::branch_errors` reports each branch's failure; `NoAction` branches are restored for reuse, while `ReduceAction` branches are consumed.
-
-To [enumerate successful parses](GLR.md#enumerating-successful-parses), call `context.accept_all()?`. The iterator explores more branches as you advance it.
-
-![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
-
-For more details, see [GLR.md](GLR.md).
-
----
-
-## Error Handling and Conflict Resolution
-
-RustyLR provides multiple tools to resolve grammar ambiguities and handle parsing failures:
-- **Panic-Mode Error Recovery:** Use the special `error` terminal to catch and recover from syntax errors. Unlike Bison's blocking loop-based recovery, RustyLR incrementally discards and merges subsequent unexpected terminal symbols into the `error` terminal's location span on each `feed()`, enabling reactive stream parsing and accurate diagnostic spans.
-- **Operator Precedence:** Disambiguate expressions with `%left`, `%right`, and `%precedence` directives.
-- **Recovery Precedence:** The reserved `error` terminal can also appear in precedence declarations when recovery productions need explicit shift/reduce conflict resolution.
-- **Advanced Reduce Production Priority:** Resolve reduce/reduce conflicts with `%dprec` when precedence declarations are not enough.
-- **Runtime Error Propagation:** Return custom `Err` payloads from reduce actions to signal semantic or parsing errors.
-
-See [SYNTAX.md - Resolving Conflicts](SYNTAX.md#resolving-conflicts) for in-depth information.
-
----
-
-## Location Tracking
-
-Track input spans automatically across terminal symbols and non-terminals to print helpful compiler errors:
-
-```rust
-Expr(i32)
-    : e1=Expr '+' e2=Expr {
-        println!("Span of e1: {:?}", @e1);
-        println!("Span of e2: {:?}", @e2);
-        println!("Span of this Expr: {:?}", @$); // @$ (or @0) represents the current non-terminal's span
-        e1 + e2
-    }
-    | Expr error Expr {
-        println!("Syntax error recovery span: {:?}", @error);
-        0 // Fallback value
-    }
-    ;
-```
-
-See [SYNTAX.md - Location Tracking](SYNTAX.md#location-tracking) for configuration details.
-
----
-
-## Inspecting conflicts
-
-Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing parser code. Conflicts rejected by `%deny` fail the check. Diagnostics show DFS exploration order, example continuations and, when proven, a local lookahead upper bound such as `k <= 3`. The count includes the current token. For some recursive conflicts the generator can also show [why no fixed lookahead suffices](GLR.md#reading-conflict-diagnostics). If neither proof succeeds, the diagnostic reports `unknown` and explains why the prefix search stopped.
-
-By default, `lr1!` and Cargo build scripts summarize visible GLR conflicts once per grammar. The highest priority group comes with its DFS order and a suggested `%allow` directive. Suppression applies to matching terminals before the generator groups the remaining conflicts. Confirmed ambiguities trigger warnings. Unknown or unbounded lookahead gets a note, and bounded lookahead gets a hint. Only ambiguity uses Rust's `deprecated` lint for GLR conflicts, so denying warnings can make it a build error.
-
-Use `rusty_lr::lr1_with_diagnostics!` or enable `.cargo_conflict_warnings(true)` on the build script's `Builder` for one summary per GLR conflict group. The CLI and language server show full examples. [Reproduce the same conflicts through all four interfaces](example/diagnostics/README.md). See [Reading conflict diagnostics](GLR.md#reading-conflict-diagnostics) for an example and the scope of the analysis.
-
-## State Machine Debugging
-
-You can inspect the generated parser states using the `--state` option. This outputs a color-coded state listing showing core items, lookahead sets, transitions, and conflict reports.
-
-```bash
-rustylr src/grammar.rustylr --state 5
-```
-
-![State Machine Debug](images/state_option.png)
-
-The `<Start>Context` also offers inspection utilities that are useful while debugging a parser:
-
-```rust
-let mut context = ExprContext::with_default_userdata();
-
-// ... feed tokens ...
-
-context.expected_token();  // Returns the expected symbols for the current state
-context.can_feed(&token);  // Checks if a terminal can be fed next
-println!("{:?}", context); // Prints debugging state information
-```
-
-`Debug` for a context reports parser-state data such as state stacks, semantic-value stacks, and user data. The root parser state is implicit; reported state stacks begin at the selected start branch. Results are grouped by active branch. With the `tree` feature enabled, syntax trees are available through `to_tree_list()` on the active branch.
-
----
-
-## Editor Support
-
-RustyLR provides LSP-based editor support through the `rustylr lsp` language server, which is included in the `rustylr` executable.
-
-For VSCode, install [RustyLR LSP from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp), or run:
+Run `cargo run`.
 
 ```text
-ext install ehwan.rustylr-lsp
+archive.tar -> gz
+archive -> tar.gz
 ```
 
-The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, local lookahead bounds and reasons for inconclusive analysis, and the relative DFS order of each action pair with `%allow` quick fixes.
+Change `stem=.+` to `stem=.+?`, regenerate the parser and run it again. The two lines swap places. [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) change which choice runs first while keeping the fallback.
 
-The VSCode extension launches the language server from the `rustylr` executable. Install it with:
+## One result or many
 
-```bash
-cargo install rustylr
+If you only want the first answer, replace the result loop with these lines.
+
+```rust
+let ((stem, extension), _) = context.accept()?;
+println!("{stem} -> {extension}");
 ```
 
-When installed this way, Cargo places the `rustylr` executable in Cargo's binary directory (commonly `~/.cargo/bin` on Unix-like systems). Make sure that directory is in your `PATH`; the extension looks for `rustylr` on `PATH` when no custom server command is configured.
+Both calls signal end of input and look for the first success immediately. They can discover new choices even at that point. Success consumes the context. Each result is a pair of the value returned by the start rule and that branch's [user data](SYNTAX.md#userdata-type-optional). The example ignores the user data with `_`.
 
-The extension checks the installed `rustylr` major version before starting the server, ignores minor and patch differences, and suggests the exact versioned install command if the versions are incompatible.
+`accept_all()` hands the rest of the search to an iterator. Asking for the next result resumes depth-first search (DFS). Equal values from distinct paths are preserved. Use `.take(2)` to check for a second parse, or stop as soon as you have what you need. Dropping the iterator skips the unexplored alternatives.
 
-The extension source is available in [`editors/vscode-rustylr`](editors/vscode-rustylr).
+## How backtracking works
 
----
+Consider `notes.txt`. The greedy stem can consume the whole string, leaving no dot for the separator. When that path fails, RustyLR returns to the choice it saved at the dot, finishes the stem as `notes` and replays the remaining input to match `txt`. Your code feeds each character just once.
+
+The parser saves a **checkpoint** at a choice and returns to the most recent untried choice first. With no live checkpoints, it moves tokens directly through the parser without buffering input for replay or cloning the stack. A late failure can require replaying a long suffix. Asking for one more success can mean trying many failing paths.
+
+<details>
+<summary>Watch a parser backtrack through two arithmetic expressions</summary>
+
+![Active stack, saved choices and replayed input](images/glr_dfs.svg)
+
+</details>
+
+### Using Rust to choose a parse
+
+Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the original greedy grammar. Add `%error &'static str;` below `%start Name;` and replace the action with this block.
+
+```rust
+{
+    let extension: String = suffix.into_iter().collect();
+    if extension != "tar.gz" && extension != "tar.xz" {
+        return Err("unsupported archive format");
+    }
+    (stem.into_iter().collect(), extension)
+}
+```
+
+With the greedy stem, the first action rejects `gz`. RustyLR then tries the earlier dot and succeeds with `tar.gz`. The ambiguity warning still makes sense. The generator checks the grammar without executing your Rust code.
+
+### Keeping state across branches
+
+Use `NameContext::new(state)` with [`%userdata`](SYNTAX.md#userdata-type-optional) to give actions access to a symbol table or a list of diagnostics. Tokens, stored semantic values and user data must implement `Clone`.
+
+A checkpoint saves a clone of the user data. Each branch can update its own `Vec<String>` through `data`. Shared objects such as `Rc<Cell<_>>` stay shared, and backtracking cannot undo a file write. Collect messages in user data and print them after choosing a parse.
+
+## Understanding a conflict
+
+A conflict means the parser has a choice. Sometimes later input settles it. Sometimes the same input has two complete parses, as with `archive.tar.gz`.
+
+```sh
+rustylr --analyze src/grammar.rustylr
+```
+
+For the filename grammar, the report shows two ways to use a dot. In other grammars you might see `k <= 3`. That means at most three tokens, counting the current one, suffice to distinguish this pair of actions. The [diagnostic examples](example/diagnostics/README.md#reading-conflict-diagnostics) also show when no fixed lookahead works and when the analysis is inconclusive.
+
+| What you want | What to use |
+| --- | --- |
+| Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
+| Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
+| Decide using information available at runtime | [`return Err(...)` in an action](#using-rust-to-choose-a-parse) |
+| Fail the build on any unresolved conflict or only on confirmed ambiguity | [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) |
+
+## When parsing fails
+
+In the original grammar, `notes.` is missing its extension. You can supply more input after a syntax failure and retry.
+
+```rust
+let mut context = parser::NameContext::with_default_userdata();
+for ch in "notes.".chars() {
+    context.feed(ch)?;
+}
+assert!(context.accept().is_err());
+for ch in "txt".chars() {
+    context.feed(ch)?;
+}
+let ((_, extension), _) = context.accept()?;
+assert_eq!(extension, "txt");
+```
+
+If every path fails, `ParseError::branch_errors` tells you what happened to each branch that reached the failing token.
+
+- **`NoAction`** means the grammar could not consume the token. The branch keeps its stack and user data, so you can try different input.
+- **`ReduceAction`** carries the error returned by a Rust action. That branch is consumed. Other branches can still succeed.
+
+During `feed`, the parser tries [recovery with `error`](SYNTAX.md#panic-mode-error-recovery) only when every branch reaching the token fails with `NoAction`. Use [`feed_location`](SYNTAX.md#location-tracking) to track the span of discarded input. If no reusable branch remains, create a new context.
+
+## Using RustyLR in a project
+
+| Workflow | Where to start |
+| --- | --- |
+| Generate a Rust module or inspect parser states | [CLI commands and options](rusty_lr_executable/README.md) |
+| Regenerate a `.rustylr` file during a Cargo build | Enable `build` on the build dependency and use [`rusty_lr::build::Builder`](example/calculator/build.rs) |
+| Embed the grammar in Rust | Use [`rusty_lr::lr1!`](example/glr/src/parser.rs) with the default `derive` feature |
+| Inspect the active syntax tree | Enable `tree` and call `context.to_tree_list()` |
+| Get diagnostics, completions and quick fixes in VS Code | Install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) and put `rustylr` on your `PATH`. See [editor setup](editors/vscode-rustylr/README.md) |
+
+### Version compatibility
+
+Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
+
+See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-parser) for projects with older generated parsers.
 
 ## Examples
 
-- [Calculator (enum tokens)](https://github.com/ehwan/RustyLR/blob/main/example/calculator/src/parser.rustylr): A numeric expression parser using custom token enums.
-- [Calculator (u8 tokens)](https://github.com/ehwan/RustyLR/blob/main/example/calculator_u8/src/parser.rustylr): A byte-stream numeric calculator.
-- [JSON Validator](https://github.com/ehwan/RustyLR/blob/main/example/json/src/parser.rustylr): A validator checking JSON syntax.
-- [Lua 5.4 Parser](https://github.com/ehwan/lua_rust/blob/main/parser/src/parser.rs): A complete parser for the Lua 5.4 programming language.
-- [C Parser](https://github.com/ehwan/C-language-Parser-In-Rust/blob/3ba286acd37e8e540f74f3aca2857fe7e3bfcfe9/src/ast/parser.rustylr): An LR-based parser for the C programming language.
-- [Bootstrap Parser](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_parser/src/parser/parser.rustylr): RustyLR's own grammar parser, written using RustyLR.
-
----
-
-## Cargo Features
-
-- **`derive`** (default) exports the `lr1!` and `lr1_with_diagnostics!` macros.
-- **`build`** enables the `rusty_lr::build` API for `build.rs`. Build dependencies can set `default-features = false` and `features = ["build"]` to omit the macros.
-- **`tree`**: Enables syntax tree inspection with `to_tree_list()` for debugging.
-
----
-
-## Grammar Syntax
-
-RustyLR's syntax builds upon standard Yacc/Bison design but is optimized for Rust.
-
-See [SYNTAX.md](SYNTAX.md) for the complete reference.
-
-### Type Inference with `_`
-You can omit explicit production return types using the `_` placeholder. RustyLR infers the type from a production that forwards a single value:
-
-```rust
-Expr(_): Term;
-```
-
-If a circular dependency prevents inference, RustyLR will report a compilation error.
-
----
+- [Calculator with lexer tokens](example/calculator/src/parser.rustylr) and [calculator with character input](example/calculator_u8/src/parser.rustylr)
+- [JSON validator](example/json/src/parser.rustylr)
+- [Multiple start symbols and ambiguous subtraction](example/glr/src/main.rs)
+- [Conflict diagnostics across the CLI, editor, macros and build scripts](example/diagnostics/README.md)
+- [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)
+- [Lua 5.4 parser](https://github.com/ehwan/lua_rust/blob/main/parser/src/parser.rs) and [C parser](https://github.com/ehwan/C-language-Parser-In-Rust/blob/3ba286acd37e8e540f74f3aca2857fe7e3bfcfe9/src/ast/parser.rustylr)
 
 ## Contributing
 
-We welcome issues and pull requests!
-
-### Project Structure
-
-This repository is organized as a Cargo workspace:
-
-- **`rusty_lr/`**: The main user-facing library. Add this to your `Cargo.toml`.
-- **`rusty_lr_core/`**: Shared parser tables, branch stacks and the DFS runtime.
-- **`rusty_lr_parser/`**: The grammar compilation engine. Parses RustyLR files, constructs parsing tables, and generates Rust output.
-- **`rusty_lr_derive/`**: Procedural macro wrapper around `rusty_lr_parser`, providing the `lr1!` macro.
-- **`rusty_lr_buildscript/`**: Helper API for running RustyLR in cargo build scripts.
-- **`rusty_lr_executable/`**: The standalone `rustylr` CLI executable.
-- **`scripts/`**: Automation, regression test suites, and helper scripts.
-
-```mermaid
-graph TD;
-    subgraph User Facing
-        rusty_lr;
-        rusty_lr_executable;
-    end
-
-    subgraph Internal
-        rusty_lr_derive;
-        rusty_lr_buildscript;
-        rusty_lr_parser;
-        rusty_lr_core;
-    end
-
-    rusty_lr --> rusty_lr_core;
-    rusty_lr --> rusty_lr_derive;
-    rusty_lr --> rusty_lr_buildscript;
-
-    rusty_lr_derive --> rusty_lr_parser;
-    rusty_lr_buildscript --> rusty_lr_parser;
-    
-    rusty_lr_executable --> rusty_lr_buildscript;
-
-    rusty_lr_parser --> rusty_lr_core;
-```
-
-### Versioning Policy
-RustyLR separates its components into two parts:
-1. The compiler CLI (`rustylr`)
-2. The runtime library (`rusty_lr`)
-
-To maintain Cargo compatibility, patch versions are incremented when changes are backwards-compatible (meaning previously generated parser files compile without errors with the new library version). If a change to the code generator requires updates to the runtime library API that break older generated code, a minor version bump is performed.
-
-Generated parser files embed an internal generator version used during emission. At runtime, `rusty_lr` accepts generated code with the same compatible major and minor generator version and ignores patch differences. When the major or minor version differs, context creation panics and instructs the user to either use a compatible `rusty_lr` version or re-emit the parser with a compatible `rustylr` version.
-
----
+Issues and pull requests are welcome. The [runtime](rusty_lr_core) and [grammar compiler](rusty_lr_parser) power the [library](rusty_lr), [macros](rusty_lr_derive), [build scripts](rusty_lr_buildscript) and [CLI](rusty_lr_executable). Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to regenerate the parser, check self-hosting and run the workspace tests.
 
 ## License
 
-Dual-licensed under either:
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or http://www.apache.org/licenses/LICENSE-2.0)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or http://opensource.org/licenses/MIT)
+RustyLR is available under either the [Apache License 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT).

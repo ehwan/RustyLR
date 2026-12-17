@@ -1,61 +1,24 @@
 # RustyLR LSP
 
-RustyLR LSP provides rich language support for [RustyLR](https://github.com/ehwan/RustyLR) grammar files (`*.rustylr` and `rustylr.rs`). Language features are powered by the `rustylr lsp` language server.
+Edit [RustyLR](https://github.com/ehwan/RustyLR) grammars in VS Code. The extension runs `rustylr lsp` to check your grammar as you type.
 
-Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp), or run this command from VS Code Quick Open:
+## Getting started
 
-```text
-ext install ehwan.rustylr-lsp
-```
+1. Install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) from the Marketplace, or enter `ext install ehwan.rustylr-lsp` in VS Code Quick Open.
+2. Run `cargo install rustylr` in a terminal. Make sure VS Code can find `rustylr` on your `PATH`.
+3. Open a `.rustylr` file or a file named `rustylr.rs`. The language server starts automatically.
 
-## Features
+Try hovering over a symbol to see its type and definition. Use **Go to Definition** to jump to a rule and **Find All References** to see where the grammar uses it.
 
-- **Diagnostics & Error Reporting:** Real-time diagnostics for grammar syntax errors, unused symbols, conflict resolutions, and more.
-- **Go to Definition:** Quickly navigate to rule definitions, terminal declarations, and precedence rules.
-- **Find References:** Find all occurrences and usages of terminals, non-terminals, and precedence symbols.
-- **Syntax Highlighting (Semantic Tokens):** Distinct, theme-aligned colors for terminal names, non-terminal rules, directives, bindings, location bindings (`@loc`), and variables (`$var`).
-- **Formatting:** Automatic document formatter that standardizes directives, separates rules, and indents rule lines and reduce-action bodies.
-- **Code Actions (Quick Fixes):** Fast diagnostic suppression actions using the `%allow` directive.
-- **Hover tooltips:** Documented explanations and types for terminal tokens, non-terminal rules, keywords, and patterns.
-- **Inlay Hints:** Inline type annotations and reduce action indicators.
-- **Auto-Completion:** Intelligent suggestions for directives, symbols, locations, variables, and diagnostics.
+## Working with a grammar
 
-## Extension Settings
+- **Read a conflict.** Diagnostics show competing actions, examples and the order the parser tries them. [Check what the report means](https://github.com/ehwan/RustyLR/blob/main/example/diagnostics/README.md#reading-conflict-diagnostics) before using a quick fix to add `%allow`.
+- **Write an action.** Completion suggests symbols, directives and bindings. Semantic highlighting distinguishes values, locations and substitutions. Inlay hints show inferred types and reduce actions.
+- **Format the file.** Run **Format Document** to align directives, productions and action bodies.
 
-This extension contributes the following settings to control the language server behavior:
+## Extension settings
 
-* `rustylr.server.command`: Path to the `rustylr` executable. Leave empty to automatically detect or run from Cargo.
-* `rustylr.server.args`: Arguments passed to the language server command. Leave empty for automatic detection; when pointing directly at `rustylr`, use `["lsp"]`.
-* `rustylr.server.cwd`: Working directory for the language server.
-* `rustylr.server.documentPatterns`: Additional file globs handled by the RustyLR language server.
-* `rustylr.semanticTokens.enabled`: Toggle semantic token syntax highlighting.
-
-## Installation & Requirements
-
-This extension requires the **RustyLR Language Server**, which is built into the `rustylr` executable and started with `rustylr lsp`.
-The extension checks the server's major version before startup and allows minor and patch differences.
-
-### 1. Install the VSCode Extension
-
-Install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) from the Marketplace, or use VS Code Quick Open:
-
-```text
-ext install ehwan.rustylr-lsp
-```
-
-### 2. Install the Language Server
-
-You can install the RustyLR executable globally using Cargo:
-
-```bash
-cargo install rustylr
-```
-
-When installed this way, Cargo places the `rustylr` executable in Cargo's binary directory (commonly `~/.cargo/bin` on Unix-like systems). Make sure that directory is in your `PATH`; the extension looks for `rustylr` on `PATH` when `rustylr.server.command` is empty.
-
-The extension checks the `rustylr` executable version before starting the language server. If the installed version is not compatible with this extension release, it shows the exact versioned install command for the expected server version.
-
-If you use a custom path instead of automatic detection:
+The default configuration uses automatic server discovery. To select a specific executable, set both the command and its arguments in `settings.json`.
 
 ```json
 {
@@ -64,16 +27,18 @@ If you use a custom path instead of automatic detection:
 }
 ```
 
-### 3. Open a RustyLR Grammar File
+| Setting | Purpose |
+| --- | --- |
+| `rustylr.server.command` | Path to the server executable. Leave empty for automatic discovery. |
+| `rustylr.server.args` | Arguments for a custom command. Use `["lsp"]` when pointing at `rustylr`. |
+| `rustylr.server.cwd` | Working directory for the server process. |
+| `rustylr.server.documentPatterns` | File globs for the server. Defaults to `**/*.rustylr` and `**/rustylr.rs`. |
+| `rustylr.semanticTokens.enabled` | Enable semantic highlighting. Defaults to `true`. |
 
-Open any `*.rustylr` file or a file named `rustylr.rs`. The extension starts `rustylr lsp` automatically and enables diagnostics, completion, hover, formatting, go to definition, find references, inlay hints, semantic tokens, and quick fixes.
+## If the server does not start
 
-### 4. For RustyLR Workspace Contributors
+Check `rustylr --version` in a terminal. Cargo normally installs binaries in `~/.cargo/bin` on Unix. If VS Code cannot find the executable, use the [custom path settings](#extension-settings) above.
 
-If you are developing or contributing to the RustyLR repository:
-- The extension will automatically detect built binaries in the `target/debug` or `target/release` folders of your repository root.
-- If no prebuilt binary is found, it falls back to running the server dynamically using `cargo run --package rustylr -- lsp`.
+The extension checks the server's major version and accepts minor and patch differences. On a mismatch, it suggests a command to install a compatible release.
 
-## Marketplace Status
-
-This extension is published as [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) and remains in preview while the RustyLR language server continues to evolve.
+Inside the RustyLR repository, automatic discovery checks `target/debug` and `target/release` before `PATH`. If none contains the executable, the extension starts the server through Cargo.
