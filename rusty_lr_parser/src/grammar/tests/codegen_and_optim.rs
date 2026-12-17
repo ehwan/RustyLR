@@ -674,9 +674,9 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
             .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft))
     );
     assert!(
-        opt.nonterminals
+        !opt.nonterminals
             .iter()
-            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight) && nt.ruletype.is_none())
+            .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight))
     );
     assert!(
         opt.nonterminals
@@ -1369,6 +1369,50 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
                     .iter()
                     .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight)
                         && nt.rules[0].shift_reduce_order.is_some()),
+                "{body}"
+            );
+        }
+    }
+}
+
+#[test]
+fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
+    use NonTerminalType::{PlusLeft, PlusRight};
+    for config in [quote! {}, quote! {%lalr;}] {
+        let build = |body| build_full(quote! {%tokentype char; %start S; #config #body});
+        for body in [
+            quote! {Item: '(' ')'; S: Item+ ';';},
+            quote! {Item: '(' ')'; S: Item*? ';';},
+            quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';},
+            quote! {%userdata usize; Item: '(' ')' { *data += 1; }; S: Item+ ';';},
+        ] {
+            let g = build(body.clone());
+            assert!(
+                g.nonterminals
+                    .iter()
+                    .any(|n| n.nonterm_type == Some(PlusLeft)),
+                "{body}"
+            );
+            assert!(g.glr_foldable.is_empty(), "{body}");
+            assert!(collect_folds(&g).is_empty(), "{body}");
+        }
+        for body in [
+            quote! {%nooptim; Item: '(' ')'; S: Item+ ';';},
+            quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
+            quote! {Item: '(' ')'; S: Item+ Item+ ';';},
+            quote! {Item: '(' ')'; S: Item+ ';' | Item error ';';},
+            // Only the trial table would have a conflict on '('.
+            quote! {%deny conflicts; Item: '(' ')'; S: Item+ 'x' | Item '(' 'y';},
+            // The separator guarantees progress but Item can still be empty.
+            quote! {Item: | '(' ')'; S: $sep(Item, ',', +) ';';},
+            quote! {Item(usize): '(' ')' { 1 }; S(usize): Item!+ ';' { 0 } | 'x' v=Item { v };},
+        ] {
+            let g = build(body.clone());
+            assert!(
+                g.nonterminals
+                    .iter()
+                    .any(|n| n.nonterm_type == Some(PlusRight)
+                        && n.rules[0].shift_reduce_order.is_some()),
                 "{body}"
             );
         }

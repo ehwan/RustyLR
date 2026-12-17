@@ -35,13 +35,12 @@ impl Grammar {
         match &rule.reduce_action {
             // A rule with `reduce_action: None` still pushes `Data::__variantN(())` when the
             // non-terminal has a ruletype, so it can only bypass into `Data::Empty` when valueless.
-            // Leave valueless `PlusLeft` base rules (`A+ -> A`) for
-            // `fold_pattern_reduce_states` (`FoldAction::InitEmpty`) so tree flattening, location
-            // merges, and lookahead subset checks stay exact.
+            // A left-recursive list needs its base node even for one item.
+            // Bypassing it also makes tree flattening treat the first item's
+            // children as list elements. Terminal folds create this node themselves.
             None => {
-                if self.glr_foldable.contains(&nonterm_idx)
-                    && self.nonterminals[nonterm_idx].nonterm_type
-                        == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
+                if self.nonterminals[nonterm_idx].nonterm_type
+                    == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
                 {
                     return None;
                 }

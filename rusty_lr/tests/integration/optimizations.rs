@@ -1208,13 +1208,10 @@ mod valueless_left_recursion {
             %tokentype char;
             %location std::ops::Range<usize>;
             %start Root;
-            Item: '(' 'a' ')';
             Root(std::ops::Range<usize>):
                 '1' 'a'!+ ';' { (@$).clone() }
                 | '2' 'a'!* ';' { (@$).clone() }
                 | '3' $sep('a'!, ',', +) ';' { (@$).clone() }
-                | '4' Item+ ';' { (@$).clone() }
-                | '5' $sep(Item, ',', +) ';' { (@$).clone() }
                 ;
         }
     }
@@ -1257,12 +1254,11 @@ mod valueless_left_recursion {
     }
 
     #[test]
-    fn long_nonterminal_repetitions_preserve_locations() {
-        // DFS keeps compound repetitions right-recursive to preserve branch order.
+    fn long_nonterminal_repetitions_bound_stack_and_preserve_locations() {
         const N: usize = 20_000;
-        // NT+ ('4') and $sep(NT, ',', +) ('5')
-        for (prefix, is_sep) in [('4', false), ('5', true)] {
-            let mut ctx = o1_stack::RootContext::with_default_userdata();
+        // Both quantifiers share the same nonempty core, with or without a separator.
+        for (prefix, is_sep) in [('3', false), ('4', false), ('7', true), ('8', true)] {
+            let mut ctx = opt::RootContext::with_default_userdata();
             let mut pos = 0;
             ctx.feed_location(prefix, pos..(pos + 1)).unwrap();
             pos += 1;
@@ -1270,15 +1266,105 @@ mod valueless_left_recursion {
                 if is_sep && i > 0 {
                     ctx.feed_location(',', pos..(pos + 1)).unwrap();
                     pos += 1;
+                    assert!(ctx.state_stack().count() <= 7);
                 }
                 for ch in ['(', 'a', ')'] {
                     ctx.feed_location(ch, pos..(pos + 1)).unwrap();
                     pos += 1;
+                    assert!(ctx.state_stack().count() <= 7);
                 }
             }
             ctx.feed_location(';', pos..(pos + 1)).unwrap();
-            let (loc, _) = ctx.accept().unwrap();
+            let ((_, items, loc), _) = ctx.accept().unwrap();
+            assert_eq!(items, 1..pos);
             assert_eq!(loc, 0..(pos + 1));
+        }
+    }
+
+    mod item_boundaries {
+        use rusty_lr::lr1;
+
+        lr1! {
+            %tokentype char;
+            %start Root;
+            %location std::ops::Range<usize>;
+            %allow shift_reduce_conflict('(');
+            Root(usize)
+                : 'g' Item+ Item+ ';' { @2.end }
+                | 'l' Item+? Item+ ';' { @2.end }
+                | 'r' Pair+ ';' { 0 }
+                | 'r' Pair error ';' { @error.start }
+                ;
+            Item: '(' ')';
+            Pair: '[' ']';
+        }
+
+        #[test]
+        fn keep_dfs_splits_and_intermediate_recovery_points() {
+            for (input, expected) in [("g()()()();", 7), ("l()()()();", 3), ("r[][]!;", 3)] {
+                let mut ctx = RootContext::with_default_userdata();
+                for (i, ch) in input.chars().enumerate() {
+                    ctx.feed_location(ch, i..i + 1).unwrap();
+                }
+                assert_eq!(ctx.accept().unwrap().0, expected, "{input}");
+            }
+        }
+    }
+
+    mod item_lifetime {
+        use rusty_lr::lr1;
+        use std::rc::{Rc, Weak};
+
+        lr1! {
+            %tokentype char;
+            %start Root;
+            %userdata Weak<u8>;
+            %error &'static str;
+            Root(u8): Item!+ ';' { 0 } | 'x' v=Item { *v };
+            Item(Rc<u8>): '(' ')' {
+                if data.upgrade().is_some() {
+                    return Err("previous item still alive");
+                }
+                let v = Rc::new(1);
+                *data = Rc::downgrade(&v);
+                v
+            };
+        }
+
+        #[test]
+        fn discarding_an_item_does_not_drop_it_before_the_next_action() {
+            let mut ctx = RootContext::with_default_userdata();
+            for ch in "()()".chars() {
+                ctx.feed(ch).unwrap();
+            }
+            let error = ctx.feed(';').unwrap_err();
+            assert_eq!(
+                error.branch_errors[0].reduce_action_error(),
+                Some(&"previous item still alive")
+            );
+        }
+    }
+
+    mod item_actions {
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %start Root;
+            %userdata Vec<usize>;
+            %location std::ops::Range<usize>;
+            Root: Item+ ';';
+            Item: '(' ')' { data.push(@1.start); };
+        }
+
+        #[test]
+        fn item_actions_run_once_in_input_order() {
+            let mut ctx = RootContext::with_default_userdata();
+            for (i, ch) in "()".repeat(32).chars().chain([';']).enumerate() {
+                ctx.feed_location(ch, i..i + 1).unwrap();
+                assert!(ctx.state_stack().count() <= 6);
+            }
+            let (_, starts) = ctx.accept().unwrap();
+            assert_eq!(starts, (0..64).step_by(2).collect::<Vec<_>>());
         }
     }
 
