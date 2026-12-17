@@ -225,7 +225,9 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 ///
 /// Generated contexts reserve one list fold per forced reduction only when
 /// the grammar contains eligible nonterminal lists. The default of one slot
-/// keeps contexts generated before this specialization compatible.
+/// keeps previously generated five-argument aliases working. Prefer the
+/// generated start context alias. Helpers naming this type directly should
+/// be generic over `LIST_FOLD_SLOTS` to accept both zero and one slot.
 ///
 /// # Query Semantics
 ///

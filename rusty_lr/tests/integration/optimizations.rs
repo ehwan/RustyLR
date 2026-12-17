@@ -1969,6 +1969,51 @@ mod planned_list_folds {
         assert_eq!(err.branch_errors[0].userdata(), &['x', 'm', 'i']);
     }
 
+    macro_rules! conflict_after_prefix {
+        ($name:ident, $($flags:tt)*) => {
+            mod $name {
+                rusty_lr::lr1! {
+                    %tokentype char;
+                    %start Root;
+                    %allow shift_reduce_conflict('+');
+                    $($flags)*
+                    Root(Vec<usize>): xs=Item+ ';' { xs };
+                    Item(usize): v=E ',' { v };
+                    E(usize): a=E '+' b=E { a * 10 + b } | '(' 'x' { 1 };
+                }
+            }
+        };
+    }
+    conflict_after_prefix!(planned,);
+    conflict_after_prefix!(ordinary, %nooptim;);
+
+    #[test]
+    fn conflict_after_forced_reduction_preserves_both_parses() {
+        let mut opt = planned::RootContext::with_default_userdata();
+        let mut plain = ordinary::RootContext::with_default_userdata();
+        // The second '+' forces the atom reduction before a shift/reduce
+        // conflict. Both continuations need the pending goto on the stack.
+        for c in "(x+(x+(x,;".chars() {
+            assert!(opt.can_feed(&c));
+            opt.feed(c).unwrap();
+            plain.feed(c).unwrap();
+        }
+        let expected = plain
+            .accept_all()
+            .unwrap()
+            .map(|(v, _)| v)
+            .collect::<Vec<_>>();
+        let actual = opt
+            .accept_all()
+            .unwrap()
+            .map(|(v, _)| v)
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.len(), 2);
+        assert!(actual.contains(&vec![111]));
+        assert!(actual.contains(&vec![21]));
+    }
+
     mod shared {
         rusty_lr::lr1! {
             %tokentype char;
