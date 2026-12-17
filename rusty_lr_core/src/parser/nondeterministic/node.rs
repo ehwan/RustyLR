@@ -441,11 +441,6 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         node_.checkpoint_refs -= 1;
     }
 
-    /// Decrement a checkpoint reference and free any newly unreferenced tail chain.
-    pub(super) fn unpin_and_release(&mut self, node: NodeId) {
-        self.unpin_node(node);
-        self.release_node_recursive(node);
-    }
 
     pub(super) fn free_exclusive_node(&mut self, node: NodeId) -> Option<NodeId> {
         debug_assert!(self.node(node).is_exclusive());

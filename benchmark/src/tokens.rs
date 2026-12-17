@@ -326,7 +326,7 @@ pub enum CAmbigToken {
     Semi,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CAmbigUserData {
     pub strict_types: bool,
     pub typedefs: Vec<String>,

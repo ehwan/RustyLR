@@ -531,6 +531,10 @@ fn build_rep_literal_chains(reps: usize) -> Vec<RepToken> {
 pub fn ambiguous_glr_inputs() -> Vec<(TokenInput<GlrToken>, usize)> {
     vec![
         (
+            TokenInput::full("ambig_expr_large", build_ambig_expr(10)),
+            16796,
+        ),
+        (
             TokenInput::full("ambig_expr_small", build_ambig_expr(5)),
             42,
         ),
@@ -976,6 +980,11 @@ fn build_dsl_mixed_ddl_fn(count: u32) -> Vec<DslToken> {
 /// Build all `c_ambig_glr` benchmark inputs: `(input, strict_types, expected_bfs_trees)`.
 pub fn c_ambig_glr_inputs() -> Vec<(TokenInput<CAmbigToken>, bool, usize)> {
     vec![
+        (
+            TokenInput::full("ambig_decls_14", build_c_ambig_decls(14)),
+            false,
+            1 << 14,
+        ),
         (
             TokenInput::full("ambig_decls_8", build_c_ambig_decls(8)),
             false,
