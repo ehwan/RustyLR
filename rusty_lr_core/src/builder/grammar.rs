@@ -644,7 +644,8 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         for (state_id, state) in states.iter().enumerate() {
             for (&term, reduce_rules) in state.reduce_map.iter() {
-                // Only surviving table cells reach the diagnostic collector.
+                // The map unions conflicts from every source state. Even one
+                // original conflict on this token rules out a merge-only diagnosis.
                 // A missing map entry means this state was never merged.
                 let introduced = conflicts_before_merge
                     .get(&state_id)

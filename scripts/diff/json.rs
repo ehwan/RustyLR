@@ -120,6 +120,10 @@ pub type JsonDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     JsonExtracter,
     u8,
     1usize,
+    {
+        <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
+            as usize
+    },
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -645,6 +649,19 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             _ => {
                 unreachable!("Invalid Rule: {}", rule_index);
             }
+        }
+    }
+    const HAS_LIST_FOLDS: bool = true;
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            48usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108912u32),
+            49usize => ::rusty_lr::parser::table::FoldAction::from_packed(50397233u32),
+            52usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108916u32),
+            53usize => ::rusty_lr::parser::table::FoldAction::from_packed(50331701u32),
+            90usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108954u32),
+            91usize => ::rusty_lr::parser::table::FoldAction::from_packed(50331739u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
         }
     }
 }

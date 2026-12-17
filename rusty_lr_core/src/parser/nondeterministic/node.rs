@@ -73,6 +73,63 @@ impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
 }
 
 impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
+    /// The preceding reduction has committed the item and its goto.
+    /// Check ownership here so a rejected item never clones a shared accumulator.
+    /// If the list or separator is in a parent, ordinary reduction handles the split.
+    #[inline(always)]
+    pub(super) fn try_fold_list<P>(
+        &mut self,
+        tables: &P::Tables,
+        item: crate::parser::table::ShiftTarget<StateIndex>,
+        target: crate::parser::table::ShiftTarget<StateIndex>,
+        fold: FoldAction,
+    ) -> bool
+    where
+        P: crate::parser::Parser<
+                Term = Data::Term,
+                NonTerm = Data::NonTerm,
+                StateIndex = StateIndex,
+            >,
+        StateIndex: Index,
+    {
+        if !self.is_exclusive() {
+            return false;
+        }
+        if matches!(
+            fold,
+            FoldAction::Init { .. } | FoldAction::AppendLoop { .. }
+        ) && !(item.push && target.push)
+        {
+            return false;
+        }
+        if let FoldAction::AppendLoop { pop_extra, .. }
+        | FoldAction::AppendEmptyLoop { pop_extra, .. } = fold
+        {
+            // The list state must survive popping the separator. An exclusive
+            // leaf may still have its accumulator in a shared parent.
+            let depth = self.state_stack.len();
+            let width = 2 + pop_extra as usize;
+            if depth < width
+                || self.state_stack[depth - width].into_usize() != target.state.into_usize()
+            {
+                return false;
+            }
+        }
+        // apply expects the incoming value, location and tree without its state.
+        self.state_stack.pop();
+        crate::parser::fold::apply::<P, Data>(
+            &mut self.state_stack,
+            &mut self.data_stack,
+            &mut self.location_stack,
+            tables,
+            #[cfg(feature = "tree")]
+            &mut self.tree_stack,
+            target,
+            fold,
+        );
+        true
+    }
+
     #[inline(always)]
     pub(super) fn shift_terminal<P>(
         &mut self,

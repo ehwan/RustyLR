@@ -37,6 +37,10 @@ pub type ExprDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     ExprExtracter,
     u8,
     1usize,
+    {
+        <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
+            as usize
+    },
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;

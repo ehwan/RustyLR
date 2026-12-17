@@ -375,6 +375,8 @@ impl Grammar {
         }
     }
 
+    // Check the surviving actions after precedence resolution on both the
+    // original and trial tables. A single forced reduction can loop forever.
     fn find_glr_reduction_cycle(
         &self,
         states: &[rusty_lr_core::builder::State<
@@ -477,12 +479,13 @@ impl Grammar {
             return Err(err);
         }
 
+        // Regrouping changes the order of location merges. The default
+        // location and integer ranges tolerate this, but a custom merge may not.
         if self.optimize && !self.custom_location {
             let mut blocked = Self::blocked_repetitions(&builder, &states, &collector);
             self.try_left_recursive_repetitions(augmented_idx, &builder, &mut blocked);
-            // Valued lists already have a left-recursive core. Only fold
-            // terminal runs so the accumulator and separator stay on one
-            // exclusive stack segment, even when the entry prefix is shared.
+            // This set controls folds attached to terminal shifts. Nonterminal
+            // lists must wait for the item action and the DFS ownership check.
             use rusty_lr_core::parser::nonterminal::NonTerminalType::{Optional, PlusLeft};
             for (idx, nt) in self.nonterminals.iter().enumerate() {
                 if !blocked.contains(&idx)

@@ -1420,6 +1420,65 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
 }
 
 #[test]
+fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
+    for config in [quote! {}, quote! {%lalr;}] {
+        let build = |body| build_full(quote! {%tokentype char; %start S; #config #body});
+        for (body, valued, extra) in [
+            (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
+            (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
+            (
+                quote! {Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs};},
+                true,
+                0,
+            ),
+            (
+                quote! {Item(usize): '(' ')' {1}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs};},
+                true,
+                1,
+            ),
+        ] {
+            let g = build(body);
+            let folds: Vec<_> = (0..g.builder.rules.len())
+                .filter_map(|id| {
+                    let (nt, local) = g.rule_id_to_indices(id).unwrap();
+                    g.planned_list_fold(nt, &g.nonterminals[nt].rules[local], id)
+                })
+                .collect();
+            assert_eq!(folds.len(), 2);
+            assert!(folds.iter().any(|f| match f {
+                FoldAction::Init { .. } => valued,
+                FoldAction::InitEmpty { .. } => !valued,
+                _ => false,
+            }));
+            assert!(folds.iter().any(|f| match f {
+                FoldAction::AppendLoop { pop_extra, .. } => valued && *pop_extra == extra,
+                FoldAction::AppendEmptyLoop { pop_extra, .. } => !valued && *pop_extra == extra,
+                _ => false,
+            }));
+            let code = g.emit_compiletime().to_string();
+            assert!(code.contains("fn planned_list_fold"));
+            assert!(code.contains("const HAS_LIST_FOLDS"));
+            assert_eq!(code.contains("fn fold_append"), valued);
+            assert!(collect_folds(&g).is_empty());
+        }
+        for body in [
+            quote! { S: 'a'!+ ';'; },
+            quote! { S: Item ';'; Item: '(' ')'; },
+            quote! { %nooptim; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { %location custom::Span; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { Item(usize): {0} | '(' ')' {1}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
+            // Unit elimination transfers the custom action to the list rule.
+            quote! { %userdata usize; Item(usize): Inner { *data+=1; *data }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
+        ] {
+            let g = build(body.clone());
+            let code = g.emit_compiletime().to_string();
+            assert!(!code.contains("fn planned_list_fold"), "{body}");
+            assert!(!code.contains("const HAS_LIST_FOLDS"), "{body}");
+        }
+    }
+}
+
+#[test]
 fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
     for flags in [quote! {}, quote! {%lalr;}] {
         for (mode, expected) in [(quote! {}, true), (quote! {%nooptim;}, false)] {

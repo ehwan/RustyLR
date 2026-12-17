@@ -86,6 +86,21 @@ struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize>
     kind: CheckpointKind<StateIndex, Location, MAX_REDUCE_RULES>,
 }
 
+struct LinearReduction<StateIndex, const LIST_FOLD_SLOTS: usize> {
+    rule: usize,
+    goto: ShiftTarget<StateIndex>,
+    // Generated contexts use zero slots when no rule can fold. This also
+    // eliminates the store of FoldAction::None on every forced reduction.
+    fold: [FoldAction; LIST_FOLD_SLOTS],
+}
+
+impl<StateIndex, const N: usize> LinearReduction<StateIndex, N> {
+    #[inline(always)]
+    fn list_fold(&self) -> FoldAction {
+        self.fold.first().copied().unwrap_or(FoldAction::None)
+    }
+}
+
 enum Reduction<'a, NonTerm, StateIndex> {
     Rule(usize),
     Linear(usize, ShiftTarget<StateIndex>),
@@ -207,7 +222,14 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 /// in place without cloning them or buffering input for replay. A late failure
 /// can require replaying every token since a checkpoint.
 ///
-/// # Query Semantics
+/// # Generated context types
+///
+/// Prefer the generated start context alias, such as `ExprContext`. If a helper
+/// names this type directly, make it generic over `LIST_FOLD_SLOTS`. The generator
+/// uses one slot per forced reduction when it can combine item and list reductions
+/// and zero otherwise. The default of one keeps older five-argument aliases working.
+///
+/// # Query semantics
 ///
 /// `&self` query methods ([`Context::can_feed`], [`Context::can_accept`], [`Context::can_panic`],
 /// and [`Context::expected_token`]) simulate unvisited checkpoints across buffered tokens using
@@ -221,6 +243,7 @@ pub struct Context<
     Start: StartExtractor<Data>,
     StateIndex,
     const MAX_REDUCE_RULES: usize,
+    const LIST_FOLD_SLOTS: usize = 1,
 > {
     pool: NodePool<Data, StateIndex>,
 
@@ -242,8 +265,8 @@ pub struct Context<
     /// Logical token index of the next token to be fed.
     next_input_index: usize,
 
-    /// Forced reductions need only a production index and a precomputed goto.
-    linear: Vec<(usize, ShiftTarget<StateIndex>)>,
+    /// Forced reductions, including eligible folds within this lookahead.
+    linear: Vec<LinearReduction<StateIndex, LIST_FOLD_SLOTS>>,
     simulated: Vec<StateIndex>,
 
     /// Reusable CFG-only feed plan container.
@@ -263,10 +286,15 @@ impl<
     Start: StartExtractor<Data>,
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
-> Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES>
+    const LIST_FOLD_SLOTS: usize,
+> Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
 {
     /// Create a parsing context initialized with `userdata`.
     pub fn new(userdata: Data::UserData) -> Self {
+        const {
+            assert!(LIST_FOLD_SLOTS <= 1);
+            assert!(!Data::HAS_LIST_FOLDS || LIST_FOLD_SLOTS == 1);
+        }
         P::__assert_rusty_lr_parser_version_compatible();
         let mut context = Self::empty(P::get_tables());
         let root_node = context.pool.new_node();
@@ -538,6 +566,13 @@ impl<
             };
             let mut rules = rules.to_iter();
             if action.shift().is_some() || rules.len() != 1 {
+                // The general planner reads its top from the simulated stack.
+                // Only the list-aware path still holds that goto in the linear plan.
+                if Data::HAS_LIST_FOLDS {
+                    if let Some(last) = self.linear.last() {
+                        extra.push(last.goto.state);
+                    }
+                }
                 // Continue from the simulated stack. A failed suffix rejects the entire prefix.
                 return self
                     .feed_plan_container
@@ -545,17 +580,103 @@ impl<
                     .map(FeedPath::Plan);
             }
             let rule = rules.next().unwrap().into_usize();
-            let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
-                &self.pool,
-                self.tables,
-                extra,
-                range,
-                rule,
+            if !Data::HAS_LIST_FOLDS {
+                let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
+                    &self.pool,
+                    self.tables,
+                    extra,
+                    range,
+                    rule,
+                );
+                self.linear.push(LinearReduction {
+                    rule,
+                    goto,
+                    fold: [FoldAction::None; LIST_FOLD_SLOTS],
+                });
+                state = goto.state.into_usize();
+                range = next;
+                continue;
+            }
+            // The next non-empty reduction consumes this goto immediately.
+            // Keep it in the plan and materialize it only for epsilon or a conflict.
+            let info = self.tables.rule(rule);
+            let pop = match (self.linear.last(), info.len) {
+                (Some(last), 0) => {
+                    extra.push(last.goto.state);
+                    0
+                }
+                (Some(_), len) => len - 1,
+                (None, len) => len,
+            };
+            range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                &self.pool, extra, range, pop,
             );
-            self.linear.push((rule, goto));
+            let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                &self.pool, extra, range,
+            );
+            let goto = self
+                .tables
+                .shift_goto_nonterm(base, info.lhs)
+                .expect("missing goto after reduction");
+            let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
+            self.linear.push(LinearReduction { rule, goto, fold });
             state = goto.state.into_usize();
-            range = next;
         }
+    }
+
+    /// On an exclusive node every nonempty reduction consumes the preceding
+    /// goto. Keep only the logical depth until we reach a fold, an empty rule
+    /// or the edge of the node. Actions still see the complete value stack.
+    #[cfg(not(feature = "tree"))]
+    #[inline(never)]
+    fn execute_local_prefix(
+        pool: &mut NodePool<Data, StateIndex>,
+        tables: &P::Tables,
+        linear: &[LinearReduction<StateIndex, LIST_FOLD_SLOTS>],
+        node: NodeId,
+        term: &TerminalSymbol<P::Term>,
+        userdata: &mut Data::UserData,
+    ) -> Result<usize, ReduceFailure<Data::ReduceActionError>> {
+        let top = pool.node_mut(node);
+        if !top.is_exclusive() {
+            return Ok(0);
+        }
+        let mut depth = top.state_stack.len();
+        let mut done = 0;
+        for step in linear {
+            if step.list_fold() != FoldAction::None {
+                break;
+            }
+            let count = tables.rule(step.rule).len;
+            if count == 0 || count > depth {
+                break;
+            }
+            depth -= count;
+            let mut location = Data::Location::new(std::iter::empty(), 0);
+            if let Err(source) = Data::reduce_action(
+                &mut top.data_stack,
+                &mut top.location_stack,
+                step.goto.push,
+                step.rule,
+                term,
+                userdata,
+                &mut location,
+            ) {
+                // A rejected reduction reports the state after popping its RHS.
+                top.state_stack.truncate(depth);
+                let state = pool.state(node);
+                pool.release_node_recursive(node);
+                return Err(ReduceFailure { state, source });
+            }
+            depth += 1;
+            done += 1;
+        }
+        if done != 0 {
+            top.state_stack.truncate(depth);
+            top.state_stack[depth - 1] = linear[done - 1].goto.state;
+            top.sub_offset = 0;
+        }
+        Ok(done)
     }
 
     /// Plan first: NoAction must leave both the stack and user data unchanged.
@@ -579,12 +700,54 @@ impl<
         };
         *feedable = true;
         let term = lookahead.term(&self.input_buffer);
-        for &(rule, goto) in &self.linear {
+        #[cfg(feature = "tree")]
+        let start = 0;
+        #[cfg(not(feature = "tree"))]
+        let start =
+            if Data::HAS_LIST_FOLDS && Data::ELIDE_NOOP_LOCATION_STACK && self.linear.len() > 2 {
+                match Self::execute_local_prefix(
+                    &mut self.pool,
+                    self.tables,
+                    &self.linear,
+                    branch.node,
+                    term,
+                    &mut branch.userdata,
+                ) {
+                    Ok(done) => done,
+                    Err(err) => {
+                        return Err(StepOutcome::ReduceError {
+                            state: err.state,
+                            source: err.source,
+                            userdata: branch.userdata,
+                        });
+                    }
+                }
+            } else {
+                0
+            };
+        // Index relative to the complete plan so the first remaining fold can
+        // still see the goto committed by execute_local_prefix.
+        for (offset, step) in self.linear[start..].iter().enumerate() {
+            let index = start + offset;
+            let fold = step.list_fold();
+            // The item action has succeeded. Check ownership only now, since it can change.
+            if Data::HAS_LIST_FOLDS
+                && fold != FoldAction::None
+                && index != 0
+                && self.pool.node_mut(branch.node).try_fold_list::<P>(
+                    self.tables,
+                    self.linear[index - 1].goto,
+                    step.goto,
+                    fold,
+                )
+            {
+                continue;
+            }
             match Self::execute_reduce(
                 &mut self.pool,
                 self.tables,
                 branch.node,
-                Reduction::Linear(rule, goto),
+                Reduction::Linear(step.rule, step.goto),
                 term,
                 true,
                 &mut branch.userdata,
@@ -2245,7 +2408,7 @@ impl<
         &mut self,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -2941,8 +3104,10 @@ impl<
     pub fn expected_token_str(
         &self,
     ) -> (
-        impl Iterator<Item = &'static str> + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES>,
-        impl Iterator<Item = &'static str> + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES>,
+        impl Iterator<Item = &'static str>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        impl Iterator<Item = &'static str>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
     )
     where
         P::TermClass: Ord,
@@ -2962,7 +3127,8 @@ impl<
     Start: StartExtractor<Data>,
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
-> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES>
+    const LIST_FOLD_SLOTS: usize,
+> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
 where
     Data::UserData: Default,
 {
@@ -2977,7 +3143,8 @@ impl<
     Start: StartExtractor<Data>,
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
-> Clone for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES>
+    const LIST_FOLD_SLOTS: usize,
+> Clone for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
 where
     Node<Data, StateIndex>: Clone,
     Data::UserData: Clone,
@@ -3008,7 +3175,8 @@ impl<
     Start: StartExtractor<Data>,
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
-> std::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES>
+    const LIST_FOLD_SLOTS: usize,
+> std::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
 where
     Data: std::fmt::Debug,
     Data::UserData: std::fmt::Debug,
@@ -3046,6 +3214,27 @@ mod tests {
     };
     use crate::production::Precedence;
     use crate::symbol::Symbol;
+
+    #[test]
+    fn no_fold_payload_in_plain_reductions() {
+        let step = LinearReduction {
+            rule: 7,
+            goto: ShiftTarget {
+                state: 1u8,
+                push: false,
+            },
+            fold: [],
+        };
+        assert_eq!(std::mem::size_of_val(&step.fold), 0);
+        assert_eq!(step.list_fold(), FoldAction::None);
+        let action = FoldAction::InitEmpty { rule: 7 };
+        let folded = LinearReduction {
+            rule: 7,
+            goto: step.goto,
+            fold: [action],
+        };
+        assert_eq!(folded.list_fold(), action);
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     enum TestTerm {

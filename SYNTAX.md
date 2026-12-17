@@ -484,11 +484,13 @@ The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only h
 
 RustyLR can keep the parser stack space for a list constant as the list grows. This works for discarded terminals such as `'a'!+` and for some nonterminals. For example, given `Item: '(' 'a' ')';`, the parser can add each completed item to the list immediately in `Item+`, `Item*` or `$sep(Item, ',', +)`.
 
-The generated list rules must be action-free and use at most one terminal as a separator. An item can run an action, but it must consume input and leave no stored value. Even `Item!+` may need to keep a typed value on the stack if another production uses it.
+To switch to left recursion, RustyLR needs action-free list rules with at most one terminal as a separator. An item can run an action, but it must consume input and leave no stored value. Even `Item!+` may need to keep a typed value on the stack if another production uses it.
 
 The generator checks for competing actions, precedence decisions and recovery points before and after changing the recursion. It preserves the original grouping for custom location merges. Default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds allow regrouping.
 
-Treat this as an optimization. [`%nooptim;`](#no-optimization) disables it. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
+
+Both optimizations are disabled with [`%nooptim;`](#no-optimization) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
 ### Memory optimization with `box`
 

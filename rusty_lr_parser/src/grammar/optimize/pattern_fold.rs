@@ -3,12 +3,87 @@
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
+use rusty_lr_core::parser::table::FoldAction;
 
 use super::Grammar;
 use super::TerminalClass;
 use crate::nonterminal_info::ReduceAction;
 
 impl Grammar {
+    /// Unlike a terminal shift fold, this does not rewrite any transitions.
+    /// The planner must have selected this exact rule after the item reduction.
+    pub(in crate::grammar) fn planned_list_fold(
+        &self,
+        lhs: usize,
+        rule: &crate::nonterminal_info::Rule,
+        index: usize,
+    ) -> Option<FoldAction> {
+        use rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft;
+        let nt = &self.nonterminals[lhs];
+        if !self.optimize
+            || self.custom_location
+            || nt.nonterm_type != Some(PlusLeft)
+            || !nt.is_auto_generated()
+            || nt.is_protected()
+            || rule.prec.is_some()
+            || rule.dprec.is_some()
+            || rule.shift_reduce_order.is_some()
+            || rule
+                .tokens
+                .iter()
+                .any(|t| !t.reduce_action_chains.is_empty())
+        {
+            return None;
+        }
+        let (item, prefix) = rule.tokens.split_last()?;
+        let Symbol::NonTerminal(elem) = item.symbol else {
+            return None;
+        };
+        if elem == lhs || !matches!(self.builder.firsts.get(&elem), Some((_, false))) {
+            return None;
+        }
+        let valued = nt.ruletype.is_some();
+        if valued != self.nonterminals[elem].ruletype.is_some() {
+            return None;
+        }
+        let id = u16::try_from(index).ok()?;
+        if prefix.is_empty() {
+            return match (&rule.reduce_action, valued) {
+                (Some(ReduceAction::VecInit(0)), true) => Some(FoldAction::Init { rule: id }),
+                (None, false) => Some(FoldAction::InitEmpty { rule: id }),
+                _ => None,
+            };
+        }
+        if prefix[0].symbol != Symbol::NonTerminal(lhs)
+            || prefix.len() > 2
+            || (prefix.len() == 2
+                && !matches!(
+                    prefix[1].symbol,
+                    Symbol::Terminal(TerminalSymbol::Terminal(_))
+                ))
+        {
+            return None;
+        }
+        let pop_extra = (prefix.len() - 1) as u8;
+        match (&rule.reduce_action, valued) {
+            (
+                Some(ReduceAction::VecPush {
+                    vec_idx: 0,
+                    elem_idx,
+                }),
+                true,
+            ) if *elem_idx == prefix.len() => Some(FoldAction::AppendLoop {
+                rule: id,
+                pop_extra,
+            }),
+            (None, false) => Some(FoldAction::AppendEmptyLoop {
+                rule: id,
+                pop_extra,
+            }),
+            _ => None,
+        }
+    }
+
     /// Fold unambiguous reduce-only states belonging to pure
     /// auto-generated pattern rules (`VecInit`, `OptionSome`, `VecPush`, and valueless
     /// left-recursive `None`) directly into verified incoming terminal shifts.
@@ -16,7 +91,7 @@ impl Grammar {
         &self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
     ) {
-        use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
+        use rusty_lr_core::parser::table::IntermediateShift;
 
         #[derive(Debug, Clone, Copy)]
         enum PatternFoldCandidate {

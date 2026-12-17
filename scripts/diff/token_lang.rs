@@ -85,6 +85,10 @@ pub type ProgramDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     ProgramExtracter,
     u8,
     1usize,
+    {
+        <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
+            as usize
+    },
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -3386,9 +3390,60 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    const HAS_LIST_FOLDS: bool = true;
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            22usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777238u32),
+            23usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554455u32),
+            25usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777241u32),
+            26usize => ::rusty_lr::parser::table::FoldAction::from_packed(33619994u32),
+            28usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777244u32),
+            29usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554461u32),
+            31usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777247u32),
+            32usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620000u32),
+            44usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777260u32),
+            45usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554477u32),
+            58usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777274u32),
+            59usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620027u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
+        }
+    }
     #[inline]
     fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
         match rule_index {
+            22usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            25usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            28usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            31usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             38usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -3413,6 +3468,14 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
+            44usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             48usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -3421,7 +3484,105 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
+            58usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),
+        }
+    }
+    #[inline]
+    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+        match rule_index {
+            23usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            26usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            29usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            32usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            45usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            59usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!("Invalid fold_append rule: {}", rule_index),
         }
     }
 }
