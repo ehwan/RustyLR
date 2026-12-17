@@ -1091,3 +1091,48 @@ mod greedy_and_lazy_quantifiers {
         }
     }
 }
+
+mod forced_prefix {
+    use super::*;
+
+    lr1! {
+        %glr;
+        %nooptim;
+        %tokentype char;
+        %location std::ops::Range<usize>;
+        %userdata Vec<&'static str>;
+        %start S;
+
+        S(char): Left 'b' 'x' { 'x' } | Right 'b' 'y' { 'y' };
+        Left(()): Prefix { data.push("left"); };
+        Right(()): Prefix { data.push("right"); };
+        Prefix(()): Atom { data.push("prefix"); };
+        Atom(()): 'a' { data.push("atom"); };
+    }
+
+    #[test]
+    fn reductions_before_a_conflict_run_once_and_survive_backtracking() {
+        let mut dfs = SDfsContext::new(Vec::new());
+        dfs.feed_location('a', 0..1).unwrap();
+        let before: Vec<_> = dfs.state_stack().collect();
+        assert!(dfs.feed_location('x', 1..2).is_err());
+        assert_eq!(dfs.state_stack().collect::<Vec<_>>(), before);
+        assert!(dfs.userdata().is_empty());
+
+        dfs.feed_location('b', 1..2).unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.checkpoint_count(), 1);
+        let (last, expected) = match dfs.userdata().as_slice() {
+            ["atom", "prefix", "left"] => ('y', "right"),
+            ["atom", "prefix", "right"] => ('x', "left"),
+            other => panic!("unexpected reductions: {other:?}"),
+        };
+        dfs.feed_location(last, 2..3).unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.checkpoint_count(), 0);
+        assert_eq!(
+            dfs.accept().unwrap(),
+            (last, vec!["atom", "prefix", expected])
+        );
+    }
+}
