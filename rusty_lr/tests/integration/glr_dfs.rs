@@ -1176,3 +1176,43 @@ mod compact_linear_plan {
         assert_eq!(cloned.accept().unwrap(), expected);
     }
 }
+
+mod reduce_then_shift {
+    use super::*;
+
+    lr1! {
+        %glr;
+        %nooptim;
+        %tokentype char;
+        %userdata usize;
+        %error &'static str;
+        %start S;
+
+        S(usize): Item ';' { Item } | error ';' { 0 };
+        Item(usize): 'a' {
+            *data += 1;
+            if *data == 1 { return Err("rejected"); }
+            *data
+        };
+    }
+
+    #[test]
+    fn single_reduction_before_shift_reports_semantic_failure_once() {
+        let mut dfs = SDfsContext::new(0);
+        dfs.feed('a').unwrap();
+        let err = dfs.feed(';').unwrap_err();
+        assert_eq!(err.branch_errors.len(), 1);
+        assert_eq!(
+            err.branch_errors[0].reduce_action_error(),
+            Some(&"rejected")
+        );
+        assert_eq!(*err.branch_errors[0].userdata(), 1);
+        assert!(dfs.feed(';').unwrap_err().is_consumed_context());
+
+        let mut accepted = SDfsContext::new(1);
+        accepted.feed('a').unwrap();
+        accepted.feed(';').unwrap();
+        accepted.debug_check();
+        assert_eq!(accepted.accept().unwrap(), (2, 2));
+    }
+}
