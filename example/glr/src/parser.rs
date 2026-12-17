@@ -1,7 +1,6 @@
 use rusty_lr::lr1;
 
 lr1! {
-    %glr;
     %tokentype char;
     %start E;
     %start Number;

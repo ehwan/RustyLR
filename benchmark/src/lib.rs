@@ -22,7 +22,7 @@ mod tests {
             BenchRecord {
                 grammar: "json".to_string(),
                 input: "small_compact".to_string(),
-                mode: "det".to_string(),
+                mode: "glr-dfs".to_string(),
                 states: 120,
                 rules: 45,
                 tokens: 180,
@@ -72,6 +72,13 @@ mod tests {
         assert!(cmp.contains("1.25x"));
         assert!(cmp.contains("-20.0%"));
         assert!(cmp.contains("geomean speedup"));
+
+        // Older results can contain capped prefixes under the same case name.
+        current[0].tokens += 1;
+        let mismatched = format_compare_table(&baseline, &current);
+        assert!(!mismatched.contains("1.25x"));
+        assert!(mismatched.contains("token mismatch"));
+        assert!(mismatched.contains("-20"));
     }
 
     #[test]
@@ -109,6 +116,7 @@ mod tests {
         );
 
         assert!(parse_args(["--iters", "0"]).is_err());
+        assert!(parse_args(["--mode", "det"]).is_err());
         assert!(parse_args(["--mode", "invalid"]).is_err());
         assert!(parse_args(["--unknown"]).is_err());
     }

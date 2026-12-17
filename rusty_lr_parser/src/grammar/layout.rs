@@ -169,21 +169,20 @@ impl Grammar {
                 let state_index_bytes = index_bytes(state_count);
                 let rule_index_bytes = index_bytes(self.builder.rules.len());
                 let shift_target_bytes = state_index_bytes * 2;
-                let (rule_container_bytes, rule_container_align) =
-                    if self.glr && max_reduce_rules > 1 {
-                        let align = rule_index_bytes.max(4);
-                        (
-                            align_up(
-                                rule_index_bytes
-                                    .saturating_mul(max_reduce_rules)
-                                    .saturating_add(4),
-                                align,
-                            ),
+                let (rule_container_bytes, rule_container_align) = if max_reduce_rules > 1 {
+                    let align = rule_index_bytes.max(4);
+                    (
+                        align_up(
+                            rule_index_bytes
+                                .saturating_mul(max_reduce_rules)
+                                .saturating_add(4),
                             align,
-                        )
-                    } else {
-                        (rule_index_bytes, rule_index_bytes)
-                    };
+                        ),
+                        align,
+                    )
+                } else {
+                    (rule_index_bytes, rule_index_bytes)
+                };
                 let dense_action_align = state_index_bytes.max(rule_container_align).max(2);
                 let dense_action_slot_bytes = align_up(
                     shift_target_bytes

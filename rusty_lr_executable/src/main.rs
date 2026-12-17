@@ -6,13 +6,7 @@ mod arg;
 mod lsp;
 
 fn main() {
-    let args = match arg::Args::try_parse() {
-        Ok(args) => args,
-        Err(e) => {
-            eprintln!("{}", e);
-            return;
-        }
-    };
+    let args = arg::Args::parse();
 
     if let Some(command) = args.command {
         match command {
@@ -49,9 +43,6 @@ fn main() {
     }
     if args.no_backtrace {
         builder.note_backtrace(false);
-    }
-    if let Some(glr) = args.glr {
-        builder.glr(glr);
     }
     builder.layout(args.layout.into());
     builder.dense_limit(args.dense_limit);

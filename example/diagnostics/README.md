@@ -51,11 +51,11 @@ The default `lr1!` macro and Cargo build script show one summary per grammar. Th
 ```text
 4 conflict groups (1 warning, 2 notes, 1 hint)
   Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
-  suppress with `%allow shift_reduce_conflict_glr('+');`
+  suppress with `%allow shift_reduce_conflict('+');`
   see all groups with `lr1_with_diagnostics!`
 ```
 
-Adding the suggested directive after `%glr;` leaves two notes and one hint. The next summary shows the recursive conflict on `'d'`. Use `--per-group` to inspect all visible groups. This selects `lr1_with_diagnostics!` and `.cargo_conflict_warnings(true)`. Cargo shows the following messages with file locations, suppression suggestions and a final analysis command omitted here for brevity.
+Adding the suggested directive after `%%` leaves two notes and one hint. The next summary shows the recursive conflict on `'d'`. Use `--per-group` to inspect all visible groups. This selects `lr1_with_diagnostics!` and `.cargo_conflict_warnings(true)`. Cargo shows the following messages with file locations, suppression suggestions and a final analysis command omitted here for brevity.
 
 ```text
 [warning] Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
@@ -64,4 +64,4 @@ Adding the suggested directive after `%glr;` leaves two notes and one hint. The 
 [note] Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
 ```
 
-The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict_glr('q');` after `%glr;` in `multiple.rustylr` hides the last group while the other three stay visible. See [Reading conflict diagnostics](../../GLR.md#reading-conflict-diagnostics) for the scope of each result.
+The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict('q');` after `%%` in `multiple.rustylr` hides the last group while the other three stay visible. See [Reading conflict diagnostics](../../GLR.md#reading-conflict-diagnostics) for the scope of each result.

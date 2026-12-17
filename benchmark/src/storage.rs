@@ -192,7 +192,7 @@ pub fn format_compare_table(baseline: &[BenchRecord], current: &[BenchRecord]) -
     let mut rows: Vec<[String; 11]> = Vec::with_capacity(current.len());
     let mut all_speedups: Vec<f64> = Vec::new();
     let mut mode_speedups: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    let mut state_summary: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
+    let mut state_summary: BTreeMap<String, (usize, usize)> = BTreeMap::new();
 
     for curr in current {
         let key = curr.key();
@@ -209,7 +209,9 @@ pub fn format_compare_table(baseline: &[BenchRecord], current: &[BenchRecord]) -
                 format!("{d_states}")
             };
 
-            let (speedup_str, delta_pct_str) = if base.median_us > 0.0 && curr.median_us > 0.0 {
+            let (speedup_str, delta_pct_str) = if base.tokens != curr.tokens {
+                ("token mismatch".to_string(), "-".to_string())
+            } else if base.median_us > 0.0 && curr.median_us > 0.0 {
                 let speedup = base.median_us / curr.median_us;
                 let delta_pct = ((curr.median_us - base.median_us) / base.median_us) * 100.0;
                 all_speedups.push(speedup);
@@ -222,11 +224,7 @@ pub fn format_compare_table(baseline: &[BenchRecord], current: &[BenchRecord]) -
                 ("-".to_string(), "-".to_string())
             };
 
-            let table_kind = if curr.mode == "det" { "det" } else { "glr" };
-            state_summary.insert(
-                (curr.grammar.clone(), table_kind.to_string()),
-                (base.states, curr.states),
-            );
+            state_summary.insert(curr.grammar.clone(), (base.states, curr.states));
 
             rows.push([
                 curr.grammar.clone(),
@@ -279,12 +277,9 @@ pub fn format_compare_table(baseline: &[BenchRecord], current: &[BenchRecord]) -
         }
         if !state_summary.is_empty() {
             let _ = writeln!(out, "Table states (baseline -> current):");
-            for ((grammar, kind), (b_states, c_states)) in &state_summary {
+            for (grammar, (b_states, c_states)) in &state_summary {
                 let diff = *c_states as isize - *b_states as isize;
-                let _ = writeln!(
-                    out,
-                    "  {grammar} ({kind}): {b_states} -> {c_states} ({diff:+})"
-                );
+                let _ = writeln!(out, "  {grammar}: {b_states} -> {c_states} ({diff:+})");
             }
         }
     }

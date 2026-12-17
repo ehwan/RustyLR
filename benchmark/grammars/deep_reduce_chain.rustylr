@@ -2,7 +2,7 @@
 // 1. Explicit right-recursive chain (exposes DFS O(R^2) replanning and planner stack copies)
 // 2. 6-layer precedence ladder (L0 -> L1 -> L2 -> L3 -> L4 -> L5 -> item, like C/Rust
 //    expression hierarchies) where every atom traverses 6 reductions per token (exposing
-//    per-token deterministic planned_reductions Vec allocation and DFS replanning).
+//    DFS replanning).
 
 use crate::tokens::ChainToken;
 

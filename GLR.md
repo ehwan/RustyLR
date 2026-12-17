@@ -8,11 +8,9 @@ When a GLR parser encounters a conflict (such as a shift/reduce or reduce/reduce
 
 ---
 
-## Enabling GLR Parsing
+## Default conflict handling
 
-To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar definition. This directive instructs the parser generator to construct a non-deterministic parsing table and runtime context capable of exploring alternative parse branches.
-
-With `%glr;`, conflicts are nonfatal by default. You can [reject conflicts during generation](SYNTAX.md#diagnostic-suppression). However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
+Conflicts are nonfatal by default. You can [reject conflicts during generation](SYNTAX.md#diagnostic-suppression). However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
 > The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the earlier and later action in each DFS pair) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
@@ -25,11 +23,9 @@ With `%glr;`, conflicts are nonfatal by default. You can [reject conflicts durin
 
 A **lookahead bound** is an upper limit on the number of input tokens needed to distinguish two competing actions. It includes the current token. RustyLR reports a bound for one action pair on one terminal in one state.
 
-
 Consider this grammar.
 
 ```
-%glr;
 %tokentype char;
 %start S;
 S: A ',' ':' ';' | B ',' ':' '.';
@@ -46,7 +42,6 @@ The generator first explores common prefixes up to 64 terminals. For unresolved 
 Consider a recursive conflict.
 
 ```
-%glr;
 %tokentype char;
 %start S;
 S: A 'x' | B 'y';
@@ -101,7 +96,7 @@ The [diagnostic examples](example/diagnostics/README.md) exercise all four inter
 
 ## How Lazy-Backtracking GLR Works
 
-When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`):
+`<Start>Context` is generated as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`):
 
 - **Single active branch with lazy checkpoints:** When a lookahead encounters multiple valid CFG actions (shift/reduce or reduce/reduce), the parser pins the shared stack node, saves a checkpoint with cloned `UserData`, and proceeds along the first alternative.
 - **Zero-clone deterministic spans:** Input tokens are buffered only while at least one checkpoint is live. On deterministic spans with no live checkpoints—or once backtracking pops the last alternative of the final checkpoint—stack segments, `UserData`, and input tokens are mutated or moved in place with **zero token buffering and zero cloning**, approaching deterministic parser performance.
@@ -117,7 +112,6 @@ When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>Df
 Below is a simple grammar illustrating shift/reduce conflicts caused by operator ambiguity:
 
 ```rust
-%glr;
 %tokentype char;
 %start E;
 
@@ -150,7 +144,6 @@ RustyLR allows you to resolve grammar conflicts and prune parsing branches dynam
 A reduce action can reject the current interpretation based on `lookahead` or branch-local data. Other alternatives remain available. For example, the following grammar rejects a declaration when its first token does not denote a type.
 
 ```rust
-%glr;
 %tokentype char;
 %userdata bool;
 %error &'static str;
@@ -171,9 +164,9 @@ With `false` as user data, only the expression succeeds. With `true`, both inter
 
 ## Parsing with the GLR Parser
 
-Initialize the generated `<Start>Context` with initial user data (or `with_default_userdata()` when the user data type implements `Default`), and feed your terminal symbols (tokens) to it using `feed` (basic) or `feed_location` (location-aware). Both return `Result<(), ParseError>`, matching the deterministic parser interface.
+Initialize the generated `<Start>Context` with initial user data (or `with_default_userdata()` when the user data type implements `Default`), and feed your terminal symbols (tokens) to it using `feed` (basic) or `feed_location` (location-aware). Both return `Result<(), ParseError>`.
 
-In GLR mode, user data is branch-local. When the parser creates a checkpoint at a conflict, `UserData` is cloned so each branch owns and mutates its own `UserData` value independently. Token values, semantic return values, and user data must therefore implement `Clone` for GLR parsing.
+User data is branch-local. When the parser creates a checkpoint at a conflict, `UserData` is cloned so each branch owns and mutates its own `UserData` value independently. Token values, semantic return values, and user data must therefore implement `Clone` for GLR parsing.
 
 `NoAction` is the only feed failure that means the CFG cannot consume the lookahead terminal. `ReduceAction` means the terminal was grammatically feedable, but a runtime semantic action failed. Panic-mode recovery (`error` token) is entered lazily only when every branch reaching the failing token fails with `NoAction`.
 
@@ -241,7 +234,7 @@ fn main() {
 <details>
 <summary>Click to expand Breadth-First GLR (<code>&lt;Start&gt;BfsContext</code>) details and example</summary>
 
-If you need **all** ambiguous parse trees at once, simultaneous inspection of every active branch, or per-feed diagnostics for pruned sibling branches, `%glr;` also generates an optional breadth-first context **`<Start>BfsContext`** (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the exact same `Parser` and `ParserTables`.
+If you need **all** ambiguous parse trees at once, simultaneous inspection of every active branch, or per-feed diagnostics for pruned sibling branches, use the breadth-first context **`<Start>BfsContext`** (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the exact same `Parser` and `ParserTables`.
 
 ![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
 
@@ -254,7 +247,6 @@ Unlike the default Lazy-Backtracking `<Start>Context`, `<Start>BfsContext` forks
 use rusty_lr::lr1;
 
 lr1! {
-    %glr;
     %tokentype char;
     %userdata Vec<&'static str>;
     %start S;

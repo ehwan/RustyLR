@@ -9,9 +9,9 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
     let output = dir.join("out.tab.rs");
     fs::write(&output, "original").unwrap();
     for (mode, extra, success) in [
-        ("%glr;", "", true),
-        ("", "", false),
-        ("%glr;", "--no-conflict", true),
+        ("", "", true),
+        ("%deny conflicts;", "", false),
+        ("", "--no-conflict", true),
     ] {
         fs::write(&input,format!("%%\n{mode} %nooptim; %tokentype char; %start S; S: A ',' ':' ';' | B ',' ':' '.'; A: 'x' 'y'; B: 'x' 'y';")).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustylr"));
@@ -47,11 +47,11 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
 fn unknown_reports_the_prefix_limit_and_respects_suppression() {
     let input =
         std::env::temp_dir().join(format!("rustylr-lookahead-{}.rustylr", std::process::id()));
-    for allow in ["", "%allow reduce_reduce_conflict_glr('b');"] {
+    for allow in ["", "%allow reduce_reduce_conflict('b');"] {
         fs::write(
             &input,
             format!(
-                "%%\n%glr; %nooptim; %tokentype char; %start S; {allow}
+                "%%\n%nooptim; %tokentype char; %start S; {allow}
             S: A Run 'x' | B Run 'y'; A: 'p'; B: 'p';
             Run: Block Block Block Block Block Block Block Block;
             Block: 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b';"
@@ -132,7 +132,7 @@ fn conflict_policy_is_independent_of_note_visibility() {
     ] {
         fs::write(
             &input,
-            format!("%%\n%glr; %tokentype char; %start S; {policy} {rules}"),
+            format!("%%\n%tokentype char; %start S; {policy} {rules}"),
         )
         .unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
@@ -156,7 +156,7 @@ fn deny_distinguishes_lalr_merging_from_ambiguity() {
     for (policy, success) in [("conflicts", false), ("ambiguity", true)] {
         fs::write(
             &input,
-            grammar.replace("%glr;", &format!("%glr; %deny {policy};")),
+            grammar.replace("%%", &format!("%% %deny {policy};")),
         )
         .unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))

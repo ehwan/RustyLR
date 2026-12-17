@@ -54,22 +54,6 @@ pub enum ArgError {
 }
 
 #[derive(Debug)]
-pub enum ConflictError {
-    /// error building given CFG
-    ShiftReduceConflict {
-        term: String,
-        reduce_rule: (usize, rusty_lr_core::production::Production<String, String>),
-        shift_rules: Vec<(usize, rusty_lr_core::production::LR0Item<String, String>)>,
-    },
-    /// error building given CFG
-    ReduceReduceConflict {
-        lookahead: String,
-        rule1: (usize, rusty_lr_core::production::Production<String, String>),
-        rule2: (usize, rusty_lr_core::production::Production<String, String>),
-    },
-}
-
-#[derive(Debug)]
 pub enum ParseError {
     /// different reduce type applied to the same terminal symbol
     MultipleReduceDefinition(Vec<Located<rusty_lr_core::production::Associativity>>),
@@ -411,7 +395,7 @@ impl ParseError {
                 ..
             } => {
                 format!(
-                    "GLR nullable reduce cycle cannot be expanded safely: `{}` ({})",
+                    "Nullable reduce cycle cannot be expanded safely: `{}` ({})",
                     nullable_rule, reason
                 )
             }
@@ -419,76 +403,30 @@ impl ParseError {
     }
 }
 
-impl ConflictError {
-    pub fn to_compile_error(&self) -> TokenStream {
-        let span = self.span();
-        let message = self.short_message();
-        quote_spanned! {
-            span=>
-            compile_error!(#message);
-        }
-    }
-
-    pub fn span(&self) -> Span {
-        match self {
-            ConflictError::ShiftReduceConflict { .. } => Span::call_site(),
-            ConflictError::ReduceReduceConflict { .. } => Span::call_site(),
-        }
-    }
-
-    pub fn short_message(&self) -> String {
-        match self {
-            ConflictError::ShiftReduceConflict {
-                term,
-                reduce_rule: (_, rule),
-                shift_rules,
-            } => {
-                format!(
-                    "Shift-Reduce conflict with terminal symbol: {}\n>>> Reduce: {}\n>>> Shifts: {}",
-                    term,
-                    rule,
-                    shift_rules
-                        .iter()
-                        .map(|(_, rule)| format!("{}", rule))
-                        .collect::<Vec<_>>()
-                        .join("\n>>>")
-                )
-            }
-            ConflictError::ReduceReduceConflict {
-                lookahead,
-                rule1: (_, rule1),
-                rule2: (_, rule2),
-            } => {
-                format!(
-                    "Reduce-Reduce conflict with lookahead symbol: {}\n>>> Rule1: {}\n>>> Rule2: {}",
-                    lookahead, rule1, rule2
-                )
-            }
-        }
-    }
-}
+/// Diagnostic names accepted by `%allow`.
+pub const ALLOW_DIAGNOSTICS: &[&str] = &[
+    "nonterm_unreachable",
+    "nonterm_unproductive",
+    "unused_nonterm_data",
+    "unused_terminals",
+    "terminals_merged",
+    "redundant_rule_removed",
+    "unit_production_eliminated",
+    "optional_expanded",
+    "reduce_reduce_conflict_resolved",
+    "shift_reduce_conflict_resolved",
+    "shift_reduce_conflict",
+    "reduce_reduce_conflict",
+];
 
 /// Represents various compilation warnings encountered during grammar analysis
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
-    NonTermUnreachable {
-        nonterm_name: Located<String>,
-    },
-    UnusedNonTermData {
-        nonterm_name: Located<String>,
-    },
-    NonTermUnproductive {
-        nonterm_name: Located<String>,
-    },
-    UnusedTerminals {
-        class_idx: TerminalClass,
-    },
-    LazyQuantifierWithoutGlr {
-        nonterm_name: Located<String>,
-        location: Location,
-        pattern: String,
-    },
+    NonTermUnreachable { nonterm_name: Located<String> },
+    UnusedNonTermData { nonterm_name: Located<String> },
+    NonTermUnproductive { nonterm_name: Located<String> },
+    UnusedTerminals { class_idx: TerminalClass },
 }
 
 impl Warning {
@@ -498,7 +436,6 @@ impl Warning {
             Warning::UnusedNonTermData { .. } => "unused_nonterm_data",
             Warning::NonTermUnproductive { .. } => "nonterm_unproductive",
             Warning::UnusedTerminals { .. } => "unused_terminals",
-            Warning::LazyQuantifierWithoutGlr { .. } => "lazy_quantifier_without_glr",
         }
     }
 
@@ -506,8 +443,7 @@ impl Warning {
         match self {
             Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
-            | Warning::NonTermUnproductive { nonterm_name }
-            | Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } => {
+            | Warning::NonTermUnproductive { nonterm_name } => {
                 let name = nonterm_name.value();
                 format!("%allow {}({});", self.name(), name)
             }
@@ -547,20 +483,6 @@ impl Warning {
                     let _ = Warning;
                 };
             });
-        } else if matches!(self, Warning::LazyQuantifierWithoutGlr { .. }) {
-            // Lazy quantifier operator spans (`*?`, `+?`, `??`, `$sep(...)`) consist of multiple
-            // tokens; emit a single deprecation warning anchored at the start token per occurrence.
-            for loc in locs {
-                let span = span_manager.get_span_in_location(&loc);
-                output.extend(quote_spanned! {
-                    span=>
-                    const _: () = {
-                        #[deprecated(since = "0.0.0", note = #message)]
-                        struct Warning;
-                        let _ = Warning;
-                    };
-                });
-            }
         } else {
             for loc in locs {
                 for span in span_manager.get_spans_in_location(&loc) {
@@ -585,7 +507,6 @@ impl Warning {
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
             Warning::NonTermUnproductive { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedTerminals { .. } => Vec::new(),
-            Warning::LazyQuantifierWithoutGlr { location, .. } => vec![*location],
         }
     }
 
@@ -609,11 +530,6 @@ impl Warning {
             Warning::UnusedTerminals { class_idx } => {
                 let members = grammar.format_class_members_summary(*class_idx, true, 5);
                 format!("Unused token(s) {members}: defined but never used in any production rule")
-            }
-            Warning::LazyQuantifierWithoutGlr { pattern, .. } => {
-                format!(
-                    "Lazy quantifier `{pattern}` has no effect without `%glr;`; add `%glr;` or use a greedy quantifier"
-                )
             }
         }
     }
@@ -690,12 +606,12 @@ impl Info {
             Info::TerminalsMerged { .. } => "terminals_merged",
             Info::RedundantRuleRemoved { .. } => "redundant_rule_removed",
             Info::UnitProductionEliminated { .. } => "unit_production_eliminated",
-            Info::GlrOptionalExpanded { .. } => "glr_optional_expanded",
+            Info::GlrOptionalExpanded { .. } => "optional_expanded",
             Info::ReduceReduceConflictResolved { .. } => "reduce_reduce_conflict_resolved",
             Info::ShiftReduceConflictResolvedShift { .. } => "shift_reduce_conflict_resolved",
             Info::ShiftReduceConflictResolvedReduce { .. } => "shift_reduce_conflict_resolved",
-            Info::ShiftReduceConflictGLR { .. } => "shift_reduce_conflict_glr",
-            Info::ReduceReduceConflictGLR { .. } => "reduce_reduce_conflict_glr",
+            Info::ShiftReduceConflictGLR { .. } => "shift_reduce_conflict",
+            Info::ReduceReduceConflictGLR { .. } => "reduce_reduce_conflict",
         }
     }
 

@@ -107,8 +107,6 @@ pub struct Grammar {
     /// whether to generate LALR parser
     pub lalr: bool,
 
-    /// whether to generate GLR parser
-    pub glr: bool,
     pub deny_conflicts: bool,
     pub deny_ambiguity: bool,
 
@@ -340,36 +338,14 @@ impl Grammar {
         self.validate_starts()?;
         // Always normalize optional self-loops, even when repetition optimization is disabled.
         self.normalize_glr_rules()?;
-        let mut builder = self.create_builder_from_current_rules();
-        // GLR normalization already validates its final table. In deterministic
-        // mode precedence can leave a cyclic reduction as the *only* action.
-        if !self.glr && self.needs_cycle_check() {
-            let aug = self.nonterminals_index[utils::AUGMENTED_NAME];
-            let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(false);
-            let table = if self.lalr {
-                builder.build_lalr(aug, &mut collector)
-            } else {
-                builder.build(aug, &mut collector)
-            };
-            let table = table.map_err(|err| self.table_error(err))?;
-            if let Some(err) = self.reduction_cycle(&table.states) {
-                return Err(err);
-            }
-        }
-        Ok(builder)
+        Ok(self.create_builder_from_current_rules())
     }
 
-    pub fn build_grammar(
-        &mut self,
-    ) -> rusty_lr_core::builder::DiagnosticCollector<TerminalSymbol<TerminalClass>> {
+    pub fn build_grammar(&mut self) {
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
-        if self.glr {
-            collector.suppressed_shifts =
-                self.suppressed_conflict_terms("shift_reduce_conflict_glr");
-            collector.suppressed_reductions =
-                self.suppressed_conflict_terms("reduce_reduce_conflict_glr");
-        }
+        collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
+        collector.suppressed_reductions = self.suppressed_conflict_terms("reduce_reduce_conflict");
         let states = if self.lalr {
             self.builder.build_lalr(augmented_idx, &mut collector)
         } else {
@@ -464,98 +440,92 @@ impl Grammar {
             });
         }
 
-        // 4. Collect unresolved conflicts for GLR warning/help notes.
-        // In GLR parsers, unresolved conflicts are resolved at runtime, but we still report them for debugging purposes.
-        if self.glr {
-            // Collect unresolved shift-reduce conflicts with backtraces.
-            for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
-                &collector.shift_reduce_conflicts
-            {
-                let shift_rule_indices = shift_rules
-                    .iter()
-                    .map(|sr| sr.production_idx)
-                    .collect::<Vec<_>>();
+        // Collect unresolved shift-reduce conflicts with backtraces.
+        for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
+            &collector.shift_reduce_conflicts
+        {
+            let shift_rule_indices = shift_rules
+                .iter()
+                .map(|sr| sr.production_idx)
+                .collect::<Vec<_>>();
 
-                let mut s_backtrace = Vec::new();
-                for shift_rule in shift_rules_backtrace {
-                    let rule_str = self.builder.rules[shift_rule.production_idx]
+            let mut s_backtrace = Vec::new();
+            for shift_rule in shift_rules_backtrace {
+                let rule_str = self.builder.rules[shift_rule.production_idx]
+                    .rule
+                    .clone()
+                    .map(
+                        |c| self.class_pretty_name_list(c, 5),
+                        |nt| self.nonterm_pretty_name(nt),
+                    )
+                    .into_shifted(shift_rule.dot);
+                s_backtrace.push(format!("\t>>> {rule_str}"));
+            }
+
+            let mut r_rules = Vec::new();
+            for (&reduce_rule, reduce_rule_backtrace) in reduce_rules {
+                let mut r_backtrace = Vec::new();
+                let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
+                r_backtrace.push(format!("Backtrace for the reduce rule ({name}):"));
+                for shifted_rule in reduce_rule_backtrace {
+                    let rule_str = self.builder.rules[shifted_rule.production_idx]
                         .rule
                         .clone()
                         .map(
                             |c| self.class_pretty_name_list(c, 5),
                             |nt| self.nonterm_pretty_name(nt),
                         )
-                        .into_shifted(shift_rule.dot);
-                    s_backtrace.push(format!("\t>>> {rule_str}"));
+                        .into_shifted(shifted_rule.dot);
+                    r_backtrace.push(format!("\t>>> {rule_str}"));
                 }
-
-                let mut r_rules = Vec::new();
-                for (&reduce_rule, reduce_rule_backtrace) in reduce_rules {
-                    let mut r_backtrace = Vec::new();
-                    let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
-                    r_backtrace.push(format!("Backtrace for the reduce rule ({name}):"));
-                    for shifted_rule in reduce_rule_backtrace {
-                        let rule_str = self.builder.rules[shifted_rule.production_idx]
-                            .rule
-                            .clone()
-                            .map(
-                                |c| self.class_pretty_name_list(c, 5),
-                                |nt| self.nonterm_pretty_name(nt),
-                            )
-                            .into_shifted(shifted_rule.dot);
-                        r_backtrace.push(format!("\t>>> {rule_str}"));
-                    }
-                    r_rules.push((reduce_rule, r_backtrace));
-                }
-
-                let evidence = &collector.shift_evidence[key];
-                self.infos.push(Info::ShiftReduceConflictGLR {
-                    coverage: evidence.coverage,
-                    term: *term,
-                    shift_rules: shift_rule_indices,
-                    shift_rules_backtrace: s_backtrace,
-                    reduce_rules: r_rules,
-                    shift_reduce_order: evidence.shift_order.unwrap_or_default(),
-                    counterexamples: evidence.examples.clone(),
-                });
+                r_rules.push((reduce_rule, r_backtrace));
             }
 
-            // Collect unresolved reduce-reduce conflicts with backtraces.
-            for (reduce_rules, reduce_terms) in &collector.reduce_reduce_conflicts {
-                let mut r_rules = Vec::new();
-                for &(reduce_rule, ref reduce_rule_from) in reduce_rules {
-                    let mut r_backtrace = Vec::new();
-                    let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
-                    r_backtrace.push(format!("Backtrace for the reduce rule ({name}):"));
-                    for shifted_rule in reduce_rule_from {
-                        let rule_str = self.builder.rules[shifted_rule.production_idx]
-                            .rule
-                            .clone()
-                            .map(
-                                |c| self.class_pretty_name_list(c, 5),
-                                |nt| self.nonterm_pretty_name(nt),
-                            )
-                            .into_shifted(shifted_rule.dot);
-                        r_backtrace.push(format!("\t>>> {rule_str}"));
-                    }
-                    r_rules.push((reduce_rule, r_backtrace));
-                }
-
-                let evidence = &collector.reduce_evidence[reduce_rules];
-                let mut terms: Vec<_> = reduce_terms.iter().copied().collect();
-                // The first term is also the target of the suggested quick fix.
-                if let Some(t) = evidence.ambiguous_term {
-                    terms.sort_by_key(|&term| term != t);
-                }
-                self.infos.push(Info::ReduceReduceConflictGLR {
-                    coverage: evidence.coverage,
-                    terms,
-                    reduce_rules: r_rules,
-                    counterexamples: evidence.examples.clone(),
-                });
-            }
+            let evidence = &collector.shift_evidence[key];
+            self.infos.push(Info::ShiftReduceConflictGLR {
+                coverage: evidence.coverage,
+                term: *term,
+                shift_rules: shift_rule_indices,
+                shift_rules_backtrace: s_backtrace,
+                reduce_rules: r_rules,
+                shift_reduce_order: evidence.shift_order.unwrap_or_default(),
+                counterexamples: evidence.examples.clone(),
+            });
         }
 
-        collector
+        // Collect unresolved reduce-reduce conflicts with backtraces.
+        for (reduce_rules, reduce_terms) in &collector.reduce_reduce_conflicts {
+            let mut r_rules = Vec::new();
+            for &(reduce_rule, ref reduce_rule_from) in reduce_rules {
+                let mut r_backtrace = Vec::new();
+                let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
+                r_backtrace.push(format!("Backtrace for the reduce rule ({name}):"));
+                for shifted_rule in reduce_rule_from {
+                    let rule_str = self.builder.rules[shifted_rule.production_idx]
+                        .rule
+                        .clone()
+                        .map(
+                            |c| self.class_pretty_name_list(c, 5),
+                            |nt| self.nonterm_pretty_name(nt),
+                        )
+                        .into_shifted(shifted_rule.dot);
+                    r_backtrace.push(format!("\t>>> {rule_str}"));
+                }
+                r_rules.push((reduce_rule, r_backtrace));
+            }
+
+            let evidence = &collector.reduce_evidence[reduce_rules];
+            let mut terms: Vec<_> = reduce_terms.iter().copied().collect();
+            // The first term is also the target of the suggested quick fix.
+            if let Some(t) = evidence.ambiguous_term {
+                terms.sort_by_key(|&term| term != t);
+            }
+            self.infos.push(Info::ReduceReduceConflictGLR {
+                coverage: evidence.coverage,
+                terms,
+                reduce_rules: r_rules,
+                counterexamples: evidence.examples.clone(),
+            });
+        }
     }
 }

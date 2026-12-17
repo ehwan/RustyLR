@@ -45,10 +45,7 @@ pub struct GenerateArgs {
     #[arg(long, default_value = "false")]
     pub no_format: bool,
 
-    /// Do not print note information about any shift/reduce, reduce/reduce conflicts.
-    ///
-    /// If the target is deterministic parser, conflict will be treated as an error, so this option will be ignored.
-    /// This option is only for non-deterministic GLR parser.
+    /// Hide conflict reports. Conflicts rejected by a deny directive still fail generation.
     #[arg(short = 'c', long, default_value = "false")]
     pub no_conflict: bool,
 
@@ -63,10 +60,6 @@ pub struct GenerateArgs {
     /// Do not print backtrace of production rules when conflicts occurred. ruleset could be messed up
     #[arg(short = 'b', long, default_value = "false")]
     pub no_backtrace: bool,
-
-    /// Override the written code and set generated parser use GLR parsing algorithm
-    #[arg(long)]
-    pub glr: Option<bool>,
 
     /// Set generated parser table layout representation (auto: optimal choice based on table size, dense: O(1) array, sparse: binary search)
     #[arg(long, value_enum, default_value_t = TableLayoutArg::Auto)]

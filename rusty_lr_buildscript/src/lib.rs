@@ -45,10 +45,7 @@ pub struct Builder {
     /// input_file to read
     input_file: Option<String>,
 
-    /// Print note information about any shift/reduce, reduce/reduce conflicts.
-    /// If the target is deterministic parser, conflict will be treated as an error,
-    /// so this option will be ignored.
-    /// This option is only for non-deterministic GLR parser.
+    /// Report conflicts. Denied conflicts always fail generation.
     note_conflicts: bool,
     cargo_conflict_warnings: Option<bool>,
 
@@ -68,7 +65,6 @@ pub struct Builder {
     pub is_executable: bool,
 
     /// if Some, override the settings with these values
-    glr: Option<bool>,
     layout: Option<rusty_lr_parser::TableLayout>,
     dense_limit: Option<usize>,
 }
@@ -85,17 +81,11 @@ impl Builder {
             note_backtrace: true,
             is_executable: false,
 
-            glr: None,
             layout: None,
             dense_limit: None,
         }
     }
 
-    /// override the settings
-    pub fn glr(&mut self, glr: bool) -> &mut Self {
-        self.glr = Some(glr);
-        self
-    }
     /// override the settings
     /// Set layout strategy (dense, sparse, auto)
     pub fn layout(&mut self, layout: rusty_lr_parser::TableLayout) -> &mut Self {
@@ -124,10 +114,7 @@ impl Builder {
         self
     }
 
-    /// Print note information about any shift/reduce, reduce/reduce conflicts.
-    /// If the target is deterministic parser, conflict will be treated as an error,
-    /// so this option will be ignored.
-    /// This option is only for non-deterministic GLR parser.
+    /// Report conflicts. Denied conflicts always fail generation.
     pub fn note_conflicts(&mut self, val: bool) -> &mut Self {
         self.note_conflicts = val;
         self
@@ -619,9 +606,6 @@ impl Builder {
             }
         };
 
-        if let Some(glr) = self.glr {
-            grammar_args.glr = glr;
-        }
         if let Some(layout) = self.layout {
             grammar_args.layout = layout;
         }
@@ -885,11 +869,14 @@ impl Builder {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
                             .with_message(format!("unknown diagnostic name: `{}`", name))
-                            .with_labels(vec![Label::primary(file_id, range)
-                                .with_message("unknown diagnostic name")])
-                            .with_notes(vec![
-                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, lazy_quantifier_without_glr, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict, reduce_reduce_conflict, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
+                            .with_labels(vec![
+                                Label::primary(file_id, range)
+                                    .with_message("unknown diagnostic name"),
                             ])
+                            .with_notes(vec![format!(
+                                "valid diagnostic names: {}",
+                                rusty_lr_parser::error::ALLOW_DIAGNOSTICS.join(", ")
+                            )])
                     }
 
                     ParseError::MaxSubstitutionDepthExceeded {
@@ -917,9 +904,9 @@ impl Builder {
                     } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
-                            .with_message("GLR nullable reduce cycle cannot be expanded safely")
+                            .with_message("Nullable reduce cycle cannot be expanded safely")
                             .with_labels(vec![Label::primary(file_id, range).with_message(
-                                "this nullable production participates in a zero-consuming GLR cycle",
+                                "this nullable production participates in a zero-consuming cycle",
                             )])
                             .with_notes(vec![
                                 format!(
@@ -956,9 +943,9 @@ impl Builder {
                     } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
-                            .with_message("GLR nullable reduce cycle cannot be expanded safely")
+                            .with_message("Nullable reduce cycle cannot be expanded safely")
                             .with_labels(vec![Label::primary(file_id, range).with_message(
-                                "this nullable production participates in a zero-consuming GLR cycle",
+                                "this nullable production participates in a zero-consuming cycle",
                             )])
                             .with_notes(vec![
                                 format!(
@@ -986,10 +973,10 @@ impl Builder {
                 return Err(diag.message);
             }
         };
-        let diags_collector = grammar.build_grammar();
+        grammar.build_grammar();
 
         let conflict_errors: Vec<Diagnostic<usize>> = grammar
-            .render_conflict_errors(&diags_collector)
+            .render_conflict_errors()
             .iter()
             .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
             .collect();
@@ -1119,7 +1106,11 @@ impl Builder {
             .map(|(rule_id, rule)| {
                 format!(
                     "{rule_id}: {}",
-                    rule.rule.clone().map(class_mapper, nonterm_mapper)
+                    rule.rule
+                        .clone()
+                        .map(class_mapper, nonterm_mapper)
+                        .to_string()
+                        .trim_end()
                 )
             })
             .collect::<Vec<_>>()

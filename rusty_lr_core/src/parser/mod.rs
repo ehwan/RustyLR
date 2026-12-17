@@ -1,6 +1,3 @@
-/// Core parser functionality for deterministic parsers
-pub mod deterministic;
-
 /// Core parser functionality for non-deterministic parsers
 pub mod nondeterministic;
 
@@ -78,13 +75,8 @@ pub trait Parser {
     const ERROR_USED: bool;
     /// Whether any state in this parser's table is a compressed linear terminal-shift chain.
     const HAS_CHAINS: bool = true;
-    /// Whether any transition in this parser's table carries a compile-time [`table::FoldAction`].
-    const HAS_FOLDS: bool = true;
-    /// Whether any transition in this parser's table carries [`table::FoldAction::AppendEmptyLoop`].
-    const HAS_EMPTY_LOOP_FOLDS: bool = true;
-
-    /// GLR tables with verified terminal pattern folds.
-    const HAS_GLR_EMPTY_FOLDS: bool = false;
+    /// Whether terminal shifts carry verified pattern reductions.
+    const HAS_TERMINAL_FOLDS: bool = false;
 
     /// The type of terminal symbols.
     type Term: 'static;

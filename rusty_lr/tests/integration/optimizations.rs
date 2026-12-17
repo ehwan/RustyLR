@@ -346,7 +346,7 @@ mod linear_shift_chains {
             Synced(CustomSpan),
         }
 
-        macro_rules! def_det_panic {
+        macro_rules! def_chain_panic {
             ($m:ident, $($extra:tt)*) => {
                 mod $m {
                     use super::{CustomSpan, Stmt};
@@ -366,8 +366,8 @@ mod linear_shift_chains {
                 }
             };
         }
-        def_det_panic!(det_opt,);
-        def_det_panic!(det_noopt, %nooptim;);
+        def_chain_panic!(plain_opt,);
+        def_chain_panic!(plain_noopt, %nooptim;);
 
         macro_rules! def_err_then_chain {
             ($m:ident, $($extra:tt)*) => {
@@ -395,7 +395,6 @@ mod linear_shift_chains {
                     use rusty_lr::lr1;
                     lr1! {
                         $($extra)*
-                        %glr;
                         %tokentype char;
                         %location CustomSpan;
                         %start Program;
@@ -416,25 +415,19 @@ mod linear_shift_chains {
 
         #[test]
         fn mid_chain_and_error_then_chain_panic_recovery_match_nooptim() {
-            // Nonzero sub-offset deterministic panic recovery
-            let tables = det_opt::Parser::get_tables();
-            assert!(count_chain_states::<det_opt::Parser>() >= 2);
-            assert_eq!(count_chain_states::<det_noopt::Parser>(), 0);
+            // Nonzero sub-offset panic recovery
+            let tables = plain_opt::Parser::get_tables();
+            assert!(count_chain_states::<plain_opt::Parser>() >= 2);
+            assert_eq!(count_chain_states::<plain_noopt::Parser>(), 0);
 
-            let mut o = det_opt::ProgramContext::with_default_userdata();
-            let mut n = det_noopt::ProgramContext::with_default_userdata();
+            let mut o = plain_opt::ProgramContext::with_default_userdata();
+            let mut n = plain_noopt::ProgramContext::with_default_userdata();
             let mut saw_nonzero_offset = false;
             for (idx, ch) in "abc!;ghijkl;ghij?;abcdef".chars().enumerate() {
                 if ch == '!' || ch == '?' {
                     let top = o.state();
                     assert!(tables.is_chain_state(top));
-                    let pushes = o
-                        .state_stack()
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .take_while(|&s| s == top)
-                        .count();
+                    let pushes = o.state_stack().take_while(|&s| s == top).count();
                     assert!(pushes >= 3);
                     saw_nonzero_offset = true;
                 }
@@ -530,9 +523,8 @@ mod linear_shift_chains {
                     use rusty_lr::lr1;
                     lr1! {
                         $($extra)*
-                        %glr;
-                        %allow reduce_reduce_conflict_glr('s');
-                        %allow reduce_reduce_conflict_glr('f');
+                        %allow reduce_reduce_conflict('s');
+                        %allow reduce_reduce_conflict('f');
                         %tokentype char;
                         %userdata Vec<&'static str>;
                         %error &'static str;
@@ -835,16 +827,16 @@ mod pattern_reduce_folding {
                 }
             }
             if !failed {
+                #[cfg(feature = "tree")]
+                assert_eq!(
+                    format!("{}", o.to_tree_list()),
+                    format!("{}", n.to_tree_list())
+                );
                 let ao = o.accept();
                 let an = n.accept();
                 assert_eq!(ao.is_ok(), an.is_ok(), "accept {input:?}");
                 if let (Ok((vo, _)), Ok((vn, _))) = (ao, an) {
                     assert_eq!(vo, vn);
-                    #[cfg(feature = "tree")]
-                    assert_eq!(
-                        format!("{}", o.to_tree_list()),
-                        format!("{}", n.to_tree_list())
-                    );
                 }
             }
         }
@@ -1007,20 +999,18 @@ mod pattern_reduce_folding {
                 for ch in input.chars() {
                     match (o.feed(ch), n.feed(ch)) {
                         (Ok(()), Ok(())) => assert_eq!(o.userdata(), n.userdata()),
-                        (
-                            Err(re_opt::ParseError::ReduceAction(e1)),
-                            Err(re_noopt::ParseError::ReduceAction(e2)),
-                        ) => {
-                            assert_eq!(e1.source, e2.source);
-                            assert_eq!(e1.userdata, e2.userdata);
-                            assert!(matches!(
-                                o.feed(';'),
-                                Err(re_opt::ParseError::ConsumedContext(_))
-                            ));
-                            assert!(matches!(
-                                n.feed(';'),
-                                Err(re_noopt::ParseError::ConsumedContext(_))
-                            ));
+                        (Err(e1), Err(e2)) => {
+                            let [a] = e1.branch_errors.as_slice() else {
+                                panic!("{e1:?}")
+                            };
+                            let [b] = e2.branch_errors.as_slice() else {
+                                panic!("{e2:?}")
+                            };
+                            assert!(a.reduce_action_error().is_some());
+                            assert_eq!(a.reduce_action_error(), b.reduce_action_error());
+                            assert_eq!(a.userdata(), b.userdata());
+                            assert!(o.feed(';').unwrap_err().is_consumed_context());
+                            assert!(n.feed(';').unwrap_err().is_consumed_context());
                             errored = true;
                             break;
                         }
@@ -1101,27 +1091,10 @@ mod pattern_reduce_folding {
     }
 
     mod char_ascii_lut_and_noop_loc {
-        mod det {
-            use rusty_lr::lr1;
-
-            lr1! {
-                %tokentype char;
-                %start Root;
-                Digit(char): d=['0'-'9'] { let _ = @d; d };
-                Mixed(char): m=['a'-'é'] { let _ = @$; m };
-                Hangul(char): h=['가'-'힣'] { let _ = @h; h };
-                Root(String):
-                    Digit Mixed Hangul ';' { let _ = @1; format!("{}{}{}", $1, $2, $3) }
-                    | "kw" error ';' { let _ = @error; "recovered".to_string() }
-                    ;
-            }
-        }
-
         mod glr {
             use rusty_lr::lr1;
 
             lr1! {
-                %glr;
                 %tokentype char;
                 %start Root;
                 Digit(char): d=['0'-'9'] { let _ = @d; d };
@@ -1143,22 +1116,19 @@ mod pattern_reduce_folding {
                 ("3é글;", "3é글"),
                 ("kw€!;", "recovered"),
             ] {
-                let mut d = det::RootContext::with_default_userdata();
                 let mut dfs = glr::RootDfsContext::with_default_userdata();
                 let mut bfs = glr::RootBfsContext::with_default_userdata();
                 for ch in input.chars() {
-                    d.feed(ch).unwrap();
                     dfs.feed(ch).unwrap();
                     bfs.feed(ch).unwrap();
                 }
-                assert_eq!(d.accept().unwrap().0, expected);
                 assert_eq!(dfs.accept().unwrap().0, expected);
                 let res: Vec<_> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
                 assert_eq!(res, [expected]);
             }
 
             for bad in ["5€가;", "5a€;", "€a가;"] {
-                let mut d = det::RootContext::with_default_userdata();
+                let mut d = glr::RootContext::with_default_userdata();
                 assert!(bad.chars().any(|ch| d.feed(ch).is_err()));
             }
         }
@@ -1192,7 +1162,6 @@ mod valueless_left_recursion {
     }
     def_valueless!(opt,);
     def_valueless!(noopt, %nooptim;);
-    def_valueless!(glr, %glr;);
 
     mod stripped_and_recovery {
         macro_rules! def_rec {
@@ -1290,7 +1259,7 @@ mod valueless_left_recursion {
             ctx.feed_location(prefix, 0..1).unwrap();
             for i in 0..N {
                 ctx.feed_location('a', (i + 1)..(i + 2)).unwrap();
-                assert!(ctx.state_stack.len() <= 4);
+                assert!(ctx.state_stack().count() <= 4);
             }
             ctx.feed_location(';', (N + 1)..(N + 2)).unwrap();
             let (loc, _) = ctx.accept().unwrap();
@@ -1306,16 +1275,21 @@ mod valueless_left_recursion {
             if i > 0 {
                 ctx.feed_location(',', pos..(pos + 1)).unwrap();
                 pos += 1;
-                assert!(ctx.state_stack.len() <= 4);
+                assert!(ctx.state_stack().count() <= 4);
             }
             ctx.feed_location('a', pos..(pos + 1)).unwrap();
             pos += 1;
-            assert!(ctx.state_stack.len() <= 4);
+            assert!(ctx.state_stack().count() <= 4);
         }
         ctx.feed_location(';', pos..(pos + 1)).unwrap();
         let (loc, _) = ctx.accept().unwrap();
         assert_eq!(loc, 0..(pos + 1));
+    }
 
+    #[test]
+    fn long_nonterminal_repetitions_preserve_locations() {
+        // DFS keeps compound repetitions right-recursive to preserve branch order.
+        const N: usize = 20_000;
         // NT+ ('4') and $sep(NT, ',', +) ('5')
         for (prefix, is_sep) in [('4', false), ('5', true)] {
             let mut ctx = o1_stack::RootContext::with_default_userdata();
@@ -1326,12 +1300,10 @@ mod valueless_left_recursion {
                 if is_sep && i > 0 {
                     ctx.feed_location(',', pos..(pos + 1)).unwrap();
                     pos += 1;
-                    assert!(ctx.state_stack.len() <= 7);
                 }
                 for ch in ['(', 'a', ')'] {
                     ctx.feed_location(ch, pos..(pos + 1)).unwrap();
                     pos += 1;
-                    assert!(ctx.state_stack.len() <= 7);
                 }
             }
             ctx.feed_location(';', pos..(pos + 1)).unwrap();
@@ -1376,7 +1348,7 @@ mod valueless_left_recursion {
         for input in cases {
             let mut o = opt::RootContext::with_default_userdata();
             let mut n = noopt::RootContext::with_default_userdata();
-            let mut g = glr::RootContext::with_default_userdata();
+            let mut g = opt::RootBfsContext::with_default_userdata();
             let mut failed = false;
             for (i, ch) in input.chars().enumerate() {
                 assert_eq!(o.can_accept(), n.can_accept());
@@ -1401,17 +1373,17 @@ mod valueless_left_recursion {
                     );
                     assert_eq!(
                         format!("{}", o.to_tree_list()),
-                        format!("{}", g.to_tree_list())
+                        format!("{}", g.to_tree_lists().next().unwrap())
                     );
                 }
                 assert_eq!(o.accept().ok(), n.accept().ok());
             }
         }
 
-        // NoAction retry matching noopt & glr
+        // NoAction retry matching noopt and BFS
         let mut o = opt::RootContext::with_default_userdata();
         let mut n = noopt::RootContext::with_default_userdata();
-        let mut g = glr::RootContext::with_default_userdata();
+        let mut g = opt::RootBfsContext::with_default_userdata();
         let mut pos = 0;
         for &(ch, ok) in &[
             ('7', true),
@@ -1550,7 +1522,7 @@ mod grammar_ir_unit_and_merge_equivalence {
 mod state_minimization_equivalence {
     use super::ParserTables;
 
-    mod det_opt {
+    mod plain_opt {
         use rusty_lr::lr1;
         lr1! {
             %tokentype char;
@@ -1563,7 +1535,7 @@ mod state_minimization_equivalence {
         }
     }
 
-    mod det_noopt {
+    mod plain_noopt {
         use rusty_lr::lr1;
         lr1! {
             %nooptim;
@@ -1580,8 +1552,7 @@ mod state_minimization_equivalence {
     mod glr_opt {
         use rusty_lr::lr1;
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr($);
+            %allow reduce_reduce_conflict($);
             %tokentype char;
             %start Root;
             Root(usize)
@@ -1596,8 +1567,7 @@ mod state_minimization_equivalence {
     mod glr_noopt {
         use rusty_lr::lr1;
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr($);
+            %allow reduce_reduce_conflict($);
             %nooptim;
             %tokentype char;
             %start Root;
@@ -1611,17 +1581,17 @@ mod state_minimization_equivalence {
     }
 
     #[test]
-    fn det_and_glr_minimized_runtime_match_nooptim() {
+    fn minimized_runtime_matches_nooptim_with_and_without_conflicts() {
         use rusty_lr::parser::Parser as ParserTrait;
 
         assert!(
-            det_opt::Parser::get_tables().state_count()
-                < det_noopt::Parser::get_tables().state_count()
+            plain_opt::Parser::get_tables().state_count()
+                < plain_noopt::Parser::get_tables().state_count()
         );
 
         for input in ["axz", "bxz", "ayz"] {
-            let mut o = det_opt::RootContext::with_default_userdata();
-            let mut n = det_noopt::RootContext::with_default_userdata();
+            let mut o = plain_opt::RootContext::with_default_userdata();
+            let mut n = plain_noopt::RootContext::with_default_userdata();
             for ch in input.chars() {
                 assert_eq!(o.can_feed(&ch), n.can_feed(&ch));
                 o.feed(ch).unwrap();
@@ -1654,7 +1624,6 @@ mod state_minimization_equivalence {
 mod glr_terminal_repetitions {
     use rusty_lr::lr1;
     lr1! {
-        %glr;
         %tokentype char;
         %start Root;
         Prefix(usize): 'p' { 42 };
@@ -1709,8 +1678,7 @@ mod glr_terminal_repetitions {
 mod glr_valueless_overlap {
     use rusty_lr::lr1;
     lr1! {
-        %glr;
-        %allow shift_reduce_conflict_glr('a');
+        %allow shift_reduce_conflict('a');
         %tokentype char;
         %start Root;
         Root(usize): 'g' 'a'!+ tail='a'+ { tail.len() }
@@ -1784,7 +1752,6 @@ mod glr_repetition_recovery {
         ($name:ident, $($flags:tt)*) => {
             mod $name {
                 rusty_lr::lr1! {
-                    %glr;
                     $($flags)*
                     %tokentype char;
                     %location std::ops::Range<usize>;
@@ -1842,7 +1809,6 @@ mod glr_list_folds {
         ($name:ident, $($flags:tt)*) => {
             mod $name {
                 rusty_lr::lr1! {
-                    %glr;
                     $($flags)*
                     %tokentype char;
                     %location std::ops::Range<usize>;
@@ -1910,7 +1876,6 @@ mod glr_nonterminal_append {
         ($name:ident, $($flags:tt)*) => {
             mod $name {
                 rusty_lr::lr1! {
-                    %glr;
                     $($flags)*
                     %tokentype char;
                     %userdata Vec<char>;

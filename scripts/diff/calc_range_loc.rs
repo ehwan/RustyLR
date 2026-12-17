@@ -6,7 +6,7 @@
 ====================================Grammar=====================================
 
 # of terminal classes: 9
-# of states: 29
+# of states: 30
 
 0: Number -> 32u8* Digit+ 32u8*
 1: Expr -> Number
@@ -19,19 +19,32 @@
 8: 32u8+ -> b' '
 9: 32u8+ -> 32u8+ b' '
 10: 32u8* -> 32u8+
-11: 32u8* -> 
+11: 32u8* ->
 12: Digit+ -> [b'0'-b'9']
 13: Digit+ -> Digit+ [b'0'-b'9']
-14: Augmented -> VirtualStart(0) Expr eof
+14: Digit+ -> Digit+
+15: Augmented -> VirtualStart(0) Expr eof
 
 */
 // =============================Generated Codes Begin==============================
+///Alias of [`ExprDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type ExprContext = ::rusty_lr::parser::deterministic::Context<
+pub type ExprContext = ExprDfsContext;
+#[allow(non_camel_case_types, dead_code)]
+pub type ExprDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
     Data,
     ExprExtracter,
     u8,
+    1usize,
+>;
+#[allow(non_camel_case_types, dead_code)]
+pub type ExprBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
+    Parser,
+    Data,
+    ExprExtracter,
+    u8,
+    1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -42,10 +55,10 @@ pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
     u8,
     u8,
     12usize,
-    6usize,
+    7usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::deterministic::ParseError<
+pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     u8,
     std::ops::Range<usize>,
     ::rusty_lr::DefaultReduceActionError,
@@ -171,15 +184,16 @@ pub enum NonTerminals {
     Expr,
     __LiteralByte0Plus4,
     __LiteralByte0Star5,
-    _DigitPlus6,
+    _DigitPlusInner6,
+    _DigitPlus7,
     Augmented,
 }
 impl NonTerminals {
     #[inline]
     pub fn from_usize(value: usize) -> Self {
         debug_assert!(
-            value < 6usize, "Non-terminal index {} is out of bounds (max {})", value,
-            6usize
+            value < 7usize, "Non-terminal index {} is out of bounds (max {})", value,
+            7usize
         );
         unsafe { ::std::mem::transmute(value as usize) }
     }
@@ -203,7 +217,8 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::Expr => "Expr",
             NonTerminals::__LiteralByte0Plus4 => "32u8+",
             NonTerminals::__LiteralByte0Star5 => "32u8*",
-            NonTerminals::_DigitPlus6 => "Digit+",
+            NonTerminals::_DigitPlusInner6 => "Digit+",
+            NonTerminals::_DigitPlus7 => "Digit+",
             NonTerminals::Augmented => "Augmented",
         }
     }
@@ -217,8 +232,11 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::__LiteralByte0Star5 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_DigitPlus6 => {
+            NonTerminals::_DigitPlusInner6 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
+            }
+            NonTerminals::_DigitPlus7 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Plus)
             }
             NonTerminals::Augmented => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Augmented)
@@ -635,7 +653,7 @@ impl Data {
     }
     ///Digit+ -> [b'0'-b'9']
     #[inline]
-    fn reduce__DigitPlus6_0(
+    fn reduce__DigitPlusInner6_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<std::ops::Range<usize>>,
         __push_data: bool,
@@ -673,7 +691,7 @@ impl Data {
     }
     ///Digit+ -> Digit+ [b'0'-b'9']
     #[inline]
-    fn reduce__DigitPlus6_1(
+    fn reduce__DigitPlusInner6_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<std::ops::Range<usize>>,
         __push_data: bool,
@@ -713,6 +731,38 @@ impl Data {
             Ap.push(A);
             Ap
         };
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///Digit+ -> Digit+
+    #[inline]
+    fn reduce__DigitPlus7_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<std::ops::Range<usize>>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<u8>,
+        data: &mut (),
+        __rustylr_location0: &mut std::ops::Range<usize>,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant2(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = __token0;
         if __push_data {
             __data_stack.push(Self::__variant2(__res));
         } else {
@@ -835,7 +885,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             12usize => {
-                Self::reduce__DigitPlus6_0(
+                Self::reduce__DigitPlusInner6_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -845,7 +895,17 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             13usize => {
-                Self::reduce__DigitPlus6_1(
+                Self::reduce__DigitPlusInner6_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            14usize => {
+                Self::reduce__DigitPlus7_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -890,43 +950,42 @@ impl ::rusty_lr::parser::Parser for Parser {
     type Tables = Tables;
     const ERROR_USED: bool = false;
     const HAS_CHAINS: bool = false;
-    const HAS_FOLDS: bool = true;
-    const HAS_EMPTY_LOOP_FOLDS: bool = true;
+    const HAS_TERMINAL_FOLDS: bool = true;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES
             .get_or_init(|| {
                 static RULE_NAMES: &[u32] = &[
-                    0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5,
+                    0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6,
                 ];
                 static RULE_LENGTHS: &[u32] = &[
-                    3, 1, 5, 3, 3, 3, 3, 3, 1, 2, 1, 0, 1, 2, 3,
+                    3, 1, 5, 3, 3, 3, 3, 3, 1, 2, 1, 0, 1, 2, 1, 3,
                 ];
                 static SHIFT_TERM_DATA: &[u32] = &[
-                    2147516427, 196608, 131075, 786436, 851973, 458758, 2148401162,
+                    2147516427, 196608, 131075, 819204, 884741, 458758, 2148433930,
                     196608, 196608, 262145, 589829, 2148139015, 196608, 327682, 131075,
                     393220, 524293, 458758, 196608, 196608, 131075, 458758, 196608,
-                    196608, 131075, 458758, 196608, 196608, 2148204551, 196608, 131075,
+                    196608, 131075, 458758, 196608, 2148204551, 196608, 196608, 131075,
                     458758, 196608, 131075, 458758,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
                     0, 1, 2, 2, 7, 8, 8, 9, 12, 13, 18, 19, 19, 20, 22, 23, 23, 24, 26,
-                    27, 27, 27, 29, 29, 29, 30, 32, 33, 35, 35,
+                    27, 27, 27, 28, 28, 29, 29, 30, 32, 33, 35, 35,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
                     2147549184, 2147581953, 2147680258, 2147713027, 2147549184,
-                    2147647489, 2147680258, 2147713027, 2148171780, 2147549184,
-                    2147778561, 2147680258, 2147713027, 2147680258, 2147844099,
-                    2147549184, 2147909633, 2147680258, 2147713027, 2147549184,
-                    2147975169, 2147680258, 2147713027, 2147549184, 2148040705,
-                    2147680258, 2147713027, 2147549184, 2148106241, 2147680258,
-                    2147713027, 2147680258, 2148237315, 2147549184, 2148302849,
-                    2147680258, 2147713027, 2147549184, 2148368385, 2147680258,
-                    2147713027,
+                    2147647489, 2147680258, 2147713027, 2148171780, 2148237317,
+                    2147549184, 2147778561, 2147680258, 2147713027, 2147680258,
+                    2147844099, 2147549184, 2147909633, 2147680258, 2147713027,
+                    2147549184, 2147975169, 2147680258, 2147713027, 2147549184,
+                    2148040705, 2147680258, 2147713027, 2147549184, 2148106241,
+                    2147680258, 2147713027, 2147680258, 2148270083, 2147549184,
+                    2148335617, 2147680258, 2147713027, 2147549184, 2148401153,
+                    2147680258, 2147713027,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
-                    0, 0, 4, 4, 4, 8, 8, 8, 9, 13, 13, 15, 15, 19, 19, 23, 23, 27, 27,
-                    31, 31, 31, 33, 33, 33, 37, 37, 41, 41, 41,
+                    0, 0, 4, 4, 4, 8, 8, 8, 10, 14, 14, 16, 16, 20, 20, 24, 24, 28, 28,
+                    32, 32, 32, 32, 32, 34, 34, 38, 38, 42, 42, 42,
                 ];
                 static REDUCE_DATA: &[u32] = &[
                     1, 1, 11, 5, 1, 11, 7, 1, 11, 2, 1, 1, 3, 1, 1, 4, 1, 1, 5, 1, 1, 6,
@@ -940,23 +999,25 @@ impl ::rusty_lr::parser::Parser for Parser {
                     5, 1, 11, 7, 1, 11, 2, 1, 4, 4, 1, 4, 5, 1, 4, 1, 1, 11, 5, 1, 11, 7,
                     1, 11, 2, 1, 7, 3, 1, 7, 4, 1, 7, 5, 1, 7, 6, 1, 7, 10, 1, 7, 0, 1,
                     12, 2, 1, 12, 3, 1, 12, 4, 1, 12, 5, 1, 12, 6, 1, 12, 7, 1, 12, 10,
-                    1, 12, 2, 1, 11, 3, 1, 11, 4, 1, 11, 5, 1, 11, 6, 1, 11, 10, 1, 11,
-                    0, 1, 13, 2, 1, 13, 3, 1, 13, 4, 1, 13, 5, 1, 13, 6, 1, 13, 7, 1, 13,
-                    10, 1, 13, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5, 1, 0, 6, 1, 0, 10, 1, 0, 1,
-                    1, 11, 5, 1, 11, 7, 1, 11, 4, 1, 3, 5, 1, 3, 10, 1, 3, 1, 1, 11, 5,
-                    1, 11, 7, 1, 11, 4, 1, 4, 5, 1, 4, 10, 1, 4,
+                    1, 12, 0, 1, 14, 2, 1, 14, 3, 1, 14, 4, 1, 14, 5, 1, 14, 6, 1, 14,
+                    10, 1, 14, 0, 1, 13, 2, 1, 13, 3, 1, 13, 4, 1, 13, 5, 1, 13, 6, 1,
+                    13, 7, 1, 13, 10, 1, 13, 2, 1, 11, 3, 1, 11, 4, 1, 11, 5, 1, 11, 6,
+                    1, 11, 10, 1, 11, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5, 1, 0, 6, 1, 0, 10, 1,
+                    0, 1, 1, 11, 5, 1, 11, 7, 1, 11, 4, 1, 3, 5, 1, 3, 10, 1, 3, 1, 1,
+                    11, 5, 1, 11, 7, 1, 11, 4, 1, 4, 5, 1, 4, 10, 1, 4,
                 ];
                 static REDUCE_OFFSETS: &[u32] = &[
                     0, 0, 9, 27, 27, 36, 54, 78, 78, 87, 87, 105, 123, 132, 141, 150,
-                    168, 177, 186, 195, 213, 237, 255, 279, 297, 306, 315, 324, 333, 333,
+                    168, 177, 186, 195, 213, 237, 258, 282, 300, 318, 327, 336, 345, 354,
+                    354,
                 ];
                 static SHIFT_TERM_FOLDS: &[u32] = &[
                     1, 67108872, 7, 67108872, 8, 50331657, 12, 67108872, 18, 67108872,
-                    19, 67108872, 22, 67108872, 23, 67108872, 26, 67108872, 27, 67108872,
+                    19, 67108872, 22, 67108872, 23, 67108872, 26, 67108872, 28, 67108872,
                     29, 67108872, 32, 67108872,
                 ];
                 let mut shift_term_fold_cursor = 0usize;
-                let num_rules = 15usize;
+                let num_rules = 16usize;
                 let mut rules = Vec::with_capacity(num_rules);
                 for i in 0..num_rules {
                     let lhs = NonTerminals::from_usize(RULE_NAMES[i] as usize);
@@ -966,7 +1027,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 29usize;
+                let num_states = 30usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;

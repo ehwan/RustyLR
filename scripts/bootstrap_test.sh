@@ -111,41 +111,32 @@ check_diff_sample "benchmark/grammars/repetition_stress.rustylr" "repetition_str
 check_diff_sample "benchmark/grammars/token_lang.rustylr" "token_lang"
 
 # Group RUSTFLAGS="" configs together to avoid Cargo cache thrashing
-echo "Setting Layout = sparse, GLR = false (Deterministic)"
-process_and_compare "--layout sparse --glr false" ""
+echo "Setting Layout = sparse (DFS)"
+process_and_compare "--layout sparse" ""
 
-echo "Setting Layout = sparse, GLR = true (DFS)"
-process_and_compare "--layout sparse --glr true" ""
+echo "Setting Layout = dense (DFS)"
+process_and_compare "--layout dense" ""
 
-echo "Setting Layout = dense, GLR = false (Deterministic)"
-process_and_compare "--layout dense --glr false" ""
+echo "Setting Layout = dense (DirectDense) (DFS)"
+process_and_compare "--layout dense --dense-limit 1048576" ""
 
-echo "Setting Layout = dense, GLR = true (DFS)"
-process_and_compare "--layout dense --glr true" ""
-
-echo "Setting Layout = dense (DirectDense), GLR = false (Deterministic)"
-process_and_compare "--layout dense --dense-limit 1048576 --glr false" ""
-
-echo "Setting Layout = dense (DirectDense), GLR = true (DFS)"
-process_and_compare "--layout dense --dense-limit 1048576 --glr true" ""
-
-echo "Setting Layout = auto, GLR = true (DFS)"
-process_and_compare "--layout auto --glr true" ""
+echo "Setting Layout = auto (DFS)"
+process_and_compare "--layout auto" ""
 
 # Group RUSTFLAGS="--cfg rustylr_bootstrap_bfs" configs together
-echo "Setting Layout = sparse, GLR = true (BFS)"
-process_and_compare "--layout sparse --glr true" "--cfg rustylr_bootstrap_bfs"
+echo "Setting Layout = sparse (BFS)"
+process_and_compare "--layout sparse" "--cfg rustylr_bootstrap_bfs"
 
-echo "Setting Layout = dense, GLR = true (BFS)"
-process_and_compare "--layout dense --glr true" "--cfg rustylr_bootstrap_bfs"
+echo "Setting Layout = dense (BFS)"
+process_and_compare "--layout dense" "--cfg rustylr_bootstrap_bfs"
 
-echo "Setting Layout = dense (DirectDense), GLR = true (BFS)"
-process_and_compare "--layout dense --dense-limit 1048576 --glr true" "--cfg rustylr_bootstrap_bfs"
+echo "Setting Layout = dense (DirectDense) (BFS)"
+process_and_compare "--layout dense --dense-limit 1048576" "--cfg rustylr_bootstrap_bfs"
 
-echo "Setting Layout = auto, GLR = true (BFS)"
-process_and_compare "--layout auto --glr true" "--cfg rustylr_bootstrap_bfs"
+echo "Setting Layout = auto (BFS)"
+process_and_compare "--layout auto" "--cfg rustylr_bootstrap_bfs"
 
-echo "Normal configuration (Layout = auto, GLR = false)"
+echo "Normal configuration (Layout = auto, DFS)"
 process_and_compare "" ""
 mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
 

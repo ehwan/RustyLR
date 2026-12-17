@@ -27,7 +27,7 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Generated Contexts
 
 - Downstream code uses `<Start>Context`.
-- For `%glr;` grammars, RustyLR emits `<Start>Context` (alias of `<Start>DfsContext`, `rusty_lr::parser::nondeterministic::DfsContext`), `<Start>DfsContext`, and an optional `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`), all sharing the same tables.
+- For every start symbol, RustyLR emits `<Start>Context` (alias of `<Start>DfsContext`, `rusty_lr::parser::nondeterministic::DfsContext`), `<Start>DfsContext`, and `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`), all sharing the same tables.
 - The default `<Start>DfsContext` advances one active branch with lazy checkpointing (zero buffering/cloning on deterministic spans without checkpoints), `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, BFS-equivalent `ParseError`/`NoAction`/panic-mode semantics, per-`(state, term)` `ShiftReduceOrder` (`ShiftFirst` for greedy quantifiers `*`/`+`/`?`/`$sep(..., *)`/`$sep(..., +)` vs `ReduceFirst` default and lazy quantifiers `*?`/`+?`/`??`/`$sep(..., *?)`/`$sep(..., +?)`), and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
 - `<Start>BfsContext` advances all branches together on each token and provides `accept_all()`, `FeedSuccess::errors`, and multi-branch inspection APIs.
 
@@ -35,16 +35,15 @@ Keep the following design constraints and runtime behaviors consistent across co
 
 - `NoAction` means the CFG cannot consume the lookahead terminal, leaves the stack unchanged, and is the only failure kind that can enter panic-mode recovery.
 - `ReduceAction` means the terminal was grammatically feedable but a reduce action returned `Err`; it is a semantic failure, never a panic-mode recovery trigger.
-- Deterministic `NoAction` leaves the context reusable; deterministic `ReduceAction` moves user data into the error and consumes the context (subsequent `feed()`/`accept()` returns `ParseError::ConsumedContext`).
 - `accept()`/`accept_all()` borrow mutably: `NoAction` can be retried after more input, while success consumes the context.
-- In GLR mode, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
+- In generated DFS and BFS contexts, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
 - In BFS mode (`<Start>BfsContext`), a successful `feed()` may also return pruned sibling branch errors via `FeedSuccess::errors`.
 - Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --analyze <grammar-file> --state 0` to inspect parser states.
 
 ## Traits & Diagnostics Inspection
 
-- Generated contexts implement `Clone` when token types, semantic values, and user data implement `Clone` (also required for GLR branch-local user data).
-- Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch in GLR mode. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
+- Parsing requires `Clone` for tokens, stored semantic values and user data.
+- Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
 
 ## Conflict Diagnostics
 
@@ -65,12 +64,11 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Grammar Validation
 
 - Validate productivity for every start before optimization, including under `%nooptim;`. Preserve unit productions on paths to zero-consuming cycles. Check for cyclic reductions on the same lookahead after precedence resolution, including cells with a single action. Keep optional expansion ahead of GLR cycle validation and recheck trial tables.
-- In GLR grammars, safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
+- Safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
 
 ## Grammar Optimization
 
 - `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and auto-generated pure pattern reduce-state folding via `FoldAction`) for debugging while mandatory GLR correctness normalizations may still run.
-- Deterministic valueless repetitions (`P+`, `P*`, `$sep(..., +/*)`) desugar to left-recursive `PlusLeft` rules for O(1) LR stack depth and `InitEmpty`/`AppendEmptyLoop` folding.
 - GLR may rewrite only generated, action-free, valueless single-terminal repetitions with at most one terminal separator after checking their LR states in both original and trial tables.
 - Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback.
 - Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping.

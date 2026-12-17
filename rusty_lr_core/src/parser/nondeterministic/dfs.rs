@@ -2712,7 +2712,7 @@ impl<
 
     /// Check if `term` can be fed to the current context according to CFG simulation.
     ///
-    /// Note: Like deterministic and BFS GLR `can_feed`, this method performs pure CFG simulation
+    /// Note: Like BFS `can_feed`, this method performs pure CFG simulation
     /// without executing reduce actions or panic-mode recovery. Because unvisited DFS checkpoints
     /// have not replayed earlier buffered tokens yet, they are simulated across buffered tokens
     /// using pure CFG transitions only. A checkpoint that would fail semantically on an

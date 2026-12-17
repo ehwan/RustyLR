@@ -189,7 +189,7 @@ impl<
 
     /// Borrow the user data for the first active path.
     ///
-    /// In GLR mode, each forked branch owns an independently cloned user data value.
+    /// Each forked branch owns an independently cloned user data value.
     pub fn userdata(&self) -> &Data::UserData {
         self.current_branches
             .first()
@@ -199,14 +199,14 @@ impl<
 
     /// Borrow the user data for every active path.
     ///
-    /// In GLR mode, each forked branch owns an independently cloned user data value.
+    /// Each forked branch owns an independently cloned user data value.
     pub fn userdata_all(&self) -> impl Iterator<Item = &Data::UserData> {
         self.current_branches.iter().map(|branch| &branch.userdata)
     }
 
     /// Mutably borrow the user data for the first active path.
     ///
-    /// In GLR mode, each forked branch owns an independently cloned user data value.
+    /// Each forked branch owns an independently cloned user data value.
     pub fn userdata_mut(&mut self) -> &mut Data::UserData {
         self.current_branches
             .first_mut()
@@ -216,7 +216,7 @@ impl<
 
     /// Mutably borrow the user data for every active path.
     ///
-    /// In GLR mode, each forked branch owns an independently cloned user data value.
+    /// Each forked branch owns an independently cloned user data value.
     pub fn userdata_all_mut(&mut self) -> impl Iterator<Item = &mut Data::UserData> {
         self.current_branches
             .iter_mut()

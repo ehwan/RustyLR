@@ -58,27 +58,11 @@ mod clone_trait {
         }
     }
 
-    mod glr_clone_storage {
-        use rusty_lr::lr1;
-
-        #[derive(Clone)]
-        pub struct CloneValue;
-
-        lr1! {
-            %glr;
-            %tokentype char;
-            %start S;
-            S(CloneValue): { CloneValue };
-        }
-    }
-
     #[test]
     fn context_clone_follows_storage_and_userdata_bounds() {
         assert!(!implements_clone!(non_clone_storage::NotClone));
         assert!(!implements_clone!(non_clone_storage::Data));
         assert!(!implements_clone!(non_clone_storage::SContext));
-        let mut non_clone_ctx = non_clone_storage::SContext::with_default_userdata();
-        let _ = non_clone_ctx.accept().unwrap();
 
         assert!(implements_clone!(clone_storage::CloneValue));
         assert!(implements_clone!(clone_storage::Data));
@@ -88,21 +72,20 @@ mod clone_trait {
         let _ = ctx.accept().unwrap();
         let _ = cloned.accept().unwrap();
 
-        assert!(implements_clone!(glr_clone_storage::SContext));
-        assert!(implements_clone!(glr_clone_storage::SBfsContext));
-        assert!(implements_clone!(glr_clone_storage::SDfsContext));
+        assert!(implements_clone!(clone_storage::SContext));
+        assert!(implements_clone!(clone_storage::SBfsContext));
+        assert!(implements_clone!(clone_storage::SDfsContext));
         assert_eq!(
-            std::any::TypeId::of::<glr_clone_storage::SContext>(),
-            std::any::TypeId::of::<glr_clone_storage::SDfsContext>()
+            std::any::TypeId::of::<clone_storage::SContext>(),
+            std::any::TypeId::of::<clone_storage::SDfsContext>()
         );
 
-        let mut dfs: glr_clone_storage::SDfsContext =
-            glr_clone_storage::SContext::with_default_userdata();
+        let mut dfs: clone_storage::SDfsContext = clone_storage::SContext::with_default_userdata();
         let mut dfs_cloned = dfs.clone();
         let _ = dfs.accept().unwrap();
         let _ = dfs_cloned.accept().unwrap();
 
-        let mut bfs = glr_clone_storage::SBfsContext::with_default_userdata();
+        let mut bfs = clone_storage::SBfsContext::with_default_userdata();
         let mut bfs_cloned = bfs.clone();
         let _ = bfs.accept().unwrap();
         let _ = bfs_cloned.accept().unwrap();
@@ -403,7 +386,7 @@ mod reduce_action_errors_and_lifecycle {
         // NoAction on accept leaves context reusable; success consumes it.
         let mut reuse = NumberContext::with_default_userdata();
         let too_early = reuse.accept().unwrap_err();
-        assert_eq!(too_early.reduce_action_error(), None);
+        assert_eq!(too_early.branch_errors[0].reduce_action_error(), None);
         assert!(!too_early.is_consumed_context());
         reuse.feed('7').unwrap();
         assert_eq!(reuse.accept().unwrap(), (7, ()));
@@ -413,14 +396,17 @@ mod reduce_action_errors_and_lifecycle {
         let mut ctx = err_userdata::SContext::new(vec!["seed"]);
         ctx.feed('x').unwrap();
         let err = ctx.feed('y').unwrap_err();
-        assert_eq!(err.reduce_action_error().unwrap(), &"bad a");
-        assert_eq!(err.userdata(), Some(&vec!["seed", "reduced a"]));
+        assert_eq!(
+            err.branch_errors[0].reduce_action_error().unwrap(),
+            &"bad a"
+        );
+        assert_eq!(err.branch_errors[0].userdata(), &vec!["seed", "reduced a"]);
         assert!(ctx.userdata_all().next().is_none());
         assert!(!ctx.can_feed(&'y'));
         assert!(!ctx.can_accept());
 
         let consumed = ctx.feed('y').unwrap_err();
         assert!(consumed.is_consumed_context());
-        assert!(consumed.userdata().is_none());
+        assert!(consumed.branch_errors.is_empty());
     }
 }

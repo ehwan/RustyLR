@@ -225,7 +225,7 @@ impl Pattern {
             }
             PatternInternal::Plus(pattern, lazy) => {
                 let base_rule = pattern.to_token(grammar, pattern_cache, root_location)?;
-                let order = grammar.glr.then_some(if *lazy {
+                let order = Some(if *lazy {
                     ShiftReduceOrder::ReduceFirst
                 } else {
                     ShiftReduceOrder::ShiftFirst
@@ -233,130 +233,57 @@ impl Pattern {
                 let suffix = if *lazy { "PlusLazy" } else { "Plus" };
 
                 if let Some(base_typename) = &base_rule.ruletype {
-                    if grammar.glr {
-                        // In GLR mode, wrap the left-recursive core in a dedicated exit non-terminal
-                        // so shift/reduce boundaries stay consistent (Shift = greedy, Reduce = lazy)
-                        // even across multi-token suffixes and consecutive quantifiers.
-                        let inner_rule = Pattern {
-                            internal: PatternInternal::PlusInner(pattern.clone()),
-                            pretty_name: format!("{}+", pattern.pretty_name),
-                        }
-                        .to_token(grammar, pattern_cache, root_location)?;
-
-                        let newrule_idx = grammar.nonterminals.len();
-                        let newrule_name = Located::new(
-                            format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
-                            root_location,
-                        );
-                        let exit_line = Rule {
-                            tokens: vec![MappedSymbol {
-                                symbol: inner_rule.symbol,
-                                mapto: Some(Located::new(
-                                    "__token0".to_string(),
-                                    Location::CallSite,
-                                )),
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            }],
-                            reduce_action: Some(ReduceAction::Identity(0)),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: order,
-                            is_used: true,
-                        };
-                        let nonterm_info = NonTerminalInfo {
-                            ruletype_boxed: false,
-                            name: newrule_name.clone(),
-                            pretty_name: self.pretty_name.clone(),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            rules: vec![exit_line],
-                            root_location: Some(root_location),
-                            protected: false,
-                            nonterm_type: Some(NonTerminalType::Plus),
-                        };
-                        grammar.nonterminals.push(nonterm_info);
-                        grammar
-                            .nonterminals_index
-                            .insert(newrule_name.value().clone(), newrule_idx);
-
-                        Ok(PatternToToken {
-                            name: newrule_name,
-                            symbol: Symbol::NonTerminal(newrule_idx),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            mapto: base_rule.mapto.clone(),
-                        })
-                    } else {
-                        // Deterministic mode: keep direct left-recursive desugaring without an extra wrapper.
-                        let newrule_idx = grammar.nonterminals.len();
-                        let newrule_name_str =
-                            format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx);
-                        let newrule_name = Located::new(newrule_name_str, root_location);
-
-                        let line1 = Rule {
-                            tokens: vec![MappedSymbol {
-                                symbol: base_rule.symbol,
-                                mapto: Some(Located::new("A".to_string(), Location::CallSite)),
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            }],
-                            reduce_action: Some(ReduceAction::VecInit(0)),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: None,
-                            is_used: true,
-                        };
-                        let line2 = Rule {
-                            tokens: vec![
-                                MappedSymbol {
-                                    symbol: Symbol::NonTerminal(newrule_idx),
-                                    mapto: Some(Located::new("Ap".to_string(), Location::CallSite)),
-                                    location: Location::CallSite,
-                                    reduce_action_chains: Vec::new(),
-                                },
-                                MappedSymbol {
-                                    symbol: base_rule.symbol,
-                                    mapto: Some(Located::new("A".to_string(), Location::CallSite)),
-                                    location: Location::CallSite,
-                                    reduce_action_chains: Vec::new(),
-                                },
-                            ],
-                            reduce_action: Some(ReduceAction::VecPush {
-                                vec_idx: 0,
-                                elem_idx: 1,
-                            }),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: None,
-                            is_used: true,
-                        };
-
-                        let nonterm_info = NonTerminalInfo {
-                            ruletype_boxed: false,
-                            name: newrule_name.clone(),
-                            pretty_name: self.pretty_name.clone(),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            rules: vec![line1, line2],
-                            root_location: Some(root_location),
-                            protected: false,
-                            nonterm_type: Some(NonTerminalType::PlusLeft),
-                        };
-                        grammar.nonterminals.push(nonterm_info);
-                        grammar
-                            .nonterminals_index
-                            .insert(newrule_name.value().clone(), newrule_idx);
-
-                        Ok(PatternToToken {
-                            name: newrule_name,
-                            symbol: Symbol::NonTerminal(newrule_idx),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            mapto: base_rule.mapto.clone(),
-                        })
+                    // Wrap the left-recursive core in a dedicated exit non-terminal
+                    // so shift/reduce boundaries stay consistent (Shift = greedy, Reduce = lazy)
+                    // even across multi-token suffixes and consecutive quantifiers.
+                    let inner_rule = Pattern {
+                        internal: PatternInternal::PlusInner(pattern.clone()),
+                        pretty_name: format!("{}+", pattern.pretty_name),
                     }
-                } else if grammar.glr {
-                    // GLR mode, valueless: keep right-recursive desugaring so line1 (`A+ -> A`)
+                    .to_token(grammar, pattern_cache, root_location)?;
+
+                    let newrule_idx = grammar.nonterminals.len();
+                    let newrule_name = Located::new(
+                        format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
+                        root_location,
+                    );
+                    let exit_line = Rule {
+                        tokens: vec![MappedSymbol {
+                            symbol: inner_rule.symbol,
+                            mapto: Some(Located::new("__token0".to_string(), Location::CallSite)),
+                            location: Location::CallSite,
+                            reduce_action_chains: Vec::new(),
+                        }],
+                        reduce_action: Some(ReduceAction::Identity(0)),
+                        separator_location: Location::CallSite,
+                        prec: None,
+                        dprec: None,
+                        shift_reduce_order: order,
+                        is_used: true,
+                    };
+                    let nonterm_info = NonTerminalInfo {
+                        ruletype_boxed: false,
+                        name: newrule_name.clone(),
+                        pretty_name: self.pretty_name.clone(),
+                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        rules: vec![exit_line],
+                        root_location: Some(root_location),
+                        protected: false,
+                        nonterm_type: Some(NonTerminalType::Plus),
+                    };
+                    grammar.nonterminals.push(nonterm_info);
+                    grammar
+                        .nonterminals_index
+                        .insert(newrule_name.value().clone(), newrule_idx);
+
+                    Ok(PatternToToken {
+                        name: newrule_name,
+                        symbol: Symbol::NonTerminal(newrule_idx),
+                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        mapto: base_rule.mapto.clone(),
+                    })
+                } else {
+                    // Keep right-recursive desugaring so line1 (`A+ -> A`)
                     // is directly the exit production carrying `shift_reduce_order`.
                     // A+ -> A Ap
                     //     | A
@@ -423,79 +350,11 @@ impl Pattern {
                         ruletype: None,
                         mapto: base_rule.mapto.clone(),
                     })
-                } else {
-                    // Deterministic mode, valueless: use left-recursion for O(1) LR stack depth
-                    // and `AppendEmptyLoop` folding.
-                    // A+ -> A
-                    //     | A+ A
-                    let newrule_idx = grammar.nonterminals.len();
-                    let newrule_name_str =
-                        format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx);
-                    let newrule_name = Located::new(newrule_name_str, root_location);
-
-                    let line1 = Rule {
-                        tokens: vec![MappedSymbol {
-                            symbol: base_rule.symbol,
-                            mapto: None,
-                            location: Location::CallSite,
-                            reduce_action_chains: Vec::new(),
-                        }],
-                        reduce_action: None,
-                        separator_location: Location::CallSite,
-                        prec: None,
-                        dprec: None,
-                        shift_reduce_order: None,
-                        is_used: true,
-                    };
-                    let line2 = Rule {
-                        tokens: vec![
-                            MappedSymbol {
-                                symbol: Symbol::NonTerminal(newrule_idx),
-                                mapto: None,
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            },
-                            MappedSymbol {
-                                symbol: base_rule.symbol,
-                                mapto: None,
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            },
-                        ],
-                        reduce_action: None,
-                        separator_location: Location::CallSite,
-                        prec: None,
-                        dprec: None,
-                        shift_reduce_order: None,
-                        is_used: true,
-                    };
-
-                    let nonterm_info = NonTerminalInfo {
-                        ruletype_boxed: false,
-                        name: newrule_name.clone(),
-                        pretty_name: self.pretty_name.clone(),
-                        ruletype: None,
-                        rules: vec![line1, line2],
-                        root_location: Some(root_location),
-                        protected: false,
-                        nonterm_type: Some(NonTerminalType::PlusLeft),
-                    };
-                    grammar.nonterminals.push(nonterm_info);
-                    grammar
-                        .nonterminals_index
-                        .insert(newrule_name.value().clone(), newrule_idx);
-
-                    Ok(PatternToToken {
-                        name: newrule_name,
-                        symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: None,
-                        mapto: base_rule.mapto.clone(),
-                    })
                 }
             }
             PatternInternal::Star(pattern, lazy) => {
                 let base_rule = pattern.to_token(grammar, pattern_cache, root_location)?;
-                let order = grammar.glr.then_some(if *lazy {
+                let order = Some(if *lazy {
                     ShiftReduceOrder::ReduceFirst
                 } else {
                     ShiftReduceOrder::ShiftFirst
@@ -503,16 +362,9 @@ impl Pattern {
                 let suffix = if *lazy { "StarLazy" } else { "Star" };
 
                 let plus_rule = if base_rule.ruletype.is_some() {
-                    if grammar.glr {
-                        Pattern {
-                            internal: PatternInternal::PlusInner(pattern.clone()),
-                            pretty_name: format!("{}+", pattern.pretty_name),
-                        }
-                    } else {
-                        Pattern {
-                            internal: PatternInternal::Plus(pattern.clone(), false),
-                            pretty_name: format!("{}+", pattern.pretty_name),
-                        }
+                    Pattern {
+                        internal: PatternInternal::PlusInner(pattern.clone()),
+                        pretty_name: format!("{}+", pattern.pretty_name),
                     }
                 } else {
                     // For valueless right-recursive repetitions, propagate `lazy` so subsequent
@@ -635,7 +487,7 @@ impl Pattern {
             }
             PatternInternal::Question(pattern, lazy) => {
                 let base_rule = pattern.to_token(grammar, pattern_cache, root_location)?;
-                let order = grammar.glr.then_some(if *lazy {
+                let order = Some(if *lazy {
                     ShiftReduceOrder::ReduceFirst
                 } else {
                     ShiftReduceOrder::ShiftFirst
@@ -1152,7 +1004,7 @@ impl Pattern {
 
             PatternInternal::Sep(base, del, true, lazy) => {
                 let base_rule = base.to_token(grammar, pattern_cache, root_location)?;
-                let order = grammar.glr.then_some(if *lazy {
+                let order = Some(if *lazy {
                     ShiftReduceOrder::ReduceFirst
                 } else {
                     ShiftReduceOrder::ShiftFirst
@@ -1160,145 +1012,54 @@ impl Pattern {
                 let suffix = if *lazy { "SepPlusLazy" } else { "SepPlus" };
 
                 if let Some(base_typename) = &base_rule.ruletype {
-                    if grammar.glr {
-                        let inner_rule = Pattern {
-                            internal: PatternInternal::SepPlusInner(base.clone(), del.clone()),
-                            pretty_name: format!(
-                                "$sep({}, {}, +)",
-                                base.pretty_name, del.pretty_name
-                            ),
-                        }
-                        .to_token(grammar, pattern_cache, root_location)?;
-
-                        let newrule_idx = grammar.nonterminals.len();
-                        let newrule_name = Located::new(
-                            format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
-                            root_location,
-                        );
-                        let exit_line = Rule {
-                            tokens: vec![MappedSymbol {
-                                symbol: inner_rule.symbol,
-                                mapto: Some(Located::new(
-                                    "__token0".to_string(),
-                                    Location::CallSite,
-                                )),
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            }],
-                            reduce_action: Some(ReduceAction::Identity(0)),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: order,
-                            is_used: true,
-                        };
-                        let nonterm_info = NonTerminalInfo {
-                            ruletype_boxed: false,
-                            name: newrule_name.clone(),
-                            pretty_name: self.pretty_name.clone(),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            rules: vec![exit_line],
-                            root_location: Some(root_location),
-                            protected: false,
-                            nonterm_type: Some(NonTerminalType::Plus),
-                        };
-                        grammar.nonterminals.push(nonterm_info);
-                        grammar
-                            .nonterminals_index
-                            .insert(newrule_name.value().clone(), newrule_idx);
-
-                        Ok(PatternToToken {
-                            name: newrule_name,
-                            symbol: Symbol::NonTerminal(newrule_idx),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            mapto: base_rule.mapto.clone(),
-                        })
-                    } else {
-                        let del = del.to_token(grammar, pattern_cache, root_location)?;
-                        let newrule_idx = grammar.nonterminals.len();
-                        let newrule_name = Located::new(
-                            format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
-                            root_location,
-                        );
-                        let rule1 = Rule {
-                            tokens: vec![MappedSymbol {
-                                symbol: base_rule.symbol,
-                                mapto: Some(Located::new(
-                                    "__token0".to_string(),
-                                    Location::CallSite,
-                                )),
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            }],
-                            reduce_action: Some(ReduceAction::VecInit(0)),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: None,
-                            is_used: true,
-                        };
-                        let rule2 = Rule {
-                            tokens: vec![
-                                MappedSymbol {
-                                    symbol: Symbol::NonTerminal(newrule_idx),
-                                    mapto: Some(Located::new(
-                                        "__token0".to_string(),
-                                        Location::CallSite,
-                                    )),
-                                    location: Location::CallSite,
-                                    reduce_action_chains: Vec::new(),
-                                },
-                                MappedSymbol {
-                                    symbol: del.symbol,
-                                    mapto: None,
-                                    location: Location::CallSite,
-                                    reduce_action_chains: Vec::new(),
-                                },
-                                MappedSymbol {
-                                    symbol: base_rule.symbol,
-                                    mapto: Some(Located::new(
-                                        "__token1".to_string(),
-                                        Location::CallSite,
-                                    )),
-                                    location: Location::CallSite,
-                                    reduce_action_chains: Vec::new(),
-                                },
-                            ],
-                            reduce_action: Some(ReduceAction::VecPush {
-                                vec_idx: 0,
-                                elem_idx: 2,
-                            }),
-                            separator_location: Location::CallSite,
-                            prec: None,
-                            dprec: None,
-                            shift_reduce_order: None,
-                            is_used: true,
-                        };
-
-                        let nonterm_info = NonTerminalInfo {
-                            ruletype_boxed: false,
-                            name: newrule_name.clone(),
-                            pretty_name: self.pretty_name.clone(),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            rules: vec![rule1, rule2],
-                            root_location: Some(root_location),
-                            protected: false,
-                            nonterm_type: Some(NonTerminalType::PlusLeft),
-                        };
-                        grammar.nonterminals.push(nonterm_info);
-                        grammar
-                            .nonterminals_index
-                            .insert(newrule_name.value().clone(), newrule_idx);
-
-                        Ok(PatternToToken {
-                            name: newrule_name,
-                            symbol: Symbol::NonTerminal(newrule_idx),
-                            ruletype: Some(quote! { Vec<#base_typename> }),
-                            mapto: base_rule.mapto.clone(),
-                        })
+                    let inner_rule = Pattern {
+                        internal: PatternInternal::SepPlusInner(base.clone(), del.clone()),
+                        pretty_name: format!("$sep({}, {}, +)", base.pretty_name, del.pretty_name),
                     }
-                } else if grammar.glr {
-                    // GLR mode, valueless: keep right-recursive desugaring so rule1 (`Sep -> A`)
+                    .to_token(grammar, pattern_cache, root_location)?;
+
+                    let newrule_idx = grammar.nonterminals.len();
+                    let newrule_name = Located::new(
+                        format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
+                        root_location,
+                    );
+                    let exit_line = Rule {
+                        tokens: vec![MappedSymbol {
+                            symbol: inner_rule.symbol,
+                            mapto: Some(Located::new("__token0".to_string(), Location::CallSite)),
+                            location: Location::CallSite,
+                            reduce_action_chains: Vec::new(),
+                        }],
+                        reduce_action: Some(ReduceAction::Identity(0)),
+                        separator_location: Location::CallSite,
+                        prec: None,
+                        dprec: None,
+                        shift_reduce_order: order,
+                        is_used: true,
+                    };
+                    let nonterm_info = NonTerminalInfo {
+                        ruletype_boxed: false,
+                        name: newrule_name.clone(),
+                        pretty_name: self.pretty_name.clone(),
+                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        rules: vec![exit_line],
+                        root_location: Some(root_location),
+                        protected: false,
+                        nonterm_type: Some(NonTerminalType::Plus),
+                    };
+                    grammar.nonterminals.push(nonterm_info);
+                    grammar
+                        .nonterminals_index
+                        .insert(newrule_name.value().clone(), newrule_idx);
+
+                    Ok(PatternToToken {
+                        name: newrule_name,
+                        symbol: Symbol::NonTerminal(newrule_idx),
+                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        mapto: base_rule.mapto.clone(),
+                    })
+                } else {
+                    // Keep right-recursive desugaring so rule1 (`Sep -> A`)
                     // is directly the exit production carrying `shift_reduce_order`.
                     let del = del.to_token(grammar, pattern_cache, root_location)?;
                     let newrule_idx = grammar.nonterminals.len();
@@ -1370,87 +1131,12 @@ impl Pattern {
                         ruletype: None,
                         mapto: base_rule.mapto.clone(),
                     })
-                } else {
-                    // Deterministic mode, valueless: use left-recursion for O(1) LR stack depth
-                    // and `AppendEmptyLoop` folding.
-                    // Sep -> A
-                    //      | Sep D A
-                    let del = del.to_token(grammar, pattern_cache, root_location)?;
-                    let newrule_idx = grammar.nonterminals.len();
-                    let newrule_name = Located::new(
-                        format!("_{}{}{}", base_rule.name.value(), suffix, newrule_idx),
-                        root_location,
-                    );
-                    let rule1 = Rule {
-                        tokens: vec![MappedSymbol {
-                            symbol: base_rule.symbol,
-                            mapto: None,
-                            location: Location::CallSite,
-                            reduce_action_chains: Vec::new(),
-                        }],
-                        reduce_action: None,
-                        separator_location: Location::CallSite,
-                        prec: None,
-                        dprec: None,
-                        shift_reduce_order: None,
-                        is_used: true,
-                    };
-                    let rule2 = Rule {
-                        tokens: vec![
-                            MappedSymbol {
-                                symbol: Symbol::NonTerminal(newrule_idx),
-                                mapto: None,
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            },
-                            MappedSymbol {
-                                symbol: del.symbol,
-                                mapto: None,
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            },
-                            MappedSymbol {
-                                symbol: base_rule.symbol,
-                                mapto: None,
-                                location: Location::CallSite,
-                                reduce_action_chains: Vec::new(),
-                            },
-                        ],
-                        reduce_action: None,
-                        separator_location: Location::CallSite,
-                        prec: None,
-                        dprec: None,
-                        shift_reduce_order: None,
-                        is_used: true,
-                    };
-
-                    let nonterm_info = NonTerminalInfo {
-                        ruletype_boxed: false,
-                        name: newrule_name.clone(),
-                        pretty_name: self.pretty_name.clone(),
-                        ruletype: None,
-                        rules: vec![rule1, rule2],
-                        root_location: Some(root_location),
-                        protected: false,
-                        nonterm_type: Some(NonTerminalType::PlusLeft),
-                    };
-                    grammar.nonterminals.push(nonterm_info);
-                    grammar
-                        .nonterminals_index
-                        .insert(newrule_name.value().clone(), newrule_idx);
-
-                    Ok(PatternToToken {
-                        name: newrule_name,
-                        symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: None,
-                        mapto: base_rule.mapto.clone(),
-                    })
                 }
             }
 
             PatternInternal::Sep(base, del, false, lazy) => {
                 let base_rule = base.to_token(grammar, pattern_cache, root_location)?;
-                let order = grammar.glr.then_some(if *lazy {
+                let order = Some(if *lazy {
                     ShiftReduceOrder::ReduceFirst
                 } else {
                     ShiftReduceOrder::ShiftFirst
@@ -1458,22 +1144,9 @@ impl Pattern {
                 let suffix = if *lazy { "SepStarLazy" } else { "SepStar" };
 
                 let plus_rule = if base_rule.ruletype.is_some() {
-                    if grammar.glr {
-                        Pattern {
-                            internal: PatternInternal::SepPlusInner(base.clone(), del.clone()),
-                            pretty_name: format!(
-                                "$sep({}, {}, +)",
-                                base.pretty_name, del.pretty_name
-                            ),
-                        }
-                    } else {
-                        Pattern {
-                            internal: PatternInternal::Sep(base.clone(), del.clone(), true, false),
-                            pretty_name: format!(
-                                "$sep({}, {}, +)",
-                                base.pretty_name, del.pretty_name
-                            ),
-                        }
+                    Pattern {
+                        internal: PatternInternal::SepPlusInner(base.clone(), del.clone()),
+                        pretty_name: format!("$sep({}, {}, +)", base.pretty_name, del.pretty_name),
                     }
                 } else {
                     Pattern {

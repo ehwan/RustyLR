@@ -1,4 +1,4 @@
-/// Shared token and AST definitions for benchmark grammars so deterministic and GLR parsers
+/// Shared token and AST definitions for benchmark grammars so DFS and BFS parsers
 /// consume the exact same token streams without conversion overhead.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -55,7 +55,7 @@ impl Grammar {
             .flat_map(|s| s.reduce_map.iter().map(|(_, rules)| rules.len()))
             .max()
             .unwrap_or(1);
-        let rule_container_type = if self.glr && max_reduce_rules > 1 {
+        let rule_container_type = if max_reduce_rules > 1 {
             quote! { #module_prefix::parser::table::ArrayVec<#rule_index_type, #max_reduce_rules> }
         } else {
             rule_index_type.clone()
@@ -66,11 +66,10 @@ impl Grammar {
             let ctx_name = format_ident!("{}Context", start_rule_name.value());
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
-            if self.glr {
-                let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
-                let bfs_ctx_name = format_ident!("{}BfsContext", start_rule_name.value());
-                let ctx_doc = format!("Alias of [`{}`].", dfs_ctx_name);
-                context_structs.extend(quote! {
+            let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
+            let bfs_ctx_name = format_ident!("{}BfsContext", start_rule_name.value());
+            let ctx_doc = format!("Alias of [`{}`].", dfs_ctx_name);
+            context_structs.extend(quote! {
                     #[doc = #ctx_doc]
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #ctx_name = #dfs_ctx_name;
@@ -79,12 +78,6 @@ impl Grammar {
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #bfs_ctx_name = #module_prefix::parser::nondeterministic::BfsContext<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
                 });
-            } else {
-                context_structs.extend(quote! {
-                    #[allow(non_camel_case_types, dead_code)]
-                    pub type #ctx_name = #module_prefix::parser::deterministic::Context<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename>;
-                });
-            }
         }
         stream.extend(context_structs);
 
@@ -100,8 +93,7 @@ impl Grammar {
             }
         };
 
-        if self.glr {
-            stream.extend(quote! {
+        stream.extend(quote! {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
                 #[allow(non_camel_case_types,dead_code)]
@@ -109,16 +101,6 @@ impl Grammar {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #parse_error_typename = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
             });
-        } else {
-            stream.extend(quote! {
-                #[allow(non_camel_case_types,dead_code)]
-                pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
-                #[allow(non_camel_case_types,dead_code)]
-                pub type #tables_typename = #tables_type_expr;
-                #[allow(non_camel_case_types,dead_code)]
-                pub type #parse_error_typename = #module_prefix::parser::deterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
-            });
-        }
     }
 
     fn emit_termclass_enum(&self, stream: &mut TokenStream) {
@@ -590,7 +572,7 @@ impl Grammar {
             .flat_map(|s| s.reduce_map.iter().map(|(_, rules)| rules.len()))
             .max()
             .unwrap_or(1);
-        let rule_container_type = if self.glr && max_reduce_rules > 1 {
+        let rule_container_type = if max_reduce_rules > 1 {
             quote! { #module_prefix::parser::table::ArrayVec<#rule_index_typename, #max_reduce_rules> }
         } else {
             rule_index_typename.clone()
@@ -620,7 +602,6 @@ impl Grammar {
         let mut shift_term_folds = Vec::new();
         let mut shift_nonterm_data = Vec::new();
         let mut shift_nonterm_offsets = Vec::new();
-        let mut shift_nonterm_folds = Vec::new();
         let mut reduce_data = Vec::new();
         let mut reduce_offsets = Vec::new();
         let mut chain_state_meta = Vec::new();
@@ -675,10 +656,10 @@ impl Grammar {
                     "State index {} exceeds 16-bit limit (65536)",
                     state_idx
                 );
-                if next_state.fold != rusty_lr_core::parser::table::FoldAction::None {
-                    shift_nonterm_folds.push(shift_nonterm_data.len() as u32);
-                    shift_nonterm_folds.push(next_state.fold.to_packed());
-                }
+                debug_assert_eq!(
+                    next_state.fold,
+                    rusty_lr_core::parser::table::FoldAction::None
+                );
                 let val = (nonterm_idx as u32) | ((state_idx as u32) << 15) | ((push as u32) << 31);
                 shift_nonterm_data.push(val);
             }
@@ -822,7 +803,6 @@ impl Grammar {
         };
 
         let has_term_folds = !shift_term_folds.is_empty();
-        let has_nonterm_folds = !shift_nonterm_folds.is_empty();
         let shift_term_folds_decl = if has_term_folds {
             let lits = shift_term_folds
                 .into_iter()
@@ -830,17 +810,6 @@ impl Grammar {
             quote! {
                 static SHIFT_TERM_FOLDS: &[u32] = &[ #(#lits),* ];
                 let mut shift_term_fold_cursor = 0usize;
-            }
-        } else {
-            TokenStream::new()
-        };
-        let shift_nonterm_folds_decl = if has_nonterm_folds {
-            let lits = shift_nonterm_folds
-                .into_iter()
-                .map(proc_macro2::Literal::u32_unsuffixed);
-            quote! {
-                static SHIFT_NONTERM_FOLDS: &[u32] = &[ #(#lits),* ];
-                let mut shift_nonterm_fold_cursor = 0usize;
             }
         } else {
             TokenStream::new()
@@ -866,58 +835,12 @@ impl Grammar {
                 shift_goto_map_term.push((term_class, #module_prefix::parser::table::IntermediateShift::new(state, push)));
             }
         };
-        let decode_nonterm_target = if has_nonterm_folds {
+        let assert_fold_cursors = has_term_folds.then(|| {
             quote! {
-                let fold = if shift_nonterm_fold_cursor < SHIFT_NONTERM_FOLDS.len()
-                    && SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor] as usize == idx
-                {
-                    let packed = SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor + 1];
-                    shift_nonterm_fold_cursor += 2;
-                    #module_prefix::parser::table::FoldAction::from_packed(packed)
-                } else {
-                    #module_prefix::parser::table::FoldAction::None
-                };
-                shift_goto_map_nonterm.push((
-                    nonterm,
-                    #module_prefix::parser::table::IntermediateShift::with_fold(state, push, fold),
-                ));
+                debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
             }
-        } else {
-            quote! {
-                shift_goto_map_nonterm.push((nonterm, #module_prefix::parser::table::IntermediateShift::new(state, push)));
-            }
-        };
-        let assert_fold_cursors = {
-            let mut ts = TokenStream::new();
-            if has_term_folds {
-                ts.extend(quote! {
-                    debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
-                });
-            }
-            if has_nonterm_folds {
-                ts.extend(quote! {
-                    debug_assert_eq!(shift_nonterm_fold_cursor, SHIFT_NONTERM_FOLDS.len());
-                });
-            }
-            ts
-        };
-        let has_chains = self.states.iter().any(|s| s.chain.is_some());
-        let has_folds = has_term_folds || has_nonterm_folds;
-        let has_empty_loop_folds = self.states.iter().any(|s| {
-            s.shift_goto_map_term
-                .iter()
-                .map(|(_, t)| t.fold)
-                .chain(s.shift_goto_map_nonterm.iter().map(|(_, t)| t.fold))
-                .any(|f| {
-                    matches!(
-                        f,
-                        rusty_lr_core::parser::table::FoldAction::AppendEmptyLoop { .. }
-                    )
-                })
         });
-        // Older runtimes must reject GLR tables whose shifts require fold handling.
-        let glr_folds =
-            (self.glr && has_folds).then(|| quote! {const HAS_GLR_EMPTY_FOLDS: bool = true;});
+        let has_chains = self.states.iter().any(|s| s.chain.is_some());
         // range-compressed Vec based terminal-class_id map
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
@@ -941,9 +864,7 @@ impl Grammar {
 
                 const ERROR_USED:bool = #error_used;
                 const HAS_CHAINS:bool = #has_chains;
-                const HAS_FOLDS:bool = #has_folds;
-                const HAS_EMPTY_LOOP_FOLDS:bool = #has_empty_loop_folds;
-                #glr_folds
+                const HAS_TERMINAL_FOLDS:bool = #has_term_folds;
 
 
                 // get_tables returns the decoded flat runtime parser tables.
@@ -970,7 +891,6 @@ impl Grammar {
                         static REDUCE_DATA: &[u32] = &[ #(#reduce_data),* ];
                         static REDUCE_OFFSETS: &[u32] = &[ #(#reduce_offsets),* ];
                         #shift_term_folds_decl
-                        #shift_nonterm_folds_decl
 
                         let num_rules = #num_rules;
                         let mut rules = Vec::with_capacity(num_rules);
@@ -1007,7 +927,7 @@ impl Grammar {
                                 let nonterm = #nonterminals_enum_name::from_usize((val & 0x7fff) as usize);
                                 let state = ((val >> 15) & 0xffff) as usize;
                                 let push = (val >> 31) != 0;
-                                #decode_nonterm_target
+                                shift_goto_map_nonterm.push((nonterm, #module_prefix::parser::table::IntermediateShift::new(state, push)));
                             }
 
                             // Decode the reduce action map (variable-length encoding)
@@ -1467,8 +1387,7 @@ impl Grammar {
                         Some(ReduceAction::VecPush {
                             vec_idx: 0,
                             elem_idx,
-                        }) if self.glr
-                            && self.optimize
+                        }) if self.optimize
                             && !nonterm.ruletype_boxed
                             && nonterm.nonterm_type
                                 == Some(
@@ -1968,12 +1887,7 @@ impl Grammar {
         let mut fold_init_rules = std::collections::BTreeSet::new();
         let mut fold_append_rules = std::collections::BTreeSet::new();
         for state in &self.states {
-            for target in state
-                .shift_goto_map_term
-                .iter()
-                .map(|(_, t)| t)
-                .chain(state.shift_goto_map_nonterm.iter().map(|(_, t)| t))
-            {
+            for target in state.shift_goto_map_term.iter().map(|(_, t)| t) {
                 match target.fold {
                     rusty_lr_core::parser::table::FoldAction::Init { rule } => {
                         fold_init_rules.insert(rule as usize);

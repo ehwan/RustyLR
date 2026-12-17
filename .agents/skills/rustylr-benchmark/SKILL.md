@@ -2,7 +2,7 @@
 name: rustylr-benchmark
 description: >-
   Run, save, compare, and extend RustyLR's multi-grammar parser benchmark suite
-  (`rusty_lr_bench`) across Deterministic (`Context`), GLR DFS (`DfsContext`),
+  (`rusty_lr_bench`) across GLR DFS (`DfsContext`)
   and GLR BFS (`BfsContext`) modes. Use this skill when the user asks to
   benchmark parser performance, measure throughput/table-size/stack-depth
   impacts, or compare two branches, PRs, or commits before and after an
@@ -27,7 +27,7 @@ cargo run --release -p rusty_lr_bench -- --quick
 cargo run --release -p rusty_lr_bench
 
 # Targeted subset
-cargo run --release -p rusty_lr_bench -- --mode det --filter json
+cargo run --release -p rusty_lr_bench -- --mode dfs --filter json
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 ```
 
@@ -41,14 +41,14 @@ Use [compare_refs.sh](./scripts/compare_refs.sh) to benchmark `<base-ref>` again
 # Compare main against a feature branch (quick pass)
 ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/linear-shift-chain --quick
 
-# Full comparison restricted to deterministic mode
-./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/pattern-reduce-folding --mode det
+# Full comparison restricted to DFS
+./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/pattern-reduce-folding --mode dfs
 
 # Compare main against uncommitted local changes in the current worktree
 ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main WORKTREE --quick
 ```
 
-`compare_refs.sh` automatically overlays `benchmark/` into the temporary exported tree if a target ref predates `benchmark/`, so historical commits and unmerged branches can be compared without rebasing or mutating `.git/`. Temporary directories are always removed on exit.
+Each ref must include its own benchmark suite to match its generator and runtime APIs. Temporary directories are always removed on exit.
 
 ### 3. Manual Baseline Save & Compare
 
@@ -64,7 +64,7 @@ cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_base.tsv
 
 When adding a new grammar or input:
 
-1. Add the `.rustylr` grammar under `benchmark/grammars/` and compile both `det` and `glr` modules (or GLR-only for ambiguous grammars) in `benchmark/build.rs`.
+1. Add the grammar under `benchmark/grammars/` and register it once in `benchmark/build.rs` and `benchmark/src/parsers.rs`. Both contexts share its tables.
 2. Add deterministic input builders in `benchmark/src/inputs.rs` and wire verification + timing in `benchmark/src/harness.rs`.
 3. Keep all inputs verified in the un-timed pass before the timed loop so timing stays zero-instrumentation and semantic regressions are caught immediately.
 4. Keep `cargo test -p rusty_lr_bench` fast (under ~2 seconds) so `./scripts/bootstrap_test.sh` stays quick.

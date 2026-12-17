@@ -1,5 +1,4 @@
 %%
-%glr;
 %tokentype char;
 %start S;
 S: '1' A 'b' 'x' | '1' B 'b' 'y' | '2' A 'c' | '2' B 'c' | '1' 'p' 'q' 'z';

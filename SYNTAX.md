@@ -28,7 +28,7 @@ This document provides a comprehensive guide to the grammar definition syntax us
   - [Memory Optimization with `box`](#memory-optimization-with-box)
   - [Custom Token Ranges](#custom-token-ranges)
 
-  - [GLR Parser Generation (`%glr`)](#glr-parser-generation)
+  - [GLR Parser Generation](#glr-parser-generation)
   - [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls)
   - [Rule Priority (`%dprec`)](#rule-priority)
   - [LALR(1) Parser Generation (`%lalr`)](#lalr-parser-generation)
@@ -186,9 +186,9 @@ RustyLR supports rich regular expression patterns on the right-hand side of prod
 - **`name`** : Matches the terminal or non-terminal symbol `name`.
 - **`[term1 term_start-term_last]`** : Matches any terminal symbol in the specified set.
 - **`[^term1 term_start-term_last]`** : Negated set. Matches any terminal symbol *not* in the specified set.
-- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In GLR mode (`<Start>Context`), `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
-- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In GLR mode, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
-- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In GLR mode, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
+- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS, `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
+- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
+- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In DFS, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
 - **`$sep(P, P_separator, repetition)`** : Matches repetitions of `P` separated by `P_separator`. The `repetition` argument can be `*`, `+`, `*?`, or `+?` (defaults to `*` when omitted). Binds as a `Vec<P>`.
 - **`(P1 P2 | P3)`** : Grouping and alternation. Use explicit parentheses such as `(P*)?` if you want an optional repetition (`Option<Vec<P>>`) rather than a lazy repetition (`P*?`).
 - **`'a'` / `b'a'`** : Character/byte literals (only valid if `%tokentype` is `char` or `u8`).
@@ -283,7 +283,7 @@ Expr(i32) : Term {
 };
 ```
 
-In GLR mode, user data is branch-local: when the parser forks, the current user data is cloned, and each branch receives its own independently mutable `UserData` value.
+User data is branch-local: when the parser forks, the current user data is cloned, and each branch receives its own independently mutable `UserData` value.
 
 GLR parsers also expose advanced reduce-action controls for inspecting lookahead and rejecting the current branch. See [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls).
 
@@ -295,16 +295,16 @@ When matching regex patterns, the bindings yield the following Rust types:
 - **`$sep(P, Sep, Rep)`** : `Vec<P>`
 
 ### Greedy vs. Lazy Quantifiers in DFS GLR
-When `%glr;` is enabled (using the default `<Start>Context` / `<Start>DfsContext`), quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
+In the default DFS context, quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
 - **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
 - **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
 
-For a discarded terminal repetition such as `'a'!+`, `'a'!*`, or `$sep(item!, comma, +)`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks LR states containing the generated repetition before and after rewriting. A conflicting state blocks the affected helpers and preserves their greedy or lazy exit preferences. Unrelated conflicts and recovery rules can coexist with folded repetitions. Eligible terminal lists that retain values and present optional terminals can also fold their generated reductions into shifts without changing value order. The generator preserves intermediate recovery points and the merge order of custom locations. See [GLR parsing](GLR.md) for the remaining conditions.
+For a discarded terminal repetition such as `'a'!+`, `'a'!*`, or `$sep(item!, comma, +)`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks LR states containing the generated repetition before and after rewriting. A conflicting state blocks the affected helpers and preserves their greedy or lazy exit preferences. Unrelated conflicts and recovery rules can coexist with folded repetitions. Eligible terminal lists that retain values and present optional terminals can also fold their generated reductions into shifts without changing value order. The generator preserves intermediate recovery points and the merge order of custom locations. A repetition over a compound nonterminal such as `Item+` remains right-recursive and may use stack space proportional to the number of items. See [GLR parsing](GLR.md) for the remaining conditions.
 
-In deterministic LR and breadth-first GLR (`<Start>BfsContext`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>BfsContext::accept_all()` still yields all valid parse trees).
+BFS explores all alternatives. Greedy and lazy quantifiers accept the same sequences of tokens.
 
 ```rust
-// In GLR mode, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
+// In DFS, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
 Comment(Vec<char>) : "/*" body=.*? "*/" { body };
 ```
 
@@ -353,7 +353,7 @@ Defines the entry point of the grammar. Each start symbol must be able to derive
 
 RustyLR generates a `<Start>Context` for every start symbol, including grammars with only one `%start`. Each context initializes parsing for its start symbol and returns that start symbol's typed value when parsing is accepted.
 
-Generated contexts implement `Clone` when the generated semantic-value storage and user data satisfy the required `Clone` bounds. Token values and non-terminal production values stored by the parser must implement `Clone` only when cloning contexts or using parser modes that clone runtime branches.
+Parsing requires `Clone` for token values, stored semantic values and user data, even for conflict-free grammars. See [branch-local data](GLR.md#parsing-with-the-glr-parser).
 
 Context state-stack inspection treats the root parser state as implicit. The reported stack begins with the internal start-branch marker for the selected `%start`.
 
@@ -413,7 +413,7 @@ Expr: '{' Stmt* '}'
 The reserved terminal `error` is used to implement panic-mode recovery. Recovery is entered only for `NoAction`, which means the CFG cannot consume the lookahead terminal. `ReduceAction` means the terminal was grammatically feedable, but a runtime semantic action failed.
 
 When the parser encounters an unexpected token:
-1. **Pop Stack**: The parser pops states off the parser stack until it finds a state that can shift the `error` symbol. If no such state is found, parsing aborts immediately with a `ParseError::NoAction`.
+1. **Pop Stack**: The parser pops states off the parser stack until it finds a state that can shift the `error` symbol. If no branch can recover, the returned `ParseError` contains a `ParseErrorBranch::NoAction` entry for each branch that encountered a syntax error.
 2. **Shift `error`**: The parser shifts the `error` symbol onto the stack. The initial span/location of the `error` token is set to the span of the popped tokens.
 3. **Handle Lookahead & Merge**: 
    - The parser checks the current lookahead token (the one that caused the syntax error).
@@ -425,7 +425,7 @@ When the parser encounters an unexpected token:
 #### Notes
 - The `error` token does not carry a semantic value.
 - You can access the entire span of all discarded/merged tokens using the location binder `@error`.
-- In GLR mode, the parser will prefer non-error paths and only trigger error recovery if all active branches fail with `NoAction`.
+- The parser prefers non-error paths and only triggers error recovery if all active branches fail with `NoAction`.
 - **Comparison to Bison**: Unlike Bison, which runs a blocking pull-loop internally to discard tokens until it finds a synchronizing token, RustyLR integrates with a push-based model (`feed()`). If a token cannot follow `error`, RustyLR discards it and merges its location span into the `error` token's span, returning control to the caller. This enables reactive parsing and easy diagnostics via `@error` containing the full range of discarded tokens.
 
 ### Operator Precedence
@@ -468,17 +468,15 @@ Expr
     ;
 ```
 
-
-
 ## Error Type (Optional)
 
 ```
 %error <RustType> ;
 ```
 
-Sets the type of the error in `return Err(custom_error)` inside a reduce action. The default is `rusty_lr::DefaultReduceActionError`. A deterministic parser reports `ParseError::ReduceAction`. In GLR mode the error prunes the failing branch.
+Sets the type of the error in `return Err(custom_error)` inside a reduce action. The default is `rusty_lr::DefaultReduceActionError`.
 
-A reduce-action error is semantic failure, not a syntax `NoAction`. It does not enter panic-mode error recovery. In deterministic mode, `NoAction` leaves the context unchanged and reusable, while `ReduceAction` moves user data into the error because the reduce action may have partially mutated semantic state; later `feed()` or `accept()` attempts on that context return `ParseError::ConsumedContext`. `accept()` and `accept_all()` mutably borrow the context: `NoAction` leaves it reusable, while success moves the accepted result and user data out and consumes it. In GLR mode, if another branch successfully shifts the same terminal, the feed succeeds. DFS returns `Ok(())`. Only BFS reports pruned sibling errors through `FeedSuccess::errors`. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. GLR parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch.
+A reduce-action error rejects one branch and never triggers panic-mode recovery. If another branch successfully shifts the same terminal, the feed succeeds. DFS returns `Ok(())`. Only BFS reports pruned sibling errors through `FeedSuccess::errors`. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. Parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch. Successful acceptance consumes the context.
 
 ## No Optimization
 
@@ -487,8 +485,6 @@ A reduce-action error is semantic failure, not a syntax `NoAction`. It does not 
 ```
 
 Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, pattern reduce-state folding, equivalent-state minimization, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
-
-
 
 ## Location Tracking
 
@@ -643,18 +639,13 @@ The range `[zero-two]` matches `zero`, `one`, and `two`.
 
 For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unless declaration-order ranges materially simplify the grammar.
 
-
 ### GLR Parser Generation
 
-```
-%glr;
-```
+RustyLR explores competing actions at runtime by default. [Conflict policies](#diagnostic-suppression) can reject unresolved conflicts during generation.
 
-Enables Generalized LR (GLR) parser generation. By default, the parser explores competing actions at runtime. [Conflict policies](#diagnostic-suppression) can reject unresolved conflicts during generation.
+RustyLR generates `<Start>Context` as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), which uses **Lazy-Backtracking GLR** (depth-first backtracking): it advances one active branch at a time, creates lazy checkpoints at conflict points (cloning branch-local `UserData`), replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. On deterministic spans without live checkpoints it performs zero token buffering and zero `UserData`/stack cloning (approaching deterministic parser performance), while failing after a long ambiguous span replays buffered tokens from the checkpoint. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints across buffered tokens using pure CFG transitions without running reduce actions, so unvisited checkpoints that would fail semantically on an earlier buffered token may temporarily still appear in those queries until replayed.
 
-By default, `%glr;` generates `<Start>Context` as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), which uses **Lazy-Backtracking GLR** (depth-first backtracking): it advances one active branch at a time, creates lazy checkpoints at conflict points (cloning branch-local `UserData`), replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. On deterministic spans without live checkpoints it performs zero token buffering and zero `UserData`/stack cloning (approaching deterministic parser performance), while failing after a long ambiguous span replays buffered tokens from the checkpoint. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints across buffered tokens using pure CFG transitions without running reduce actions, so unvisited checkpoints that would fail semantically on an earlier buffered token may temporarily still appear in those queries until replayed.
-
-For cases where all ambiguous parse trees are needed simultaneously, `%glr;` also generates an optional breadth-first `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the same parsing tables, with `accept_all()` and `FeedSuccess::errors`.
+For cases where all ambiguous parse trees are needed simultaneously, RustyLR also generates an optional breadth-first `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the same parsing tables, with `accept_all()` and `FeedSuccess::errors`.
 
 For the full GLR guide, see [GLR.md](GLR.md).
 
@@ -674,8 +665,6 @@ Expr(i32) : Term {
 ```
 
 Returning `Err` rejects only the current branch. A competing shift remains available even if all reductions fail. See [branch pruning](GLR.md#advanced-dynamic-ambiguity-resolution) for an example.
-
-**Migration:** The mutable `shift` binding has been removed. If you previously used `*shift = false` to enforce associativity, declare `%left` or `%right`. For a dynamic condition, check it in the production that must reject the input. Simply deleting the assignment can allow previously rejected parses. Regenerate parsers after upgrading.
 
 ### Rule Priority
 
@@ -698,17 +687,16 @@ Use `%dprec` for reduce/reduce conflicts in advanced or GLR-oriented grammars. F
 
 Forces RustyLR to generate LALR(1) parsing tables. By default, RustyLR builds minimal-LR(1) (IELR-style) tables, which provide full LR(1) parsing strength while keeping table sizes close to LALR(1).
 
-Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. This works for both deterministic and GLR parsers. See the [example grammar](example/diagnostics/lalr.rustylr).
+Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. See the [example grammar](example/diagnostics/lalr.rustylr).
 
 ### Diagnostic Suppression
 
-In a `%glr;` grammar, use `%deny` to turn selected [conflict diagnostics](GLR.md#conflict-severity-and-suppression) into generation errors.
+Use `%deny` to turn selected [conflict diagnostics](GLR.md#conflict-severity-and-suppression) into generation errors.
 
 - `%deny conflicts;` rejects every unresolved shift/reduce or reduce/reduce conflict, including cases that more lookahead could resolve.
 - `%deny ambiguity;` rejects only confirmed ambiguity. The search has limits, so a successful build cannot guarantee an unambiguous grammar.
 
 ```rust
-%glr;
 %tokentype char;
 %start E;
 %deny conflicts;
@@ -721,9 +709,7 @@ Here the exception allows the conflict on `'+'`. A conflict on another terminal 
 
 Greedy and lazy quantifiers set the exploration order. Both alternatives remain available, so `%deny conflicts;` still rejects the conflict. For example, `S: 'a'* 'a'*;` and `S: 'a'*? 'a'*;` both admit two parses of `a`. Both fail under `%deny ambiguity;` as well.
 
-These policies and the conflict aliases below apply only to GLR diagnostics. In deterministic mode, unresolved conflicts are always errors. Neither `%deny ambiguity;` nor `%allow` relaxes this requirement.
-
-`%allow` applies before `%deny` regardless of declaration order. The shorter names `shift_reduce_conflict` and `reduce_reduce_conflict` are aliases for `shift_reduce_conflict_glr` and `reduce_reduce_conflict_glr`.
+`%allow` applies before `%deny` regardless of declaration order.
 
 #### Suppressing a diagnostic
 
@@ -737,13 +723,13 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 - **Global Suppression**: Using `%allow <diagnostic_name>;` suppresses all occurrences of that diagnostic globally.
 - **Targeted Suppression**: Using `%allow <diagnostic_name>(<target>);` suppresses the diagnostic only for a specific target. The target can be a non-terminal identifier (e.g. `MyRule`), a terminal literal (e.g. `'+'` or `b'c'`), a character/byte range literal (e.g. `'a'-'z'` or `b'a'-b'z'`), or a terminal set (e.g. `[ 'a'-'z' '+' ]`).
 
-For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict_glr([^num]);` targets all other token values.
+For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict([^num]);` targets all other token values.
 
-For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce conflicts at EOF. Use `'$'` to target a literal dollar character instead.
+For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict($);` suppresses reduce/reduce conflicts at EOF. Use `'$'` to target a literal dollar character instead.
 
-The default build summary suggests a directive for the highest-priority group. For example, `%allow shift_reduce_conflict_glr('+');` hides every GLR shift/reduce conflict on `'+'`. Check the DFS order with `rustylr --analyze src/grammar.rustylr` before applying the suggestion or the equivalent editor quick fix. Greedy and lazy quantifiers affect exploration order and leave diagnostics enabled.
+The default build summary suggests a directive for the highest-priority group. For example, `%allow shift_reduce_conflict('+');` hides every GLR shift/reduce conflict on `'+'`. Check the DFS order with `rustylr --analyze src/grammar.rustylr` before applying the suggestion or the equivalent editor quick fix. Greedy and lazy quantifiers affect exploration order and leave diagnostics enabled.
 
-Macros, build scripts, the CLI and the language server apply suppression before grouping conflicts. The remaining terminals determine each group's [diagnostic level](GLR.md#conflict-severity-and-suppression) and examples. Suppression leaves parser actions and DFS order unchanged. Unresolved deterministic conflicts remain errors.
+Macros, build scripts, the CLI and the language server apply suppression before grouping conflicts. The remaining terminals determine each group's [diagnostic level](GLR.md#conflict-severity-and-suppression) and examples. Suppression leaves parser actions and DFS order unchanged.
 
 #### Valid Diagnostic Names
 
@@ -752,17 +738,16 @@ Macros, build scripts, the CLI and the language server apply suppression before 
   - `unused_nonterm_data`: A non-terminal has a data type defined, but that data is never utilized in any reduce actions.
   - `nonterm_unproductive`: A non-terminal is defined but cannot derive any sequence of terminal symbols.
   - `unused_terminals`: Terminals that are defined but never used in any grammar rule.
-  - `lazy_quantifier_without_glr`: A lazy quantifier (`*?`, `+?`, `??`, `$sep(..., *?)`, or `$sep(..., +?)`) is used without `%glr;`, where it has no effect on deterministic LR parsing.
 - **Infos:**
   - `terminals_merged`: Info about terminals being merged into a terminal class.
   - `redundant_rule_removed`: Info about a production rule being optimized out due to terminal class rules merging.
   - `unit_production_eliminated`: Info about a single non-terminal rule being replaced directly by its child rule.
-  - `glr_optional_expanded`: Info about an auto-generated optional pattern being expanded to avoid a zero-consuming GLR reduce cycle.
+  - `optional_expanded`: Info about an auto-generated optional pattern being expanded to avoid a zero-consuming GLR reduce cycle.
   - `reduce_reduce_conflict_resolved`: Info about a reduce/reduce conflict resolved via precedence.
   - `shift_reduce_conflict_resolved`: Info about a shift/reduce conflict resolved via precedence.
 - **GLR conflicts** (warning, note or hint depending on the evidence in each group)
-  - `shift_reduce_conflict_glr`: A shift and a reduction compete on the same lookahead terminal.
-  - `reduce_reduce_conflict_glr`: Two or more reductions compete on the same lookahead terminal.
+  - `shift_reduce_conflict`: A shift and a reduction compete on the same lookahead terminal.
+  - `reduce_reduce_conflict`: Two or more reductions compete on the same lookahead terminal.
 
 #### Example
 

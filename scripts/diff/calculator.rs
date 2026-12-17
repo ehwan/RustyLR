@@ -27,12 +27,24 @@ pub enum Token {
 
 */
 // =============================Generated Codes Begin==============================
+///Alias of [`EDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type EContext = ::rusty_lr::parser::deterministic::Context<
+pub type EContext = EDfsContext;
+#[allow(non_camel_case_types, dead_code)]
+pub type EDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
     Data,
     EExtracter,
     u8,
+    1usize,
+>;
+#[allow(non_camel_case_types, dead_code)]
+pub type EBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
+    Parser,
+    Data,
+    EExtracter,
+    u8,
+    1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -46,7 +58,7 @@ pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
     5usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::deterministic::ParseError<
+pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     Token,
     ::rusty_lr::DefaultLocation,
     String,
@@ -625,8 +637,7 @@ impl ::rusty_lr::parser::Parser for Parser {
     type Tables = Tables;
     const ERROR_USED: bool = false;
     const HAS_CHAINS: bool = false;
-    const HAS_FOLDS: bool = false;
-    const HAS_EMPTY_LOOP_FOLDS: bool = false;
+    const HAS_TERMINAL_FOLDS: bool = false;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES

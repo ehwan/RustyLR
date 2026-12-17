@@ -13,7 +13,6 @@ use crate::tokens::{CAmbigToken, CAmbigUserData};
 
 %%
 
-%glr;
 %tokentype CAmbigToken;
 %userdata CAmbigUserData;
 %error u8;
