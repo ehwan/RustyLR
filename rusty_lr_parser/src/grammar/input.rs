@@ -970,7 +970,7 @@ impl Grammar {
                 0,
                 100,
             )?;
-            let action = rename_tokenstream_recursive(action, 0, &mut grammar.span_manager)
+            let action = rename_tokenstream_recursive(action, None, &mut grammar.span_manager)
                 .map_err(|error| match error {
                     ParseError::BisonVariableOutOfRange { .. } | ParseError::BisonVariableZero(_) =>
                         invalid(format!("%merge {name} has no production positions. Use the merge bindings or @$ for the shared location")),
@@ -1194,7 +1194,7 @@ impl Grammar {
                 let reduce_action = if let Some(reduce_action) = rule.reduce_action {
                     let new_reduce_action = rename_tokenstream_recursive(
                         reduce_action,
-                        tokens.len(),
+                        Some(tokens.len()),
                         &mut grammar.span_manager,
                     )?;
 
@@ -1560,9 +1560,10 @@ fn is_integer_range(ty: &TokenStream) -> bool {
 
 fn rename_tokenstream_recursive(
     ts: TokenStream,
-    num_tokens: usize,
+    production_len: Option<usize>,
     span_manager: &mut SpanManager,
 ) -> Result<TokenStream, ParseError> {
+    let num_tokens = production_len.unwrap_or_default();
     let mut new_ts = TokenStream::new();
     let mut it = ts.into_iter().peekable();
     while let Some(token) = it.next() {
@@ -1667,10 +1668,24 @@ fn rename_tokenstream_recursive(
             proc_macro2::TokenTree::Group(group) => {
                 let new_group = proc_macro2::Group::new(
                     group.delimiter(),
-                    rename_tokenstream_recursive(group.stream(), num_tokens, span_manager)?,
+                    rename_tokenstream_recursive(group.stream(), production_len, span_manager)?,
                 );
                 let new_group = proc_macro2::TokenTree::Group(new_group);
                 new_ts.extend([new_group]);
+            }
+            // A macro_rules wrapper may forward the action from a
+            // different hygiene context than the lr1! invocation. Resolve
+            // only implicit merge bindings where their declarations are
+            // generated, preserving the user's source locations.
+            proc_macro2::TokenTree::Ident(mut ident)
+                if production_len.is_none()
+                    && matches!(
+                        ident.to_string().as_str(),
+                        "lhs" | "rhs" | "lhs_data" | "rhs_data" | "lookahead"
+                    ) =>
+            {
+                ident.set_span(ident.span().resolved_at(proc_macro2::Span::call_site()));
+                new_ts.extend([proc_macro2::TokenTree::Ident(ident)]);
             }
             token => {
                 new_ts.extend([token]);

@@ -85,21 +85,29 @@ mod merge_only {
         %merge A { let sum: $userdata = lhs+rhs+lhs_data+rhs_data; (lhs, sum) };
         %allow reduce_reduce_conflict('x');
         %allow reduce_reduce_conflict($);
+        %allow reduce_reduce_conflict('y');
         S: A!+;
-        A(box usize): L { 1 } | R { 2 };
+        A(box usize): L { 1 } | R { 2 } | 'y' { 7 };
         L: 'x';
         R: 'x';
     }
     #[test]
+    fn singleton_skips_the_action() {
+        let mut ctx = SContext::new(42);
+        ctx.feed('y').unwrap();
+        assert_eq!(ctx.accept().unwrap(), ((), 42));
+    }
+
+    #[test]
     fn unused_values_still_participate_in_user_data_folds() {
         let mut ctx = SContext::new(0);
-        for _ in 0..8 {
+        for _ in 0..12 {
             ctx.feed('x').unwrap();
             ctx.debug_check();
         }
         assert_eq!(
             ctx.accept_all().unwrap().collect::<Vec<_>>(),
-            [((), 3 * 255)]
+            [((), 3 * (4096 - 1))]
         );
     }
 }
@@ -355,5 +363,33 @@ mod identifiers {
         let (mut names, ()) = ctx.accept().unwrap();
         names.sort();
         assert_eq!(names, ["type", "variable"]);
+    }
+}
+
+mod forwarded_action {
+    macro_rules! parser {
+        ($action:tt) => {
+            rusty_lr::lr1! {
+                %tokentype char;
+                %start S;
+                %userdata u32;
+                %merge S $action;
+                %allow reduce_reduce_conflict($);
+                S(u32): 'x' {1} | 'x' {2};
+            }
+        };
+    }
+
+    parser!({
+        assert!(lookahead.to_term().is_none());
+        let _ = @$;
+        (lhs + rhs, lhs_data + rhs_data)
+    });
+
+    #[test]
+    fn action_from_macro_invocation_sees_the_generated_bindings() {
+        let mut ctx = SContext::new(1);
+        ctx.feed('x').unwrap();
+        assert_eq!(ctx.accept().unwrap(), (3, 2));
     }
 }
