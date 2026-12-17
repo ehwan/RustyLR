@@ -71,13 +71,13 @@ An unknown result alone establishes neither ambiguity nor unbounded lookahead. A
 
 ### Conflict severity and suppression
 
-Each visible conflict group gets the highest severity among its reported examples. A greedy or lazy quantifier determines DFS order but does not silence a conflict.
+The generator checks up to 32 action pairs per group and displays up to three examples. An ambiguity found later takes priority over a lookahead example. If the search leaves unchecked pairs or cannot produce a representative example, the group gets at least a note. A greedy or lazy quantifier determines DFS order but does not silence a conflict.
 
 | Evidence in the group | CLI | Editor | Build summary |
 | --- | --- | --- | --- |
 | Two parses for the same input | Warning | Warning | Warning |
-| No fixed lookahead, unknown or no example | Note | Information | Note |
-| All displayed pairs have a finite bound | Help | Hint | Hint |
+| No fixed lookahead, unknown or incomplete pair search | Note | Information | Note |
+| Complete pair search with only finite bounds | Help | Hint | Hint |
 
 By default, `lr1!` and Cargo build scripts count the visible groups once per grammar and show the first group at the highest severity. The suggestion targets the conflict kind and terminal. Other groups matching the same directive are also hidden. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies before counting and leaves parsing unchanged.
 

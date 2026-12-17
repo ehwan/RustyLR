@@ -6,7 +6,7 @@ From the repository root, run the same grammar through the macro, Cargo build sc
 python3 example/diagnostics/reproduce.py
 ```
 
-The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects with only the relevant feature enabled (`derive` or `build`), puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. Each fixture begins with `%%` and contains only grammar declarations. For the macro, the script replaces the separator with the opening macro invocation so line numbers match the grammar.
+The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects with only the relevant feature enabled (`derive` or `build`), puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. The script preserves Rust declarations before `%%` and replaces the separator with the opening macro invocation so line numbers match the grammar.
 
 To inspect a single interface, choose the filename without its extension and a mode.
 
@@ -28,6 +28,9 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 | --- | --- |
 | [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
 | [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
+| [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
+| [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
+| [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |
 | [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
 | [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |
 | [work-limits](work-limits.rustylr) | The first groups use up their individual search budgets. Later groups reach the shared table budget. |

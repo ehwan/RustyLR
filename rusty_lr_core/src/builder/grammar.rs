@@ -11,8 +11,7 @@ use super::State;
 use super::States;
 use super::counterexample::{
     Lr0Fallback, MAX_COUNTEREXAMPLES_PER_CONFLICT, StatePrefixes, analyze_resolved_reduce_reduce,
-    analyze_resolved_shift_reduce, analyze_unresolved_reduce_reduce,
-    analyze_unresolved_shift_reduce,
+    analyze_resolved_shift_reduce, analyze_unresolved,
 };
 use crate::TerminalSymbol;
 use crate::hash::HashMap;
@@ -674,17 +673,15 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         .unwrap_or(ShiftReduceOrder::ReduceFirst);
                     diags.record_shift_reduce_order(term, shift_rules.clone(), order);
 
-                    let ce_key = (term, shift_rules.clone());
-                    if diags.collect_counterexamples
-                        && !diags
-                            .shift_reduce_counterexamples
-                            .get(&ce_key)
-                            .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
-                    {
+                    if diags.collect_counterexamples {
                         let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
                         let shift_rule_ids: Vec<usize> =
                             shift_rules.iter().map(|r| r.production_idx).collect();
-                        let mut ces = analyze_unresolved_shift_reduce(
+                        let coverage = diags
+                            .shift_reduce_coverage
+                            .entry((term, shift_rules.clone()))
+                            .or_default();
+                        let ces = analyze_unresolved(
                             &mut analysis,
                             self,
                             states,
@@ -692,31 +689,10 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                             augmented_name,
                             state_id,
                             term,
-                            &shift_rule_ids,
+                            Some((&shift_rule_ids, order)),
                             &reduce_rule_ids,
-                            order,
+                            coverage,
                         );
-                        if reduce_rule_ids.len() > 1 && ces.len() < MAX_COUNTEREXAMPLES_PER_CONFLICT
-                        {
-                            let rr_ces = analyze_unresolved_reduce_reduce(
-                                &mut analysis,
-                                self,
-                                states,
-                                pfx,
-                                augmented_name,
-                                state_id,
-                                term,
-                                &reduce_rule_ids,
-                            );
-                            for ce in rr_ces {
-                                if ces.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
-                                    break;
-                                }
-                                if !ces.contains(&ce) {
-                                    ces.push(ce);
-                                }
-                            }
-                        }
                         diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
                     }
 
@@ -728,14 +704,13 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     );
                 } else if reduce_rules.len() > 1 {
                     let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
-                    if diags.collect_counterexamples
-                        && !diags
-                            .reduce_reduce_counterexamples
-                            .get(&reduce_rule_ids)
-                            .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
-                    {
+                    if diags.collect_counterexamples {
                         let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
-                        let ces = analyze_unresolved_reduce_reduce(
+                        let coverage = diags
+                            .reduce_reduce_coverage
+                            .entry(reduce_rule_ids.clone())
+                            .or_default();
+                        let ces = analyze_unresolved(
                             &mut analysis,
                             self,
                             states,
@@ -743,7 +718,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                             augmented_name,
                             state_id,
                             term,
+                            None,
                             &reduce_rule_ids,
+                            coverage,
                         );
                         diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
                     }

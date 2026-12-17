@@ -483,3 +483,59 @@ fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
     assert_eq!(remaining.len(), 1);
     assert!(remaining[0].message.contains("conflict on 'q'"));
 }
+
+#[test]
+fn later_ambiguity_displaces_a_bounded_example() {
+    let source = include_str!("../../../../example/diagnostics/sampled.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
+    assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
+    assert!(d[0].message.contains("shadowed (DFS"));
+    assert!(!d[0].message.contains("case 4"));
+}
+
+#[test]
+fn complement_quick_fix_uses_grammar_syntax() {
+    let source = include_str!("../../../../example/diagnostics/others.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert_eq!(d.len(), 1);
+    let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(fix, "%allow reduce_reduce_conflict_glr([^num]);");
+    assert!(
+        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {fix}"))).is_empty()
+    );
+}
+
+#[test]
+fn productive_tokens_after_shared_shifts() {
+    let source = include_str!("../../../../example/diagnostics/pruned.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert!(d[0].message.contains("k <= 3"));
+    assert!(d[0].message.contains("expects 'z'"), "{}", d[0].message);
+}
+
+#[test]
+fn unexamined_pairs_are_not_classified_as_bounded() {
+    let mut source = "%%\n%glr; %nooptim; %tokentype char; %start S; S: ".to_string();
+    for c in 'A'..='I' {
+        if c != 'A' {
+            source.push_str(" | ");
+        }
+        source.push_str(&format!("R{c} 't' '{c}'"));
+    }
+    source.push(';');
+    for c in 'A'..='I' {
+        source.push_str(&format!("R{c}: 'p';"));
+    }
+    let diags = compile_and_get_diagnostics(&source);
+    assert_eq!(diags.len(), 1);
+    assert_eq!(diags[0].severity, Some(DiagnosticSeverity::INFORMATION));
+    assert!(
+        diags[0]
+            .message
+            .contains("Some action pairs could not be checked")
+    );
+}

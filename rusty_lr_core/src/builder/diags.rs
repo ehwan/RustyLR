@@ -5,6 +5,14 @@ use std::collections::BTreeSet;
 
 use super::counterexample::{ConflictCounterexample, MAX_COUNTEREXAMPLES_PER_CONFLICT};
 
+/// Coverage across the table cells represented by a diagnostic group.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ConflictCoverage {
+    pub(crate) attempts: usize,
+    /// At least one pair could not be examined or had no representative example.
+    pub incomplete: bool,
+}
+
 pub struct DiagnosticCollector<Term, NonTerm = usize> {
     pub enabled: bool,
     /// Run example search and lookahead analysis for reported conflicts.
@@ -39,6 +47,8 @@ pub struct DiagnosticCollector<Term, NonTerm = usize> {
     /// Counterexamples for unresolved Reduce/Reduce conflicts, keyed by sorted reduce rule indices.
     pub reduce_reduce_counterexamples:
         BTreeMap<Vec<usize>, Vec<ConflictCounterexample<Term, NonTerm>>>,
+    pub shift_reduce_coverage: BTreeMap<(Term, Vec<LR0ItemRef>), ConflictCoverage>,
+    pub reduce_reduce_coverage: BTreeMap<Vec<usize>, ConflictCoverage>,
     /// Counterexamples for resolved Shift/Reduce conflicts where Shift won.
     pub shift_reduce_resolved_shift_counterexamples:
         BTreeMap<(Term, Vec<LR0ItemRef>), Vec<ConflictCounterexample<Term, NonTerm>>>,
@@ -54,13 +64,31 @@ fn push_unique_counterexamples<Term: Eq, NonTerm: Eq>(
     target: &mut Vec<ConflictCounterexample<Term, NonTerm>>,
     incoming: Vec<ConflictCounterexample<Term, NonTerm>>,
 ) {
+    use ConflictCounterexample::*;
+    // Retain discovery order unless a more informative example displaces
+    // a weaker one. Apply the same limit across all cells in this group.
+    let priority = |example: &ConflictCounterexample<Term, NonTerm>| match example {
+        Ambiguous { .. } => 2,
+        LookaheadConflict { bound: Some(_), .. } => 0,
+        LookaheadConflict { .. } => 1,
+    };
     for ce in incoming {
-        if target.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
-            break;
+        if target.contains(&ce) {
+            continue;
         }
-        if !target.contains(&ce) {
-            target.push(ce);
+        if target.len() == MAX_COUNTEREXAMPLES_PER_CONFLICT {
+            let (index, weakest) = target
+                .iter()
+                .enumerate()
+                .rev()
+                .min_by_key(|(_, e)| priority(e))
+                .unwrap();
+            if priority(&ce) <= priority(weakest) {
+                continue;
+            }
+            target.remove(index);
         }
+        target.push(ce);
     }
 }
 
@@ -76,6 +104,8 @@ impl<Term, NonTerm> DiagnosticCollector<Term, NonTerm> {
             shift_reduce_conflicts: BTreeMap::new(),
             reduce_reduce_conflicts: BTreeMap::new(),
             shift_reduce_orders: BTreeMap::new(),
+            shift_reduce_coverage: BTreeMap::new(),
+            reduce_reduce_coverage: BTreeMap::new(),
             shift_reduce_counterexamples: BTreeMap::new(),
             reduce_reduce_counterexamples: BTreeMap::new(),
             shift_reduce_resolved_shift_counterexamples: BTreeMap::new(),

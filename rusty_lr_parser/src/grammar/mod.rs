@@ -513,6 +513,11 @@ impl Grammar {
                     .unwrap_or_default();
 
                 self.infos.push(Info::ShiftReduceConflictGLR {
+                    coverage: collector
+                        .shift_reduce_coverage
+                        .get(&ce_key)
+                        .copied()
+                        .unwrap_or_default(),
                     term: *term,
                     shift_rules: shift_rule_indices,
                     shift_rules_backtrace: s_backtrace,
@@ -551,6 +556,11 @@ impl Grammar {
                     .unwrap_or_default();
 
                 self.infos.push(Info::ReduceReduceConflictGLR {
+                    coverage: collector
+                        .reduce_reduce_coverage
+                        .get(&reduce_rule_ids)
+                        .copied()
+                        .unwrap_or_default(),
                     terms: reduce_terms.iter().cloned().collect(),
                     reduce_rules: r_rules,
                     counterexamples,

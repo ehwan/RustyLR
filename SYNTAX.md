@@ -718,6 +718,8 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 - **Global Suppression**: Using `%allow <diagnostic_name>;` suppresses all occurrences of that diagnostic globally.
 - **Targeted Suppression**: Using `%allow <diagnostic_name>(<target>);` suppresses the diagnostic only for a specific target. The target can be a non-terminal identifier (e.g. `MyRule`), a terminal literal (e.g. `'+'` or `b'c'`), a character/byte range literal (e.g. `'a'-'z'` or `b'a'-b'z'`), or a terminal set (e.g. `[ 'a'-'z' '+' ]`).
 
+For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict_glr([^num]);` targets all other token values.
+
 For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce groups that include EOF. Use `'$'` to target a literal dollar character instead.
 
 The default GLR build summary suggests a directive for its highest priority conflict. For example, after checking that the DFS choice on `'+'` is intentional, add `%allow shift_reduce_conflict_glr('+');` to the grammar. This hides all shift/reduce groups on that terminal. The next build summarizes the remaining groups. Greedy and lazy quantifiers still report conflicts until you explicitly suppress them.

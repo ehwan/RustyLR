@@ -33,7 +33,8 @@ rusty_lr = {{ path = {json.dumps((ROOT / "rusty_lr").as_posix())}, default-featu
         text = grammar.read_text(encoding="utf-8")
         if macro:
             name = "lr1_with_diagnostics" if per_group else "lr1"
-            source = "rusty_lr::" + name + "! {" + text.split("%%", 1)[1] + "}\n"
+            preamble, rules = text.split("%%", 1)
+            source = preamble + "rusty_lr::" + name + "! {" + rules + "}\n"
         else:
             source = ""
             warnings = ".cargo_conflict_warnings(true)" if per_group else ""

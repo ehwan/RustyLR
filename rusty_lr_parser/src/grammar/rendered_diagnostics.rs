@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::builder::{
-    ConflictAction, ConflictCounterexample, DiagnosticCollector, LookaheadReason,
+    ConflictAction, ConflictCounterexample, ConflictCoverage, DiagnosticCollector, LookaheadReason,
     format_derivation_pair,
 };
 use rusty_lr_core::production::{LR0ItemRef, ShiftReduceOrder};
@@ -24,13 +24,17 @@ pub enum DiagnosticLevel {
 
 impl Info {
     fn glr_conflict_level(&self) -> Option<DiagnosticLevel> {
-        let examples = match self {
+        let (coverage, examples) = match self {
             Info::ShiftReduceConflictGLR {
-                counterexamples, ..
+                coverage,
+                counterexamples,
+                ..
             }
             | Info::ReduceReduceConflictGLR {
-                counterexamples, ..
-            } => counterexamples,
+                coverage,
+                counterexamples,
+                ..
+            } => (coverage, counterexamples),
             _ => return None,
         };
         // A group can contain several sampled pairs. A bound on one pair
@@ -41,7 +45,8 @@ impl Info {
                 .any(|e| matches!(e, ConflictCounterexample::Ambiguous { .. }))
             {
                 DiagnosticLevel::Warning
-            } else if !examples.is_empty()
+            } else if !coverage.incomplete
+                && !examples.is_empty()
                 && examples.iter().all(|e| {
                     matches!(
                         e,
@@ -830,11 +835,18 @@ impl Grammar {
         }
     }
 
+    fn describe_coverage(coverage: ConflictCoverage, notes: &mut Vec<String>) {
+        if coverage.incomplete {
+            notes.push("Some action pairs could not be checked. The examples only cover the reported pairs.".into());
+        }
+    }
+
     fn conflict_summary(
         conflict: &str,
         order: &str,
         examples: &[ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>],
         grouped: bool,
+        coverage: ConflictCoverage,
     ) -> String {
         let mut results = Vec::new();
         for example in examples {
@@ -876,7 +888,12 @@ impl Grammar {
         } else {
             results.pop().unwrap()
         };
-        format!("GLR {conflict} | {result} | DFS {order}").replace(['\r', '\n'], " ")
+        let partial = if coverage.incomplete {
+            " | incomplete pair search"
+        } else {
+            ""
+        };
+        format!("GLR {conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
     }
 
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
@@ -1276,6 +1293,7 @@ impl Grammar {
                 }
             }
             Info::ShiftReduceConflictGLR {
+                coverage,
                 term,
                 shift_rules,
                 shift_rules_backtrace,
@@ -1346,6 +1364,7 @@ impl Grammar {
                         order_str,
                         counterexamples,
                         reduce_rules.len() > 1,
+                        *coverage,
                     );
                     return summary(title, labels);
                 }
@@ -1363,6 +1382,7 @@ impl Grammar {
                     }
                 }
 
+                Self::describe_coverage(*coverage, &mut notes);
                 let helps = if has_ambiguous {
                     vec![
                         "Declare `%left` / `%right` / `%precedence` (or `%prec`) to resolve this statically, or use dynamic pruning (`Err` / `*shift = false`) / `BfsContext`"
@@ -1398,6 +1418,7 @@ impl Grammar {
                 }
             }
             Info::ReduceReduceConflictGLR {
+                coverage,
                 terms,
                 reduce_rules,
                 counterexamples,
@@ -1454,6 +1475,7 @@ impl Grammar {
                         &order,
                         counterexamples,
                         terms.len() > 1 || reduce_rules.len() > 2,
+                        *coverage,
                     );
                     return summary(title, labels);
                 }
@@ -1468,6 +1490,7 @@ impl Grammar {
                     notes.extend(self.format_reduce_reduce_rules_summary(&r_ids));
                 }
 
+                Self::describe_coverage(*coverage, &mut notes);
                 let helps = if has_ambiguous {
                     vec![
                         "Assign rule priority with `%dprec` to pick a static winner, or keep GLR if disambiguated dynamically (`Err`) / via `BfsContext`"
@@ -1568,6 +1591,12 @@ impl Grammar {
             );
             notes.extend(self.format_shift_reduce_rules_summary(shift_rules, &reduce_rule_ids));
 
+            let coverage = collector
+                .shift_reduce_coverage
+                .get(&ce_key)
+                .copied()
+                .unwrap_or_default();
+            Self::describe_coverage(coverage, &mut notes);
             let helps = if only_lookahead {
                 vec![
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
@@ -1665,6 +1694,12 @@ impl Grammar {
             );
             notes.extend(self.format_reduce_reduce_rules_summary(&reduce_rule_ids));
 
+            let coverage = collector
+                .reduce_reduce_coverage
+                .get(&reduce_rule_ids)
+                .copied()
+                .unwrap_or_default();
+            Self::describe_coverage(coverage, &mut notes);
             let helps = if only_lookahead {
                 vec![
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."

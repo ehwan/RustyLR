@@ -15,8 +15,7 @@ pub(crate) const MAX_COUNTEREXAMPLES_PER_CONFLICT: usize = 3;
 const MAX_SEARCH_DEPTH: usize = 7;
 /// Maximum number of `(stack1, stack2)` pairs expanded per conflict pair search.
 const MAX_EXPANDED_PAIRS: usize = 350;
-/// Bound failed attempts too, e.g. when none of many reductions can
-/// shift from the representative stack for this cell.
+/// Bound pair searches per group independently of the number of displayed examples.
 const MAX_ACTION_PAIRS: usize = 32;
 /// Maximum number of reduction-closure variants kept per side at one BFS step.
 const MAX_CLOSURE_VARIANTS: usize = 16;
@@ -1221,7 +1220,11 @@ where
         }
         let mut branch1_next = collect_expected_terms(grammar, view, augmented_name, left);
         let mut branch2_next = collect_expected_terms(grammar, view, augmented_name, right);
-        if bound.as_ref().is_some_and(|k| k.tokens == 2)
+        // At the distinguishing position, overlapping immediate shifts may
+        // include dead ends removed by the accepting-continuation proof.
+        if bound
+            .as_ref()
+            .is_some_and(|k| k.tokens == continuation.len() + 2)
             && branch1_next.iter().any(|t| branch2_next.contains(t))
         {
             analysis.productive_terms(
@@ -1256,9 +1259,10 @@ where
     None
 }
 
-/// Analyze an unresolved Shift/Reduce conflict on exact LR(1) states, supporting N reduce rules and M shift items.
+/// Try action pairs independently of the display limit. A late pair may
+/// demonstrate ambiguity even if all earlier pairs have finite bounds.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn analyze_unresolved_shift_reduce<Term, NonTerm>(
+pub(crate) fn analyze_unresolved<Term, NonTerm>(
     analysis: &mut Analysis<Term, NonTerm>,
     grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
     states: &[State<TerminalSymbol<Term>, NonTerm>],
@@ -1266,101 +1270,60 @@ pub(crate) fn analyze_unresolved_shift_reduce<Term, NonTerm>(
     augmented_name: NonTerm,
     state_id: usize,
     term: TerminalSymbol<Term>,
-    shift_rule_indices: &[usize],
-    reduce_rule_indices: &[usize],
-    order: ShiftReduceOrder,
+    shift: Option<(&[usize], ShiftReduceOrder)>,
+    reductions: &[usize],
+    coverage: &mut super::ConflictCoverage,
 ) -> Vec<ConflictCounterexample<TerminalSymbol<Term>, NonTerm>>
 where
     Term: Copy + Ord + Hash,
     NonTerm: Copy + Ord + Hash,
 {
-    let Some(initial_stack) = prefixes.stack_for(state_id) else {
+    if coverage.attempts >= MAX_ACTION_PAIRS {
+        coverage.incomplete = true;
+        return Vec::new();
+    }
+    let Some(stack) = prefixes.stack_for(state_id) else {
+        coverage.incomplete = true;
         return Vec::new();
     };
     let mut view = Lr1View { states };
-    let shift_action = ConflictAction::Shift {
-        shift_rules: shift_rule_indices.to_vec(),
-    };
-
+    let reduce = |production_idx| ConflictAction::Reduce { production_idx };
+    let sr = shift.into_iter().flat_map(|(rules, order)| {
+        reductions.iter().map(move |&r| {
+            let shift = ConflictAction::Shift {
+                shift_rules: rules.to_vec(),
+            };
+            match order {
+                ShiftReduceOrder::ReduceFirst => (reduce(r), shift),
+                ShiftReduceOrder::ShiftFirst => (shift, reduce(r)),
+            }
+        })
+    });
+    let rr = reductions.iter().enumerate().flat_map(|(i, &a)| {
+        reductions[i + 1..]
+            .iter()
+            .map(move |&b| (reduce(a), reduce(b)))
+    });
     let mut results = Vec::new();
-    for &reduce_rule in reduce_rule_indices.iter().take(MAX_ACTION_PAIRS) {
-        if results.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
+    for (a, b) in sr.chain(rr) {
+        if coverage.attempts >= MAX_ACTION_PAIRS {
+            coverage.incomplete = true;
             break;
         }
-        let reduce_action = ConflictAction::Reduce {
-            production_idx: reduce_rule,
-        };
-        let (action1, action2) = match order {
-            ShiftReduceOrder::ReduceFirst => (reduce_action, shift_action.clone()),
-            ShiftReduceOrder::ShiftFirst => (shift_action.clone(), reduce_action),
-        };
+        coverage.attempts += 1;
         if let Some(ce) = search_pair(
             grammar,
             &mut view,
             augmented_name,
-            &initial_stack,
+            &stack,
             term,
-            action1,
-            action2,
+            a,
+            b,
             Some(analysis),
         ) {
-            if !results.contains(&ce) {
-                results.push(ce);
-            }
-        }
-    }
-    results
-}
-
-/// Analyze an unresolved Reduce/Reduce conflict on exact LR(1) states, supporting N reduce rules.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn analyze_unresolved_reduce_reduce<Term, NonTerm>(
-    analysis: &mut Analysis<Term, NonTerm>,
-    grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
-    states: &[State<TerminalSymbol<Term>, NonTerm>],
-    prefixes: &StatePrefixes<TerminalSymbol<Term>, NonTerm>,
-    augmented_name: NonTerm,
-    state_id: usize,
-    term: TerminalSymbol<Term>,
-    reduce_rule_indices: &[usize],
-) -> Vec<ConflictCounterexample<TerminalSymbol<Term>, NonTerm>>
-where
-    Term: Copy + Ord + Hash,
-    NonTerm: Copy + Ord + Hash,
-{
-    let Some(initial_stack) = prefixes.stack_for(state_id) else {
-        return Vec::new();
-    };
-    let mut view = Lr1View { states };
-    let mut results = Vec::new();
-
-    let mut attempts = 0;
-    for i in 0..reduce_rule_indices.len() {
-        for j in (i + 1)..reduce_rule_indices.len() {
-            if attempts >= MAX_ACTION_PAIRS || results.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
-                return results;
-            }
-            attempts += 1;
-            let action1 = ConflictAction::Reduce {
-                production_idx: reduce_rule_indices[i],
-            };
-            let action2 = ConflictAction::Reduce {
-                production_idx: reduce_rule_indices[j],
-            };
-            if let Some(ce) = search_pair(
-                grammar,
-                &mut view,
-                augmented_name,
-                &initial_stack,
-                term,
-                action1,
-                action2,
-                Some(analysis),
-            ) {
-                if !results.contains(&ce) {
-                    results.push(ce);
-                }
-            }
+            results.push(ce);
+        } else {
+            coverage.incomplete = true;
         }
     }
     results
