@@ -568,10 +568,11 @@ impl<
             let mut rules = rules.to_iter();
             // With live alternatives the first merge target ends the linear
             // prefix. Validate its entire suffix before executing the prefix.
-            let forced = (action.shift().is_none() && rules.len() == 1)
+            let forced = (!P::HAS_CONFLICTS || (action.shift().is_none() && rules.len() == 1))
                 .then(|| rules.next().unwrap().into_usize())
                 .filter(|&rule| {
-                    !Data::HAS_MERGES
+                    !P::HAS_CONFLICTS
+                        || !Data::HAS_MERGES
                         || self.checkpoints.is_empty()
                         || !Data::is_merge_target(self.tables.rule(rule).lhs)
                 });
@@ -1813,6 +1814,11 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
+        // Recovery and retry only park additional branches after a real fork.
+        if !P::HAS_CONFLICTS {
+            debug_assert!(self.checkpoints.is_empty());
+            return None;
+        }
         while !self.checkpoints.is_empty() {
             let cp_idx = self.checkpoints.len() - 1;
             let cp_input_index = self.checkpoints[cp_idx].input_index;
@@ -2167,7 +2173,7 @@ impl<
         };
         let class = P::TermClass::from_term(&term);
         // With no checkpoint the token can move straight to the stack, even inside a chain.
-        if self.checkpoints.is_empty() {
+        if !P::HAS_CONFLICTS || self.checkpoints.is_empty() {
             if let Some((shift, offset, fold)) =
                 super::plan::direct_shift::<P, _>(&self.pool, self.tables, active.node, class)
             {
@@ -2224,7 +2230,7 @@ impl<
         let outcome = match first {
             Err(failure) => failure,
             Ok((mut branch, FeedPath::Shift(target, offset, fold)))
-                if self.checkpoints.is_empty() =>
+                if !P::HAS_CONFLICTS || self.checkpoints.is_empty() =>
             {
                 let input = current_input.take().unwrap();
                 branch.node = self.shift_node_for_terminal(
@@ -2240,6 +2246,7 @@ impl<
                 self.buffer_start_index = self.next_input_index;
                 return Ok(());
             }
+            Ok(_) if !P::HAS_CONFLICTS => unreachable!("a conflict-free feed must end in a shift"),
             Ok((branch, path)) => {
                 let entry = match path {
                     FeedPath::Shift(target, offset, fold) => {

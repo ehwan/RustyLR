@@ -543,7 +543,6 @@ impl Grammar {
         // ======================
         // building grammar
         // ======================
-        use rusty_lr_core::TerminalSymbol;
 
         // do not build at runtime
         // write all parser tables and production rules directly here
@@ -615,12 +614,7 @@ impl Grammar {
         for (state_idx, state) in self.states.iter().enumerate() {
             // 1. shift_goto_map_term
             for &(term, next_state) in &state.shift_goto_map_term {
-                let term_idx = match term {
-                    TerminalSymbol::Terminal(t) => t,
-                    TerminalSymbol::Error => self.terminal_classes.len(),
-                    TerminalSymbol::Eof => self.terminal_classes.len() + 1,
-                    TerminalSymbol::VirtualStart(i) => self.terminal_classes.len() + 2 + i as usize,
-                };
+                let term_idx = self.terminal_index(term);
                 let state_idx = next_state.state;
                 let push = next_state.push;
                 assert!(
@@ -668,14 +662,7 @@ impl Grammar {
 
             // 3. reduce_map: Vec<(TermClass, Vec<usize>)>
             for (term, rules) in &state.reduce_map {
-                let term_idx = match term {
-                    TerminalSymbol::Terminal(t) => *t,
-                    TerminalSymbol::Error => self.terminal_classes.len(),
-                    TerminalSymbol::Eof => self.terminal_classes.len() + 1,
-                    TerminalSymbol::VirtualStart(i) => {
-                        self.terminal_classes.len() + 2 + *i as usize
-                    }
-                };
+                let term_idx = self.terminal_index(*term);
                 assert!(
                     term_idx < 32768,
                     "Terminal class index {} exceeds 15-bit limit (32768)",
@@ -717,14 +704,7 @@ impl Grammar {
                 chain_state_meta.push(chain.target as u16);
                 chain_state_meta.push(chain.steps.len() as u16);
                 for &(term, push) in &chain.steps {
-                    let term_idx = match term {
-                        TerminalSymbol::Terminal(t) => t,
-                        TerminalSymbol::Error => self.terminal_classes.len(),
-                        TerminalSymbol::Eof => self.terminal_classes.len() + 1,
-                        TerminalSymbol::VirtualStart(i) => {
-                            self.terminal_classes.len() + 2 + i as usize
-                        }
-                    };
+                    let term_idx = self.terminal_index(term);
                     assert!(
                         term_idx < 32768,
                         "Chain terminal class index {} exceeds 15-bit limit (32768)",
@@ -842,7 +822,34 @@ impl Grammar {
             }
         });
         let has_chains = self.states.iter().any(|s| s.chain.is_some());
-        // range-compressed Vec based terminal-class_id map
+        // Inspect the final cells after precedence resolution and state
+        // optimization. A single reduction can still compete with a shift.
+        let has_conflicts = max_reduce_rules > 1
+            || self.states.iter().any(|state| {
+                state.reduce_map.iter().any(|(term, _)| {
+                    state
+                        .shift_goto_map_term
+                        .binary_search_by_key(term, |(key, _)| *key)
+                        .is_ok()
+                })
+            });
+        let intermediate = quote! {
+            #module_prefix::parser::table::IntermediateTables { state_rows, rules }
+        };
+        let decode_tables = if let Some((offsets, ranks)) = self.sparse_terminal_ranks() {
+            let num_offsets = offsets.len();
+            let num_ranks = ranks.len();
+            let bytes = proc_macro2::Literal::byte_string(&ranks);
+            // Named arrays keep a single copy across monomorphized lookups.
+            quote! {
+                static TERM_RANK_OFFSETS: [u16; #num_offsets] = [#(#offsets),*];
+                static TERM_RANKS: [u8; #num_ranks] = *#bytes;
+                #tables_typename::from(#intermediate)
+                    .with_terminal_ranks(&TERM_RANK_OFFSETS, &TERM_RANKS)
+            }
+        } else {
+            quote! { #intermediate.into() }
+        };
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
             ///
@@ -864,6 +871,7 @@ impl Grammar {
                 type Tables = #tables_typename;
 
                 const ERROR_USED:bool = #error_used;
+                const HAS_CONFLICTS:bool = #has_conflicts;
                 const HAS_CHAINS:bool = #has_chains;
                 const HAS_TERMINAL_FOLDS:bool = #has_term_folds;
 
@@ -966,10 +974,7 @@ impl Grammar {
 
                         #chain_decode_stream
 
-                        #module_prefix::parser::table::IntermediateTables {
-                            state_rows,
-                            rules,
-                        }.into()
+                        #decode_tables
                     })
                 }
 
