@@ -73,6 +73,12 @@ pub fn __assert_rusty_lr_parser_version_compatible(
 pub trait Parser {
     /// whether the `error` token was used in the grammar.
     const ERROR_USED: bool;
+    /// Whether a final action cell can contain a shift and a reduction or
+    /// multiple reductions. This includes error and EOF lookaheads.
+    ///
+    /// Set this to false only when every cell has at most one action. DFS
+    /// can then omit checkpoint handling even when a reduction can fail.
+    const HAS_CONFLICTS: bool = true;
     /// Whether any state in this parser's table is a compressed linear terminal-shift chain.
     const HAS_CHAINS: bool = true;
     /// Whether terminal shifts carry verified pattern reductions.

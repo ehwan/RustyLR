@@ -434,6 +434,32 @@ mod singleton_release {
                   | 'e' { Err("forced")? };
     }
 
+    mod conflict_free {
+        use super::{Cell, Held, Rc, unexpected_merge};
+
+        rusty_lr::lr1! {
+            %tokentype char;
+            %userdata (Rc<Cell<usize>>, usize);
+            %start S;
+            %merge Name { unexpected_merge() };
+            S: Name! { assert_eq!(data.0.get(), 1); data.1 += 1; };
+            Name(Held): 'n' { Held(data.0.clone()) };
+        }
+
+        const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
+
+        #[test]
+        fn eof_releases_singleton_before_the_parent_action() {
+            let dropped = Rc::new(Cell::new(0));
+            let mut ctx = SContext::new((dropped.clone(), 0));
+            ctx.feed('n').unwrap();
+            assert_eq!(dropped.get(), 0);
+            let results = ctx.accept_all().unwrap().collect::<Vec<_>>();
+            assert_eq!(results, [((), (dropped.clone(), 1))]);
+            assert_eq!(dropped.get(), 1);
+        }
+    }
+
     #[test]
     fn singleton_releases_each_value_before_parent() {
         let dropped = Rc::new(Cell::new(0));

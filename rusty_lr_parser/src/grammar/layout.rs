@@ -8,6 +8,68 @@ use super::TerminalClass;
 use crate::parser::args::TableLayout;
 
 impl Grammar {
+    // Match the discriminants of the generated TerminalClasses enum.
+    pub(super) fn terminal_index(&self, term: TerminalSymbol<TerminalClass>) -> usize {
+        let count = self.terminal_classes.len();
+        match term {
+            TerminalSymbol::Terminal(t) => t,
+            TerminalSymbol::Error => count,
+            TerminalSymbol::Eof => count + 1,
+            TerminalSymbol::VirtualStart(i) => count + 2 + i as usize,
+        }
+    }
+
+    /// Index the union of shift and reduce keys in the same order as the
+    /// sparse decoder. Conflicting actions share one position in the row.
+    pub(super) fn sparse_terminal_ranks(&self) -> Option<(Vec<u16>, Vec<u8>)> {
+        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+        if self.resolved_layout != ResolvedTableLayout::SparseFlat || width > u8::MAX as usize {
+            return None;
+        }
+
+        let mut shapes = rusty_lr_core::hash::HashMap::default();
+        let mut ranks = Vec::new();
+        let mut offsets = Vec::with_capacity(self.states.len());
+        let mut row = vec![u8::MAX; width];
+        let mut entries = 0;
+        for state in &self.states {
+            row.fill(u8::MAX);
+            for term in state
+                .shift_goto_map_term
+                .iter()
+                .map(|(t, _)| t)
+                .chain(state.reduce_map.iter().map(|(t, _)| t))
+            {
+                row[self.terminal_index(*term)] = 0;
+            }
+            let mut rank = 0;
+            for slot in &mut row {
+                if *slot != u8::MAX {
+                    *slot = rank;
+                    rank += 1;
+                }
+            }
+            entries += rank as usize;
+            let offset = if let Some(&offset) = shapes.get(&row) {
+                offset
+            } else {
+                // Bound the payload even when every row has a different shape.
+                if ranks.len() + width > u16::MAX as usize {
+                    return None;
+                }
+                let offset = ranks.len() as u16;
+                ranks.extend_from_slice(&row);
+                shapes.insert(row.clone(), offset);
+                offset
+            };
+            offsets.push(offset);
+        }
+
+        // Keep sparse storage economical. Budget at most one extra u16
+        // per occupied action cell for both arrays combined.
+        (ranks.len() + offsets.len() * 2 <= entries * 2).then_some((offsets, ranks))
+    }
+
     pub(super) fn resolve_table_layout(&self) -> ResolvedTableLayout {
         // Resolve runtime table layout across three tiers using host-independent size estimates.
         // Tier 1 vs Tier 2 compares only the hot lookup arrays (`term_actions`, `nonterm_goto`,
@@ -36,17 +98,6 @@ impl Grammar {
                 let mut shift_key_entries = 0usize;
                 let mut max_reduce_rules = 1usize;
 
-                let term_to_usize = |term: TerminalSymbol<TerminalClass>| -> usize {
-                    match term {
-                        TerminalSymbol::Terminal(t) => t,
-                        TerminalSymbol::Error => self.terminal_classes.len(),
-                        TerminalSymbol::Eof => self.terminal_classes.len() + 1,
-                        TerminalSymbol::VirtualStart(i) => {
-                            self.terminal_classes.len() + 2 + i as usize
-                        }
-                    }
-                };
-
                 for state in &self.states {
                     for (_, rules) in &state.reduce_map {
                         max_reduce_rules = max_reduce_rules.max(rules.len());
@@ -57,24 +108,24 @@ impl Grammar {
                     let mut shift_terms = state
                         .shift_goto_map_term
                         .iter()
-                        .map(|(term, _)| term_to_usize(*term));
+                        .map(|(term, _)| self.terminal_index(*term));
                     let mut reduce_terms = state
                         .reduce_map
                         .iter()
-                        .map(|(term, _)| term_to_usize(*term));
+                        .map(|(term, _)| self.terminal_index(*term));
                     let first_shift = shift_terms.next();
                     let first_reduce = reduce_terms.next();
                     let term_min = first_shift.into_iter().chain(first_reduce).min();
                     let term_max = state
                         .shift_goto_map_term
                         .last()
-                        .map(|(term, _)| term_to_usize(*term))
+                        .map(|(term, _)| self.terminal_index(*term))
                         .into_iter()
                         .chain(
                             state
                                 .reduce_map
                                 .last()
-                                .map(|(term, _)| term_to_usize(*term)),
+                                .map(|(term, _)| self.terminal_index(*term)),
                         )
                         .max();
                     dense_action_slots += match (term_min, term_max) {
@@ -85,11 +136,11 @@ impl Grammar {
                     let mut shift_iter = state
                         .shift_goto_map_term
                         .iter()
-                        .map(|(term, _)| term_to_usize(*term));
+                        .map(|(term, _)| self.terminal_index(*term));
                     let mut reduce_iter = state
                         .reduce_map
                         .iter()
-                        .map(|(term, _)| term_to_usize(*term));
+                        .map(|(term, _)| self.terminal_index(*term));
                     let mut shift_next = shift_iter.next();
                     let mut reduce_next = reduce_iter.next();
                     while shift_next.is_some() || reduce_next.is_some() {

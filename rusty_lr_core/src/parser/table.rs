@@ -665,6 +665,9 @@ pub struct SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     term_actions: Vec<(TermClass, TermAction<RuleContainer, StateIndex>)>,
     /// Deduplicated `(target, fold)` pairs referenced by [`TermAction::ShiftFold`].
     term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
+    /// Generated rows with the same sorted terminal keys share a rank map.
+    /// The actions themselves remain local to each state.
+    term_ranks: Option<(&'static [u16], &'static [u8])>,
     /// Per-state row metadata into `nonterm_goto`.
     nonterm_rows: Vec<SparseRowMeta>,
     /// Sorted `(nonterminal, shift_target)` pairs for all states concatenated together.
@@ -799,6 +802,7 @@ where
         }
 
         SparseFlatTables {
+            term_ranks: None,
             term_rows,
             term_actions,
             term_fold_targets,
@@ -807,6 +811,19 @@ where
             rules: intermediate.rules,
             chains,
         }
+    }
+}
+
+impl<TermClass, NonTerm, RuleContainer, StateIndex>
+    SparseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex>
+{
+    /// Attach the generated index for these exact action rows. Each offset
+    /// selects a map from terminal class to row position, with 255 for misses.
+    #[doc(hidden)]
+    pub fn with_terminal_ranks(mut self, offsets: &'static [u16], ranks: &'static [u8]) -> Self {
+        assert_eq!(offsets.len(), self.term_rows.len());
+        self.term_ranks = Some((offsets, ranks));
+        self
     }
 }
 
@@ -834,6 +851,16 @@ where
             return None;
         }
         let start = meta.offset as usize;
+        if let Some((offsets, ranks)) = self.term_ranks {
+            let rank = ranks[offsets[state] as usize + class.to_usize()];
+            if rank == u8::MAX {
+                return None;
+            }
+            debug_assert!((rank as usize) < meta.len as usize);
+            let (key, action) = &self.term_actions[start + rank as usize];
+            debug_assert_eq!(key.to_usize(), class.to_usize());
+            return Some(action.as_ref(&self.term_fold_targets));
+        }
         let row = &self.term_actions[start..start + meta.len as usize];
         if row.len() <= 8 {
             row.iter()
@@ -1837,6 +1864,46 @@ mod tests {
     }
 
     #[test]
+    fn ranked_sparse_rows_preserve_local_actions_and_misses() {
+        let row = |target, rule| IntermediateState {
+            shift_goto_map_term: vec![
+                (T::A, IntermediateShift::new(target, true)),
+                (T::C, IntermediateShift::new(target, false)),
+            ],
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![(T::C, vec![rule]), (T::Eof, vec![rule])],
+            shift_first_terms: vec![T::C],
+            chain: None,
+            ruleset: vec![],
+        };
+        let plain: SparseFlatTables<T, NT, u8, u8> = IntermediateTables {
+            state_rows: vec![row(1, 0), row(0, 1)],
+            rules: vec![RuleInfo { lhs: NT::S, len: 1 }; 2],
+        }
+        .into();
+        let ranked = plain
+            .clone()
+            .with_terminal_ranks(&[0, 0], &[0, 255, 1, 255, 2, 255]);
+        for state in 0..2 {
+            for term in [T::A, T::B, T::C, T::Error, T::Eof, T::Start] {
+                assert_eq!(
+                    ranked.shift_goto_class(state, term),
+                    plain.shift_goto_class(state, term)
+                );
+                assert_eq!(ranked.reduce(state, term), plain.reduce(state, term));
+                assert_eq!(
+                    ranked
+                        .term_action(state, term)
+                        .map(TermActionRef::shift_reduce_order),
+                    plain
+                        .term_action(state, term)
+                        .map(TermActionRef::shift_reduce_order)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn sparse_and_dense_tables_share_identical_chain_and_accept_semantics() {
         let make_intermediate = || IntermediateTables {
             state_rows: vec![
@@ -1927,6 +1994,10 @@ mod tests {
         }
 
         verify(&sparse);
+        verify(&sparse.with_terminal_ranks(
+            &[0, 6, 6],
+            &[255, 255, 255, 255, 255, 0, 255, 255, 255, 255, 255, 255],
+        ));
         verify(&dense);
         verify(&direct);
     }

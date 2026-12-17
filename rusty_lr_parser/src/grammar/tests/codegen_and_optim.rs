@@ -888,6 +888,116 @@ fn per_transition_push_and_noop_reduce_deduplication() {
 }
 
 #[test]
+fn conflict_capability_uses_final_action_cells() {
+    let has_conflicts = |rules| {
+        let code = build_full(rules).emit_compiletime().to_string();
+        code.contains("const HAS_CONFLICTS : bool = true")
+    };
+    // Even one possible reduction is a choice when a shift shares its cell.
+    assert!(has_conflicts(quote! {
+        %tokentype char; %start E;
+        E : E '+' E | 'n';
+    }));
+    assert!(!has_conflicts(quote! {
+        %tokentype char; %start E; %left '+';
+        E : E '+' E | 'n';
+    }));
+    // This grammar has no competing shifts, only two reductions at EOF.
+    assert!(has_conflicts(quote! {
+        %nooptim; %tokentype char; %start S;
+        S : A | B; A : 'a'; B : 'a';
+    }));
+}
+
+#[test]
+fn sparse_ranks_share_key_sets_and_count_conflicts_once() {
+    use TerminalSymbol::*;
+    let mut g = build_full(quote! { %tokentype char; %start S; S : 'a'; });
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    let shift = IntermediateShift::new(0, false);
+    let width = g.terminal_classes.len() + 3;
+    // The action kind and target may differ even when every key is shared.
+    for (i, state) in g.states.iter_mut().enumerate() {
+        state.shift_goto_map_term = vec![
+            (Terminal(0), shift),
+            (Error, shift),
+            (VirtualStart(0), shift),
+        ];
+        state.reduce_map = vec![(Eof, vec![0])];
+        if i == 0 {
+            state.reduce_map.insert(0, (Error, vec![0]));
+        }
+    }
+    let (offsets, ranks) = g.sparse_terminal_ranks().unwrap();
+    assert_eq!(offsets, vec![0; g.states.len()]);
+    assert_eq!(ranks.len(), width);
+    assert_eq!(ranks[0], 0);
+    assert!(ranks[1..width - 3].iter().all(|&r| r == u8::MAX));
+    assert_eq!(&ranks[width - 3..], &[1, 2, 3]);
+    assert!(
+        g.emit_compiletime()
+            .to_string()
+            .contains("with_terminal_ranks")
+    );
+
+    // One occupied cell per state cannot amortize the offsets.
+    for state in &mut g.states {
+        state.shift_goto_map_term.clear();
+        state.reduce_map = vec![(Eof, vec![0])];
+    }
+    assert!(g.sparse_terminal_ranks().is_none());
+}
+
+#[test]
+fn sparse_rank_width_and_offset_limits() {
+    use TerminalSymbol::*;
+    let mut g = build_full(quote! { %tokentype char; %start S; S : 'a'; });
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    // 252 ordinary classes plus error, EOF and one virtual start.
+    let empty_class = || TerminalClassDefinition {
+        terminals: Vec::new(),
+        multiterm_counter: 0,
+        ranges: Vec::new(),
+        data_used: false,
+    };
+    g.terminal_classes.resize_with(252, empty_class);
+    // Vary the first nine keys to produce distinct, densely populated rows.
+    // The storage budget must not be the reason the index is rejected.
+    let row = |mask: usize| IntermediateState {
+        shift_goto_map_term: (0..252)
+            .filter(|&i| i >= 9 || mask & (1 << i) == 0)
+            .map(Terminal)
+            .chain([Error, Eof, VirtualStart(0)])
+            .map(|term| (term, IntermediateShift::new(0, false)))
+            .collect(),
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+
+    g.states = vec![row(0), row(1)];
+    let (offsets, ranks) = g.sparse_terminal_ranks().unwrap();
+    assert_eq!(ranks[254], 254);
+    assert_eq!(ranks[offsets[1] as usize], u8::MAX);
+    g.terminal_classes.push(empty_class());
+    assert!(g.sparse_terminal_ranks().is_none());
+    g.terminal_classes.pop();
+
+    // 257 distinct maps exactly fill the 65,535-byte payload. Another
+    // reference to an existing map still fits, but a new map must fall back.
+    g.states.extend((2..257).map(row));
+    g.states.push(row(256));
+    let (offsets, ranks) = g.sparse_terminal_ranks().unwrap();
+    assert_eq!(ranks.len(), u16::MAX as usize);
+    assert_eq!(offsets[256], 256 * 255);
+    assert_eq!(offsets[257], offsets[256]);
+    g.states.push(row(257));
+    assert!(g.sparse_terminal_ranks().is_none());
+}
+
+#[test]
 fn table_layout_selection_repr_and_capability_consts() {
     let mut g = build_full(quote! { %tokentype u8; %start Root; Root : b'a'!+ b"hello"; });
     g.resolved_layout = ResolvedTableLayout::SparseFlat;
@@ -904,6 +1014,7 @@ fn table_layout_selection_repr_and_capability_consts() {
         ResolvedTableLayout::DirectDense,
     ] {
         g.resolved_layout = dense;
+        assert!(g.sparse_terminal_ranks().is_none());
         let dc = g.emit_compiletime().to_string();
         assert!(dc.contains("# [repr (usize)] pub enum TerminalClasses"));
         assert!(dc.contains("# [repr (usize)] pub enum NonTerminals"));
@@ -930,11 +1041,14 @@ fn table_layout_selection_repr_and_capability_consts() {
             .contains("# [repr (u16)] pub enum TerminalClasses")
     );
 
+    assert!(g.sparse_terminal_ranks().is_none());
+
     let plain = build_full(quote! { %nooptim; %tokentype u8; %start Root; Root : b'a' b'b'; })
         .emit_compiletime()
         .to_string();
     assert!(
-        plain.contains("const HAS_CHAINS : bool = false")
+        plain.contains("const HAS_CONFLICTS : bool = false")
+            && plain.contains("const HAS_CHAINS : bool = false")
             && plain.contains("const HAS_TERMINAL_FOLDS : bool = false")
             && plain.contains("const ELIDE_NOOP_LOCATION_STACK : bool = <")
     );

@@ -1107,6 +1107,7 @@ impl ::rusty_lr::parser::Parser for Parser {
     type ReduceRules = u8;
     type Tables = Tables;
     const ERROR_USED: bool = true;
+    const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
     fn get_tables() -> &'static Tables {
