@@ -1899,3 +1899,52 @@ mod glr_list_folds {
         }
     }
 }
+
+mod glr_nonterminal_append {
+    macro_rules! grammar {
+        ($name:ident, $($flags:tt)*) => {
+            mod $name {
+                rusty_lr::lr1! {
+                    %glr;
+                    $($flags)*
+                    %tokentype char;
+                    %userdata Vec<char>;
+                    %location std::ops::Range<usize>;
+                    %start Root;
+                    Root((usize,Vec<String>,std::ops::Range<usize>)):
+                        Left xs=$sep(Item, ',', +) 'x' { (1,xs,@2.clone()) }
+                      | Right xs=$sep(Item, ',', +) 'y' { (2,xs,@2.clone()) }
+                      | 's' xs=Item+ ';' { (3,xs,@2.clone()) };
+                    Left: 'p' 'q';
+                    Right: 'p' 'q';
+                    Item(String): '(' c=['a'-'z'] ')' { data.push(c); c.to_string() };
+                }
+            }
+        }
+    }
+    grammar!(optimized,);
+    grammar!(reference, %nooptim;);
+
+    #[test]
+    fn preserve_list_values_actions_and_spans_after_replay() {
+        for input in ["pq(a),(b),(c)x", "pq(a),(b),(c)y", "s(a)(b)(c);"] {
+            let mut d = optimized::RootContext::new(Vec::new());
+            let mut b = optimized::RootBfsContext::new(Vec::new());
+            let mut rd = reference::RootContext::new(Vec::new());
+            let mut rb = reference::RootBfsContext::new(Vec::new());
+            for (i, c) in input.chars().enumerate() {
+                let span = 2 * i..2 * i + 1;
+                d.feed_location(c, span.clone()).unwrap();
+                b.feed_location(c, span.clone()).unwrap();
+                rd.feed_location(c, span.clone()).unwrap();
+                rb.feed_location(c, span).unwrap();
+            }
+            let expected = rd.accept().unwrap();
+            assert_eq!(expected.1, ['a', 'b', 'c']);
+            assert_eq!(expected.0.1, ["a", "b", "c"]);
+            assert_eq!(d.accept().unwrap(), expected);
+            assert_eq!(b.accept().unwrap(), expected);
+            assert_eq!(rb.accept().unwrap(), expected);
+        }
+    }
+}
