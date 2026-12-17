@@ -461,3 +461,24 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
         assert!(remaining.iter().all(|other| other.data != d.data));
     }
 }
+
+#[test]
+fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
+    let source = "%%\n%glr; %nooptim; %tokentype char; %start S;
+        S: A | B | C 'q' | D 'q';
+        A: 'a'; B: 'a'; C: 'c'; D: 'c';";
+    let diagnostics = compile_and_get_diagnostics(source);
+    assert_eq!(diagnostics.len(), 2);
+    let eof = diagnostics
+        .iter()
+        .find(|d| d.message.contains("`eof`"))
+        .unwrap();
+    let directive = eof.data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(directive, "%allow reduce_reduce_conflict_glr($);");
+    let remaining =
+        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+    assert_eq!(remaining.len(), 1);
+    assert!(remaining[0].message.contains("conflict on 'q'"));
+}

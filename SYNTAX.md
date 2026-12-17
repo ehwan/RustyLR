@@ -718,6 +718,8 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 - **Global Suppression**: Using `%allow <diagnostic_name>;` suppresses all occurrences of that diagnostic globally.
 - **Targeted Suppression**: Using `%allow <diagnostic_name>(<target>);` suppresses the diagnostic only for a specific target. The target can be a non-terminal identifier (e.g. `MyRule`), a terminal literal (e.g. `'+'` or `b'c'`), a character/byte range literal (e.g. `'a'-'z'` or `b'a'-b'z'`), or a terminal set (e.g. `[ 'a'-'z' '+' ]`).
 
+For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce groups that include EOF. Use `'$'` to target a literal dollar character instead.
+
 For GLR conflict summaries in macros and build scripts, use `rustylr --analyze` on the corresponding grammar file to see the full example and the exact `%allow` directive. The language server also offers a quick fix.
 
 The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an `unknown` result with the reason the prefix search stopped. Analysis limits do not restrict the number of tokens a running parser can read. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.

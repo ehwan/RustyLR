@@ -22,6 +22,19 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
         .unwrap_or_default();
 
     if let Some(args) = &parsed {
+        for (name, target) in &args.allowed_diagnostics {
+            let Some(target) = target else { continue };
+            let Some(range) = args.span_manager.get_byterange(&target.location()) else {
+                continue;
+            };
+            if range.contains(&offset) && content.get(range.clone()) == Some("$") {
+                let doc = format!(
+                    "End-of-input terminal in `%allow {}($);`. Conflicts on other terminals remain visible.\n\n[Diagnostic suppression]({SYNTAX_URL}#diagnostic-suppression)",
+                    name.value()
+                );
+                return Some(markdown_hover(content, doc, Some(range)));
+            }
+        }
         if let Some((brace_range, doc)) = reduce_action_brace_at_offset(args, content, offset) {
             return Some(markdown_hover(content, doc, Some(brace_range)));
         }
