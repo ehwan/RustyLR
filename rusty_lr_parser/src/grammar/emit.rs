@@ -73,7 +73,11 @@ impl Grammar {
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #ctx_name = #dfs_ctx_name;
                     #[allow(non_camel_case_types, dead_code)]
-                    pub type #dfs_ctx_name = #module_prefix::parser::nondeterministic::DfsContext<#parser_struct_name, #semantic_value_typename, #start_extracter_typename, #state_index_typename, #max_reduce_rules>;
+                    pub type #dfs_ctx_name = #module_prefix::parser::nondeterministic::DfsContext<
+                        #parser_struct_name, #semantic_value_typename, #start_extracter_typename,
+                        #state_index_typename, #max_reduce_rules,
+                        { <#semantic_value_typename as #module_prefix::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS as usize }
+                    >;
                 });
         }
         stream.extend(context_structs);

@@ -72,5 +72,6 @@ Keep the following design constraints and runtime behaviors consistent across co
 - Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback.
 - Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping.
 - Only terminal shifts may carry folds in the tables. For nonterminal lists, fold adjacent forced reductions only after a successful item action. Record fold candidates in the forced plan and check stack ownership after the item succeeds. Fall back when the list or separator lies outside the exclusive node. Never clone a shared accumulator before the item action.
+- Derive DFS list fold storage from the generated semantic value’s `HAS_LIST_FOLDS`. Terminal shift folds alone must leave the forced plan with zero fold slots.
 - When deferring intermediate gotos, restore the simulated top before an empty reduction or a conflict. Commit the last successful goto before leaving a local run and report the state below the rejected RHS on failure.
 - Keep direct shifts, planned shifts and DFS checkpoint simulation consistent across shared stack segments.

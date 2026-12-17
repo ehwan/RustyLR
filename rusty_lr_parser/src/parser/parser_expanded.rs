@@ -210,6 +210,7 @@ pub type GrammarDfsContext = ::rusty_lr_core::parser::nondeterministic::DfsConte
     GrammarExtracter,
     u8,
     1usize,
+    { <Data as ::rusty_lr_core::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS as usize },
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr_core::production::Production<TerminalClasses, NonTerminals>;

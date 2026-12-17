@@ -1916,6 +1916,14 @@ mod glr_nonterminal_append {
 }
 
 mod planned_list_folds {
+    #[test]
+    fn only_nonterminal_folds_need_a_plan_slot() {
+        use rusty_lr::parser::nondeterministic::DfsContext;
+        let _: DfsContext<_, _, _, _, 1, 0> =
+            super::glr_terminal_repetitions::RootContext::with_default_userdata();
+        let _: DfsContext<_, _, _, _, 1, 1> = prefix::RootContext::with_default_userdata();
+    }
+
     mod prefix {
         rusty_lr::lr1! {
             %tokentype char;
