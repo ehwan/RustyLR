@@ -50,6 +50,7 @@ pub struct Builder {
     /// so this option will be ignored.
     /// This option is only for non-deterministic GLR parser.
     note_conflicts: bool,
+    cargo_conflict_warnings: bool,
 
     /// Print debug information about conflicts resolving process by any `%left`, `%right`, or `%precedence` directive.
     note_conflicts_resolving: bool,
@@ -77,6 +78,7 @@ impl Builder {
         Self {
             input_file: None,
             note_conflicts: true,
+            cargo_conflict_warnings: false,
             note_conflicts_resolving: true,
             stderr: false,
             note_optimization: true,
@@ -128,6 +130,13 @@ impl Builder {
     /// This option is only for non-deterministic GLR parser.
     pub fn note_conflicts(&mut self, val: bool) -> &mut Self {
         self.note_conflicts = val;
+        self
+    }
+
+    /// Forward GLR conflict notes to Cargo so they are visible during a normal build.
+    /// Disabled by default. Respects `note_conflicts` and grammar suppressions.
+    pub fn cargo_conflict_warnings(&mut self, enabled: bool) -> &mut Self {
+        self.cargo_conflict_warnings = enabled;
         self
     }
 
@@ -235,8 +244,12 @@ impl Builder {
             .with_notes(notes)
     }
 
-    /// for internal use
-    pub fn build_impl(&self) -> Result<output::Output, String> {
+    /// Check the grammar and report diagnostics without emitting parser code.
+    pub fn analyze(&self) -> Result<rusty_lr_parser::grammar::Grammar, String> {
+        self.analyze_impl().map(|(_, grammar)| grammar)
+    }
+
+    fn analyze_impl(&self) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
         if self.input_file.is_none() {
             eprintln!("Input file not set");
             return Err("Input file not set".to_string());
@@ -1017,6 +1030,19 @@ impl Builder {
                     _ => true, // Optimization notes are printed unconditionally
                 };
                 if should_print {
+                    if self.cargo_conflict_warnings && info_variant.is_glr_conflict() {
+                        // Prefix every line so grammar text cannot become a Cargo instruction.
+                        let rendered = grammar.render_info(info_variant);
+                        let message = format!(
+                            "{input_file}: {}\nTo suppress, add `{}`.",
+                            rendered.format_plain(false),
+                            info_variant.suggestion(&grammar)
+                        );
+                        for line in message.lines().filter(|line| !line.is_empty()) {
+                            println!("cargo:warning={line}");
+                        }
+                        continue;
+                    }
                     let diag = Self::with_extra_note(
                         diag.clone(),
                         format!(
@@ -1091,7 +1117,12 @@ impl Builder {
             }
         }
 
-        // expand macro
+        Ok((output_stream, grammar))
+    }
+
+    /// Generate parser code in memory.
+    pub fn build_impl(&self) -> Result<output::Output, String> {
+        let (output_stream, grammar) = self.analyze_impl()?;
         let expanded_stream = grammar.emit_compiletime();
 
         let num_classes = grammar.terminal_classes.len();

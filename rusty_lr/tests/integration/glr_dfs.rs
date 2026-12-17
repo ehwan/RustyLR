@@ -1245,3 +1245,28 @@ mod planned_error_shift {
         assert_eq!(bfs.accept().unwrap(), (1, 1));
     }
 }
+
+#[deny(deprecated)]
+mod conflict_diagnostics {
+    rusty_lr::lr1_with_diagnostics! {
+        %glr;
+        %tokentype char;
+        %userdata ();
+        %start S;
+        %allow reduce_reduce_conflict_glr(',');
+        S(bool): A ',' ';' { true } | B ',' '.' { false };
+        A: 'x' 'y';
+        B: 'x' 'y';
+    }
+
+    #[test]
+    fn suppressed_diagnostic_preserves_both_branches() {
+        for (input, expected) in [("xy,;", true), ("xy,.", false)] {
+            let mut context = SContext::new(());
+            for ch in input.chars() {
+                context.feed(ch).unwrap();
+            }
+            assert_eq!(context.accept().unwrap(), (expected, ()));
+        }
+    }
+}

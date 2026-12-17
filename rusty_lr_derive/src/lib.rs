@@ -11,6 +11,17 @@ use quote::quote;
 /// This macro will generate a `Parser` and `Context` structs.
 #[proc_macro]
 pub fn lr1(input: TokenStream) -> TokenStream {
+    expand(input, false)
+}
+
+/// Generate the same parser as `lr1!` and emit unsuppressed GLR conflict
+/// diagnostics as deprecation warnings on stable Rust.
+#[proc_macro]
+pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {
+    expand(input, true)
+}
+
+fn expand(input: TokenStream, show_conflicts: bool) -> TokenStream {
     let input = input.into();
     use rusty_lr_parser::grammar::Grammar;
     let grammar_args = match Grammar::parse_args(input) {
@@ -78,6 +89,32 @@ pub fn lr1(input: TokenStream) -> TokenStream {
     // to their respective locations in the source code.
     for warning in &grammar.warnings {
         output.extend(warning.to_compile_warning(&grammar, &span_manager));
+    }
+    if show_conflicts {
+        for info in &grammar.infos {
+            if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
+                continue;
+            }
+            let diagnostic = grammar.render_info(info);
+            let message = format!(
+                "{}\nTo suppress, add `{}`.",
+                diagnostic.format_plain(false),
+                info.suggestion(&grammar)
+            );
+            let span = diagnostic
+                .primary_locations()
+                .first()
+                .map(|loc| span_manager.get_span_in_location(loc))
+                .unwrap_or_else(proc_macro2::Span::call_site);
+            output.extend(quote::quote_spanned! {
+                span=>
+                const _: () = {
+                    #[deprecated(note = #message)]
+                    struct GlrConflict;
+                    let _ = GlrConflict;
+                };
+            });
+        }
     }
     output.into()
 }

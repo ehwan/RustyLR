@@ -40,6 +40,11 @@ The bound covers the displayed pair of actions on this terminal in one state bef
 
 The generator explores shared terminal prefixes up to 64 tokens with separate work limits per pair and table. Shared end-of-input, incomplete stack histories, or exhausted limits can leave the bound unknown. An unknown result alone establishes neither ambiguity nor unbounded lookahead. The separate ambiguity search can still show two derivations.
 
+- **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints conflict notes too.
+- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards GLR conflict notes as Cargo warnings. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
+- **Macros** — `rusty_lr::lr1_with_diagnostics!` accepts the same input as `lr1!` and emits GLR conflict warnings through Rust's `deprecated` lint. Projects that deny this lint or all warnings will treat them as errors. The ordinary `lr1!` macro keeps GLR notes silent.
+- **Editors** — the language server includes these details in diagnostics. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies across all four paths.
+
 ## How Lazy-Backtracking GLR Works
 
 When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`):
