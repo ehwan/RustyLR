@@ -15,7 +15,7 @@ pub fn lr1(input: TokenStream) -> TokenStream {
 }
 
 /// Generate the same parser as `lr1!` and emit unsuppressed GLR conflict
-/// diagnostics as deprecation warnings on stable Rust.
+/// summaries as deprecation warnings on stable Rust.
 #[proc_macro]
 pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {
     expand(input, true)
@@ -95,12 +95,8 @@ fn expand(input: TokenStream, show_conflicts: bool) -> TokenStream {
             if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
                 continue;
             }
-            let diagnostic = grammar.render_info(info);
-            let message = format!(
-                "{}\nTo suppress, add `{}`.",
-                diagnostic.format_plain(false),
-                info.suggestion(&grammar)
-            );
+            let diagnostic = grammar.render_build_info(info);
+            let message = &diagnostic.title;
             let span = diagnostic
                 .primary_locations()
                 .first()

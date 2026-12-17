@@ -780,11 +780,80 @@ impl Grammar {
         }
     }
 
+    fn conflict_summary(
+        conflict: &str,
+        order: &str,
+        examples: &[ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>],
+        grouped: bool,
+    ) -> String {
+        let mut results = Vec::new();
+        for example in examples {
+            let text = match example {
+                ConflictCounterexample::Ambiguous { .. } => "ambiguous".into(),
+                ConflictCounterexample::LookaheadConflict {
+                    bound: Some(bound), ..
+                } => format!("k <= {}", bound.tokens),
+                ConflictCounterexample::LookaheadConflict {
+                    witness: Some(_), ..
+                } => "no fixed lookahead".into(),
+                ConflictCounterexample::LookaheadConflict {
+                    unknown: Some((_, reason)),
+                    ..
+                } => {
+                    let limit = match reason {
+                        LookaheadReason::TokenLimit(n) => format!("{n}-token limit"),
+                        LookaheadReason::StackLimit(n) => format!("stack limit of {n}"),
+                        LookaheadReason::PairBudget => "pair work limit".into(),
+                        LookaheadReason::TableBudget => "table work limit".into(),
+                        LookaheadReason::SharedEof => "shared EOF".into(),
+                        LookaheadReason::SpecialToken => "special token".into(),
+                        LookaheadReason::IncompleteHistory => "incomplete stack history".into(),
+                    };
+                    format!("unknown ({limit})")
+                }
+                ConflictCounterexample::LookaheadConflict { .. } => "unknown".into(),
+            };
+            if !results.contains(&text) {
+                results.push(text);
+            }
+        }
+        // A group may span several terminals, states or action pairs. Never
+        // promote a bound for one example to a bound on the entire group.
+        let result = if results.is_empty() {
+            "no example found".into()
+        } else if grouped || examples.len() > 1 {
+            format!("sampled pairs: {}", results.join(", "))
+        } else {
+            results.pop().unwrap()
+        };
+        format!("GLR {conflict} | {result} | DFS {order}").replace(['\r', '\n'], " ")
+    }
+
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
     pub fn render_info(&self, info: &Info) -> RenderedDiagnostic {
+        self.render_info_impl(info, false)
+    }
+
+    /// Keep the source labels and suppression metadata, but summarize GLR
+    /// conflicts in one line for proc macros and Cargo build output.
+    pub fn render_build_info(&self, info: &Info) -> RenderedDiagnostic {
+        self.render_info_impl(info, true)
+    }
+
+    fn render_info_impl(&self, info: &Info, brief: bool) -> RenderedDiagnostic {
         let code = Some(info.name());
         let allow_suggestion = Some(info.suggestion(self));
 
+        let summary = |title, labels| RenderedDiagnostic {
+            level: DiagnosticLevel::Help,
+            code,
+            title,
+            labels,
+            allow_suggestion: allow_suggestion.clone(),
+            notes: Vec::new(),
+            helps: Vec::new(),
+            backtrace_notes: Vec::new(),
+        };
         match info {
             Info::TerminalsMerged { class_idx } => {
                 let members = self.format_class_members_summary(*class_idx, false, 5);
@@ -1173,6 +1242,16 @@ impl Grammar {
                     );
                 }
 
+                if brief {
+                    let title = Self::conflict_summary(
+                        &format!("Shift/Reduce on {term_prose}"),
+                        order_str,
+                        counterexamples,
+                        reduce_rules.len() > 1,
+                    );
+                    return summary(title, labels);
+                }
+
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     Some(*term),
@@ -1260,6 +1339,27 @@ impl Grammar {
                         &format!("{tag}: "),
                         &tag,
                     );
+                }
+
+                if brief {
+                    let order = match reduce_rules.as_slice() {
+                        [(a, _), (b, _)]
+                            if self.builder.rules[*a].rule.lhs
+                                != self.builder.rules[*b].rule.lhs =>
+                        {
+                            let lhs =
+                                |r: usize| self.nonterm_pretty_name(self.builder.rules[r].rule.lhs);
+                            format!("{} before {}", lhs(*a), lhs(*b))
+                        }
+                        _ => "earlier rule first".into(),
+                    };
+                    let title = Self::conflict_summary(
+                        &format!("Reduce/Reduce on {terms_str}"),
+                        &order,
+                        counterexamples,
+                        terms.len() > 1 || reduce_rules.len() > 2,
+                    );
+                    return summary(title, labels);
                 }
 
                 let mut notes = self.format_counterexamples(

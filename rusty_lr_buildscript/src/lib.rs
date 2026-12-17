@@ -21,7 +21,7 @@ mod split;
 mod utils;
 
 use codespan_reporting::diagnostic::Diagnostic;
-use codespan_reporting::diagnostic::Label;
+use codespan_reporting::diagnostic::{Label, LabelStyle};
 use codespan_reporting::files::{Files, SimpleFiles};
 use codespan_reporting::term;
 use codespan_reporting::term::termcolor::ColorChoice;
@@ -133,7 +133,7 @@ impl Builder {
         self
     }
 
-    /// Forward GLR conflict notes to Cargo so they are visible during a normal build.
+    /// Forward one summary per GLR conflict group and one analysis hint per file to Cargo.
     /// Disabled by default. Respects `note_conflicts` and grammar suppressions.
     pub fn cargo_conflict_warnings(&mut self, enabled: bool) -> &mut Self {
         self.cargo_conflict_warnings = enabled;
@@ -169,6 +169,18 @@ impl Builder {
             StandardStream::stderr(ColorChoice::Auto)
         } else {
             StandardStream::stdout(ColorChoice::Auto)
+        }
+    }
+
+    fn print_build_summary(&self, message: &str) {
+        // Do not allow a newline in a path or grammar to start a Cargo instruction.
+        let line = message.replace(['\r', '\n'], " ");
+        if self.cargo_conflict_warnings {
+            println!("cargo:warning={line}");
+        } else if self.stderr {
+            eprintln!("help: {line}");
+        } else {
+            println!("help: {line}");
         }
     }
 
@@ -1000,7 +1012,11 @@ impl Builder {
             .infos
             .iter()
             .map(|info| {
-                let rendered = grammar.render_info(info);
+                let rendered = if self.is_executable {
+                    grammar.render_info(info)
+                } else {
+                    grammar.render_build_info(info)
+                };
                 (
                     self.rendered_to_codespan(&rendered, file_id, &grammar),
                     info,
@@ -1011,6 +1027,7 @@ impl Builder {
         // Print resolved conflict notes and unresolved GLR conflict help notes based on user flags.
         // We match on the new generalized `Info` enum variants to decide whether to print them.
         if self.note_conflicts_resolving || self.note_conflicts {
+            let mut summarized = false;
             for (diag, info_variant) in &infos {
                 if grammar.is_info_allowed(info_variant) {
                     continue;
@@ -1030,28 +1047,19 @@ impl Builder {
                     _ => true, // Optimization notes are printed unconditionally
                 };
                 if should_print {
-                    if self.cargo_conflict_warnings && info_variant.is_glr_conflict() {
-                        // Prefix every line so grammar text cannot become a Cargo instruction.
-                        let rendered = grammar.render_info(info_variant);
+                    if !self.is_executable && info_variant.is_glr_conflict() {
                         let location = diag
                             .labels
                             .iter()
-                            .find(|l| {
-                                !l.range.is_empty()
-                                    && l.style
-                                        == codespan_reporting::diagnostic::LabelStyle::Primary
-                            })
+                            .find(|l| !l.range.is_empty() && l.style == LabelStyle::Primary)
                             .and_then(|l| files.location(file_id, l.range.start).ok())
                             .map(|loc| format!(":{}:{}", loc.line_number, loc.column_number))
                             .unwrap_or_default();
-                        let message = format!(
-                            "{input_file}{location}: {}\nTo suppress, add `{}`.",
-                            rendered.format_plain(false),
-                            info_variant.suggestion(&grammar)
-                        );
-                        for line in message.lines().filter(|line| !line.is_empty()) {
-                            println!("cargo:warning={line}");
-                        }
+                        self.print_build_summary(&format!(
+                            "{input_file}{location}: {}",
+                            diag.message
+                        ));
+                        summarized = true;
                         continue;
                     }
                     let diag = Self::with_extra_note(
@@ -1063,6 +1071,11 @@ impl Builder {
                     term::emit_to_write_style(&mut writer.lock(), &config, &files, &diag)
                         .expect("Failed to write verbose/verbose stream");
                 }
+            }
+            if summarized {
+                self.print_build_summary(&format!(
+                    "Conflict details: rustylr --analyze {input_file:?}"
+                ));
             }
         } else {
             // Print only optimization notes unconditionally if conflict flags are disabled.
