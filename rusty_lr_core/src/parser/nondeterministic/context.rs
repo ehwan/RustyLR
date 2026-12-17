@@ -245,6 +245,7 @@ impl<
             .map(move |branch| self.pool.state_iter(branch.node))
     }
 
+    #[inline(always)]
     fn reduce_planned(
         &mut self,
         reduction: PlannedGlrReduction<P::NonTerm, StateIndex>,
@@ -845,6 +846,18 @@ impl<
             let mut found_plan = None;
 
             for retained_len in (1..=node_len).rev() {
+                // A chain can only consume concrete terminals. Skip states that
+                // cannot start a shift or reduction on the synthetic error token.
+                let state = self.pool.node(node).state_stack[retained_len - 1].into_usize();
+                if self
+                    .tables
+                    .term_action(state, P::TermClass::ERROR)
+                    .is_none()
+                {
+                    total_popped += 1;
+                    pop_count += 1;
+                    continue;
+                }
                 extra_state_stack.clear();
                 let eff_offset =
                     start_sub_offset.saturating_sub(total_popped.min(u16::MAX as usize) as u16);
@@ -1193,8 +1206,11 @@ impl<
                 });
             }
 
-            let no_action_branch_errors =
-                self.cloned_no_action_branch_errors_from(self.fallback_branches.iter());
+            let mut snapshots = self.fallback_branches.iter().map(|branch| {
+                ParseErrorBranch::no_action(self.pool.state(branch.node), branch.userdata.clone())
+            });
+            // Keep the first snapshot inline for the single-branch recovery path.
+            let initial_errors = (snapshots.next(), snapshots.collect::<Vec<_>>());
             let mut extra_state_stack = container.take_extra_state_stack();
             while let Some(Branch { node, userdata }) = self.fallback_branches.pop() {
                 // Recovery searches only concrete branch stacks; the implicit root state precedes
@@ -1204,7 +1220,8 @@ impl<
             container.put_extra_state_stack(extra_state_stack);
 
             if self.next_branches.is_empty() {
-                self.branch_errors.extend(no_action_branch_errors);
+                self.branch_errors.extend(initial_errors.0);
+                self.branch_errors.extend(initial_errors.1);
                 self.feed_plan_container = container;
                 self.consumed = true;
                 Err(ParseError {

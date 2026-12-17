@@ -507,7 +507,7 @@ impl<
 
     /// Validate the whole lookahead before executing any semantic action. Only a
     /// genuine choice needs the sibling links of the general GLR plan.
-    #[inline]
+    #[inline(always)]
     fn plan_feed_for_node(
         &mut self,
         node: NodeId,
@@ -608,7 +608,7 @@ impl<
         Ok((branch, path))
     }
 
-    #[inline]
+    #[inline(always)]
     fn execute_reduce(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,
@@ -1243,10 +1243,13 @@ impl<
     }
 
     /// Scan `start_node` upward (read-only) for the shallowest concrete stack prefix that can
-    /// shift `P::TermClass::ERROR`. Returns `(target_node, retained_len, total_popped_count)`.
-    fn find_panic_unwind_target(&mut self, start_node: NodeId) -> Option<(NodeId, usize, usize)> {
-        let mut container = std::mem::take(&mut self.feed_plan_container);
-        let mut extra_state_stack = container.take_extra_state_stack();
+    /// shift `P::TermClass::ERROR`. Returns `(target_node, retained_len, total_popped_count, plan_id)`.
+    fn find_panic_unwind_target(
+        &mut self,
+        start_node: NodeId,
+    ) -> Option<(NodeId, usize, usize, usize)> {
+        let container = &mut self.feed_plan_container;
+        let extra_state_stack = &mut self.simulated;
 
         let mut node = start_node;
         let start_sub_offset = self.pool.sub_offset(start_node);
@@ -1256,24 +1259,32 @@ impl<
         'outer: loop {
             let node_len = self.pool.node(node).len();
             for retained_len in (1..=node_len).rev() {
+                // A chain can only consume concrete terminals. Skip states that
+                // cannot start a shift or reduction on the synthetic error token.
+                let state = self.pool.node(node).state_stack[retained_len - 1].into_usize();
+                if self
+                    .tables
+                    .term_action(state, P::TermClass::ERROR)
+                    .is_none()
+                {
+                    total_popped += 1;
+                    continue;
+                }
                 extra_state_stack.clear();
                 let eff_offset =
                     start_sub_offset.saturating_sub(total_popped.min(u16::MAX as usize) as u16);
-                if container
-                    .plan_feed(
-                        &self.pool,
-                        self.tables,
-                        &mut extra_state_stack,
-                        Some(NodeSubRange::new(
-                            node,
-                            NonZeroUsize::new(retained_len).unwrap(),
-                        )),
-                        eff_offset,
-                        P::TermClass::ERROR,
-                    )
-                    .is_some()
-                {
-                    found = Some((node, retained_len, total_popped));
+                if let Some(plan_id) = container.plan_feed(
+                    &self.pool,
+                    self.tables,
+                    extra_state_stack,
+                    Some(NodeSubRange::new(
+                        node,
+                        NonZeroUsize::new(retained_len).unwrap(),
+                    )),
+                    eff_offset,
+                    P::TermClass::ERROR,
+                ) {
+                    found = Some((node, retained_len, total_popped, plan_id));
                     break 'outer;
                 }
                 total_popped += 1;
@@ -1286,8 +1297,6 @@ impl<
             }
         }
 
-        container.put_extra_state_stack(extra_state_stack);
-        self.feed_plan_container = container;
         found
     }
 
@@ -1505,7 +1514,7 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
-        let Some((target_node, retained_len, total_popped)) =
+        let Some((target_node, retained_len, total_popped, plan_id)) =
             self.find_panic_unwind_target(branch.node)
         else {
             self.pool.release_node_recursive(branch.node);
@@ -1517,12 +1526,13 @@ impl<
         let unwound_node =
             self.unwind_node_preserving_shared(branch.node, target_node, retained_len);
 
+        // Unwinding retained exactly the prefix used to validate this plan.
         match self.run_error_shift_step(
             unwound_node,
             branch.userdata,
             input_index,
             error_location,
-            StepEntry::Fresh,
+            StepEntry::Planned(plan_id),
         ) {
             StepOutcome::Shifted(error_branch) => {
                 self.process_lookahead_after_error(error_branch, input_index, target)
@@ -2154,6 +2164,11 @@ impl<
                 self.active = Some(next_active);
                 return Ok(());
             }
+            StepOutcome::NoAction(na)
+                if P::ERROR_USED && !feedable_at_target && self.checkpoints.is_empty() =>
+            {
+                return self.recover_terminal(na, Vec::new().into_iter(), current_input);
+            }
             StepOutcome::NoAction(na) => {
                 no_action_at_target.push(na);
             }
@@ -2205,22 +2220,43 @@ impl<
 
         // 4. BFS-equivalent lazy panic-mode recovery:
         // All surviving branches at `T_k` saw pure `NoAction` and `error` is used in the grammar.
-        let initial_no_action_errors: Vec<_> = no_action_at_target
-            .iter()
-            .map(|branch| {
-                ParseErrorBranch::no_action(self.pool.state(branch.node), branch.userdata.clone())
-            })
-            .collect();
+        let mut candidates = no_action_at_target.into_iter();
+        self.recover_terminal(candidates.next().unwrap(), candidates, current_input)
+    }
+
+    // A single failed path needs neither a candidate vector nor an error
+    // vector unless recovery itself fails. Preserve the pre-recovery snapshot.
+    fn recover_terminal(
+        &mut self,
+        first_candidate: ActiveBranch<Data::UserData>,
+        candidates: std::vec::IntoIter<ActiveBranch<Data::UserData>>,
+        mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        let target_idx = self.next_input_index;
+        let snapshot = |branch: &ActiveBranch<Data::UserData>| {
+            ParseErrorBranch::no_action(self.pool.state(branch.node), branch.userdata.clone())
+        };
+        let initial_errors = (
+            snapshot(&first_candidate),
+            candidates
+                .as_slice()
+                .iter()
+                .map(snapshot)
+                .collect::<Vec<_>>(),
+        );
 
         // Older buffered inputs `< target_idx` are no longer needed because all recovery candidates
         // are materialized at `target_idx`.
         self.input_buffer.clear();
         self.buffer_start_index = target_idx;
 
-        let mut iter = no_action_at_target.into_iter();
-        let first_candidate = iter.next().unwrap();
-        let rest_candidates: Vec<_> = iter.collect();
-        for branch in rest_candidates.into_iter().rev() {
+        for branch in candidates.rev() {
             self.pool.pin_node(branch.node);
             self.checkpoints.push(Checkpoint {
                 node: branch.node,
@@ -2276,7 +2312,8 @@ impl<
             // `error` or lookahead replay, surface those; also include original `NoAction` errors
             // when no candidate even shifted `error`.
             if recovery_reduce_errors.is_empty() {
-                recovery_reduce_errors = initial_no_action_errors;
+                recovery_reduce_errors.push(initial_errors.0);
+                recovery_reduce_errors.extend(initial_errors.1);
             }
             let owned = current_input.unwrap();
             Err(ParseError {
