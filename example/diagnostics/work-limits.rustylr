@@ -1,0 +1,43 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// Seventeen independent pairs share the same large search space.
+S: 'A' A0 'b' Run 'x' | 'A' B0 'b' Run 'y'
+ | 'B' A1 'b' Run 'x' | 'B' B1 'b' Run 'y'
+ | 'C' A2 'b' Run 'x' | 'C' B2 'b' Run 'y'
+ | 'D' A3 'b' Run 'x' | 'D' B3 'b' Run 'y'
+ | 'E' A4 'b' Run 'x' | 'E' B4 'b' Run 'y'
+ | 'F' A5 'b' Run 'x' | 'F' B5 'b' Run 'y'
+ | 'G' A6 'b' Run 'x' | 'G' B6 'b' Run 'y'
+ | 'H' A7 'b' Run 'x' | 'H' B7 'b' Run 'y'
+ | 'I' A8 'b' Run 'x' | 'I' B8 'b' Run 'y'
+ | 'J' A9 'b' Run 'x' | 'J' B9 'b' Run 'y'
+ | 'K' A10 'b' Run 'x' | 'K' B10 'b' Run 'y'
+ | 'L' A11 'b' Run 'x' | 'L' B11 'b' Run 'y'
+ | 'M' A12 'b' Run 'x' | 'M' B12 'b' Run 'y'
+ | 'N' A13 'b' Run 'x' | 'N' B13 'b' Run 'y'
+ | 'O' A14 'b' Run 'x' | 'O' B14 'b' Run 'y'
+ | 'P' A15 'b' Run 'x' | 'P' B15 'b' Run 'y'
+ | 'Q' A16 'b' Run 'x' | 'Q' B16 'b' Run 'y';
+A0: 'p'; B0: 'p';
+A1: 'p'; B1: 'p';
+A2: 'p'; B2: 'p';
+A3: 'p'; B3: 'p';
+A4: 'p'; B4: 'p';
+A5: 'p'; B5: 'p';
+A6: 'p'; B6: 'p';
+A7: 'p'; B7: 'p';
+A8: 'p'; B8: 'p';
+A9: 'p'; B9: 'p';
+A10: 'p'; B10: 'p';
+A11: 'p'; B11: 'p';
+A12: 'p'; B12: 'p';
+A13: 'p'; B13: 'p';
+A14: 'p'; B14: 'p';
+A15: 'p'; B15: 'p';
+A16: 'p'; B16: 'p';
+Run: Bit Bit Bit Bit Bit Bit Bit Bit Bit Bit Bit Bit Bit Bit;
+Bit: '0' | '1' | '0' '1';

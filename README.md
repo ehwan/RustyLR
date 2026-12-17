@@ -3,15 +3,13 @@
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-***A Bison-like parser generator and compiler frontend for Rust. It generates optimized IELR(1) and LALR(1) parsing tables, supporting both deterministic LR and Lazy-Backtracking GLR parsing.***
+**RustyLR is a Bison-like parser generator and compiler frontend for Rust.** Write a context-free grammar with reduce actions in Rust to build a parser and construct an abstract syntax tree.
 
-RustyLR is a robust parser generator that converts context-free grammars into optimized IELR(1) or LALR(1) tables. It seamlessly integrates with the Rust ecosystem, allowing you to write custom reduce actions directly in Rust with rich, diagnostic-driven error reporting. 
-
-Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familiar syntax while offering modern features such as state optimization, location tracking, Lazy-Backtracking GLR parsing, and compile-time/runtime conflict resolution.
+RustyLR generates optimized LR(1) tables and uses deterministic parsing by default. Enable `%glr;` to explore alternatives when a conflict occurs. Built-in diagnostics show which branch runs first, when more input can distinguish the alternatives, and when the same input has two parses.
 
 ![RustyLR Conflict Diagnostics and Precedence Resolution](images/title.svg)
 
-*Lazy-Backtracking GLR (`<Start>Context`) — single active branch, lazy checkpoints, automatic backtracking, and buffered replay:*
+*With `%glr;`, `<Start>Context` tries one branch at a time and replays buffered tokens when it backtracks.*
 
 ![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
 
@@ -26,15 +24,15 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 
 ## Features
 
-- **Custom Reduce Actions:** Define actions directly in Rust to build abstract syntax trees (ASTs) or custom data structures easily.
-- **Automatic Parser Optimization:** Shrinks parsing tables and boosts runtime performance by grouping terminal symbols that exhibit identical behavior across parser states.
-- **Multiple Parsing Strategies:** Supports minimal-LR(1) (IELR-style) and LALR(1) tables with deterministic LR and Lazy-Backtracking GLR execution.
-- **Lazy-Backtracking GLR:** Resolves shift/reduce and reduce/reduce conflicts at runtime using lazy checkpoints and buffered token replay, incurring zero token buffering and zero stack/`UserData` cloning on deterministic spans.
-- **Bounded repetition stacks** — DFS and BFS can parse runs of discarded terminals with an optional single-terminal separator with constant parser stack depth when the repetition passes local LR state checks, including grammars with unrelated conflicts, recovery rules, or standard integer range locations. See [GLR parsing](GLR.md) for eligibility.
-- **Detailed Diagnostics:** Distinguishes ambiguous grammars from unambiguous non-LR(1) lookahead conflicts, generates concrete counterexample parse trees (including `parsed as` vs `instead of` for resolved conflicts and DFS `chosen` vs `shadowed` parses in GLR mode), and logs optimization passes.
-- **Static & Dynamic Conflict Resolution:** Resolve grammar conflicts at compile time (precedence/associativity) or dynamically at runtime via semantic pruning (`Err`, `*shift = false`, `discard_branch()`).
-- **Location Tracking:** Automatically tracks positions of tokens and non-terminals, simplifying error reporting in compiler diagnostics.
-- **State Machine Debugging:** The `rustylr` CLI provides a `--state` flag to inspect and visualize the generated state machine, making conflict debugging straightforward.
+- **Optimized LR(1) tables** — The default minimal-LR(1) (IELR-style) construction keeps contexts separate when merging them would introduce conflicts. Use [`%lalr;`](SYNTAX.md#lalr-parser-generation) for LALR(1) tables.
+- **Lazy-backtracking GLR** — With [`%glr;`](GLR.md), depth-first search follows one branch and saves alternatives at conflicts. Deterministic spans without pending checkpoints require no token buffering or stack cloning.
+- **Static grammar analysis** — [Conflict diagnostics](GLR.md#reading-conflict-diagnostics) show competing parses, local lookahead bounds, DFS order and conflicts introduced by LALR state merging. Run `rustylr --analyze` to inspect a grammar without generating Rust.
+- **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
+- **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
+- **Bounded repetition stacks** — DFS and BFS use constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
+- **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err`, `*shift = false` or `discard_branch()`.
+- **Location tracking** — Track token and nonterminal spans for compiler diagnostics.
+- **State inspection** — Use `rustylr --state` to inspect parser states, transitions and competing actions.
 
 ---
 
@@ -242,6 +240,14 @@ See [SYNTAX.md - Location Tracking](SYNTAX.md#location-tracking) for configurati
 
 ---
 
+## Inspecting conflicts
+
+Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing parser code. Unresolved deterministic conflicts still fail the check. GLR diagnostics show DFS exploration order, example continuations and, when proven, a local lookahead upper bound such as `k <= 3`. The count includes the current token. For some recursive conflicts the generator can also show [why no fixed lookahead suffices](GLR.md#reading-conflict-diagnostics). If neither proof succeeds, the diagnostic reports `unknown` and explains why the prefix search stopped.
+
+By default, `lr1!` and Cargo build scripts summarize visible GLR conflicts once per grammar. The highest priority group comes with its DFS order and a suggested `%allow` directive. Suppression applies to matching terminals before the generator groups the remaining conflicts. Confirmed ambiguities trigger warnings. Unknown or unbounded lookahead gets a note, and bounded lookahead gets a hint. Only ambiguity uses Rust's `deprecated` lint for GLR conflicts, so denying warnings can make it a build error.
+
+Use `rusty_lr::lr1_with_diagnostics!` or enable `.cargo_conflict_warnings(true)` on the build script's `Builder` for one summary per GLR conflict group. The CLI and language server show full examples. [Reproduce the same conflicts through all four interfaces](example/diagnostics/README.md). See [Reading conflict diagnostics](GLR.md#reading-conflict-diagnostics) for an example and the scope of the analysis.
+
 ## State Machine Debugging
 
 You can inspect the generated parser states using the `--state` option. This outputs a color-coded state listing showing core items, lookahead sets, transitions, and conflict reports.
@@ -278,7 +284,7 @@ For VSCode, install [RustyLR LSP from the Visual Studio Marketplace](https://mar
 ext install ehwan.rustylr-lsp
 ```
 
-The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, ambiguity vs non-LR(1) lookahead classification, and GLR DFS shadowing hints with `%allow` quick fixes.
+The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, local lookahead bounds and reasons for inconclusive analysis, and the relative DFS order of each action pair with `%allow` quick fixes.
 
 The VSCode extension launches the language server from the `rustylr` executable. Install it with:
 
@@ -307,7 +313,8 @@ The extension source is available in [`editors/vscode-rustylr`](editors/vscode-r
 
 ## Cargo Features
 
-- **`build`**: Enables helper functions in `rusty_lr_buildscript` for compiling grammars inside `build.rs` scripts.
+- **`derive`** (default) exports the `lr1!` and `lr1_with_diagnostics!` macros.
+- **`build`** enables the `rusty_lr::build` API for `build.rs`. Build dependencies can set `default-features = false` and `features = ["build"]` to omit the macros.
 - **`tree`**: Enables explicit syntax tree inspection APIs such as `to_tree_list()` and `to_tree_lists()` for debugging.
 
 ---

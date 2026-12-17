@@ -324,3 +324,10 @@ Expr : Expr plus Expr
         );
     }
 }
+
+#[test]
+fn eof_suppression_target_is_a_terminal() {
+    let grammar =
+        "%%\n%glr; %tokentype char; %start S; %allow reduce_reduce_conflict_glr($); S: 'a';";
+    assert!(hover_markup(grammar, grammar.find('$').unwrap()).contains("End-of-input terminal"));
+}

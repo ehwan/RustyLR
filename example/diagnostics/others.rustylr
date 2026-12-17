@@ -1,0 +1,9 @@
+#[derive(Debug, Clone)]
+pub enum Token { Num, Extra }
+%%
+%glr;
+%tokentype Token;
+%token num Token::Num;
+%start S;
+S: A [^num] | B [^num];
+A: num num; B: num num;

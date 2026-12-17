@@ -806,8 +806,7 @@ impl<
         let first_red = self.feed_plan_container.reductions[first_rid];
         debug_assert!(first_red.next_sibling.is_some() || shift.is_some());
 
-        if let Some(shift_target) = shift
-            && plan.shift_reduce_order == ShiftReduceOrder::ShiftFirst
+        if let (Some(shift_target), ShiftReduceOrder::ShiftFirst) = (shift, plan.shift_reduce_order)
         {
             debug_assert_eq!(plan.next_sub_offset, 0);
             let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();

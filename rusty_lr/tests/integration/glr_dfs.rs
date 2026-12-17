@@ -9,6 +9,8 @@ mod ambiguous_and_discard_branch {
 
     lr1! {
         %glr;
+        %allow shift_reduce_conflict_glr('*');
+        %allow shift_reduce_conflict_glr('+');
         %tokentype char;
         %userdata Vec<&'static str>;
         %start E;
@@ -207,6 +209,7 @@ mod clone_counting {
 
     lr1! {
         %glr;
+        %allow shift_reduce_conflict_glr(tok_p);
         %nooptim;
         %tokentype TrackedToken;
         %userdata TrackedUserData;
@@ -349,6 +352,8 @@ mod dynamic_precedence {
 
     lr1! {
         %glr;
+        %allow shift_reduce_conflict_glr('*');
+        %allow shift_reduce_conflict_glr('+');
         %tokentype char;
         %userdata Vec<&'static str>;
         %error String;
@@ -430,6 +435,7 @@ mod error_and_recovery_bfs_parity {
 
         lr1! {
             %glr;
+            %allow reduce_reduce_conflict_glr('b');
             %nooptim;
             %tokentype char;
             %userdata &'static str;
@@ -762,6 +768,9 @@ mod greedy_and_lazy_quantifiers {
 
         lr1! {
             %glr;
+            %allow shift_reduce_conflict_glr('*');
+            %allow shift_reduce_conflict_glr('a');
+            %allow shift_reduce_conflict_glr(',');
             %tokentype char;
             %start LazyComment;
             %start GreedyComment;
@@ -841,6 +850,8 @@ mod greedy_and_lazy_quantifiers {
 
         lr1! {
             %glr;
+            %allow shift_reduce_conflict_glr('a');
+            %allow shift_reduce_conflict_glr('b');
             %tokentype char;
             %start MixedState;
             %start SharedInner;
@@ -863,6 +874,7 @@ mod greedy_and_lazy_quantifiers {
 
         lr1! {
             %glr;
+            %allow shift_reduce_conflict_glr('a');
             %nooptim;
             %tokentype char;
             %userdata Vec<&'static str>;
@@ -1243,5 +1255,54 @@ mod planned_error_shift {
         }
         assert_eq!(dfs.accept().unwrap(), (1, 1));
         assert_eq!(bfs.accept().unwrap(), (1, 1));
+    }
+}
+
+#[deny(deprecated)]
+mod conflict_diagnostics {
+    rusty_lr::lr1_with_diagnostics! {
+        %glr;
+        %tokentype char;
+        %userdata ();
+        %start S;
+        %allow reduce_reduce_conflict_glr(',');
+        S(bool): A ',' ';' { true } | B ',' '.' { false };
+        A: 'x' 'y';
+        B: 'x' 'y';
+    }
+
+    #[test]
+    fn suppressed_diagnostic_preserves_both_branches() {
+        for (input, expected) in [("xy,;", true), ("xy,.", false)] {
+            let mut context = SContext::new(());
+            for ch in input.chars() {
+                context.feed(ch).unwrap();
+            }
+            assert_eq!(context.accept().unwrap(), (expected, ()));
+        }
+    }
+}
+
+// A proven lookahead bound is a hint, even under strict Rust lint settings.
+#[deny(deprecated)]
+mod bounded_conflict_hint {
+    rusty_lr::lr1! {
+        %glr;
+        %tokentype char;
+        %start S;
+        S: A ',' ';' | B ',' '.';
+        A: 'x' 'y';
+        B: 'x' 'y';
+    }
+}
+
+#[deny(deprecated)]
+mod acknowledged_ambiguity {
+    rusty_lr::lr1! {
+        %glr;
+        %tokentype char;
+        %start E;
+        %allow shift_reduce_conflict_glr('+');
+        E: E '+' E | 'n';
     }
 }

@@ -8,9 +8,21 @@ use quote::quote;
 
 /// Build a parser table from a grammar definition.
 ///
-/// This macro will generate a `Parser` and `Context` structs.
+/// Reports the most severe unsuppressed GLR conflict and counts all visible
+/// groups. Use `lr1_with_diagnostics!` for individual reports.
 #[proc_macro]
 pub fn lr1(input: TokenStream) -> TokenStream {
+    expand(input, false)
+}
+
+/// Generate the same parser as `lr1!` and report every visible GLR conflict group.
+/// Only confirmed ambiguities use Rust's `deprecated` lint.
+#[proc_macro]
+pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {
+    expand(input, true)
+}
+
+fn expand(input: TokenStream, per_group: bool) -> TokenStream {
     let input = input.into();
     use rusty_lr_parser::grammar::Grammar;
     let grammar_args = match Grammar::parse_args(input) {
@@ -78,6 +90,35 @@ pub fn lr1(input: TokenStream) -> TokenStream {
     // to their respective locations in the source code.
     for warning in &grammar.warnings {
         output.extend(warning.to_compile_warning(&grammar, &span_manager));
+    }
+    for diagnostic in grammar.render_build_conflicts(per_group) {
+        use rusty_lr_parser::grammar::DiagnosticLevel;
+        let mut message = diagnostic.format_build_conflict("\n  ");
+        if !diagnostic.notes.is_empty() {
+            message.push_str("\n  see all groups with `lr1_with_diagnostics!`");
+        }
+        // Stable proc macros have no note or hint lint. Keep these out of
+        // deny(warnings) builds while still reporting them during expansion.
+        match diagnostic.level {
+            DiagnosticLevel::Help => eprintln!("hint: {message}"),
+            DiagnosticLevel::Note => eprintln!("note: {message}"),
+            DiagnosticLevel::Warning => {
+                let span = diagnostic
+                    .primary_locations()
+                    .first()
+                    .map(|loc| span_manager.get_span_in_location(loc))
+                    .unwrap_or_else(proc_macro2::Span::call_site);
+                output.extend(quote::quote_spanned! {
+                    span=>
+                    const _: () = {
+                        #[deprecated(note = #message)]
+                        struct GlrConflict;
+                        let _ = GlrConflict;
+                    };
+                });
+            }
+            DiagnosticLevel::Error => unreachable!(),
+        }
     }
     output.into()
 }

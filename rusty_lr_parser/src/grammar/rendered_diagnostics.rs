@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::builder::{
-    ConflictAction, ConflictCounterexample, DiagnosticCollector, format_derivation_pair,
+    ConflictAction, ConflictCounterexample, ConflictCoverage, DiagnosticCollector, LookaheadReason,
+    format_derivation_pair,
 };
 use rusty_lr_core::production::{LR0ItemRef, ShiftReduceOrder};
 
@@ -12,6 +13,9 @@ use crate::parser::location::Location;
 
 use super::{Grammar, TerminalClass};
 
+const LALR_HELP: &str =
+    "Remove `%lalr;` to keep these LR(1) contexts separate in the default table.";
+
 /// Severity of a user-facing diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticLevel {
@@ -19,6 +23,47 @@ pub enum DiagnosticLevel {
     Warning,
     Note,
     Help,
+}
+
+impl Info {
+    fn glr_conflict_level(&self) -> Option<DiagnosticLevel> {
+        let (coverage, examples) = match self {
+            Info::ShiftReduceConflictGLR {
+                coverage,
+                counterexamples,
+                ..
+            }
+            | Info::ReduceReduceConflictGLR {
+                coverage,
+                counterexamples,
+                ..
+            } => (coverage, counterexamples),
+            _ => return None,
+        };
+        // A group can contain several sampled pairs. A bound on one pair
+        // must not hide an ambiguity or an inconclusive result on another.
+        Some(
+            if examples
+                .iter()
+                .any(|e| matches!(e, ConflictCounterexample::Ambiguous { .. }))
+            {
+                DiagnosticLevel::Warning
+            } else if !coverage.incomplete
+                && !coverage.lalr_merge
+                && !examples.is_empty()
+                && examples.iter().all(|e| {
+                    matches!(
+                        e,
+                        ConflictCounterexample::LookaheadConflict { bound: Some(_), .. }
+                    )
+                })
+            {
+                DiagnosticLevel::Help
+            } else {
+                DiagnosticLevel::Note
+            },
+        )
+    }
 }
 
 /// Source highlight attached to a `RenderedDiagnostic`.
@@ -50,6 +95,21 @@ pub struct RenderedDiagnostic {
 }
 
 impl RenderedDiagnostic {
+    /// Format a build report with a separate line for each part in rustc
+    /// and a single line in Cargo's build script protocol.
+    pub fn format_build_conflict(&self, separator: &str) -> String {
+        let mut message = self.title.clone();
+        for note in &self.notes {
+            message.push_str(separator);
+            message.push_str(note);
+        }
+        if let Some(allow) = &self.allow_suggestion {
+            message.push_str(separator);
+            message.push_str(&format!("suppress with `{allow}`"));
+        }
+        message
+    }
+
     /// Format into a concise, readable multi-line message suitable for LSP diagnostics and `compile_error!`.
     pub fn format_plain(&self, include_backtrace: bool) -> String {
         let mut out = self.title.clone();
@@ -102,10 +162,34 @@ impl RenderedDiagnostic {
 enum CounterexampleDisplayMode {
     /// Deterministic non-GLR error: show competing parses neutrally.
     DeterministicConflict,
-    /// GLR conflict: highlight which branch DFS chooses first vs which branch is shadowed.
+    /// GLR conflict: compare the order of two actions within the full DFS search.
     GlrConflict,
     /// Resolved conflict (`%left`/`%right`/`%prec`/`%dprec`): show `parsed as` vs `instead of`.
     ResolvedConflict,
+}
+
+// Report an observed stop in the prefix search. Reaching a limit says
+// nothing about how many tokens an actual parse will need.
+fn prefix_stop(reason: LookaheadReason) -> String {
+    match reason {
+        LookaheadReason::TokenLimit(n) => format!("The prefix search reached its {n}-token limit."),
+        LookaheadReason::StackLimit(n) => {
+            format!("The prefix search reached its limit of {n} parser stack entries.")
+        }
+        LookaheadReason::PairBudget => {
+            "The prefix search reached its work limit for this pair of actions.".into()
+        }
+        LookaheadReason::TableBudget => {
+            "The prefix search reached the work limit shared by all conflicts in this table.".into()
+        }
+        LookaheadReason::SharedEof => "Both branches may still accept at end of input.".into(),
+        LookaheadReason::SpecialToken => {
+            "The prefix search cannot follow a parser-only token such as `error`.".into()
+        }
+        LookaheadReason::IncompleteHistory => {
+            "The prefix search could not verify every stack leading to this conflict.".into()
+        }
+    }
 }
 
 /// Wrap bare identifier tokens (e.g. `plus`, `eof`) in backticks for prose diagnostics,
@@ -346,8 +430,7 @@ impl Grammar {
         let fmt_nonterm = |nt: usize| self.nonterm_pretty_name(nt);
 
         let mut saw_any_ambiguous = false;
-        let mut saw_zero_token_merge = false;
-        let mut saw_only_lookahead = !counterexamples.is_empty();
+        let mut saw_unknown = false;
 
         for (idx, ce) in counterexamples.iter().enumerate() {
             let prefix_tag = if multiple {
@@ -363,13 +446,9 @@ impl Grammar {
                     branch2_action,
                     branch1_tree,
                     branch2_tree,
-                    zero_token_merge,
+                    ..
                 } => {
                     saw_any_ambiguous = true;
-                    saw_only_lookahead = false;
-                    if *zero_token_merge {
-                        saw_zero_token_merge = true;
-                    }
                     let example_str = self.format_symbol_sequence(example);
                     let (tree1, tree2) =
                         format_derivation_pair(branch1_tree, branch2_tree, fmt_term, fmt_nonterm);
@@ -383,8 +462,8 @@ impl Grammar {
                             lines.push(format!("  parse 2 ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::GlrConflict => {
-                            lines.push(format!("  chosen (DFS, {a1}):   `{tree1}`"));
-                            lines.push(format!("  shadowed (DFS, {a2}): `{tree2}`"));
+                            lines.push(format!("  DFS earlier ({a1}): `{tree1}`"));
+                            lines.push(format!("  DFS later ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::ResolvedConflict => {
                             lines.push(format!("  parsed as ({a1}):  `{tree1}`"));
@@ -397,68 +476,158 @@ impl Grammar {
                     lookahead: la,
                     branch1_action,
                     branch2_action,
+                    continuation,
                     branch1_next,
                     branch2_next,
+                    bound,
+                    witness,
+                    unknown,
                 } => {
-                    let prefix_str = self.format_symbol_sequence(prefix);
                     let la_prose = self.format_terminal_prose(*la);
                     let a1 = self.format_action_summary(branch1_action, Some(*la));
                     let a2 = self.format_action_summary(branch2_action, Some(*la));
 
-                    if prefix_str.is_empty() {
-                        lines.push(format!(
-                            "lookahead{prefix_tag}: seeing {la_prose} at start of input"
-                        ));
+                    let actions = if mode == CounterexampleDisplayMode::GlrConflict {
+                        format!("DFS tries {a1} before {a2}.")
                     } else {
+                        format!("Competing actions: {a1} vs {a2}.")
+                    };
+                    if let Some(proof) = witness {
+                        let word = |ts: &[TerminalSymbol<TerminalClass>]| {
+                            let render = |slice: &[TerminalSymbol<TerminalClass>]| {
+                                slice
+                                    .iter()
+                                    .map(|&t| self.format_terminal_prose(t))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            };
+                            if ts.len() > 16 {
+                                format!(
+                                    "{} … ({} tokens omitted) … {}",
+                                    render(&ts[..8]),
+                                    ts.len() - 16,
+                                    render(&ts[ts.len() - 8..])
+                                )
+                            } else {
+                                render(ts)
+                            }
+                        };
+                        let entry = if let Some((i, j)) = proof.repeat_entry {
+                            format!(
+                                "{} ({})^n {}",
+                                word(&proof.entry[..i]),
+                                word(&proof.entry[i..j]),
+                                word(&proof.entry[j..])
+                            )
+                            .trim()
+                            .to_owned()
+                        } else {
+                            word(&proof.entry)
+                        };
                         lines.push(format!(
-                            "lookahead{prefix_tag}: after `{prefix_str}`, seeing {la_prose}"
+                            "Lookahead{prefix_tag}: no fixed lookahead separates this pair (state {} before compression).",
+                            proof.state
+                        ));
+                        if !entry.is_empty() {
+                            let repeat = if proof.repeat_entry.is_some() {
+                                " (n >= 1)"
+                            } else {
+                                ""
+                            };
+                            lines.push(format!("  Input before the conflict: {entry}{repeat}"));
+                        }
+                        let pattern = |i: usize| {
+                            format!("{} ({})…", word(&proof.head[i]), word(&proof.cycle[i]))
+                        };
+                        lines.push(format!(
+                            "  Both branches can read arbitrarily long prefixes of {} and still finish.",
+                            pattern(0)
+                        ));
+                        if proof.cycle[0] != proof.cycle[1] || proof.head[0] != proof.head[1] {
+                            lines.push(format!(
+                                "  The second branch reads the same tokens in groups of {}.",
+                                pattern(1)
+                            ));
+                        }
+                        lines.push(format!("  {actions}"));
+                        continue;
+                    }
+                    if let Some(bound) = bound {
+                        lines.push(format!(
+                            "Lookahead{prefix_tag}: k <= {} for this pair, counting {la_prose} (state {} before compression).",
+                            bound.tokens, bound.state
+                        ));
+                    } else if let Some((state, reason)) = unknown {
+                        saw_unknown = true;
+                        lines.push(format!(
+                            "Lookahead{prefix_tag}: unknown for this pair (state {state} before compression)."
+                        ));
+                        lines.push(format!("  {}", prefix_stop(*reason)));
+                    }
+                    let prefix_str = if prefix.len() > 16 {
+                        format!(
+                            "… {}",
+                            self.format_symbol_sequence(&prefix[prefix.len() - 16..])
+                        )
+                    } else {
+                        self.format_symbol_sequence(prefix)
+                    };
+                    let at = if prefix_str.is_empty() {
+                        "At the start".to_string()
+                    } else {
+                        format!("After {prefix_str}")
+                    };
+                    let example = format!("{at}, the parser sees {la_prose}.");
+                    if !continuation.is_empty() {
+                        let tokens = continuation
+                            .iter()
+                            .map(|&t| self.format_terminal_prose(t))
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        lines.push(format!(
+                            "  {example} Both branches can then shift {tokens}."
                         ));
                     }
-
-                    // Only display immediate next expected tokens when they already diverge at k=2.
                     if branch1_next != branch2_next
-                        && (!branch1_next.is_empty() || !branch2_next.is_empty())
+                        && !branch1_next.is_empty()
+                        && !branch2_next.is_empty()
                     {
+                        if continuation.is_empty() {
+                            lines.push(format!("  {example}"));
+                        }
                         let n1 = self.format_terminal_list(branch1_next, 5);
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
                             CounterexampleDisplayMode::GlrConflict => {
-                                lines.push(format!("  tried 1st ({a1}): expects {n1}"));
-                                lines.push(format!("  tried 2nd ({a2}): expects {n2}"));
+                                lines.push(format!("  DFS earlier ({a1}): expects {n1}"));
+                                lines.push(format!("  DFS later ({a2}): expects {n2}"));
                             }
                             _ => {
                                 lines.push(format!("  branch 1 ({a1}): expects {n1}"));
                                 lines.push(format!("  branch 2 ({a2}): expects {n2}"));
                             }
                         }
+                    } else if continuation.is_empty() {
+                        lines.push(format!("  {example} {actions}"));
                     } else {
-                        lines.push(format!("  competing actions: {a1} vs {a2}"));
+                        lines.push(format!("  {actions}"));
                     }
                 }
             }
         }
 
-        if mode == CounterexampleDisplayMode::GlrConflict {
-            if saw_any_ambiguous {
-                if saw_zero_token_merge {
-                    lines.push(
-                        "DFS returns the first valid parse: the shadowed rule will not be reduced unless the earlier rule fails semantically (`Err`) or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                    );
-                } else {
-                    lines.push(
-                        "DFS returns the first valid parse: the shadowed parse shape is not produced in pure-CFG DFS unless the first branch fails later, returns `Err`, sets `*shift = false`, or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                    );
-                }
-            } else if saw_only_lookahead {
-                lines.push(
-                    "Unambiguous lookahead conflict: GLR backtracks automatically to the other branch if the first branch fails."
-                        .to_string(),
-                );
-            }
+        if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
+            lines.push(
+                "DFS returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `BfsContext::accept_all()` to inspect all results.".into(),
+            );
         }
 
+        if saw_unknown {
+            lines.push(
+                "An unknown result alone does not imply ambiguity or rule out a finite bound."
+                    .into(),
+            );
+        }
         lines
     }
 
@@ -658,11 +827,152 @@ impl Grammar {
         }
     }
 
+    fn describe_coverage(coverage: ConflictCoverage, notes: &mut Vec<String>) {
+        if coverage.merge_only() {
+            notes.push("LALR state merging introduced this conflict. The original LR(1) states had no competing actions on the reported tokens.".into());
+        } else if coverage.lalr_merge {
+            notes.push("LALR state merging introduced some conflicts in this group. Others were already present in the LR(1) table.".into());
+        }
+        if coverage.incomplete {
+            notes.push("Some action pairs could not be checked. The examples only cover the reported pairs.".into());
+        }
+    }
+
+    fn conflict_summary(
+        conflict: &str,
+        order: &str,
+        examples: &[ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>],
+        grouped: bool,
+        coverage: ConflictCoverage,
+    ) -> String {
+        let mut results = Vec::new();
+        for example in examples {
+            let text = match example {
+                ConflictCounterexample::Ambiguous { .. } => "ambiguous".into(),
+                ConflictCounterexample::LookaheadConflict {
+                    bound: Some(bound), ..
+                } => format!("k <= {}", bound.tokens),
+                ConflictCounterexample::LookaheadConflict {
+                    witness: Some(_), ..
+                } => "no fixed lookahead".into(),
+                ConflictCounterexample::LookaheadConflict {
+                    unknown: Some((_, reason)),
+                    ..
+                } => {
+                    let limit = match reason {
+                        LookaheadReason::TokenLimit(n) => format!("{n}-token limit"),
+                        LookaheadReason::StackLimit(n) => format!("stack limit of {n}"),
+                        LookaheadReason::PairBudget => "pair work limit".into(),
+                        LookaheadReason::TableBudget => "table work limit".into(),
+                        LookaheadReason::SharedEof => "shared EOF".into(),
+                        LookaheadReason::SpecialToken => "special token".into(),
+                        LookaheadReason::IncompleteHistory => "incomplete stack history".into(),
+                    };
+                    format!("unknown ({limit})")
+                }
+                ConflictCounterexample::LookaheadConflict { .. } => "unknown".into(),
+            };
+            if !results.contains(&text) {
+                results.push(text);
+            }
+        }
+        // A group may span several terminals, states or action pairs. Never
+        // promote a bound for one example to a bound on the entire group.
+        if coverage.lalr_merge && !coverage.merge_only() {
+            results.push("some conflicts introduced by LALR state merging".into());
+        }
+        let result = if coverage.merge_only() {
+            "introduced by LALR state merging | remove `%lalr;`".into()
+        } else if results.is_empty() {
+            "no example found".into()
+        } else if grouped || examples.len() > 1 {
+            format!("sampled pairs: {}", results.join(", "))
+        } else {
+            results.pop().unwrap()
+        };
+        let partial = if coverage.incomplete {
+            " | incomplete pair search"
+        } else {
+            ""
+        };
+        format!("GLR {conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
+    }
+
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
     pub fn render_info(&self, info: &Info) -> RenderedDiagnostic {
+        self.render_info_impl(info, false)
+    }
+
+    /// Keep the source labels and suppression metadata, but summarize GLR
+    /// conflicts in one line for proc macros and Cargo build output.
+    pub fn render_build_info(&self, info: &Info) -> RenderedDiagnostic {
+        self.render_info_impl(info, true)
+    }
+
+    /// One report per grammar by default. Filter before counting so the
+    /// suggested directive always targets the first visible highest priority group.
+    pub fn render_build_conflicts(&self, per_group: bool) -> Vec<RenderedDiagnostic> {
+        let mut counts = [0usize; 3];
+        let mut first = None;
+        let mut reports = Vec::new();
+        for info in &self.infos {
+            let Some(level) = info.glr_conflict_level() else {
+                continue;
+            };
+            if self.is_info_allowed(info) {
+                continue;
+            }
+            if per_group {
+                reports.push(self.render_build_info(info));
+                continue;
+            }
+            let rank = match level {
+                DiagnosticLevel::Warning => 0,
+                DiagnosticLevel::Note => 1,
+                DiagnosticLevel::Help => 2,
+                DiagnosticLevel::Error => unreachable!(),
+            };
+            counts[rank] += 1;
+            if first.is_none_or(|(best, _)| rank < best) {
+                first = Some((rank, info));
+            }
+        }
+        if let Some((_, info)) = first {
+            let mut report = self.render_build_info(info);
+            let total = counts.iter().sum::<usize>();
+            if total > 1 {
+                let breakdown = counts
+                    .into_iter()
+                    .zip(["warning", "note", "hint"])
+                    .filter(|(count, _)| *count != 0)
+                    .map(|(count, name)| {
+                        format!("{count} {name}{}", if count == 1 { "" } else { "s" })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                report.notes.push(report.title);
+                report.title = format!("{total} GLR conflict groups ({breakdown})");
+            }
+            reports.push(report);
+        }
+        reports
+    }
+
+    fn render_info_impl(&self, info: &Info, brief: bool) -> RenderedDiagnostic {
         let code = Some(info.name());
         let allow_suggestion = Some(info.suggestion(self));
 
+        let level = info.glr_conflict_level().unwrap_or(DiagnosticLevel::Note);
+        let summary = |title, labels| RenderedDiagnostic {
+            level,
+            code,
+            title,
+            labels,
+            allow_suggestion: allow_suggestion.clone(),
+            notes: Vec::new(),
+            helps: Vec::new(),
+            backtrace_notes: Vec::new(),
+        };
         match info {
             Info::TerminalsMerged { class_idx } => {
                 let members = self.format_class_members_summary(*class_idx, false, 5);
@@ -985,6 +1295,7 @@ impl Grammar {
                 }
             }
             Info::ShiftReduceConflictGLR {
+                coverage,
                 term,
                 shift_rules,
                 shift_rules_backtrace,
@@ -993,9 +1304,7 @@ impl Grammar {
                 counterexamples,
             } => {
                 let term_prose = self.format_terminal_prose(*term);
-                let has_ambiguous = counterexamples
-                    .iter()
-                    .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
+                let has_ambiguous = level == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1013,10 +1322,6 @@ impl Grammar {
                     format!(
                         "GLR Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
                     )
-                } else if only_lookahead {
-                    format!(
-                        "GLR Shift/Reduce conflict on {term_prose}: non-LR(1) lookahead (unambiguous; DFS: {order_str})"
-                    )
                 } else {
                     format!("GLR Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
                 };
@@ -1027,14 +1332,14 @@ impl Grammar {
                     ShiftReduceOrder::ShiftFirst => (true, false),
                 };
                 let shift_tag = if shift_primary {
-                    "DFS 1st (Shift)"
+                    "DFS first (Shift)"
                 } else {
-                    "DFS 2nd (Shift)"
+                    "DFS after reductions (Shift)"
                 };
                 let reduce_tag = if reduce_primary {
-                    "DFS 1st (Reduce)"
+                    "DFS before shift (Reduce)"
                 } else {
-                    "DFS 2nd (Reduce)"
+                    "DFS after shift (Reduce)"
                 };
                 for &shift_rule in shift_rules {
                     self.push_rule_labels(
@@ -1055,6 +1360,17 @@ impl Grammar {
                     );
                 }
 
+                if brief {
+                    let title = Self::conflict_summary(
+                        &format!("Shift/Reduce on {term_prose}"),
+                        order_str,
+                        counterexamples,
+                        reduce_rules.len() > 1,
+                        *coverage,
+                    );
+                    return summary(title, labels);
+                }
+
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     Some(*term),
@@ -1068,14 +1384,19 @@ impl Grammar {
                     }
                 }
 
-                let helps = if has_ambiguous {
+                Self::describe_coverage(*coverage, &mut notes);
+                let helps = if coverage.merge_only() {
+                    vec![LALR_HELP.into()]
+                } else if has_ambiguous {
                     vec![
                         "Declare `%left` / `%right` / `%precedence` (or `%prec`) to resolve this statically, or use dynamic pruning (`Err` / `*shift = false`) / `BfsContext`"
                             .to_string(),
                     ]
+                } else if only_lookahead {
+                    Vec::new()
                 } else {
                     vec![
-                        "GLR handles this automatically by backtracking; factor out the shared prefix only if you want to avoid checkpointing"
+                        "Factor out the shared prefix to avoid checkpointing at this conflict."
                             .to_string(),
                     ]
                 };
@@ -1090,7 +1411,7 @@ impl Grammar {
                 }
 
                 RenderedDiagnostic {
-                    level: DiagnosticLevel::Help,
+                    level,
                     code,
                     title,
                     labels,
@@ -1101,14 +1422,13 @@ impl Grammar {
                 }
             }
             Info::ReduceReduceConflictGLR {
+                coverage,
                 terms,
                 reduce_rules,
                 counterexamples,
             } => {
                 let terms_str = self.format_terminal_list(terms, 5);
-                let has_ambiguous = counterexamples
-                    .iter()
-                    .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
+                let has_ambiguous = level == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1119,11 +1439,11 @@ impl Grammar {
                         "GLR Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
                     )
                 } else if only_lookahead {
-                    format!(
-                        "GLR Reduce/Reduce conflict on {terms_str}: non-LR(1) lookahead (unambiguous)"
-                    )
-                } else {
                     format!("GLR Reduce/Reduce conflict on {terms_str}")
+                } else {
+                    format!(
+                        "GLR Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)"
+                    )
                 };
 
                 let mut labels = Vec::new();
@@ -1142,6 +1462,28 @@ impl Grammar {
                     );
                 }
 
+                if brief {
+                    let order = match reduce_rules.as_slice() {
+                        [(a, _), (b, _)]
+                            if self.builder.rules[*a].rule.lhs
+                                != self.builder.rules[*b].rule.lhs =>
+                        {
+                            let lhs =
+                                |r: usize| self.nonterm_pretty_name(self.builder.rules[r].rule.lhs);
+                            format!("{} before {}", lhs(*a), lhs(*b))
+                        }
+                        _ => "earlier rule first".into(),
+                    };
+                    let title = Self::conflict_summary(
+                        &format!("Reduce/Reduce on {terms_str}"),
+                        &order,
+                        counterexamples,
+                        terms.len() > 1 || reduce_rules.len() > 2,
+                        *coverage,
+                    );
+                    return summary(title, labels);
+                }
+
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     terms.first().copied(),
@@ -1152,14 +1494,19 @@ impl Grammar {
                     notes.extend(self.format_reduce_reduce_rules_summary(&r_ids));
                 }
 
-                let helps = if has_ambiguous {
+                Self::describe_coverage(*coverage, &mut notes);
+                let helps = if coverage.merge_only() {
+                    vec![LALR_HELP.into()]
+                } else if has_ambiguous {
                     vec![
                         "Assign rule priority with `%dprec` to pick a static winner, or keep GLR if disambiguated dynamically (`Err`) / via `BfsContext`"
                             .to_string(),
                     ]
+                } else if only_lookahead {
+                    Vec::new()
                 } else {
                     vec![
-                        "GLR handles this automatically by backtracking; factor out the shared prefix only if you want to avoid checkpointing"
+                        "Factor out the shared prefix to avoid checkpointing at this conflict."
                             .to_string(),
                     ]
                 };
@@ -1170,7 +1517,7 @@ impl Grammar {
                 }
 
                 RenderedDiagnostic {
-                    level: DiagnosticLevel::Help,
+                    level,
                     code,
                     title,
                     labels,
@@ -1191,17 +1538,12 @@ impl Grammar {
         let mut diagnostics = Vec::new();
 
         // 1. Shift/Reduce conflicts
-        for ((term, shift_rules, shift_rules_backtrace), reduce_rules) in
+        for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
             &collector.shift_reduce_conflicts
         {
             let term_prose = self.format_terminal_prose(*term);
-            let ce_key = (*term, shift_rules.clone());
-            let counterexamples = collector
-                .shift_reduce_counterexamples
-                .get(&ce_key)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
-
+            let evidence = collector.shift_evidence.get(key);
+            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
             let has_ambiguous = counterexamples
                 .iter()
                 .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
@@ -1216,7 +1558,7 @@ impl Grammar {
                 )
             } else if only_lookahead {
                 format!(
-                    "Shift/Reduce conflict on {term_prose}: non-LR(1) lookahead (grammar is unambiguous)"
+                    "Shift/Reduce conflict on {term_prose}: the current token does not distinguish the alternatives"
                 )
             } else {
                 format!("Shift/Reduce conflict on {term_prose}")
@@ -1250,10 +1592,12 @@ impl Grammar {
             );
             notes.extend(self.format_shift_reduce_rules_summary(shift_rules, &reduce_rule_ids));
 
-            let helps = if only_lookahead {
+            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
+            Self::describe_coverage(coverage, &mut notes);
+            let helps = if coverage.merge_only() {
+                vec![LALR_HELP.into()]
+            } else if only_lookahead {
                 vec![
-                    "This conflict is not ambiguous — the grammar needs more than 1 token of lookahead here."
-                        .to_string(),
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
                         .to_string(),
                 ]
@@ -1305,12 +1649,8 @@ impl Grammar {
                 reduce_terms.iter().copied().collect();
             let terms_str = self.format_terminal_list(&terms_vec, 5);
             let reduce_rule_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-            let counterexamples = collector
-                .reduce_reduce_counterexamples
-                .get(&reduce_rule_ids)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
-
+            let evidence = collector.reduce_evidence.get(reduce_rules);
+            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
             let has_ambiguous = counterexamples
                 .iter()
                 .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
@@ -1325,7 +1665,7 @@ impl Grammar {
                 )
             } else if only_lookahead {
                 format!(
-                    "Reduce/Reduce conflict on {terms_str}: non-LR(1) lookahead (grammar is unambiguous)"
+                    "Reduce/Reduce conflict on {terms_str}: the current token does not distinguish the alternatives"
                 )
             } else {
                 format!("Reduce/Reduce conflict on {terms_str}")
@@ -1349,10 +1689,12 @@ impl Grammar {
             );
             notes.extend(self.format_reduce_reduce_rules_summary(&reduce_rule_ids));
 
-            let helps = if only_lookahead {
+            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
+            Self::describe_coverage(coverage, &mut notes);
+            let helps = if coverage.merge_only() {
+                vec![LALR_HELP.into()]
+            } else if only_lookahead {
                 vec![
-                    "This conflict is not ambiguous — the competing rules expect different tokens later."
-                        .to_string(),
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
                         .to_string(),
                 ]

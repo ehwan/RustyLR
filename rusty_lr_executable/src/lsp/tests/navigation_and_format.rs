@@ -156,18 +156,18 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     );
     assert!(rr.message.contains("example: `num`") && rr.message.contains(">>> S -> num"));
 
-    // GLR ambiguity information + %allow quick fix
+    // GLR ambiguity warning + %allow quick fix
     let glr_diags = compile_and_get_diagnostics(
         "%%\n%glr;\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
     );
     let glr_info = glr_diags
         .iter()
         .find(|d| {
-            d.severity == Some(DiagnosticSeverity::INFORMATION)
+            d.severity == Some(DiagnosticSeverity::WARNING)
                 && d.message.contains("GLR Shift/Reduce conflict on '*'")
         })
         .unwrap();
-    assert!(glr_info.message.contains("chosen (DFS") && glr_info.message.contains("shadowed (DFS"));
+    assert!(glr_info.message.contains("DFS earlier (") && glr_info.message.contains("DFS later ("));
     assert_eq!(
         glr_info.data,
         Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
@@ -183,7 +183,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
         .unwrap();
     assert!(
         lr2.message
-            .contains("non-LR(1) lookahead (grammar is unambiguous)")
+            .contains("the current token does not distinguish the alternatives")
     );
     assert!(lr2.message.contains("expects ';'") && lr2.message.contains("expects '.'"));
 
@@ -303,4 +303,378 @@ fn grammar_safety_diagnostics() {
             "{diagnostics:?}"
         );
     }
+}
+
+#[test]
+fn dfs_order_diagnostics() {
+    let ds = compile_and_get_diagnostics(
+        "%%\n%glr; %tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
+    );
+    let note = ds
+        .iter()
+        .find(|d| d.message.contains("Reduce/Reduce conflict"))
+        .unwrap();
+    assert!(note.message.contains("DFS earlier (reduce `A ->"));
+    assert!(note.message.contains("DFS later (reduce `B ->"));
+    assert!(note.message.contains("k <= 2"), "{}", note.message);
+    assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
+    assert!(!note.message.contains("unambiguous"));
+}
+
+fn conflict_message(grammar: &str) -> String {
+    let diagnostics = compile_and_get_diagnostics(&format!(
+        "%%\n%glr; %nooptim; %tokentype char; %start S; {grammar}"
+    ));
+    diagnostics
+        .iter()
+        .find(|d| d.message.contains("conflict on"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"))
+        .message
+        .clone()
+}
+
+#[test]
+fn lookahead_refines_incoming_stacks_together() {
+    // Both prefixes reach the same conflict. Mixing the two histories would
+    // make both branches appear to accept either 'x' or 'y'.
+    let swapped = conflict_message(
+        "S: 'a' C 'b' 'x' | 'a' D 'b' 'y' | 'c' C 'b' 'y' | 'c' D 'b' 'x'; C: 'z' A; D: 'z' B; A: 'p'; B: 'p';",
+    );
+    assert!(swapped.contains("k <= 2"), "{swapped}");
+
+    // The shortest representative alone would underestimate the upper bound.
+    let longer = conflict_message(
+        "S: 'a' C 'b' 'x' | 'a' D 'b' 'y' | 'c' C 'b' 'u' 'x' | 'c' D 'b' 'u' 'y'; C: 'z' A; D: 'z' B; A: 'p'; B: 'p';",
+    );
+    assert!(longer.contains("k <= 3"), "{longer}");
+    assert!(!longer.contains("next token distinguishes"));
+}
+
+#[test]
+fn lookahead_counts_terminals_beyond_example_search_depth() {
+    let run = "'b' ".repeat(11);
+    let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
+    assert!(message.contains("k <= 12"), "{message}");
+    assert!(message.contains("expects 'x'") && message.contains("expects 'y'"));
+    let sr = conflict_message("S: 'p' 'b' 'x' | A 'b' 'y'; A: 'p';");
+    assert!(
+        sr.contains("k <= 2") && sr.contains("Reduce -> Shift"),
+        "{sr}"
+    );
+    let nullable = conflict_message("S: A X 'b' 'x' | B Y 'b' 'y'; A: 'p'; B: 'p'; X: ; Y: ;");
+    assert!(nullable.contains("k <= 2"), "{nullable}");
+}
+
+#[test]
+fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
+    for body in ["X 't' |", "'t' X |", "'t' X 'v' |"] {
+        let message = conflict_message(&format!(
+            "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
+        ));
+        assert!(message.contains("no fixed lookahead"), "{message}");
+        assert!(message.contains("('t')") && message.contains("DFS tries reduce"));
+        assert!(!message.contains("k <=") && !message.contains("unambiguous"));
+    }
+    let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
+    assert!(
+        sr.contains("no fixed lookahead") && sr.contains("before shift"),
+        "{sr}"
+    );
+
+    let run = "'b' ".repeat(65);
+    let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
+    assert!(
+        message.contains("Lookahead: unknown for this pair"),
+        "{message}"
+    );
+    assert!(message.contains("64-token limit"), "{message}");
+    assert!(message.contains("does not imply ambiguity"), "{message}");
+    assert!(!message.contains("no fixed lookahead"));
+}
+
+#[test]
+fn lookahead_can_repeat_entry_and_unwind_at_different_rates() {
+    // Neither branch can consume infinitely many b's from any *fixed* entry.
+    let message = conflict_message("S: A 'x' | B 'y'; A:'a' A 'b' 'b' | 'p'; B: 'a' B 'b' | 'p';");
+    assert!(message.contains("no fixed lookahead"), "{message}");
+    assert!(message.contains("('a')^n 'p'") && message.contains("('b' 'b')"));
+    assert!(message.contains("('b')"));
+}
+
+#[test]
+fn lookahead_keeps_deep_histories_correlated() {
+    // The deciding state lies below the bounded stack search. Joining
+    // independent histories would manufacture a common 't' loop.
+    let run = "'z' ".repeat(160);
+    let grammar = |first: &str| {
+        format!(
+            "S: 'a' C 'b' 'x' T 'u' | 'a' D 'b' {first} T 'w' |
+            'c' C 'b' 'y' T 'v' | 'c' D 'b' 'x' T 'v';
+         C: {run} A; D: {run} B; A: 'p'; B: 'p'; T: T 't' | ;"
+        )
+    };
+    let fake = conflict_message(&grammar("'y'"));
+    assert!(fake.contains("k <= 2"), "{fake}");
+    assert!(!fake.contains("unknown") && !fake.contains("stack entries"));
+    let real = conflict_message(&grammar("'x'"));
+    assert!(!real.contains("unknown") && !real.contains("stack entries"));
+    assert!(
+        real.contains("no fixed lookahead") && real.contains("tokens omitted"),
+        "{real}"
+    );
+}
+
+#[test]
+fn lookahead_requires_accepting_exits_after_precedence_resolution() {
+    // Under %left the only exit from the second 't' loop is pruned.
+    let grammar = "S: A 'b' X 'x' | B 'b' Y 'y' | B 'b' 'z'; A:'p'; B:'p';
+                   X: X 't' | 't'; Y: Y 't' | 't' | Y E 'y'; E: %prec 'y';";
+    let dead = conflict_message(&format!("%left 'y'; {grammar}"));
+    assert!(
+        dead.contains("k <= 2") && dead.contains("expects 'z'"),
+        "{dead}"
+    );
+    let live = conflict_message(&format!("%right 'y'; {grammar}"));
+    assert!(live.contains("no fixed lookahead"), "{live}");
+}
+
+#[test]
+fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
+    let source = include_str!("../../../../example/diagnostics/multiple.rustylr");
+    let diagnostics = compile_and_get_diagnostics(source);
+    assert_eq!(diagnostics.len(), 4);
+    for (token, detail, severity) in [
+        ('+', "DFS later (", DiagnosticSeverity::WARNING),
+        ('b', "expects 'x'", DiagnosticSeverity::HINT),
+        ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
+        ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
+    ] {
+        let d = diagnostics
+            .iter()
+            .find(|d| d.message.contains(&format!("conflict on '{token}'")))
+            .unwrap();
+        assert_eq!(d.severity, Some(severity));
+        assert!(d.message.contains(detail), "{}", d.message);
+        let directive = d.data.as_ref().unwrap()["rustylr_allow"].as_str().unwrap();
+        let remaining =
+            compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+        assert_eq!(remaining.len(), 3);
+        assert!(remaining.iter().all(|other| other.data != d.data));
+    }
+}
+
+#[test]
+fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
+    let source = "%%\n%glr; %nooptim; %tokentype char; %start S;
+        S: A | B | C 'q' | D 'q';
+        A: 'a'; B: 'a'; C: 'c'; D: 'c';";
+    let diagnostics = compile_and_get_diagnostics(source);
+    assert_eq!(diagnostics.len(), 2);
+    let eof = diagnostics
+        .iter()
+        .find(|d| d.message.contains("`eof`"))
+        .unwrap();
+    let directive = eof.data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(directive, "%allow reduce_reduce_conflict_glr($);");
+    let remaining =
+        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+    assert_eq!(remaining.len(), 1);
+    assert!(remaining[0].message.contains("conflict on 'q'"));
+}
+
+#[test]
+fn later_ambiguity_displaces_a_bounded_example() {
+    let source = include_str!("../../../../example/diagnostics/sampled.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
+    assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
+    assert!(d[0].message.contains("DFS later ("));
+    assert!(!d[0].message.contains("case 4"));
+}
+
+#[test]
+fn complement_quick_fix_uses_grammar_syntax() {
+    let source = include_str!("../../../../example/diagnostics/others.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert_eq!(d.len(), 1);
+    let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(fix, "%allow reduce_reduce_conflict_glr([^num]);");
+    assert!(
+        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {fix}"))).is_empty()
+    );
+}
+
+#[test]
+fn productive_tokens_after_shared_shifts() {
+    let source = include_str!("../../../../example/diagnostics/pruned.rustylr");
+    let d = compile_and_get_diagnostics(source);
+    assert!(d[0].message.contains("k <= 3"));
+    assert!(d[0].message.contains("expects 'z'"), "{}", d[0].message);
+}
+
+#[test]
+fn unexamined_pairs_are_not_classified_as_bounded() {
+    let mut source = "%%\n%glr; %nooptim; %tokentype char; %start S; S: ".to_string();
+    for c in 'A'..='I' {
+        if c != 'A' {
+            source.push_str(" | ");
+        }
+        source.push_str(&format!("R{c} 't' '{c}'"));
+    }
+    source.push(';');
+    for c in 'A'..='I' {
+        source.push_str(&format!("R{c}: 'p';"));
+    }
+    let diags = compile_and_get_diagnostics(&source);
+    assert_eq!(diags.len(), 1);
+    assert_eq!(diags[0].severity, Some(DiagnosticSeverity::INFORMATION));
+    assert!(
+        diags[0]
+            .message
+            .contains("Some action pairs could not be checked")
+    );
+}
+
+#[test]
+fn lalr_merge_is_distinct_from_a_grammar_conflict() {
+    let source = include_str!("../../../../example/diagnostics/lalr.rustylr");
+    for glr in ["%glr;", ""] {
+        let src = source.replace("%glr;", glr);
+        let d = compile_and_get_diagnostics(&src);
+        // Deterministic errors point at both competing productions.
+        let (count, severity) = if glr.is_empty() {
+            (2, DiagnosticSeverity::ERROR)
+        } else {
+            (1, DiagnosticSeverity::INFORMATION)
+        };
+        assert_eq!(d.len(), count);
+        for diagnostic in d {
+            assert_eq!(diagnostic.severity, Some(severity));
+            assert!(diagnostic.message.contains("LALR state merging"));
+            assert!(diagnostic.message.contains("Remove `%lalr;`"));
+            assert!(!diagnostic.message.contains("k <="));
+        }
+        assert!(compile_and_get_diagnostics(&src.replace("%lalr;", "")).is_empty());
+    }
+}
+
+#[test]
+fn lalr_keeps_native_and_mixed_conflicts_visible() {
+    let src = include_str!("../../../../example/diagnostics/lalr.rustylr");
+    let mixed = src.replace("'b' B 'd';", "'b' B 'd' | 'a' A 'f' | 'a' B 'f';");
+    let d = compile_and_get_diagnostics(&mixed);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
+    assert!(
+        d[0].message.contains("LALR state merging"),
+        "{}",
+        d[0].message
+    );
+    assert!(d[0].message.contains("already present"));
+    assert!(!d[0].message.contains("Remove `%lalr;`"));
+    let native = compile_and_get_diagnostics(&mixed.replace("%lalr;", ""));
+    assert_eq!(native.len(), 1);
+    assert!(native[0].message.contains("ambiguous"));
+    assert!(!native[0].message.contains("LALR state merging"));
+}
+
+#[test]
+fn same_reductions_in_different_contexts_have_independent_evidence() {
+    let src = include_str!("../../../../example/diagnostics/contexts.rustylr");
+    for mode in ["%glr;", ""] {
+        let diagnostics = compile_and_get_diagnostics(&src.replace("%glr;", mode));
+        for term in ["'b'", "'c'"] {
+            let matching: Vec<_> = diagnostics
+                .iter()
+                .filter(|d| d.message.contains(&format!("conflict on {term}")))
+                .collect();
+            assert!(!matching.is_empty());
+            for d in matching {
+                let bounded = term == "'b'";
+                assert_eq!(d.message.contains("k <= 2"), bounded);
+                assert_eq!(d.message.contains("ambiguous"), !bounded);
+                let expected = if mode.is_empty() {
+                    DiagnosticSeverity::ERROR
+                } else if bounded {
+                    DiagnosticSeverity::HINT
+                } else {
+                    DiagnosticSeverity::WARNING
+                };
+                assert_eq!(d.severity, Some(expected));
+            }
+        }
+    }
+}
+
+#[test]
+fn suppressing_one_token_does_not_hide_its_siblings() {
+    let src = include_str!("../../../../example/diagnostics/targets.rustylr");
+    let d = compile_and_get_diagnostics(src);
+    assert_eq!(d.len(), 1);
+    let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
+    let remaining = compile_and_get_diagnostics(&src.replace("%glr;", &format!("%glr; {fix}")));
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].severity, Some(DiagnosticSeverity::HINT));
+    assert!(remaining[0].message.contains("k <= 2"));
+    for (target, grammar) in [
+        ("'b'", src.to_string()),
+        ("$", src.replace("A 'b' 'x' | B 'b' 'y'", "A | B")),
+    ] {
+        let filtered = grammar.replace(
+            "%glr;",
+            &format!("%glr; %allow reduce_reduce_conflict_glr({target});"),
+        );
+        let remaining = compile_and_get_diagnostics(&filtered);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert!(remaining[0].message.contains("conflict on 'c'"));
+        assert!(!remaining[0].message.contains("k <="));
+        assert!(
+            compile_and_get_diagnostics(
+                &filtered.replace("%glr;", "%glr; %allow reduce_reduce_conflict_glr;")
+            )
+            .is_empty()
+        );
+    }
+}
+
+#[test]
+fn a_shared_nonterminal_needs_a_common_terminal_expansion() {
+    let src = include_str!("../../../../example/diagnostics/precedence.rustylr");
+    for (order, expected) in [
+        ("%left 'z';\n%left 'x' 'y';", DiagnosticSeverity::HINT),
+        ("%left 'x' 'y';\n%left 'z';", DiagnosticSeverity::WARNING),
+    ] {
+        let source = src.replace("%left 'z';\n%left 'x' 'y';", order);
+        let d = compile_and_get_diagnostics(&source);
+        let conflict = d
+            .iter()
+            .find(|d| d.message.contains("Reduce/Reduce conflict on 'b'"))
+            .unwrap();
+        assert_eq!(conflict.severity, Some(expected), "{}", conflict.message);
+        assert_eq!(
+            conflict.message.contains("k <= 3"),
+            expected == DiagnosticSeverity::HINT
+        );
+    }
+}
+
+#[test]
+fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
+    let src = include_str!("../../../../example/diagnostics/three.rustylr");
+    let d = compile_and_get_diagnostics(src);
+    assert_eq!(d.len(), 1);
+    let message = &d[0].message;
+    assert!(message.contains("DFS earlier (reduce `B ->"));
+    assert!(message.contains("DFS later (reduce `C ->"));
+    assert!(message.contains("Another branch may succeed"));
+    assert!(!message.contains("chosen"));
 }

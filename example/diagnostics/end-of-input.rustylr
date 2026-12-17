@@ -1,0 +1,11 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// Both derivations reach EOF after the example search has stopped.
+S: A 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b'
+ | B 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b';
+A: 'p';
+B: 'p';

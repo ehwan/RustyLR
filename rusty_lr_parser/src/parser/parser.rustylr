@@ -557,6 +557,9 @@ AllowTarget(AllowTarget)
         };
         AllowTarget::Ident( Located::new(ident.to_string(), @ident) )
     }
+    | dollar {
+        AllowTarget::Ident(Located::new("$".to_string(), @dollar))
+    }
     | byte_literal {
         let Lexed::ByteLiteral(b) = byte_literal else {
             unreachable!( "AllowTarget-ByteLiteral" );

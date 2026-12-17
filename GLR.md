@@ -15,11 +15,86 @@ To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar d
 Once the `%glr;` directive is active, grammar conflicts will not be reported as compiler errors. However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
-> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the `chosen` vs `shadowed` DFS parse trees) from unambiguous non-LR(1) lookahead backtracking points (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
+> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the earlier and later action in each DFS pair) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
 
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
 ---
+
+## Reading conflict diagnostics
+
+Consider this grammar.
+
+```
+%glr;
+%tokentype char;
+%start S;
+S: A ',' ':' ';' | B ',' ':' '.';
+A: 'x' 'y';
+B: 'x' 'y';
+```
+
+After `xy`, the comma permits either reduction. DFS tries `A` before `B`. Both branches can shift the colon. A semicolon keeps the first branch viable. A period forces DFS to try the second branch. Here the diagnostic reports **`k <= 3`**, counting the comma, the colon and the distinguishing terminal.
+
+The bound covers the displayed pair of actions on this terminal in one state before table compression, across all incoming stacks. State numbers can change during compression. The example shows one stack and a sample of its continuations. Other stacks can require different tokens. The bound does not establish a minimum, classify the whole grammar as LR(k), or predict checkpoint lifetime. The analysis considers syntactic actions before semantic rejection and panic-mode recovery. It leaves the generated parser and DFS exploration order unchanged.
+
+The generator first explores common prefixes up to 64 terminals. For unresolved pairs it can also check which stacks have a successful continuation to end of input after precedence resolution. A branch that can shift a token but can never finish does not count as a successful continuation. This second check can prove a bound even when the distinguishing state lies deep in the shared stack.
+
+Consider a recursive conflict.
+
+```
+%glr;
+%tokentype char;
+%start S;
+S: A 'x' | B 'y';
+A: 'a' A 'b' | 'p';
+B: 'a' B 'b' | 'p';
+```
+
+After reading `aaap`, the parser can reduce `p` to either `A` or `B` on the first `b`. Both choices allow three copies of `b`. One can finish with `x`, the other with `y`. Each additional `a` before `p` permits one more shared `b`. The diagnostic reports **no fixed lookahead** because no single token count works across all such entries. The notation `('a')^n` repeats the marked input before the conflict, with `n >= 1`. A pattern like `'b' ('b')…` describes arbitrarily long common prefixes starting at the conflict. Each branch has a successful extension, and the two extensions may differ. This result alone does not establish ambiguity.
+
+A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. If neither proof succeeds, **Lookahead: unknown** explains where the initial prefix search stopped. A later successful proof replaces that reason. The diagnostic reports one reason for the displayed pair, omitting the internal limits of individual follow-up searches.
+
+For example, suppose both branches read 64 copies of `'b'` before one expects `'x'` and the other expects `'y'`. The prefix search reaches its 64-token limit. Here the 65th token would distinguish the branches. DFS can keep parsing beyond the analysis limit.
+
+| Reason shown for an unknown result | How to interpret it |
+| --- | --- |
+| Token limit | Check whether the alternatives share a long sequence before their first difference. |
+| Parser stack limit | A decision can depend on earlier input or nested rules. The example shows just one path to the conflict. |
+| Work limit for this pair | The search stopped before it could check all combinations of the two branches. |
+| Work limit shared by the table | Earlier conflicts can use up this budget. A smaller grammar can help isolate the pair. |
+| End of input | Both branches have a possible action at EOF. Look for two complete parses of the same input. |
+| Parser-only token | The search cannot use a special token such as `error` as ordinary input. |
+| Incomplete stack history | The search could not check all incoming stacks. Inspect the rules leading to the conflict. |
+
+An unknown result alone establishes neither ambiguity nor unbounded lookahead. The ambiguity search checks two derivations by replaying them on the same input after precedence and priority resolution. Before reporting a warning, it checks that the merged stack has an accepting continuation. A shared nonterminal alone is insufficient. In [precedence](example/diagnostics/precedence.rustylr), for instance, the reductions before `T` require different tokens. The check is bounded and can miss an ambiguity if a representative expansion fails.
+
+The labels `DFS earlier` and `DFS later` compare two actions. In [three](example/diagnostics/three.rustylr), A, B and C all accept `pqb`. B precedes C in the third comparison, while DFS returns A.
+
+### Conflicts introduced by LALR state merging
+
+In the [LALR example](example/diagnostics/lalr.rustylr), the default table preserves the context before `c`. On the next token `d`, it reduces `c` to A after `a` and to B after `b`. With `%lalr;`, the parser reaches the same state in both contexts. Both reductions become available on `d` and on `e`.
+
+RustyLR checks the actions in the original LR(1) states before merging. When the merge alone introduces a conflict, the diagnostic suggests removing `%lalr;` and skips the lookahead search for that cell. A group can also include conflicts that were already present. In that case the diagnostic identifies the mixed origin and retains examples for the original conflicts.
+
+### Conflict severity and suppression
+
+The generator checks up to 32 action pairs per group and displays up to three examples. An ambiguity found later takes priority over a lookahead example. If the search leaves unchecked pairs or cannot produce a representative example, the group gets at least a note. A greedy or lazy quantifier determines DFS order but does not silence a conflict.
+
+| Evidence in the group | CLI | Editor | Build summary |
+| --- | --- | --- | --- |
+| Two parses for the same input | Warning | Warning | Warning |
+| LALR merge, no fixed lookahead, unknown or incomplete pair search | Note | Information | Note |
+| Complete pair search with only finite bounds | Help | Hint | Hint |
+
+By default, `lr1!` and Cargo build scripts count the visible groups once per grammar and show the first group at the highest severity. The suggestion targets the conflict kind and terminal. All cells matching the same directive are hidden. Other terminals in the same group keep their own examples and severity. For example, suppressing the ambiguity on `'c'` in [targets](example/diagnostics/targets.rustylr) leaves a hint on `'b'`. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies before counting and leaves parsing unchanged.
+
+- **Macros** — `lr1_with_diagnostics!` reports each visible group separately. Both macros report confirmed ambiguity through Rust’s `deprecated` lint. Denying that lint or all warnings turns it into an error. Notes and hints go to standard error during macro expansion and do not trigger lints.
+- **Build scripts** — Cargo prefixes build script messages with `warning:` even for a RustyLR `[note]` or `[hint]`. Read the bracketed level. Set `.cargo_conflict_warnings(true)` for individual groups, `.cargo_conflict_warnings(false)` for ordinary build script output, or `.note_conflicts(false)` to disable GLR conflict reports. Use `.analyze()?` in place of `.build(&output)` to skip code generation.
+- **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints diagnostics too.
+- **Editors** — the language server includes detailed examples and offers suppression quick fixes.
+
+The [diagnostic examples](example/diagnostics/README.md) exercise all four interfaces with the same source files. A group marked `sampled pairs` lists distinct results for selected cases. The CLI and language server identify the corresponding actions.
 
 ## How Lazy-Backtracking GLR Works
 

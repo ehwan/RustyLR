@@ -11,8 +11,7 @@ use super::State;
 use super::States;
 use super::counterexample::{
     Lr0Fallback, MAX_COUNTEREXAMPLES_PER_CONFLICT, StatePrefixes, analyze_resolved_reduce_reduce,
-    analyze_resolved_shift_reduce, analyze_unresolved_reduce_reduce,
-    analyze_unresolved_shift_reduce,
+    analyze_resolved_shift_reduce, analyze_unresolved,
 };
 use crate::TerminalSymbol;
 use crate::hash::HashMap;
@@ -506,7 +505,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         Term: Ord + Copy + Hash,
         NonTerm: Copy + Ord + Hash,
     {
-        if !diags.enabled || resolved_sites.is_empty() {
+        if !diags.enabled || !diags.collect_counterexamples || resolved_sites.is_empty() {
             return;
         }
         let prefixes = StatePrefixes::compute(states);
@@ -621,6 +620,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         &self,
         augmented_name: NonTerm,
         states: &[State<TerminalSymbol<Term>, NonTerm>],
+        conflicts_before_merge: &BTreeMap<usize, BTreeSet<TerminalSymbol<Term>>>,
         diags: &mut DiagnosticCollector<TerminalSymbol<Term>, NonTerm>,
     ) where
         Term: Ord + Copy + Hash,
@@ -639,10 +639,16 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 from[next_state] = from[next_state].min(state_id);
             }
         }
+        let mut analysis = super::lookahead::Analysis::new(self, states);
         let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
 
         for (state_id, state) in states.iter().enumerate() {
             for (&term, reduce_rules) in state.reduce_map.iter() {
+                // Only surviving table cells reach the diagnostic collector.
+                // A missing map entry means this state was never merged.
+                let introduced = conflicts_before_merge
+                    .get(&state_id)
+                    .is_some_and(|original| !original.contains(&term));
                 if let Some(&next_shift_state) = state.shift_goto_map_term.get(&term) {
                     // check if this can be resolved by operator precedence
                     if self.precedence_levels.contains_key(&term)
@@ -653,7 +659,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         continue;
                     }
 
-                    // shift/reduce conflict
+                    if diags.suppressed_shifts.contains(&term) {
+                        continue;
+                    }
                     let shift_rules: Vec<_> =
                         states[next_shift_state].unshifted_ruleset().collect();
                     let mut shift_rules_backtrace = shift_rules.clone();
@@ -673,47 +681,38 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         .unwrap_or(ShiftReduceOrder::ReduceFirst);
                     diags.record_shift_reduce_order(term, shift_rules.clone(), order);
 
-                    let ce_key = (term, shift_rules.clone());
-                    if !diags
-                        .shift_reduce_counterexamples
-                        .get(&ce_key)
-                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
-                    {
-                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
-                        let shift_rule_ids: Vec<usize> =
-                            shift_rules.iter().map(|r| r.production_idx).collect();
-                        let mut ces = analyze_unresolved_shift_reduce(
-                            self,
-                            states,
-                            pfx,
-                            augmented_name,
-                            state_id,
-                            term,
-                            &shift_rule_ids,
-                            &reduce_rule_ids,
-                            order,
-                        );
-                        if reduce_rule_ids.len() > 1 && ces.len() < MAX_COUNTEREXAMPLES_PER_CONFLICT
+                    if diags.collect_counterexamples {
+                        let evidence = diags
+                            .shift_evidence
+                            .entry((term, shift_rules.clone(), shift_rules_backtrace.clone()))
+                            .or_default();
+                        if evidence.shift_order.is_none() || order == ShiftReduceOrder::ReduceFirst
                         {
-                            let rr_ces = analyze_unresolved_reduce_reduce(
+                            evidence.shift_order = Some(order);
+                        }
+                        let coverage = &mut evidence.coverage;
+                        if introduced {
+                            coverage.lalr_merge = true;
+                        } else {
+                            let pfx =
+                                prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                            let shift_rule_ids: Vec<usize> =
+                                shift_rules.iter().map(|r| r.production_idx).collect();
+                            let ces = analyze_unresolved(
+                                &mut analysis,
                                 self,
                                 states,
                                 pfx,
                                 augmented_name,
                                 state_id,
                                 term,
+                                Some((&shift_rule_ids, order)),
                                 &reduce_rule_ids,
+                                coverage,
                             );
-                            for ce in rr_ces {
-                                if ces.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
-                                    break;
-                                }
-                                if !ces.contains(&ce) {
-                                    ces.push(ce);
-                                }
-                            }
+                            evidence.record(term, ces.clone());
+                            diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
                         }
-                        diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
                     }
 
                     diags.add_shift_reduce_conflict(
@@ -723,34 +722,45 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         reduce_rules_bt,
                     );
                 } else if reduce_rules.len() > 1 {
-                    let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
-                    if !diags
-                        .reduce_reduce_counterexamples
-                        .get(&reduce_rule_ids)
-                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
-                    {
-                        let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
-                        let ces = analyze_unresolved_reduce_reduce(
-                            self,
-                            states,
-                            pfx,
-                            augmented_name,
-                            state_id,
-                            term,
-                            &reduce_rule_ids,
-                        );
-                        diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
+                    if diags.suppressed_reductions.contains(&term) {
+                        continue;
                     }
-
-                    let reduce_rules = reduce_rules
+                    let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
+                    let reduce_rules: Vec<_> = reduce_rules
                         .iter()
                         .map(|&rule| {
                             let backtrace = self.reduction_backtrace(rule, state_id, &from, states);
                             (rule, backtrace)
                         })
                         .collect();
-                    // no shift/reduce conflict
-                    // check for reduce/reduce conflict
+                    if diags.collect_counterexamples {
+                        let evidence = diags
+                            .reduce_evidence
+                            .entry(reduce_rules.clone())
+                            .or_default();
+                        let coverage = &mut evidence.coverage;
+                        if introduced {
+                            coverage.lalr_merge = true;
+                        } else {
+                            let pfx =
+                                prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
+                            let ces = analyze_unresolved(
+                                &mut analysis,
+                                self,
+                                states,
+                                pfx,
+                                augmented_name,
+                                state_id,
+                                term,
+                                None,
+                                &reduce_rule_ids,
+                                coverage,
+                            );
+                            evidence.record(term, ces.clone());
+                            diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
+                        }
+                    }
+
                     diags.update_reduce_reduce_conflict(reduce_rules, term);
                 }
             }
@@ -991,7 +1001,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         states = new_states;
         self.populate_shift_reduce_orders(&mut states);
-        self.check_conflicts(augmented_name, &states, diags);
+        self.check_conflicts(augmented_name, &states, &BTreeMap::new(), diags);
 
         Ok(States { states })
     }
@@ -1021,7 +1031,25 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
 
         let mut merge_into = BTreeMap::new();
+        let mut conflicts_before_merge = BTreeMap::new();
         for merge_states in core_map.into_values() {
+            // Reuse the full LR(1) states before their action sets are unioned.
+            // A single pre-existing conflict on this token rules out attributing
+            // the whole cell to LALR merging, even if it gains more actions.
+            if diags.enabled && diags.collect_counterexamples && merge_states.len() > 1 {
+                let mut original = BTreeSet::new();
+                for &id in &merge_states {
+                    let state = &states[id];
+                    for (&term, rules) in &state.reduce_map {
+                        if rules.len() > 1
+                            || (!rules.is_empty() && state.shift_goto_map_term.contains_key(&term))
+                        {
+                            original.insert(term);
+                        }
+                    }
+                }
+                conflicts_before_merge.insert(merge_states[0], original);
+            }
             let mut merge_states = merge_states.into_iter();
             let state_a = merge_states.next().unwrap();
             for state_b in merge_states {
@@ -1242,7 +1270,11 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             &lalr_resolved_sites,
             diags,
         );
-        self.check_conflicts(augmented_name, &states, diags);
+        let conflicts_before_merge = conflicts_before_merge
+            .into_iter()
+            .map(|(id, terms)| (old_to_new[id], terms))
+            .collect();
+        self.check_conflicts(augmented_name, &states, &conflicts_before_merge, diags);
 
         Ok(States { states })
     }
@@ -1536,7 +1568,7 @@ mod tests {
                 states[2].ruleset.insert(item(a, 1));
             }
             let mut diagnostics = DiagnosticCollector::new(true);
-            grammar.check_conflicts('S', &states, &mut diagnostics);
+            grammar.check_conflicts('S', &states, &Default::default(), &mut diagnostics);
             if has_shift {
                 assert_eq!(diagnostics.shift_reduce_conflicts.len(), 1);
                 assert_eq!(

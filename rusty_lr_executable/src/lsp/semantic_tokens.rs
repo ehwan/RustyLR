@@ -193,6 +193,8 @@ fn traverse_tokens(
     non_terminals: &HashSet<String>,
     raw_tokens: &mut Vec<RawSemanticToken>,
 ) {
+    let eof_target =
+        !in_action && matches!(tokens.as_slice(), [TokenTree::Punct(p)] if p.as_char() == '$');
     let mut iter = tokens.into_iter().peekable();
 
     while let Some(token) = iter.next() {
@@ -294,7 +296,7 @@ fn traverse_tokens(
                             line: start_pos.line,
                             start: start_pos.character,
                             length: end_pos.character - start_pos.character,
-                            token_type: 4, // $var
+                            token_type: if eof_target { 0 } else { 4 },
                         });
                     }
                 } else if ch == '@' {

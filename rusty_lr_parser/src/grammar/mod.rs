@@ -362,6 +362,12 @@ impl Grammar {
     ) -> rusty_lr_core::builder::DiagnosticCollector<TerminalSymbol<TerminalClass>> {
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+        if self.glr {
+            collector.suppressed_shifts =
+                self.suppressed_conflict_terms("shift_reduce_conflict_glr");
+            collector.suppressed_reductions =
+                self.suppressed_conflict_terms("reduce_reduce_conflict_glr");
+        }
         let states = if self.lalr {
             self.builder.build_lalr(augmented_idx, &mut collector)
         } else {
@@ -460,7 +466,7 @@ impl Grammar {
         // In GLR parsers, unresolved conflicts are resolved at runtime, but we still report them for debugging purposes.
         if self.glr {
             // Collect unresolved shift-reduce conflicts with backtraces.
-            for ((term, shift_rules, shift_rules_backtrace), reduce_rules) in
+            for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
                 &collector.shift_reduce_conflicts
             {
                 let shift_rule_indices = shift_rules
@@ -500,32 +506,21 @@ impl Grammar {
                     r_rules.push((reduce_rule, r_backtrace));
                 }
 
-                let ce_key = (*term, shift_rules.clone());
-                let shift_reduce_order = collector
-                    .shift_reduce_orders
-                    .get(&ce_key)
-                    .copied()
-                    .unwrap_or(rusty_lr_core::production::ShiftReduceOrder::ReduceFirst);
-                let counterexamples = collector
-                    .shift_reduce_counterexamples
-                    .get(&ce_key)
-                    .cloned()
-                    .unwrap_or_default();
-
+                let evidence = &collector.shift_evidence[key];
                 self.infos.push(Info::ShiftReduceConflictGLR {
+                    coverage: evidence.coverage,
                     term: *term,
                     shift_rules: shift_rule_indices,
                     shift_rules_backtrace: s_backtrace,
                     reduce_rules: r_rules,
-                    shift_reduce_order,
-                    counterexamples,
+                    shift_reduce_order: evidence.shift_order.unwrap_or_default(),
+                    counterexamples: evidence.examples.clone(),
                 });
             }
 
             // Collect unresolved reduce-reduce conflicts with backtraces.
             for (reduce_rules, reduce_terms) in &collector.reduce_reduce_conflicts {
                 let mut r_rules = Vec::new();
-                let reduce_rule_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
                 for &(reduce_rule, ref reduce_rule_from) in reduce_rules {
                     let mut r_backtrace = Vec::new();
                     let name = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
@@ -544,16 +539,17 @@ impl Grammar {
                     r_rules.push((reduce_rule, r_backtrace));
                 }
 
-                let counterexamples = collector
-                    .reduce_reduce_counterexamples
-                    .get(&reduce_rule_ids)
-                    .cloned()
-                    .unwrap_or_default();
-
+                let evidence = &collector.reduce_evidence[reduce_rules];
+                let mut terms: Vec<_> = reduce_terms.iter().copied().collect();
+                // The first term is also the target of the suggested quick fix.
+                if let Some(t) = evidence.ambiguous_term {
+                    terms.sort_by_key(|&term| term != t);
+                }
                 self.infos.push(Info::ReduceReduceConflictGLR {
-                    terms: reduce_terms.iter().cloned().collect(),
+                    coverage: evidence.coverage,
+                    terms,
                     reduce_rules: r_rules,
-                    counterexamples,
+                    counterexamples: evidence.examples.clone(),
                 });
             }
         }

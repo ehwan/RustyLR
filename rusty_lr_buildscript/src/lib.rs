@@ -21,8 +21,8 @@ mod split;
 mod utils;
 
 use codespan_reporting::diagnostic::Diagnostic;
-use codespan_reporting::diagnostic::Label;
-use codespan_reporting::files::SimpleFiles;
+use codespan_reporting::diagnostic::{Label, LabelStyle};
+use codespan_reporting::files::{Files, SimpleFiles};
 use codespan_reporting::term;
 use codespan_reporting::term::termcolor::ColorChoice;
 use codespan_reporting::term::termcolor::StandardStream;
@@ -50,6 +50,7 @@ pub struct Builder {
     /// so this option will be ignored.
     /// This option is only for non-deterministic GLR parser.
     note_conflicts: bool,
+    cargo_conflict_warnings: Option<bool>,
 
     /// Print debug information about conflicts resolving process by any `%left`, `%right`, or `%precedence` directive.
     note_conflicts_resolving: bool,
@@ -77,6 +78,7 @@ impl Builder {
         Self {
             input_file: None,
             note_conflicts: true,
+            cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
             stderr: false,
             note_optimization: true,
@@ -131,6 +133,14 @@ impl Builder {
         self
     }
 
+    /// By default Cargo receives one summary per grammar. Set true to forward
+    /// every visible group, or false to use ordinary build script output only.
+    /// Respects `note_conflicts` and grammar suppressions.
+    pub fn cargo_conflict_warnings(&mut self, enabled: bool) -> &mut Self {
+        self.cargo_conflict_warnings = Some(enabled);
+        self
+    }
+
     /// Print debug information about conflicts resolving process by any `%left`, `%right`, or `%precedence` directive.
     pub fn note_conflicts_resolving(&mut self, val: bool) -> &mut Self {
         self.note_conflicts_resolving = val;
@@ -160,6 +170,21 @@ impl Builder {
             StandardStream::stderr(ColorChoice::Auto)
         } else {
             StandardStream::stdout(ColorChoice::Auto)
+        }
+    }
+
+    fn print_build_summary(&self, message: &str) {
+        // Do not allow a newline in a path or grammar to start a Cargo instruction.
+        let line = message.replace(['\r', '\n'], " ");
+        if self
+            .cargo_conflict_warnings
+            .unwrap_or_else(|| std::env::var_os("OUT_DIR").is_some())
+        {
+            println!("cargo:warning={line}");
+        } else if self.stderr {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
         }
     }
 
@@ -235,8 +260,12 @@ impl Builder {
             .with_notes(notes)
     }
 
-    /// for internal use
-    pub fn build_impl(&self) -> Result<output::Output, String> {
+    /// Check the grammar and report diagnostics without emitting parser code.
+    pub fn analyze(&self) -> Result<rusty_lr_parser::grammar::Grammar, String> {
+        self.analyze_impl().map(|(_, grammar)| grammar)
+    }
+
+    fn analyze_impl(&self) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
         if self.input_file.is_none() {
             eprintln!("Input file not set");
             return Err("Input file not set".to_string());
@@ -652,7 +681,7 @@ impl Builder {
                         ])
                     }
 
-                    err @ (ParseError::TableConstruction { location, .. }
+                    ref err @ (ParseError::TableConstruction { location, .. }
                     | ParseError::UnproductiveStart { location, .. }
                     | ParseError::ReductionCycle { location, .. }) => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
@@ -983,80 +1012,63 @@ impl Builder {
             })
             .collect();
 
-        let infos: Vec<(Diagnostic<usize>, &rusty_lr_parser::error::Info)> = grammar
-            .infos
-            .iter()
-            .map(|info| {
-                let rendered = grammar.render_info(info);
-                (
-                    self.rendered_to_codespan(&rendered, file_id, &grammar),
-                    info,
-                )
-            })
-            .collect();
-
-        // Print resolved conflict notes and unresolved GLR conflict help notes based on user flags.
-        // We match on the new generalized `Info` enum variants to decide whether to print them.
-        if self.note_conflicts_resolving || self.note_conflicts {
-            for (diag, info_variant) in &infos {
-                if grammar.is_info_allowed(info_variant) {
-                    continue;
-                }
-                let should_print = match info_variant {
-                    rusty_lr_parser::error::Info::ShiftReduceConflictGLR { .. }
-                    | rusty_lr_parser::error::Info::ReduceReduceConflictGLR { .. } => {
-                        self.note_conflicts
-                    }
-
-                    rusty_lr_parser::error::Info::ReduceReduceConflictResolved { .. }
-                    | rusty_lr_parser::error::Info::ShiftReduceConflictResolvedShift { .. }
-                    | rusty_lr_parser::error::Info::ShiftReduceConflictResolvedReduce { .. } => {
-                        self.note_conflicts_resolving
-                    }
-
-                    _ => true, // Optimization notes are printed unconditionally
+        if !self.is_executable && self.note_conflicts {
+            use rusty_lr_parser::grammar::DiagnosticLevel;
+            let per_group = self.cargo_conflict_warnings.is_some();
+            let reports = grammar.render_build_conflicts(per_group);
+            let hint = format!("rustylr --analyze {input_file:?}");
+            for report in &reports {
+                let diag = self.rendered_to_codespan(report, file_id, &grammar);
+                let location = diag
+                    .labels
+                    .iter()
+                    .find(|l| !l.range.is_empty() && l.style == LabelStyle::Primary)
+                    .and_then(|l| files.location(file_id, l.range.start).ok())
+                    .map(|loc| format!(":{}:{}", loc.line_number, loc.column_number))
+                    .unwrap_or_default();
+                let level = match report.level {
+                    DiagnosticLevel::Warning => "warning",
+                    DiagnosticLevel::Note => "note",
+                    DiagnosticLevel::Help => "hint",
+                    DiagnosticLevel::Error => unreachable!(),
                 };
-                if should_print {
-                    let diag = Self::with_extra_note(
-                        diag.clone(),
-                        format!(
-                            "to ignore this info, add `{}` to the grammar",
-                            info_variant.suggestion(&grammar)
-                        ),
-                    );
-                    let writer = self.stream();
-                    let config = codespan_reporting::term::Config::default();
-                    term::emit_to_write_style(&mut writer.lock(), &config, &files, &diag)
-                        .expect("Failed to write verbose/verbose stream");
+                let mut line = format!(
+                    "{input_file}{location}: [{level}] {}",
+                    report.format_build_conflict(" | ")
+                );
+                if !per_group {
+                    line.push_str(&format!(" | {hint}"));
                 }
+                self.print_build_summary(&line);
             }
-        } else {
-            // Print only optimization notes unconditionally if conflict flags are disabled.
-            for (diag, info_variant) in &infos {
-                if grammar.is_info_allowed(info_variant) {
-                    continue;
-                }
-                let should_print = match info_variant {
-                    rusty_lr_parser::error::Info::TerminalsMerged { .. }
-                    | rusty_lr_parser::error::Info::RedundantRuleRemoved { .. }
-                    | rusty_lr_parser::error::Info::UnitProductionEliminated { .. }
-                    | rusty_lr_parser::error::Info::GlrOptionalExpanded { .. } => true,
-                    _ => false,
-                };
-                if should_print {
-                    let diag = Self::with_extra_note(
-                        diag.clone(),
-                        format!(
-                            "to ignore this info, add `{}` to the grammar",
-                            info_variant.suggestion(&grammar)
-                        ),
-                    );
-                    let writer = self.stream();
-                    let config = codespan_reporting::term::Config::default();
-                    term::emit_to_write_style(&mut writer.lock(), &config, &files, &diag)
-                        .expect("Failed to write verbose/verbose stream");
-                }
+            if per_group && !reports.is_empty() {
+                self.print_build_summary(&format!("Conflict details: {hint}"));
             }
+        }
+
+        for info in &grammar.infos {
+            use rusty_lr_parser::error::Info;
+            let show = match info {
+                Info::ShiftReduceConflictGLR { .. } | Info::ReduceReduceConflictGLR { .. } => {
+                    self.is_executable && self.note_conflicts
+                }
+                Info::ReduceReduceConflictResolved { .. }
+                | Info::ShiftReduceConflictResolvedShift { .. }
+                | Info::ShiftReduceConflictResolvedReduce { .. } => self.note_conflicts_resolving,
+                _ => true,
+            };
+            if !show || grammar.is_info_allowed(info) {
+                continue;
+            }
+            let rendered = grammar.render_info(info);
+            let diag = Self::with_extra_note(
+                self.rendered_to_codespan(&rendered, file_id, &grammar),
+                format!("To suppress, add `{}`.", info.suggestion(&grammar)),
+            );
+            let writer = self.stream();
+            let config = codespan_reporting::term::Config::default();
+            term::emit_to_write_style(&mut writer.lock(), &config, &files, &diag)
+                .expect("Failed to write verbose/verbose stream");
         }
 
         // print warnings
@@ -1091,7 +1103,12 @@ impl Builder {
             }
         }
 
-        // expand macro
+        Ok((output_stream, grammar))
+    }
+
+    /// Generate parser code in memory.
+    pub fn build_impl(&self) -> Result<output::Output, String> {
+        let (output_stream, grammar) = self.analyze_impl()?;
         let expanded_stream = grammar.emit_compiletime();
 
         let num_classes = grammar.terminal_classes.len();

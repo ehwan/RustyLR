@@ -1,8 +1,7 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::{Spacing, TokenStream, TokenTree};
-use rusty_lr_core::builder::ConflictCounterexample;
-use rusty_lr_parser::error::{Info, ParseError};
-use rusty_lr_parser::grammar::Grammar;
+use rusty_lr_parser::error::ParseError;
+use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar};
 use serde_json::json;
 use std::str::FromStr;
 
@@ -246,32 +245,17 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             }
         }
     } else {
-        // Surface GLR conflicts as non-blocking Information (ambiguous/shadowed) or Hint (unambiguous lookahead)
-        // with one-click `%allow` quick fix support.
         for info in &grammar.infos {
-            let (is_glr_conflict, has_ambiguous) = match info {
-                Info::ShiftReduceConflictGLR {
-                    counterexamples, ..
-                }
-                | Info::ReduceReduceConflictGLR {
-                    counterexamples, ..
-                } => (
-                    true,
-                    counterexamples
-                        .iter()
-                        .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. })),
-                ),
-                _ => (false, false),
-            };
-            if !is_glr_conflict || grammar.is_info_allowed(info) {
+            if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
                 continue;
             }
             let rendered = grammar.render_info(info);
             let message = rendered.format_plain(false);
-            let severity = if has_ambiguous {
-                DiagnosticSeverity::INFORMATION
-            } else {
-                DiagnosticSeverity::HINT
+            let severity = match rendered.level {
+                DiagnosticLevel::Warning => DiagnosticSeverity::WARNING,
+                DiagnosticLevel::Note => DiagnosticSeverity::INFORMATION,
+                DiagnosticLevel::Help => DiagnosticSeverity::HINT,
+                DiagnosticLevel::Error => DiagnosticSeverity::ERROR,
             };
             let allow_data = rendered
                 .allow_suggestion

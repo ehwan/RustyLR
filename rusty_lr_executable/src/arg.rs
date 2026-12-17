@@ -37,6 +37,10 @@ pub struct GenerateArgs {
     #[arg(default_value = "out.tab.rs")]
     pub output_file: String,
 
+    /// Report grammar diagnostics without generating or writing parser code.
+    #[arg(long)]
+    pub analyze: bool,
+
     /// Do not rustfmt the output
     #[arg(long, default_value = "false")]
     pub no_format: bool,

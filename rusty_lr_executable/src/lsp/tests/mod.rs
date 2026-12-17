@@ -52,6 +52,7 @@ pub enum Token {
 %start List;
 
 %left plus minus;
+%allow reduce_reduce_conflict_glr($);
 
 %token num Token::Num(_);
 %token plus Token::Plus;
@@ -85,7 +86,7 @@ List(Vec<i32>) : $sep(E, comma, +) { E };
     for kw in ["%tokentype", "%start", "%token", "%left", "%prec"] {
         assert!(decoded.contains(&(kw.to_string(), 2)));
     }
-    for term in ["num", "plus", "comma", "minus", "error"] {
+    for term in ["num", "plus", "comma", "minus", "error", "$"] {
         assert!(decoded.contains(&(term.to_string(), 0)));
     }
     for nt in ["E", "List"] {

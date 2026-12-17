@@ -1,0 +1,11 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+%left 'y';
+S: A 'b' 'c' X 'x' | B 'b' 'c' Y 'y' | B 'b' 'c' 'z';
+A: 'p'; B: 'p';
+X: X 't' | 't';
+Y: Y 't' | 't' | Y E 'y';
+E: %prec 'y';

@@ -704,7 +704,7 @@ Use `%dprec` for reduce/reduce conflicts in advanced or GLR-oriented grammars. F
 
 Forces RustyLR to generate LALR(1) parsing tables. By default, RustyLR builds minimal-LR(1) (IELR-style) tables, which provide full LR(1) parsing strength while keeping table sizes close to LALR(1).
 
-Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator.
+Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. This works for both deterministic and GLR parsers. See the [example grammar](example/diagnostics/lalr.rustylr).
 
 ### Diagnostic Suppression
 
@@ -718,7 +718,13 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 - **Global Suppression**: Using `%allow <diagnostic_name>;` suppresses all occurrences of that diagnostic globally.
 - **Targeted Suppression**: Using `%allow <diagnostic_name>(<target>);` suppresses the diagnostic only for a specific target. The target can be a non-terminal identifier (e.g. `MyRule`), a terminal literal (e.g. `'+'` or `b'c'`), a character/byte range literal (e.g. `'a'-'z'` or `b'a'-b'z'`), or a terminal set (e.g. `[ 'a'-'z' '+' ]`).
 
-When a diagnostic is emitted, RustyLR will suggest the exact `%allow <name>(<target>);` or `%allow <name>;` syntax to suppress it.
+For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict_glr([^num]);` targets all other token values.
+
+For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce conflicts at EOF. Use `'$'` to target a literal dollar character instead.
+
+The default build summary suggests a directive for the highest-priority group. For example, `%allow shift_reduce_conflict_glr('+');` hides every GLR shift/reduce conflict on `'+'`. Check the DFS order with `rustylr --analyze src/grammar.rustylr` before applying the suggestion or the equivalent editor quick fix. Greedy and lazy quantifiers affect exploration order and leave diagnostics enabled.
+
+Macros, build scripts, the CLI and the language server apply suppression before grouping conflicts. The remaining terminals determine each group's [diagnostic level](GLR.md#conflict-severity-and-suppression) and examples. Suppression leaves parser actions and DFS order unchanged. Unresolved deterministic conflicts remain errors.
 
 #### Valid Diagnostic Names
 
@@ -735,8 +741,9 @@ When a diagnostic is emitted, RustyLR will suggest the exact `%allow <name>(<tar
   - `glr_optional_expanded`: Info about an auto-generated optional pattern being expanded to avoid a zero-consuming GLR reduce cycle.
   - `reduce_reduce_conflict_resolved`: Info about a reduce/reduce conflict resolved via precedence.
   - `shift_reduce_conflict_resolved`: Info about a shift/reduce conflict resolved via precedence.
-  - `shift_reduce_conflict_glr`: Info about a shift/reduce conflict that splits branches in GLR mode.
-  - `reduce_reduce_conflict_glr`: Info about a reduce/reduce conflict that splits branches in GLR mode.
+- **GLR conflicts** (warning, note or hint depending on the evidence in each group)
+  - `shift_reduce_conflict_glr`: A shift and a reduction compete on the same lookahead terminal.
+  - `reduce_reduce_conflict_glr`: Two or more reductions compete on the same lookahead terminal.
 
 #### Example
 

@@ -661,6 +661,7 @@ pub enum Info {
         counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ShiftReduceConflictGLR {
+        coverage: rusty_lr_core::builder::ConflictCoverage,
         term: TerminalSymbol<TerminalClass>,
         shift_rules: Vec<usize>,
         shift_rules_backtrace: Vec<String>,
@@ -669,6 +670,7 @@ pub enum Info {
         counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
     },
     ReduceReduceConflictGLR {
+        coverage: rusty_lr_core::builder::ConflictCoverage,
         terms: Vec<TerminalSymbol<TerminalClass>>,
         reduce_rules: Vec<(usize, Vec<String>)>,
         counterexamples: Vec<ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>>,
@@ -676,6 +678,13 @@ pub enum Info {
 }
 
 impl Info {
+    pub fn is_glr_conflict(&self) -> bool {
+        matches!(
+            self,
+            Self::ShiftReduceConflictGLR { .. } | Self::ReduceReduceConflictGLR { .. }
+        )
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Info::TerminalsMerged { .. } => "terminals_merged",
@@ -691,6 +700,24 @@ impl Info {
     }
 
     pub fn suggestion(&self, grammar: &crate::grammar::Grammar) -> String {
+        let terminal_target = |term: &TerminalSymbol<TerminalClass>| match term {
+            TerminalSymbol::Terminal(t)
+                if grammar.terminal_classes[*t].terminals.as_slice()
+                    == [grammar.other_terminal_index] =>
+            {
+                // The display label <Others> is not an identifier. Express the
+                // complement using the terminal set syntax accepted by %allow.
+                let names = (0..grammar.terminals.len())
+                    .filter(|&i| i != grammar.other_terminal_index)
+                    .map(|i| grammar.term_pretty_name(i))
+                    .collect::<Vec<_>>();
+                format!("[^{}]", names.join(" "))
+            }
+            TerminalSymbol::Terminal(t) => grammar.class_pretty_name_abbr(*t),
+            TerminalSymbol::Error => "error".to_string(),
+            TerminalSymbol::Eof => "$".to_string(),
+            TerminalSymbol::VirtualStart(i) => format!("start_branch_{i}"),
+        };
         match self {
             Info::UnitProductionEliminated { nonterm_name, .. } => {
                 let name = nonterm_name.value();
@@ -734,23 +761,11 @@ impl Info {
             Info::ShiftReduceConflictResolvedShift { term, .. }
             | Info::ShiftReduceConflictResolvedReduce { term, .. }
             | Info::ShiftReduceConflictGLR { term, .. } => {
-                let term_name = match term {
-                    TerminalSymbol::Terminal(t) => grammar.class_pretty_name_abbr(*t),
-                    TerminalSymbol::Error => "error".to_string(),
-                    TerminalSymbol::Eof => "$".to_string(),
-                    TerminalSymbol::VirtualStart(i) => format!("start_branch_{}", i),
-                };
-                format!("%allow {}({});", self.name(), term_name)
+                format!("%allow {}({});", self.name(), terminal_target(term))
             }
             Info::ReduceReduceConflictGLR { terms, .. } => {
                 if let Some(term) = terms.first() {
-                    let term_name = match term {
-                        TerminalSymbol::Terminal(t) => grammar.class_pretty_name_abbr(*t),
-                        TerminalSymbol::Error => "error".to_string(),
-                        TerminalSymbol::Eof => "$".to_string(),
-                        TerminalSymbol::VirtualStart(i) => format!("start_branch_{}", i),
-                    };
-                    return format!("%allow {}({});", self.name(), term_name);
+                    return format!("%allow {}({});", self.name(), terminal_target(term));
                 }
                 format!("%allow {};", self.name())
             }

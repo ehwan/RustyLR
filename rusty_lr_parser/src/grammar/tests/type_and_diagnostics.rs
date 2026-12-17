@@ -176,3 +176,195 @@ fn warnings_infos_and_diagnostic_suppression() {
             .any(|t| matches!(t.name, TerminalName::CharRange('b', 'd')))
     );
 }
+
+#[test]
+fn build_summaries_keep_source_labels_and_local_results() {
+    let cases: &[(&str, &[(&str, &str)])] = &[
+        (
+            include_str!("../../../../example/diagnostics/multiple.rustylr"),
+            &[
+                ("ambiguous | DFS Reduce -> Shift", "DFS later ("),
+                ("k <= 3 | DFS A before B", "expects 'x'"),
+                ("no fixed lookahead | DFS C before D", "('a')^n"),
+                (
+                    "unknown (64-token limit) | DFS F before G",
+                    "prefix search reached its 64-token limit",
+                ),
+            ],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/sampled.rustylr"),
+            &[("ambiguous", "DFS later (")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/lalr.rustylr"),
+            &[("introduced by LALR state merging", "Remove `%lalr;`")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/pruned.rustylr"),
+            &[("k <= 3", "expects 'z'")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/order.rustylr"),
+            &[
+                (
+                    "on 'a' | ambiguous | DFS Shift -> Reduce",
+                    "DFS tries Shift first",
+                ),
+                (
+                    "on 'b' | ambiguous | DFS Reduce -> Shift",
+                    "DFS tries Reduce first",
+                ),
+            ],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/grouped.rustylr"),
+            &[("sampled pairs: k <= 3, k <= 2", "Lookahead (case 3)")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/stack.rustylr"),
+            &[("stack limit of 128", "128 parser stack entries")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/end-of-input.rustylr"),
+            &[("shared EOF", "end of input")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/recovery.rustylr"),
+            &[("special token", "parser-only token")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/work-limits.rustylr"),
+            &[
+                ("pair work limit", "work limit for this pair"),
+                ("table work limit", "shared by all conflicts"),
+            ],
+        ),
+    ];
+    for (src, expected) in cases {
+        let g = build_full(src.strip_prefix("%%").unwrap().parse().unwrap());
+        let diagnostics: Vec<_> = g
+            .infos
+            .iter()
+            .filter(|i| i.is_glr_conflict())
+            .map(|info| {
+                let brief = g.render_build_info(info);
+                let full = g.render_info(info);
+                assert_eq!(brief.level, full.level);
+                assert_eq!(brief.labels, full.labels);
+                assert_eq!(brief.allow_suggestion, full.allow_suggestion);
+                assert_eq!(brief.code, full.code);
+                assert!(!brief.format_plain(true).contains(['\r', '\n']));
+                (brief.title, full.format_plain(false))
+            })
+            .collect();
+        for &(summary, detail) in *expected {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|(short, long)| short.contains(summary) && long.contains(detail)),
+                "{summary}: {diagnostics:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn build_reports_prioritize_visible_conflicts_and_offer_working_suppressions() {
+    use DiagnosticLevel::{Help, Note, Warning};
+    let mut src = include_str!("../../../../example/diagnostics/multiple.rustylr")
+        .strip_prefix("%%")
+        .unwrap()
+        .to_string();
+    for (count, level, expected) in [
+        (4, Warning, "ambiguous"),
+        (3, Note, "no fixed lookahead"),
+        (2, Note, "unknown (64-token limit)"),
+        (1, Help, "k <= 3"),
+    ] {
+        let mut g = build_full(src.parse().unwrap());
+        // A lower-severity group may precede the first ambiguity.
+        if count == 4 {
+            g.infos.reverse();
+        }
+        let mut reports = g.render_build_conflicts(false);
+        assert_eq!(reports.len(), 1);
+        let report = reports.pop().unwrap();
+        assert_eq!(report.level, level);
+        assert!(
+            report.format_build_conflict(" | ").contains(expected),
+            "{}",
+            report.title
+        );
+        if count == 4 {
+            assert!(
+                report
+                    .title
+                    .contains("4 GLR conflict groups (1 warning, 2 notes, 1 hint)")
+            );
+        }
+        let all = g.render_build_conflicts(true);
+        assert_eq!(all.len(), count);
+        assert!(all.iter().all(|d| {
+            d.format_build_conflict(" | ")
+                .contains(d.allow_suggestion.as_ref().unwrap())
+        }));
+        let allow = report.allow_suggestion.clone().unwrap();
+        assert!(report.format_build_conflict(" | ").contains(&allow));
+        src = src.replace("%glr;", &format!("%glr; {allow}"));
+    }
+    let g = build_full(src.parse().unwrap());
+    assert!(g.render_build_conflicts(false).is_empty());
+    assert!(g.render_build_conflicts(true).is_empty());
+}
+
+#[test]
+fn quantifier_order_does_not_suppress_ambiguity() {
+    let g = build_full(
+        include_str!("../../../../example/diagnostics/order.rustylr")
+            .strip_prefix("%%")
+            .unwrap()
+            .parse()
+            .unwrap(),
+    );
+    let reports = g.render_build_conflicts(true);
+    assert_eq!(reports.len(), 2);
+    assert!(reports.iter().all(|r| r.level == DiagnosticLevel::Warning));
+    assert!(
+        reports[0]
+            .format_build_conflict(" | ")
+            .contains("shift_reduce_conflict_glr('a')")
+    );
+    assert!(
+        reports[1]
+            .format_build_conflict(" | ")
+            .contains("shift_reduce_conflict_glr('b')")
+    );
+}
+
+#[test]
+fn build_summary_recounts_after_partial_suppression() {
+    for (src, count) in [
+        (
+            include_str!("../../../../example/diagnostics/contexts.rustylr"),
+            2,
+        ),
+        (
+            include_str!("../../../../example/diagnostics/targets.rustylr"),
+            1,
+        ),
+    ] {
+        let src = src.strip_prefix("%%").unwrap();
+        let g = build_full(src.parse().unwrap());
+        assert_eq!(g.render_build_conflicts(true).len(), count);
+        let report = g.render_build_conflicts(false).pop().unwrap();
+        assert_eq!(report.level, DiagnosticLevel::Warning);
+        let fix = report.allow_suggestion.unwrap();
+        assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
+        let g = build_full(format!("{src} {fix}").parse().unwrap());
+        let reports = g.render_build_conflicts(true);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].level, DiagnosticLevel::Help);
+        assert!(reports[0].title.contains("k <= 2"));
+    }
+}
