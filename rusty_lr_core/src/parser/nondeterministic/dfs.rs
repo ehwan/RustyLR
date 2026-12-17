@@ -566,7 +566,16 @@ impl<
                     .map(|(target, fold)| FeedPath::Shift(target, 0, fold));
             };
             let mut rules = rules.to_iter();
-            if action.shift().is_some() || rules.len() != 1 {
+            // With live alternatives the first merge target ends the linear
+            // prefix. Validate its entire suffix before executing the prefix.
+            let forced = (action.shift().is_none() && rules.len() == 1)
+                .then(|| rules.next().unwrap().into_usize())
+                .filter(|&rule| {
+                    !Data::HAS_MERGES
+                        || self.checkpoints.is_empty()
+                        || !Data::is_merge_target(self.tables.rule(rule).lhs)
+                });
+            let Some(rule) = forced else {
                 // The general planner reads its top from the simulated stack.
                 // Only the list-aware path still holds that goto in the linear plan.
                 if Data::HAS_LIST_FOLDS {
@@ -579,8 +588,7 @@ impl<
                     .feed_plan_container
                     .plan_feed(&self.pool, self.tables, extra, range, 0, class)
                     .map(FeedPath::Plan);
-            }
-            let rule = rules.next().unwrap().into_usize();
+            };
             if !Data::HAS_LIST_FOLDS {
                 let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
                     &self.pool,
@@ -622,6 +630,17 @@ impl<
             let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
             self.linear.push(LinearReduction { rule, goto, fold });
             state = goto.state.into_usize();
+        }
+    }
+
+    // The planner stops before a merge target whenever a checkpoint is
+    // live. A target left in a linear prefix is a singleton, but its value
+    // may still need to be dropped before the next user action.
+    #[inline(always)]
+    fn finish_linear_merge(tables: &P::Tables, rule: usize, node: &mut Node<Data, StateIndex>) {
+        let lhs = tables.rule(rule).lhs;
+        if Data::is_merge_target(lhs) {
+            Data::finish_merge(lhs, node.data_stack.last_mut().unwrap());
         }
     }
 
@@ -669,6 +688,9 @@ impl<
                 pool.release_node_recursive(node);
                 return Err(ReduceFailure { state, source });
             }
+            if Data::HAS_MERGES {
+                Self::finish_linear_merge(tables, step.rule, top);
+            }
             depth += 1;
             done += 1;
         }
@@ -696,22 +718,6 @@ impl<
         Data: Clone,
         P::Term: Clone,
     {
-        // A forced reduction can be observable before the next conflict.
-        if Data::HAS_MERGES {
-            self.simulated.clear();
-            let Some(id) = self.feed_plan_container.plan_feed(
-                &self.pool,
-                self.tables,
-                &mut self.simulated,
-                FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, branch.node),
-                self.pool.sub_offset(branch.node),
-                class,
-            ) else {
-                return Err(StepOutcome::NoAction(branch));
-            };
-            *feedable = true;
-            return Ok((branch, FeedPath::Plan(id)));
-        }
         let Some(path) = self.plan_feed_for_node(branch.node, class) else {
             return Err(StepOutcome::NoAction(branch));
         };
@@ -769,7 +775,12 @@ impl<
                 true,
                 &mut branch.userdata,
             ) {
-                Ok(next) => branch.node = next,
+                Ok(next) => {
+                    branch.node = next;
+                    if Data::HAS_MERGES {
+                        Self::finish_linear_merge(self.tables, step.rule, self.pool.node_mut(next));
+                    }
+                }
                 Err(err) => {
                     return Err(StepOutcome::ReduceError {
                         state: err.state,
