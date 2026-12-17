@@ -768,23 +768,15 @@ impl<
     where
         P::Term: Clone,
     {
-        let shift_node = if self.pool.node(node).is_exclusive() {
-            node
-        } else {
-            let new_node_idx = self.pool.new_node_with_capacity(1);
-            self.pool.add_child(node, new_node_idx);
-            new_node_idx
-        };
-
-        self.pool.node_mut(shift_node).shift_terminal::<P>(
+        self.pool.shift_terminal::<P>(
+            node,
             self.tables,
             source,
             shift,
             next_sub_offset,
             term,
             location,
-        );
-        shift_node
+        )
     }
 
     /// Pin the branch before exploring competing actions.
@@ -2450,6 +2442,7 @@ impl<
 
     fn collect_shifted_sim_stacks(
         &self,
+        class: P::TermClass,
         container: &FeedPlanContainer<P::NonTerm, StateIndex>,
         plan_id: usize,
         node_range: Option<NodeSubRange>,
@@ -2459,7 +2452,20 @@ impl<
         let plan = container.plans[plan_id];
         if let Some(shift) = plan.shift {
             let mut shifted_extra = extra.clone();
-            shifted_extra.push(shift.state);
+            // A folded append reuses the existing repetition state during
+            // replay, just as it does when committing a real terminal shift.
+            let append = P::HAS_GLR_EMPTY_FOLDS && !shift.push && {
+                let state = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                    &self.pool, extra, node_range,
+                );
+                matches!(
+                    super::node::terminal_fold::<P>(self.tables, state, class),
+                    crate::parser::table::FoldAction::AppendEmptyLoop { pop_extra: 0, .. }
+                )
+            };
+            if !append {
+                shifted_extra.push(shift.state);
+            }
             out.insert(SimStack {
                 node_range,
                 extra: shifted_extra,
@@ -2479,6 +2485,7 @@ impl<
                     red.rule_index,
                 );
             self.collect_shifted_sim_stacks(
+                class,
                 container,
                 red.next_plan,
                 next_range,
@@ -2507,6 +2514,7 @@ impl<
                 class,
             ) {
                 self.collect_shifted_sim_stacks(
+                    class,
                     container,
                     plan_id,
                     stack.node_range,
@@ -2563,6 +2571,7 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
+                            class,
                             container,
                             plan_id,
                             next_range,
@@ -2610,6 +2619,7 @@ impl<
                         ) {
                             let mut empty = Vec::new();
                             self.collect_shifted_sim_stacks(
+                                P::TermClass::ERROR,
                                 container,
                                 plan_id,
                                 range,
@@ -2639,6 +2649,7 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
+                            class,
                             container,
                             plan_id,
                             stack.node_range,
@@ -2680,6 +2691,7 @@ impl<
                         P::TermClass::ERROR,
                     ) {
                         self.collect_shifted_sim_stacks(
+                            P::TermClass::ERROR,
                             container,
                             plan_id,
                             next_range,
@@ -2708,6 +2720,7 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
+                            class,
                             container,
                             plan_id,
                             stack.node_range,

@@ -1,9 +1,12 @@
 //! GLR normalization. Always eliminate unsafe optional self-loops, then use the
 //! validated automaton to guard optional repetition optimizations.
 
-use rusty_lr_core::Symbol;
+use std::collections::BTreeSet;
 
-use super::Grammar;
+use rusty_lr_core::builder::{DiagnosticCollector, State};
+use rusty_lr_core::{Symbol, TerminalSymbol};
+
+use super::{Grammar, TerminalClass};
 use crate::error::Info;
 use crate::error::ParseError;
 use crate::nonterminal_info::ReduceAction;
@@ -484,35 +487,52 @@ impl Grammar {
             return Err(err);
         }
 
-        if self.optimize
-            && !self.custom_location
-            && !self.error_used
-            && Self::no_conflicts(&collector)
-        {
-            self.try_left_recursive_repetitions(augmented_idx);
+        if self.optimize && !self.custom_location && !self.error_used {
+            let blocked = Self::conflict_nonterminals(&builder, &states, &collector);
+            self.try_left_recursive_repetitions(augmented_idx, &blocked);
         }
         Ok(())
     }
 
-    fn no_conflicts(
-        c: &rusty_lr_core::builder::DiagnosticCollector<
-            rusty_lr_core::TerminalSymbol<super::TerminalClass>,
-        >,
-    ) -> bool {
-        c.shift_reduce_conflicts.is_empty()
-            && c.reduce_reduce_conflicts.is_empty()
-            && c.reduce_reduce_resolved.is_empty()
-            && c.shift_reduce_resolved_shift.is_empty()
-            && c.shift_reduce_resolved_reduce.is_empty()
+    fn conflict_nonterminals(
+        builder: &rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
+        states: &[State<TerminalSymbol<TerminalClass>, usize>],
+        diagnostics: &DiagnosticCollector<TerminalSymbol<TerminalClass>>,
+    ) -> BTreeSet<usize> {
+        // A conflicting state blocks every helper in its item set, even if a
+        // different production participates in the competing actions.
+        let mut blocked = BTreeSet::new();
+        let lhs = |id: usize| builder.rules[id].rule.lhs;
+        for state in states {
+            if state.reduce_map.iter().any(|(term, reductions)| {
+                reductions.len() > 1 || state.shift_goto_map_term.contains_key(term)
+            }) {
+                blocked.extend(state.ruleset.iter().map(|item| lhs(item.production_idx)));
+            }
+        }
+        // Precedence resolution can remove items before the final state scan.
+        for ((_, shifts), (_, reductions)) in diagnostics
+            .shift_reduce_resolved_shift
+            .iter()
+            .chain(&diagnostics.shift_reduce_resolved_reduce)
+        {
+            blocked.extend(shifts.iter().map(|item| lhs(item.production_idx)));
+            blocked.extend(reductions.keys().copied().map(lhs));
+        }
+        for (_, kept, removed) in &diagnostics.reduce_reduce_resolved {
+            blocked.extend(kept.iter().chain(removed).copied().map(lhs));
+        }
+        blocked
     }
 
     // An exit preference is observable only at a conflict. Check both automata:
     // moving the reduction earlier can introduce a new conflict on a shared prefix.
-    fn try_left_recursive_repetitions(&mut self, augmented_idx: usize) {
+    fn try_left_recursive_repetitions(&mut self, augmented_idx: usize, blocked: &BTreeSet<usize>) {
         use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
         let mut changed = Vec::new();
         for (idx, nt) in self.nonterminals.iter_mut().enumerate() {
             if nt.nonterm_type != Some(PlusRight)
+                || blocked.contains(&idx)
                 || nt.ruletype.is_some()
                 || !nt.is_auto_generated()
                 || nt.is_protected()
@@ -542,31 +562,44 @@ impl Grammar {
                 nt.nonterm_type = Some(PlusLeft);
             }
         }
-        if changed.is_empty() {
-            return;
-        }
-        let mut builder = self.create_builder_from_current_rules();
-        let mut trial = rusty_lr_core::builder::DiagnosticCollector::new(true);
-        let result = if self.lalr {
-            builder.build_lalr(augmented_idx, &mut trial)
-        } else {
-            builder.build(augmented_idx, &mut trial)
-        };
-        if Self::no_conflicts(&trial)
-            && result.is_ok_and(|g| {
-                self.find_glr_nullable_reduce_cycle_error(&g.states)
-                    .is_none()
-            })
-        {
-            self.glr_left
-                .extend(changed.into_iter().map(|(idx, _)| idx));
-            return;
-        }
-        for (idx, order) in changed {
-            let nt = &mut self.nonterminals[idx];
-            nt.rules[0].shift_reduce_order = order;
-            nt.rules[1].tokens.swap(0, 1);
-            nt.nonterm_type = Some(PlusRight);
+        // Removing a candidate can change which items share a state. Recheck
+        // the remaining batch once and fall back if it still conflicts.
+        for attempt in 0..2 {
+            if changed.is_empty() {
+                return;
+            }
+            let mut builder = self.create_builder_from_current_rules();
+            let mut trial = DiagnosticCollector::new(true);
+            let result = if self.lalr {
+                builder.build_lalr(augmented_idx, &mut trial)
+            } else {
+                builder.build(augmented_idx, &mut trial)
+            };
+            let blocked = result
+                .ok()
+                .filter(|g| {
+                    self.find_glr_nullable_reduce_cycle_error(&g.states)
+                        .is_none()
+                })
+                .map(|g| Self::conflict_nonterminals(&builder, &g.states, &trial));
+            if blocked
+                .as_ref()
+                .is_some_and(|set| changed.iter().all(|(idx, _)| !set.contains(idx)))
+            {
+                self.glr_left
+                    .extend(changed.into_iter().map(|(idx, _)| idx));
+                return;
+            }
+            changed.retain(|&(idx, order)| {
+                if attempt == 0 && blocked.as_ref().is_some_and(|set| !set.contains(&idx)) {
+                    return true;
+                }
+                let nt = &mut self.nonterminals[idx];
+                nt.rules[0].shift_reduce_order = order;
+                nt.rules[1].tokens.swap(0, 1);
+                nt.nonterm_type = Some(PlusRight);
+                false
+            });
         }
     }
 }

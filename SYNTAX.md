@@ -298,7 +298,7 @@ When `%glr;` is enabled (using the default `<Start>Context` / `<Start>DfsContext
 - **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
 - **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
 
-For a discarded terminal repetition such as `'a'!+` or `'a'!*`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks the original and rewritten tables for conflicts, preserving the original greedy or lazy boundary whenever a choice exists. See [GLR parsing](GLR.md) for the remaining conditions.
+For a discarded terminal repetition such as `'a'!+` or `'a'!*`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks LR states containing the generated repetition before and after rewriting. A conflicting state blocks the affected helpers and preserves their greedy or lazy exit preferences. Unrelated conflicts can coexist with folded repetitions. See [GLR parsing](GLR.md) for the remaining conditions.
 
 In deterministic LR and breadth-first GLR (`<Start>BfsContext`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>BfsContext::accept_all()` still yields all valid parse trees).
 

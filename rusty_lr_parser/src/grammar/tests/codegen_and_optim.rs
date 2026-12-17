@@ -1296,7 +1296,7 @@ fn automaton_state_minimization_and_guards() {
 }
 
 #[test]
-fn glr_terminal_repetition_folds_require_two_conflict_free_tables() {
+fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
     for config in [quote! {}, quote! {%lalr;}] {
         let build = |body: proc_macro2::TokenStream| {
             build_full(quote! {
@@ -1321,6 +1321,34 @@ fn glr_terminal_repetition_folds_require_two_conflict_free_tables() {
                 .to_string()
                 .contains("HAS_GLR_EMPTY_FOLDS")
         );
+        let mixed = build(quote! {
+            S: 's' 'a'!+ ';' | 'l' 'b'!+? 'b' | 'g' 'c'!+ 'c'
+             | 'x' 'd'!+ 'e' | 'x' 'd' 'd' 'f';
+        });
+        // 'd' only conflicts after rotation. Restoring it must keep 'a' eligible.
+        assert_eq!(mixed.glr_left.len(), 1);
+        assert_eq!(
+            mixed.nonterminals[*mixed.glr_left.first().unwrap()].pretty_name,
+            "'a'+"
+        );
+        assert!(
+            collect_folds(&mixed)
+                .iter()
+                .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. }))
+        );
+        let resolved = build(quote! {
+            %left '+';
+            S: 's' 'a'!+ ';' | Expr;
+            Expr: Expr '+' Expr | 'x';
+        });
+        assert_eq!(resolved.glr_left.len(), 1);
+        // A precedence decision removes the shift into this helper from the state.
+        let resolved_entry = build(quote! {
+            %left 'a';
+            S: 'p' 'q' 'a'!+ ';' | Alt 'a' 'x';
+            Alt: 'p' 'q' %prec 'a';
+        });
+        assert!(resolved_entry.glr_left.is_empty());
         for body in [
             quote! {%nooptim; S:'a'!+ ';';},
             quote! {%location std::ops::Range<usize>; S:'a'!+ ';';},
