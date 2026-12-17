@@ -1,3 +1,5 @@
+mod merge;
+
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
@@ -80,8 +82,7 @@ struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize>
     userdata: UserData,
     /// Logical token index in the input stream where this checkpoint resumes.
     ///
-    /// Because DFS always advances forward from the top checkpoint, `input_index` is
-    /// monotonically non-decreasing from `checkpoints[0]` to `checkpoints[last]`.
+    /// Merge probes can advance a middle checkpoint past its neighbors.
     input_index: usize,
     kind: CheckpointKind<StateIndex, Location, MAX_REDUCE_RULES>,
 }
@@ -250,7 +251,7 @@ pub struct Context<
     /// The single currently active parse branch, or `None` once the context is consumed.
     active: Option<ActiveBranch<Data::UserData>>,
 
-    /// Stack of DFS backtracking checkpoints sorted non-decreasingly by `input_index`.
+    /// Stack of DFS backtracking checkpoints in reverse exploration order.
     checkpoints: Vec<Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>>,
 
     /// Ring buffer of accepted tokens from `buffer_start_index` up to `next_input_index`.
@@ -449,27 +450,17 @@ impl<
         self.pool.debug_check(roots, cp_nodes);
 
         // Verify checkpoint ordering and input buffer bounds.
-        for window in self.checkpoints.windows(2) {
-            assert!(
-                window[0].input_index <= window[1].input_index,
-                "checkpoints input_index not monotonic: {} > {}",
-                window[0].input_index,
-                window[1].input_index
-            );
+        if !Data::HAS_MERGES {
+            for window in self.checkpoints.windows(2) {
+                assert!(window[0].input_index <= window[1].input_index);
+            }
         }
-        if let Some(first_cp) = self.checkpoints.first() {
-            assert!(
-                first_cp.input_index <= self.next_input_index,
-                "checkpoint input_index {} exceeds next_input_index {}",
-                first_cp.input_index,
-                self.next_input_index
-            );
-            assert!(
-                self.buffer_start_index <= first_cp.input_index,
-                "buffer_start_index {} > oldest checkpoint input_index {}",
-                self.buffer_start_index,
-                first_cp.input_index
-            );
+        if !self.checkpoints.is_empty() {
+            for cp in &self.checkpoints {
+                assert!(
+                    (self.buffer_start_index..=self.next_input_index).contains(&cp.input_index)
+                );
+            }
             assert_eq!(
                 self.buffer_start_index + self.input_buffer.len(),
                 self.next_input_index,
@@ -496,8 +487,18 @@ impl<
         }
     }
 
+    fn oldest_checkpoint(
+        &self,
+    ) -> Option<&Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>> {
+        if Data::HAS_MERGES {
+            self.checkpoints.iter().min_by_key(|cp| cp.input_index)
+        } else {
+            self.checkpoints.first()
+        }
+    }
+
     fn trim_input_buffer(&mut self) {
-        if let Some(first_cp) = self.checkpoints.first() {
+        if let Some(first_cp) = self.oldest_checkpoint() {
             let needed_from = first_cp.input_index;
             while self.buffer_start_index < needed_from && !self.input_buffer.is_empty() {
                 self.input_buffer.pop_front();
@@ -695,6 +696,22 @@ impl<
         Data: Clone,
         P::Term: Clone,
     {
+        // A forced reduction can be observable before the next conflict.
+        if Data::HAS_MERGES {
+            self.simulated.clear();
+            let Some(id) = self.feed_plan_container.plan_feed(
+                &self.pool,
+                self.tables,
+                &mut self.simulated,
+                FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, branch.node),
+                self.pool.sub_offset(branch.node),
+                class,
+            ) else {
+                return Err(StepOutcome::NoAction(branch));
+            };
+            *feedable = true;
+            return Ok((branch, FeedPath::Plan(id)));
+        }
         let Some(path) = self.plan_feed_for_node(branch.node, class) else {
             return Err(StepOutcome::NoAction(branch));
         };
@@ -994,6 +1011,7 @@ impl<
         lookahead: Lookahead<P::Term>,
         error_location: Option<&Data::Location>,
         feedable_flag: &mut bool,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> Result<
         (
             NodeId,
@@ -1030,6 +1048,35 @@ impl<
                             FeedPath::Plan(id) => id,
                         }
                     };
+                    if Data::HAS_MERGES {
+                        let plan = self.feed_plan_container.plans[plan_id];
+                        let Some(first) = plan.first_reduction() else {
+                            return Ok((
+                                node,
+                                userdata,
+                                plan.shift.unwrap(),
+                                plan.next_sub_offset,
+                                plan.fold(),
+                            ));
+                        };
+                        let red = self.feed_plan_container.reductions[first];
+                        if red.next_sibling.is_none() && plan.shift.is_none() {
+                            entry = StepEntry::Reduce {
+                                rule_index: red.rule_index,
+                                can_reuse_node: true,
+                                next_plan: Some(red.next_plan),
+                            };
+                        } else {
+                            (userdata, entry) = self.enter_conflict(
+                                plan_id,
+                                node,
+                                userdata,
+                                input_index,
+                                error_location,
+                            );
+                        }
+                        continue;
+                    }
                     let plan_id = match Self::reduce_linear_prefix(
                         &mut self.pool,
                         self.tables,
@@ -1071,6 +1118,21 @@ impl<
                     ) {
                         Ok(next_node) => {
                             node = next_node;
+                            if Data::HAS_MERGES {
+                                let lhs = self.tables.rule(rule_index).lhs;
+                                if Data::is_merge_target(lhs) {
+                                    userdata = self.collect_merges(
+                                        node,
+                                        userdata,
+                                        lhs,
+                                        input_index,
+                                        class,
+                                        &lookahead,
+                                        error_location,
+                                        errors,
+                                    );
+                                }
+                            }
                             entry = next_plan.map_or(StepEntry::Fresh, StepEntry::Planned);
                         }
                         Err(err) => {
@@ -1118,6 +1180,7 @@ impl<
             Lookahead::Buffered(buf_pos),
             None,
             &mut false,
+            &mut Vec::new(),
         ) {
             Ok(shift) => shift,
             Err(failure) => return failure,
@@ -1166,6 +1229,7 @@ impl<
         input_slot: &mut Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
         Data: Clone,
@@ -1182,6 +1246,7 @@ impl<
             Lookahead::Borrowed(&input_slot.as_ref().unwrap().term),
             None,
             feedable_flag,
+            errors,
         ) {
             Ok(shift) => shift,
             Err(failure) => return failure,
@@ -1222,6 +1287,7 @@ impl<
         input_index: usize,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
         Data: Clone,
@@ -1243,6 +1309,7 @@ impl<
             Lookahead::Borrowed(&term_sym),
             None,
             feedable_flag,
+            errors,
         ) {
             Ok(shift) => shift,
             Err(failure) => return failure,
@@ -1272,6 +1339,7 @@ impl<
         input_index: usize,
         error_location: Data::Location,
         entry: StepEntry<StateIndex>,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
     where
         Data: Clone,
@@ -1288,6 +1356,7 @@ impl<
             Lookahead::Borrowed(&term_sym),
             Some(&error_location),
             &mut false,
+            errors,
         ) {
             Ok(shift) => shift,
             Err(failure) => return failure,
@@ -1476,6 +1545,7 @@ impl<
         error_branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> Result<
         ActiveBranch<Data::UserData>,
         Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
@@ -1497,6 +1567,7 @@ impl<
                         input,
                         StepEntry::Fresh,
                         &mut dummy_feedable,
+                        errors,
                     )
                 }
                 ReplayTarget::Eof | ReplayTarget::None => {
@@ -1570,6 +1641,7 @@ impl<
         branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> Result<
         ActiveBranch<Data::UserData>,
         Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
@@ -1598,9 +1670,10 @@ impl<
             input_index,
             error_location,
             StepEntry::Planned(plan_id),
+            errors,
         ) {
             StepOutcome::Shifted(error_branch) => {
-                self.process_lookahead_after_error(error_branch, input_index, target)
+                self.process_lookahead_after_error(error_branch, input_index, target, errors)
             }
             StepOutcome::NoAction(b) => {
                 self.pool.release_node_recursive(b.node);
@@ -1667,6 +1740,7 @@ impl<
                     input,
                     StepEntry::Fresh,
                     feedable_at_target,
+                    reduce_errors_at_target,
                 ) {
                     StepOutcome::Shifted(next) => Some(next),
                     StepOutcome::NoAction(na) => {
@@ -1691,6 +1765,7 @@ impl<
                     target_idx,
                     StepEntry::Fresh,
                     feedable_at_target,
+                    reduce_errors_at_target,
                 ) {
                     StepOutcome::Shifted(next) => Some(next),
                     StepOutcome::NoAction(na) => {
@@ -1854,6 +1929,7 @@ impl<
                                 input,
                                 entry,
                                 feedable_at_target,
+                                reduce_errors_at_target,
                             ),
                             ReplayTarget::Eof => self.run_eof_step(
                                 branch.node,
@@ -1861,6 +1937,7 @@ impl<
                                 cp_input_index,
                                 entry,
                                 feedable_at_target,
+                                reduce_errors_at_target,
                             ),
                             ReplayTarget::None => {
                                 unreachable!(
@@ -1901,7 +1978,12 @@ impl<
                     }
                 }
                 ResumePlan::PanicRecovery(branch) => {
-                    match self.run_panic_recovery_branch(branch, cp_input_index, target) {
+                    match self.run_panic_recovery_branch(
+                        branch,
+                        cp_input_index,
+                        target,
+                        reduce_errors_at_target,
+                    ) {
                         Ok(next) => {
                             if cp_input_index == self.next_input_index {
                                 return Some(next);
@@ -1927,12 +2009,14 @@ impl<
                         cp_input_index,
                         error_location,
                         entry,
+                        reduce_errors_at_target,
                     ) {
                         StepOutcome::Shifted(error_branch) => {
                             match self.process_lookahead_after_error(
                                 error_branch,
                                 cp_input_index,
                                 target,
+                                reduce_errors_at_target,
                             ) {
                                 Ok(next) => {
                                     if cp_input_index == self.next_input_index {
@@ -2159,6 +2243,7 @@ impl<
                     &mut current_input,
                     entry,
                     &mut feedable_at_target,
+                    &mut reduce_errors_at_target,
                 )
             }
         };
@@ -2265,6 +2350,10 @@ impl<
         self.buffer_start_index = target_idx;
 
         for branch in candidates.rev() {
+            if Data::HAS_MERGES {
+                self.park_recovery(branch, target_idx);
+                continue;
+            }
             self.pool.pin_node(branch.node);
             self.checkpoints.push(Checkpoint {
                 node: branch.node,
@@ -2281,24 +2370,27 @@ impl<
             input: &mut current_input,
         };
 
-        let recovered =
-            match self.run_panic_recovery_branch(first_candidate, target_idx, &mut recovery_target)
-            {
-                Ok(active) => Some(active),
-                Err(err_opt) => {
-                    if let Some(err) = err_opt {
-                        recovery_reduce_errors.push(err);
-                    }
-                    let mut dummy_na = Vec::new();
-                    let mut dummy_feedable = false;
-                    self.backtrack_until_success(
-                        &mut recovery_target,
-                        &mut dummy_na,
-                        &mut recovery_reduce_errors,
-                        &mut dummy_feedable,
-                    )
+        let recovered = match self.run_panic_recovery_branch(
+            first_candidate,
+            target_idx,
+            &mut recovery_target,
+            &mut recovery_reduce_errors,
+        ) {
+            Ok(active) => Some(active),
+            Err(err_opt) => {
+                if let Some(err) = err_opt {
+                    recovery_reduce_errors.push(err);
                 }
-            };
+                let mut dummy_na = Vec::new();
+                let mut dummy_feedable = false;
+                self.backtrack_until_success(
+                    &mut recovery_target,
+                    &mut dummy_na,
+                    &mut recovery_reduce_errors,
+                    &mut dummy_feedable,
+                )
+            }
+        };
 
         if let Some(recovered_active) = recovered {
             if let Some(input) = current_input {
@@ -2403,7 +2495,9 @@ impl<
     /// Finds the first result just like [Self::accept] so that failure has the same error and
     /// retry semantics. On success the iterator owns the remaining search. Advancing it may
     /// replay input and run more reduce actions. Dropping it skips any unvisited alternatives.
-    /// Equal results from distinct paths are preserved.
+    /// Equal results from distinct paths are preserved. For grammars with
+    /// `%merge`, visiting a boundary resolves all matching alternatives
+    /// before a parent action runs. These alternatives cannot be retried.
     pub fn accept_all(
         &mut self,
     ) -> Result<
@@ -3305,18 +3399,18 @@ mod tests {
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
-    enum TestData {
+    enum TestData<const MERGE: bool = false> {
         Pair(usize, usize),
         Count(usize),
         Empty,
     }
 
     struct StartS;
-    impl StartExtractor<TestData> for StartS {
+    impl<const M: bool> StartExtractor<TestData<M>> for StartS {
         type StartType = (usize, usize);
         const BRANCH_INDEX: u32 = 0;
 
-        fn extract(value: TestData) -> Option<Self::StartType> {
+        fn extract(value: TestData<M>) -> Option<Self::StartType> {
             match value {
                 TestData::Pair(a, b) => Some((a, b)),
                 _ => None,
@@ -3333,7 +3427,26 @@ mod tests {
     ///   5: Tail -> 'a' Tail       { Tail + 1 }
     ///   6: Tail -> 'b'            { 0 }          (forces Rep to take all 'a's before 'b')
     ///   7: Rep -> 'a'             { Err("bad") } (extra reduce rule for multi-reduce test)
-    impl SemanticValue for TestData {
+    impl<const M: bool> SemanticValue for TestData<M> {
+        const HAS_MERGES: bool = M;
+        fn is_merge_target(lhs: TestNonTerm) -> bool {
+            matches!(lhs, TestNonTerm::S | TestNonTerm::Rep)
+        }
+        fn merge(
+            lhs: TestNonTerm,
+            (left, mut data): (Self, Self::UserData),
+            (right, _): (Self, Self::UserData),
+            term: &TerminalSymbol<char>,
+            _: &Self::Location,
+        ) -> (Self, Self::UserData) {
+            assert_eq!(lhs, TestNonTerm::S);
+            assert!(matches!(term, TerminalSymbol::Eof));
+            let (Self::Pair(a, b), Self::Pair(c, d)) = (left, right) else {
+                unreachable!()
+            };
+            data.push("join");
+            (Self::Pair(a + c, b + d), data)
+        }
         type Term = char;
         type NonTerm = TestNonTerm;
         type ReduceActionError = &'static str;
@@ -3341,11 +3454,11 @@ mod tests {
         type Location = DefaultLocation;
 
         fn new_empty() -> Self {
-            TestData::Empty
+            Self::Empty
         }
 
         fn new_terminal(_term: Self::Term) -> Self {
-            TestData::Empty
+            Self::Empty
         }
 
         fn reduce_action(
@@ -3361,50 +3474,50 @@ mod tests {
                 0 => {
                     data_stack.truncate(data_stack.len() - 3);
                     location_stack.truncate(location_stack.len() - 3);
-                    data_stack.push(TestData::Empty);
+                    data_stack.push(Self::Empty);
                 }
                 1 => {
-                    let TestData::Count(tail) = data_stack.pop().unwrap() else {
+                    let Self::Count(tail) = data_stack.pop().unwrap() else {
                         unreachable!()
                     };
-                    let TestData::Count(rep) = data_stack.pop().unwrap() else {
+                    let Self::Count(rep) = data_stack.pop().unwrap() else {
                         unreachable!()
                     };
                     location_stack.truncate(location_stack.len() - 2);
-                    data_stack.push(TestData::Pair(rep, tail));
+                    data_stack.push(Self::Pair(rep, tail));
                 }
                 2 => {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
                     user_data.push("rep_base");
-                    data_stack.push(TestData::Count(1));
+                    data_stack.push(Self::Count(1));
                 }
                 3 => {
-                    let TestData::Count(rep) = data_stack.pop().unwrap() else {
+                    let Self::Count(rep) = data_stack.pop().unwrap() else {
                         unreachable!()
                     };
                     data_stack.pop().unwrap();
                     location_stack.truncate(location_stack.len() - 2);
                     user_data.push("rep_cons");
-                    data_stack.push(TestData::Count(rep + 1));
+                    data_stack.push(Self::Count(rep + 1));
                 }
                 4 => {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
-                    data_stack.push(TestData::Count(1));
+                    data_stack.push(Self::Count(1));
                 }
                 5 => {
-                    let TestData::Count(tail) = data_stack.pop().unwrap() else {
+                    let Self::Count(tail) = data_stack.pop().unwrap() else {
                         unreachable!()
                     };
                     data_stack.pop().unwrap();
                     location_stack.truncate(location_stack.len() - 2);
-                    data_stack.push(TestData::Count(tail + 1));
+                    data_stack.push(Self::Count(tail + 1));
                 }
                 6 => {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
-                    data_stack.push(TestData::Count(0));
+                    data_stack.push(Self::Count(0));
                 }
                 7 => {
                     data_stack.pop().unwrap();
@@ -3416,6 +3529,31 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn exhaustive_eof_merge_replays_survivors_once() {
+        macro_rules! check {
+            ($parser:ty) => {{
+                for n in 2..12 {
+                    let mut ctx = Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]);
+                    for _ in 0..n {
+                        ctx.feed('a').unwrap();
+                        ctx.debug_check();
+                    }
+                    assert!(ctx.can_accept());
+                    let all = ctx.clone().accept_all().unwrap().collect::<Vec<_>>();
+                    assert_eq!(all.len(), 1);
+                    let sum = n * (n - 1) / 2;
+                    assert_eq!(all[0].0, (sum, sum));
+                    assert_eq!(all[0].1.iter().filter(|&&v| v == "join").count(), n - 2);
+                    assert_eq!(ctx.accept().unwrap(), all[0]);
+                }
+            }};
+        }
+        check!(ReduceFirstSparseParser);
+        check!(ShiftFirstSparseParser);
+        check!(ShiftFirstDenseMultiReduceParser);
     }
 
     fn build_test_intermediate(
