@@ -490,7 +490,7 @@ The generator checks for competing actions, precedence decisions and recovery po
 
 When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
 
-[`%nooptim;`](#no-optimization) disables both optimizations. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+Both optimizations are disabled with [`%nooptim;`](#no-optimization) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
 ### Memory optimization with `box`
 
