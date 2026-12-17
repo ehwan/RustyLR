@@ -11,7 +11,7 @@ ROOT = HERE.parents[1]
 CLI = ["cargo", "run", "--quiet", "-p", "rustylr", "--"]
 
 
-def cargo_demo(grammar, mode):
+def cargo_demo(grammar, mode, per_group):
     # Use the fixture itself as the only source of productions. Keep generated
     # Rust and the two standalone Cargo projects outside the workspace.
     with tempfile.TemporaryDirectory() as tmp:
@@ -32,16 +32,17 @@ rusty_lr = {{ path = {json.dumps((ROOT / "rusty_lr").as_posix())}, default-featu
         (project / "Cargo.toml").write_text(manifest, encoding="utf-8")
         text = grammar.read_text(encoding="utf-8")
         if macro:
-            source = "rusty_lr::lr1_with_diagnostics! {" + text.split("%%", 1)[1] + "}\n"
+            name = "lr1_with_diagnostics" if per_group else "lr1"
+            source = "rusty_lr::" + name + "! {" + text.split("%%", 1)[1] + "}\n"
         else:
             source = ""
+            warnings = ".cargo_conflict_warnings(true)" if per_group else ""
             (project / grammar.name).write_text(text, encoding="utf-8")
             (project / "build.rs").write_text(
                 f"""fn main() {{
     rusty_lr::build::Builder::new()
         .file("{grammar.name}")
-        .cargo_conflict_warnings(true)
-        .analyze().unwrap();
+        {warnings}.analyze().unwrap();
 }}
 """, encoding="utf-8")
         (project / "src/lib.rs").write_text(source, encoding="utf-8")
@@ -86,6 +87,8 @@ if __name__ == "__main__":
                         choices=sorted(p.stem for p in HERE.glob("*.rustylr")))
     modes = ("macro", "buildscript", "cli", "lsp")
     parser.add_argument("--mode", choices=modes)
+    parser.add_argument("--per-group", action="store_true",
+                        help="show each conflict group separately in macro and Cargo output")
     args = parser.parse_args()
     grammar = HERE / (args.case + ".rustylr")
     for mode in [args.mode] if args.mode else modes:
@@ -97,4 +100,4 @@ if __name__ == "__main__":
         elif mode == "lsp":
             lsp_demo(grammar)
         else:
-            cargo_demo(grammar, mode)
+            cargo_demo(grammar, mode, args.per_group)

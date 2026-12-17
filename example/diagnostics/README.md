@@ -12,6 +12,7 @@ To inspect a single interface, choose the filename without its extension and a m
 
 ```sh
 python3 example/diagnostics/reproduce.py multiple --mode macro
+python3 example/diagnostics/reproduce.py multiple --mode macro --per-group
 python3 example/diagnostics/reproduce.py grouped --mode buildscript
 python3 example/diagnostics/reproduce.py stack --mode cli
 python3 example/diagnostics/reproduce.py recovery --mode lsp
@@ -37,13 +38,22 @@ The defensive case of a missing predecessor uses a synthetic LR table in `cargo 
 
 ## Reading the summaries
 
-The ordinary `lr1!` macro stays silent for GLR conflicts. The example uses `lr1_with_diagnostics!`, which emits a stable Rust deprecation warning per visible conflict group. The Cargo example enables `.cargo_conflict_warnings(true)` and prints one analysis command after the summaries. For [multiple](multiple.rustylr), both paths report these four messages inside their respective warning formats.
+The default `lr1!` macro and Cargo build script show one summary per grammar. The [multiple](multiple.rustylr) example produces the following macro message, omitting the compiler prefix and source highlight.
 
 ```text
-GLR Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
-GLR Reduce/Reduce on 'b' | k <= 3 | DFS A before B
-GLR Reduce/Reduce on 'd' | no fixed lookahead | DFS C before D
-GLR Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
+4 GLR conflict groups (1 warning, 2 notes, 1 hint)
+  GLR Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
+  suppress with `%allow shift_reduce_conflict_glr('+');`
+  see all groups with `lr1_with_diagnostics!`
+```
+
+Adding the suggested directive after `%glr;` leaves two notes and one hint. The next summary shows the recursive conflict on `'d'`. Use `--per-group` to inspect all visible groups. This selects `lr1_with_diagnostics!` and `.cargo_conflict_warnings(true)`. Cargo shows the following messages with file locations, suppression suggestions and a final analysis command omitted here for brevity.
+
+```text
+[warning] GLR Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
+[hint] GLR Reduce/Reduce on 'b' | k <= 3 | DFS A before B
+[note] GLR Reduce/Reduce on 'd' | no fixed lookahead | DFS C before D
+[note] GLR Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
 ```
 
 The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict_glr('q');` after `%glr;` in `multiple.rustylr` hides the last group while the other three stay visible. See [Reading conflict diagnostics](../../GLR.md#reading-conflict-diagnostics) for the scope of each result.
