@@ -1,9 +1,10 @@
 use clap::{Parser, Subcommand};
 
-/// Converts a context-free grammar into a deterministic finite automaton (DFA) tables,
-/// and generates a Rust code that can be used as a parser for that grammar.
+/// Generate a Rust parser or check a grammar for conflicts.
 ///
-/// For usage of the generated code, please refer to the documentation of [`rusty_lr`](https://github.com/ehwan/RustyLR).
+/// Generated parsers try one interpretation at a time and backtrack as needed.
+/// Use --analyze to see competing parses without writing Rust code, or run
+/// rustylr lsp to get diagnostics in your editor.
 #[derive(Parser, Debug)]
 #[command(version)]
 #[command(about)]
@@ -30,10 +31,10 @@ pub struct LspArgs {
 
 #[derive(clap::Args, Debug)]
 pub struct GenerateArgs {
-    /// Input_file to read
+    /// Grammar file to read
     pub input_file: Option<String>,
 
-    /// Output_file to write
+    /// Rust module to write
     #[arg(default_value = "out.tab.rs")]
     pub output_file: String,
 
@@ -41,7 +42,7 @@ pub struct GenerateArgs {
     #[arg(long)]
     pub analyze: bool,
 
-    /// Do not rustfmt the output
+    /// Skip formatting the generated Rust
     #[arg(long, default_value = "false")]
     pub no_format: bool,
 
@@ -49,15 +50,15 @@ pub struct GenerateArgs {
     #[arg(short = 'c', long, default_value = "false")]
     pub no_conflict: bool,
 
-    /// Do not print debug information about conflicts resolving process by any `%left`, `%right`, or `%precedence` directive.
+    /// Hide reports about resolved conflicts.
     #[arg(short = 'r', long, default_value = "false")]
     pub no_conflict_resolve: bool,
 
-    /// Do not print debug information about optimization process.
+    /// Hide optimization reports.
     #[arg(short = 'o', long, default_value = "false")]
     pub no_optimization: bool,
 
-    /// Do not print backtrace of production rules when conflicts occurred. ruleset could be messed up
+    /// Omit production backtraces from conflict reports.
     #[arg(short = 'b', long, default_value = "false")]
     pub no_backtrace: bool,
 

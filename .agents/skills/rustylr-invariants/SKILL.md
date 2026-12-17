@@ -1,7 +1,7 @@
 ---
 name: rustylr-invariants
 description: >-
-  Preserve RustyLR runtime and generator semantics when changing DFS parsing,
+  Preserve RustyLR runtime and generator semantics when changing depth-first backtracking,
   recovery, grammar analysis, optimizations, diagnostics, generated code,
   version compatibility, examples or their tests and documentation.
 ---
@@ -12,8 +12,8 @@ Keep cross-cutting contracts here. Explain implementation choices beside the cod
 
 ## Parsing and recovery
 
-- Preserve DFS order, including greedy and lazy preferences. Rejecting a reduction must leave competing shifts and reductions available with their original stack and user data.
-- Without live checkpoints, deterministic spans must avoid replay buffering and cloning for backtracking. Lookahead queries must never run semantic actions.
+- Preserve depth-first search order, including greedy and lazy preferences. Rejecting a reduction must leave competing shifts and reductions available with their original stack and user data.
+- Without live checkpoints, avoid buffering input or cloning values for replay. Lookahead queries must never run semantic actions.
 - Only `NoAction` can trigger panic recovery. Keep its stack intact for retry. A semantic error consumes only the rejecting branch. If all alternatives fail, restore reusable branches and report consumed branches with their user data.
 - Successful acceptance consumes the context. `accept_all()` must find the same first result as `accept()`, then lazily yield every remaining success in order, including duplicates and EOF alternatives. Dropping it skips unvisited actions.
 
@@ -28,7 +28,7 @@ Keep cross-cutting contracts here. Explain implementation choices beside the cod
 - A lookahead claim applies to one action pair in one table cell and counts the current token. A finite bound must cover all incoming stacks, with both actions starting from the same history. An unbounded result requires a reachable, repeatable witness with accepting continuations on both sides.
 - Confirm ambiguity by replaying distinct accepting parses of the same input. Incomplete evidence stays inconclusive. Display limits must never affect search coverage or downgrade a confirmed ambiguity.
 - Apply `%allow` before grouping. Enforce `%deny conflicts;` for every remaining unresolved cell and `%deny ambiguity;` only for confirmed ambiguities, even when reporting is disabled.
-- Keep severity, DFS order and suppression targets consistent across macros, build scripts, CLI and LSP. Check the [diagnostic fixtures](../../../example/diagnostics/README.md).
+- Keep severity, exploration order and suppression targets consistent across macros, build scripts, CLI and LSP. Check the [diagnostic fixtures](../../../example/diagnostics/README.md).
 
 ## Compatibility
 

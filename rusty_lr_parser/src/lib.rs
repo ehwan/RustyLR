@@ -1,7 +1,6 @@
-//! Macro line parser for Rusty LR.
+//! Grammar analysis, diagnostics and Rust code generation for RustyLR.
 //!
-//! This crate is private and not intended to be used directly.
-//! Please use the [`rusty_lr`](https://crates.io/crates/rusty_lr) crate instead.
+//! Use these APIs through [`rusty_lr`](https://docs.rs/rusty_lr).
 
 pub mod error;
 pub mod grammar;

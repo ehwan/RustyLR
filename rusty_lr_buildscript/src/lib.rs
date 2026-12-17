@@ -1,9 +1,11 @@
-//! Build script for rusty_lr
+//! Generate RustyLR parsers from a Cargo build script.
 //!
-//! This crate is private and not intended to be used directly.
-//! Please use the [`rusty_lr`](https://crates.io/crates/rusty_lr) crate instead.
+//! Enable the `build` feature on the [`rusty_lr`](https://docs.rs/rusty_lr) build
+//! dependency and use `rusty_lr::build::Builder` in `build.rs`.
 //!
 //! ```ignore
+//! use rusty_lr::build::Builder;
+//!
 //! fn main() {
 //!     println!("cargo::rerun-if-changed=src/parser/parser.rustylr");
 //!
@@ -13,7 +15,7 @@
 //!        .file("src/parser/parser.rustylr")
 //!        .build(&output);
 //! }
-//!
+//! ```
 
 pub mod output;
 pub use rusty_lr_parser::TableLayout;

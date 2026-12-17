@@ -11,7 +11,7 @@ ROOT = HERE.parents[1]
 CLI = ["cargo", "run", "--quiet", "-p", "rustylr", "--"]
 
 
-def cargo_demo(grammar, mode, per_group):
+def cargo_demo(grammar, mode, per_group, *, capture=False):
     # Use the fixture itself as the only source of productions. Keep generated
     # Rust and the two standalone Cargo projects outside the workspace.
     with tempfile.TemporaryDirectory() as tmp:
@@ -47,8 +47,16 @@ rusty_lr = {{ path = {json.dumps((ROOT / "rusty_lr").as_posix())}, default-featu
 }}
 """, encoding="utf-8")
         (project / "src/lib.rs").write_text(source, encoding="utf-8")
-        subprocess.run(["cargo", "check", "--target-dir", ROOT / "target/diagnostics"],
-                       cwd=project, check=True)
+        cmd = ["cargo", "check", "--target-dir", ROOT / "target/diagnostics"]
+        if capture:
+            # The CLI build has already fetched the dependencies. Keep snapshots
+            # independent of Cargo's color settings and registry availability.
+            cmd.extend(["--offline", "--color", "never"])
+            if macro:
+                cmd.append("--message-format=json")
+        result = subprocess.run(cmd, cwd=project, capture_output=capture, text=True,
+                                encoding="utf-8", check=True)
+        return result.stdout if macro else result.stderr
 
 
 def frame(method, params, request_id=None):

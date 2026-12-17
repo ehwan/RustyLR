@@ -1,700 +1,433 @@
 # Syntax
 
-This document provides a comprehensive guide to the grammar definition syntax used by RustyLR. The syntax is heavily inspired by parser generators like *Yacc* and *Bison*, but tailored to integrate seamlessly with the Rust programming language.
+A RustyLR grammar describes which tokens form a valid input and what Rust value to build from them. For a complete project, start with the [first parser](README.md#your-first-parser). See [how backtracking works](README.md#how-backtracking-works) for what happens when the grammar allows more than one choice.
 
----
+## Quick reference
 
-## Quick Reference
+| Task | Syntax |
+| --- | --- |
+| Define the input | [`%tokentype`](#token-type-must-defined), [`%token`](#token-definition-must-defined), [`%start`](#start-symbol-must-defined) |
+| Write a rule | [Productions](#production-rules), [return types and `_`](#productiontype-optional), [actions](#reduceaction-optional) |
+| Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [discarding values with `!`](#discarding-values) |
+| Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
+| Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
+| Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
+| Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%lalr`](#lalr-parser-generation), [`%nooptim`](#no-optimization), [`box`](#memory-optimization-with-box) |
 
-- [Token Type (`%tokentype`)](#token-type-must-defined)
-- [Token Definition (`%token`)](#token-definition-must-defined)
-- [Production Rules](#production-rules)
-- [Patterns](#patterns)
-- [ProductionType (Non-Terminal Types)](#productiontype-optional)
-- [Reduce Actions](#reduceaction-optional)
-- [Accessing Data in Reduce Actions](#accessing-token-data-in-reduceaction)
-- [Exclamation Mark (`!`) Value Discard](#exclamation-mark-)
-- [Start Symbol (`%start`)](#start-symbol-must-defined)
-- [Userdata Type (`%userdata`)](#userdata-type-optional)
-- [Conflict Resolution](#resolving-conflicts)
-  - [Panic-Mode Error Recovery (`error`)](#panic-mode-error-recovery)
-  - [Operator Precedence (`%left`, `%right`, `%precedence`, `%prec`)](#operator-precedence)
-- [Error Type (`%error`)](#error-type-optional)
-- [Disabling Table Optimization (`%nooptim`)](#no-optimization)
-- [Location Tracking (`%location`)](#location-tracking)
-- [Diagnostic Suppression (`%allow`)](#diagnostic-suppression)
-- [Variable Substitution](#variable-substitution)
-- [Advanced Parser Controls](#advanced-parser-controls)
-  - [Memory Optimization with `box`](#memory-optimization-with-box)
-  - [Custom Token Ranges](#custom-token-ranges)
+## Grammar files
 
-  - [GLR Parser Generation](#glr-parser-generation)
-  - [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls)
-  - [Rule Priority (`%dprec`)](#rule-priority)
-  - [LALR(1) Parser Generation (`%lalr`)](#lalr-parser-generation)
+A standalone `.rustylr` file has two sections. Put Rust imports and type definitions above `%%`. Put directives and productions below it. Keep the separator on its own line even if the Rust section is empty.
 
----
-
-## Overview
-
-A standalone `.rustylr` file starts with optional Rust items such as imports and token definitions. A line containing `%%` separates those items from the grammar. Keep the delimiter even when the Rust section is empty.
-
-- **CLI** — Run `rustylr src/grammar.rustylr src/parser.rs` to generate a Rust module from a file.
-- **Cargo build script** — Enable the `build` feature on your build dependency and use `rusty_lr::build::Builder` in `build.rs` to process the same file.
-- **Procedural macro** — Put only the grammar after `%%` inside `rusty_lr::lr1! { ... }`. Define any Rust items outside the macro.
-
----
-
-## Token Type (Must Defined)
-
-```
-%tokentype <RustType> ;
-```
-
-Defines the Rust type representing the input terminal symbols (tokens). The `<RustType>` must be in scope at the place where the parser is generated.
-
-### Example
 ```rust
 #[derive(Debug, Clone)]
 pub enum Token {
-    Ident(String),
-    Num(i32),
+    Number(i32),
     Plus,
-    Minus,
 }
 
-// In the grammar section:
+%%
 %tokentype Token;
+%token number Token::Number(_);
+%token plus Token::Plus;
+%start Sum;
+
+Sum(i32)
+    : Sum plus Value { Sum + Value }
+    | Value
+    ;
+
+Value(i32) : number {
+    let Token::Number(n) = number else { unreachable!() };
+    n
+};
 ```
 
----
+Save the file as `src/grammar.rustylr`. Run [`rustylr src/grammar.rustylr src/parser.rs`](rusty_lr_executable/README.md#generate-a-parser) to generate the Rust module. Run `rustylr --analyze src/grammar.rustylr` to check the grammar without writing a file.
 
-## Token Definition (Must Defined)
+Most examples below show just the part of a grammar you would change.
 
-```
-%token name <MatchPattern> ;
-```
+<a name="token-type-must-defined"></a>
 
-Use `%token` to give a Rust match pattern a terminal name. For `char` and `u8` input, you can use literals like `'+'` and `b'+'` directly without a `%token` declaration.
+### Token type
 
-### How it works under the hood
-Under the hood, RustyLR generates a standard Rust `match` statement where each `<MatchPattern>` is used directly as a match arm pattern to identify the token:
+`%tokentype Token;` tells the parser what you pass to `feed`. The type must be in scope in the generated module. Tokens, stored semantic values and user data must implement `Clone`.
+
+For character or byte input, use `%tokentype char;` or `%tokentype u8;`. Write literals and ranges directly in rules. RustyLR rejects `%token` declarations for these two types.
+
+<a name="token-definition-must-defined"></a>
+
+### Token definitions
+
+`%token name pattern;` names a terminal. RustyLR uses the pattern in a Rust `match` to classify the incoming token. The value available to an action is the **whole token**, including any fields the pattern ignores.
 
 ```rust
-match terminal_token {
-    // The <MatchPattern> you wrote is placed here verbatim:
-    <MatchPattern> => { /* Classified as terminal `name` */ },
-    ...
-}
+%tokentype WrappedToken;
+%token number WrappedToken { value: Token::Number(_), .. };
+%token plus   WrappedToken { value: Token::Plus, .. };
 ```
 
-Because of this direct translation, **any pattern that is valid in a Rust `match` arm is valid as a `<MatchPattern>`**. This gives you full control and flexibility without requiring separate adapter functions or external filter layers.
+Here an action can still read `number.span` if `WrappedToken` carries a span. You can also [reuse the match pattern](#extracting-terminal-values) to extract a field. Tokens outside the declared patterns can match `.` or a negated [terminal set](#terminal-sets).
 
----
+<a name="start-symbol-must-defined"></a>
 
-### Simple Example: Enum Tokens
-If your token type is a simple flat enum:
+### Start symbols
+
+`%start Sum;` selects the nonterminal that must match the entire input. Each start must be able to derive a finite sequence of tokens, possibly empty. You can expose multiple entry points to the same grammar.
 
 ```rust
-%tokentype Token;
+%start Expr;
+%start Stmt;
+```
 
-// Simple patterns matching enum variants
-%token id    Token::Ident(_); // Matches Token::Ident("foo")
-%token num   Token::Num(_);   // Matches Token::Num(42)
-%token plus  Token::Plus;     // Matches Token::Plus
-%token minus Token::Minus;    // Matches Token::Minus
+Use `ExprContext` to parse an expression or `StmtContext` to parse a statement. Each returns its own start value together with the user data. See [finishing a parse](README.md#one-result-or-many).
 
-Expr
-    : id plus num
-    | num minus id
+## Production rules
+
+A production defines one way to recognize a nonterminal. Write the name and optional result type on the left, followed by `:`. Separate alternatives with `|` and end the rule with `;`. An empty alternative consumes no input.
+
+```rust
+Sign(i32)
+    : '-' { -1 }
+    | '+' { 1 }
+    |     { 1 }
     ;
 ```
 
----
+Here `Sign` returns `1` when the sign is absent.
 
-### Complex Example: Struct/Wrapped Tokens (Structural Pattern Matching)
-If you wrap your tokens inside a metadata struct (for example, to carry location spans, comments, or line numbers), you can perform **structural pattern matching** (destructuring) directly inside the `%token` definitions. 
+Avoid repeating a pattern that can match empty input. A cycle of reductions that can repeat without consuming a token prevents the parser from making progress. RustyLR rejects such cycles if it cannot safely expand the optional patterns involved.
 
-Simply write the pattern that matches the struct's fields exactly as you would in a Rust `match` arm:
+<a name="productiontype-optional"></a>
 
-1. **Define the Types in Rust:**
-   ```rust
-   pub struct WrappedToken {
-       pub value: Token,
-       pub span: Span,
-   }
+### Result types
 
-   pub enum Token {
-       Num(i32),
-       Plus,
-   }
-   ```
+| Declaration | Meaning |
+| --- | --- |
+| `Digit: ['0'-'9'];` | Recognize a digit without keeping a value. |
+| `Digit(char): ['0'-'9'];` | Return the matched character. |
+| `Digit(_): ['0'-'9'];` | Infer the type from the forwarded character. |
 
-2. **Define the `%token` patterns in the grammar:**
-   ```rust
-   %tokentype WrappedToken;
+RustyLR can infer `_` from a production that forwards one value, including an identity action like `{ $1 }`. Give an explicit type when every action computes a new value or when inferred types depend on one another with no known starting type.
 
-   // Think of how you would write the match arm pattern for WrappedToken.
-   // You want to destructure the 'value' field and ignore the rest using `..`.
-   %token num  WrappedToken { value: Token::Num(_), .. };
-   %token plus WrappedToken { value: Token::Plus, .. };
-   ```
+<a name="reduceaction-optional"></a>
 
-Under the hood, this translates directly to:
-```rust
-match terminal_token {
-    WrappedToken { value: Token::Num(_), .. } => TerminalClasses::num,
-    WrappedToken { value: Token::Plus, .. } => TerminalClasses::plus,
-    _ => ...
-}
-```
+### Reduce actions
 
-Using this approach:
-- The entire `WrappedToken` is pushed onto the parser stack, so it is fully accessible inside your `ReduceAction` blocks (allowing you to read `span` or other metadata).
-- Complex matching is achieved purely through native Rust pattern matching, avoiding any runtime overhead or intermediate conversion boilerplate.
-
-### Notes
-- **Incomplete Token Space:** You do not need to exhaustively define every single possible enum variant. Any tokens not explicitly matched can still be captured using negation sets (e.g., `[^ plus minus]`).
-
----
-
-## Production Rules
-
-Production rules define how non-terminal symbols are constructed from sequences of other symbols or pattern groups.
-
-```
-NonTerminalName
-    : Pattern1 Pattern2 ... PatternN %prec OpName { ReduceAction }
-    | Pattern1 Pattern2 ... PatternN { ReduceAction }
-    ...
-    ;
-```
-
-### Components
-- **`NonTerminalName`**: The name of the non-terminal being defined.
-- **`PatternX`**: A symbol (terminal or non-terminal) or a regex-like pattern (see [Patterns](#patterns)).
-- **`ReduceAction`**: An optional block of Rust code executed when the production rule is reduced.
-- **`%prec OpName`**: Explicitly assigns the operator precedence of the terminal `OpName` to this rule (see [Operator Precedence](#operator-precedence)).
-
----
-
-## Patterns
-
-RustyLR supports rich regular expression patterns on the right-hand side of production rules:
-
-- **`.`** : Matches any single terminal symbol.
-- **`name`** : Matches the terminal or non-terminal symbol `name`.
-- **`[term1 term_start-term_last]`** : Matches any terminal symbol in the specified set.
-- **`[^term1 term_start-term_last]`** : Negated set. Matches any terminal symbol *not* in the specified set.
-- **`P*`** / **`P*?`** : Matches zero or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS, `P*` is greedy (prefers shifting to consume more) while `P*?` is lazy / non-greedy (prefers reducing to stop earlier).
-- **`P+`** / **`P+?`** : Matches one or more repetitions of pattern `P` (binds as a `Vec<P>`). In DFS, `P+` is greedy (shift-first) while `P+?` is lazy (reduce-first).
-- **`P?`** / **`P??`** : Matches zero or one occurrence of pattern `P` (binds as an `Option<P>`). In DFS, `P?` is greedy (prefers matching `Some(P)`) while `P??` is lazy (prefers matching `None`).
-- **`$sep(P, P_separator, repetition)`** : Matches repetitions of `P` separated by `P_separator`. The `repetition` argument can be `*`, `+`, `*?`, or `+?` (defaults to `*` when omitted). Binds as a `Vec<P>`.
-- **`(P1 P2 | P3)`** : Grouping and alternation. Use explicit parentheses such as `(P*)?` if you want an optional repetition (`Option<Vec<P>>`) rather than a lazy repetition (`P*?`).
-- **`'a'` / `b'a'`** : Character/byte literals (only valid if `%tokentype` is `char` or `u8`).
-- **`"abcd"` / `b"abcd"`** : String/byte string literals (only valid if `%tokentype` is `char` or `u8`).
-- **`P - TerminalSet`** : Matches pattern `P` but excludes any terminal in the `TerminalSet`.
-
-Literal character and byte ranges such as `['0'-'9']` or `[b'0'-b'9']` are resolved by their literal values. Custom token ranges are also supported for advanced grammars; see [Custom Token Ranges](#custom-token-ranges).
-
----
-
-## ProductionType (Optional)
-
-You can assign a semantic return type to any non-terminal symbol.
-
-```
-NonTerminal(RustType) : ... ;
-```
-
-- **`RustType`**: The Rust type that this non-terminal evaluates to when reduced.
-
-### Type Inference with `_`
-If you do not want to specify types manually, you can use the `_` placeholder. RustyLR infers the type from a production that forwards a single value, either implicitly or through an identity action such as `{ $1 }`. Give an explicit type when every action computes a new value.
-
-```rust
-Expr(_): Term;
-```
-
-> [!WARNING]
-> If a circular dependency exists (e.g., two rules trying to infer their types from one another without a base type), RustyLR will fail with a compilation error.
-
-For large semantic values, RustyLR also supports boxing selected stack variants. See [Memory Optimization with `box`](#memory-optimization-with-box).
-
----
-
-## ReduceAction (Optional)
-
-A reduce action is Rust code executed when a rule is matched and reduced.
-
-### General Rules
-- If the non-terminal has a `ProductionType`, the reduce action block must evaluate to that type.
-- If no `ProductionType` is defined and only one symbol in the rule has a value, the reduce action can be omitted (it automatically forwards that value).
-- Actions can return a `Result<ProductionType, ErrorType>` to propagate runtime parser errors.
-
-### Named Variables
-Assign names to elements on the right-hand side using the `=` syntax to access their values inside the action block:
+A Rust block at the end of an alternative runs when the parser reduces that production. Its final expression supplies the declared result. Use [`return Err(...)`](#error-type-optional) to reject a parse.
 
 ```rust
 Expr(i32)
     : left=Expr '+' right=Term { left + right }
+    | Term
     ;
 ```
 
----
+The second alternative forwards `Term` automatically. You can omit the action on a typed alternative when exactly one pattern carries a value. Use [`!`](#discarding-values) to discard punctuation that would otherwise count.
 
-## Accessing Token Data in ReduceAction
+## Patterns
 
-Within a `ReduceAction` block, you can access values and metadata from the matched symbols:
+Each pattern matches part of the input. In the tables, `P` is a pattern with value type `T`. If `P` has no value, repeating it does not create a collection of values.
 
-### 1. Named Bindings
-Explicitly bind a pattern to a variable name:
+| Pattern | Matches | Value |
+| --- | --- | --- |
+| `name` | A terminal or nonterminal | Token or declared result |
+| `.` | Any single input token | Token |
+| `'a'`, `b'a'` | One character or byte | `char` or `u8` |
+| `"let"`, `b"let"` | A sequence of characters or bytes | No value |
+| `[plus minus]`, `['0'-'9']` | One member of a set | Token |
+| `[^plus minus]` | One token outside a set | Token |
+| `['a'-'z'] - ['a' 'e']` | A lowercase letter except `a` or `e` | Token |
+| `(P Q)` | A group of patterns | [Depends on the group](#pattern-groups) |
+
+### Repetition and lists
+
+| Greedy | Lazy | Count | Value |
+| --- | --- | --- | --- |
+| `P?` | `P??` | Zero or one | `Option<T>` |
+| `P*` | `P*?` | Zero or more | `Vec<T>` |
+| `P+` | `P+?` | One or more | `Vec<T>` |
+| `$sep(P, Sep, *)` | `$sep(P, Sep, *?)` | Zero or more, separated by `Sep` | `Vec<T>` |
+| `$sep(P, Sep, +)` | `$sep(P, Sep, +?)` | One or more, separated by `Sep` | `Vec<T>` |
+
+`$sep(P, Sep)` defaults to `*`. The vector contains the items in input order and omits separators. This rule accepts `()` and `(1,2,3)` when `Expr` returns `i32`.
+
+```rust
+Args(Vec<i32>) : '('! items=$sep(Expr, ',') ')'! { items };
+```
+
+### Greedy and lazy quantifiers
+
+When the parser can extend a match or finish it, a greedy quantifier tries to extend it first. A lazy one tries to finish first. Both keep the other choice available for [backtracking](README.md#how-backtracking-works).
+
+```rust
+Comment(Vec<char>) : "/*" body=.*? "*/" { body };
+```
+
+In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T>>`.
+
+If greedy and lazy preferences compete on the same token in one state, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
+
+### Terminal sets
+
+Use `[plus minus]` for a choice of terminals and `[^plus minus]` for its complement. Both sides of `-` in a set difference must denote terminal sets. Bind a set explicitly to give it a name.
+
+```rust
+Op(Token) : op=[plus minus] { op };
+```
+
+### Custom token ranges
+
+Character and byte ranges such as `['0'-'9']` and `[b'0'-b'9']` use literal values. Named ranges follow **declaration order**. With these declarations, `[zero-two]` includes `one`.
+
+```rust
+%token zero Token::Number(0);
+%token one  Token::Number(1);
+%token two  Token::Number(2);
+```
+
+### Pattern groups
+
+Parentheses group a sequence or alternatives, as in `(P Q | R)`. An alternative with one value forwards it. Several values form a tuple in order. An alternative with no values contributes no value. A group yields a value only when all alternatives agree on its type.
+
+```rust
+Pair((i32, i32)) : pair=(Expr ','! Expr) { pair };
+```
+
+### Discarding values
+
+Append `!` to match a pattern without keeping its value. Here the parentheses still have to match. Only `Expr` supplies a value, so the action is implicit.
+
+```rust
+Atom(i32) : '('! Expr ')'!;
+```
+
+## Values in reduce actions
+
+### Named variables
+
+Write `name=Pattern` to bind a value. An unrenamed symbol is available by its own name. For example, `Term+` binds `Term` to a vector. Use explicit names for repeated symbols, sets and groups.
+
 ```rust
 Expr(i32) : left=Expr '+' right=Term { left + right };
+Sum(i32)  : Term+ { Term.iter().sum() };
 ```
 
-### 2. Default Bindings
-If a symbol name is a valid identifier, you can reference it directly without an explicit binding:
-```rust
-Expr(i32) : Expr '+' Term { Expr + Term };
-```
+<a name="3-bison-style-positional-variables"></a>
 
-For regex repetitions (e.g., `Term*`), referencing the base name `Term` returns a `Vec<Term>`:
-```rust
-Sum(i32) : Term* { Term.iter().sum() };
-```
+### Positional variables
 
-### 3. Bison-style Positional Variables
-You can access values and locations using index numbers corresponding to the position of the symbol on the RHS (1-indexed):
-- **`$1`, `$2`, ...**: The semantic value of the 1st, 2nd, etc. symbol.
-- **`@1`, `@2`, ...**: The location/span of the 1st, 2nd, etc. symbol.
-- **`@$` (or `@0`)**: The location of the entire reduced non-terminal.
+Count patterns from 1, including punctuation. In `Expr '+' Expr`, the operands are `$1` and `$3`. Use `@1` and `@3` for their [locations](#location-tracking).
 
 ```rust
 Expr(i32) : Expr '+' Expr { $1 + $3 };
 ```
 
-### 4. User Data (`data`)
-Access mutable user data owned by the parsing context. It is exposed in reduce actions as `data` (of type `&mut UserData`):
-```rust
-Expr(i32) : Term { 
-    *data += 1; // Increment a parse counter
-    Term 
-};
-```
+<a name="userdata-type-optional"></a>
+<a name="4-user-data-data"></a>
 
-User data is branch-local: when the parser forks, the current user data is cloned, and each branch receives its own independently mutable `UserData` value.
+### User data
 
-GLR parsers also expose advanced reduce-action controls for inspecting lookahead and rejecting the current branch. See [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls).
-
-### Variable Types for Patterns
-When matching regex patterns, the bindings yield the following Rust types:
-- **`P*`** / **`P*?`** : `Vec<P>`
-- **`P+`** / **`P+?`** : `Vec<P>`
-- **`P?`** / **`P??`** : `Option<P>`
-- **`$sep(P, Sep, Rep)`** : `Vec<P>`
-
-### Greedy vs. Lazy Quantifiers in DFS GLR
-In the default DFS context, quantifiers control the **exploration order** at unresolved shift/reduce conflicts without pruning fallback branches:
-- **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
-- **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
-
-RustyLR can use left recursion for valueless repetitions such as `'a'!+`, `Item*`, or `$sep(Item, comma, +)`. This keeps the list's parser stack usage constant as the number of items grows. Eligible terminal patterns can fold reductions into shifts, and DFS can combine adjacent item and list reductions for nonterminal patterns. See [GLR parsing](GLR.md#how-lazy-backtracking-glr-works) for the conditions that preserve action timing, conflict choices, recovery and locations.
-
-Greedy and lazy quantifiers accept the same sequences of tokens. Their preferences determine which alternatives `accept_all()` visits first.
+`%userdata` declares the state that actions access through `data: &mut UserData`. It defaults to `()`. Pass the initial value to the context constructor. Successful parsing returns the final value with the parse result.
 
 ```rust
-// In DFS, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
-Comment(Vec<char>) : "/*" body=.*? "*/" { body };
+%userdata usize;
+
+Sum(i32)
+    : Sum '+' Term {
+        *data += 1;
+        Sum + Term
+    }
+    | Term
+    ;
 ```
 
-### Terminal Sets
-For terminal sets (like `[plus minus]`), no default variable name is generated. You must assign a variable name to capture the token value:
-```rust
-Op(Token) : op=[plus minus] { op };
-```
+With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. Each branch gets its own count. See [how user data behaves during replay](README.md#keeping-state-across-branches).
 
-### Pattern Groups
-For groupings like `(P1 P2 | P3)`:
-- If every branch in the group evaluates to the same type `T`, the group yields a value of type `T`. Otherwise, it yields no value.
-- The type of a branch is:
-  - Empty if no symbol yields a value.
-  - `T` if exactly one symbol yields a value.
-  - A tuple `(T1, T2, ...)` if multiple symbols yield values.
-- Groups have no default variable name. You must explicitly bind them:
-  ```rust
-  Expr(i32) : val=( Term | '+' Term ) {
-      match val {
-          // ...
-      }
-  };
-  ```
+<a name="advanced-glr-reduce-controls"></a>
 
----
+### Inspecting the next token
 
-## Exclamation Mark (`!`)
-
-An exclamation mark (`!`) appended immediately after a symbol tells the parser to discard its value. This is useful for omitting unneeded tokens (like punctuation or delimiters) from the default variable scope.
+`lookahead` is a reference to the `rusty_lr::TerminalSymbol` that triggered the reduction. `lookahead.to_term()` returns `Some(&token)` for ordinary input and `None` for special symbols such as `error` or EOF.
 
 ```rust
-// Only the middle `Expr` is kept; the parentheses values are discarded
-Expr(i32) : '('! Expr ')'! ; 
-```
-
----
-
-## Start Symbol (Must Defined)
-
-```
-%start NonTerminalName ;
-```
-
-Defines the entry point of the grammar. Each start symbol must be able to derive a finite sequence of tokens, which may be empty. RustyLR automatically creates an augmented rule with an internal start marker, the selected start non-terminal, and `eof`.
-
-RustyLR generates a `<Start>Context` for every start symbol, including grammars with only one `%start`. Each context initializes parsing for its start symbol and returns that start symbol's typed value when parsing is accepted.
-
-Parsing requires `Clone` for token values, stored semantic values and user data, even for conflict-free grammars. See [branch-local data](GLR.md#parsing-with-the-glr-parser).
-
-Context state-stack inspection treats the root parser state as implicit. The reported stack begins with the internal start-branch marker for the selected `%start`.
-
-### Multiple Start Symbols
-
-You can define multiple start symbols by writing multiple `%start` directives:
-
-```
-%start Expr;
-%start Stmt;
-```
-
-When multiple start symbols are defined, RustyLR generates an individual context for each start symbol (e.g., `ExprContext` and `StmtContext`).
-- Initializing the context (via `ExprContext::new(...)` or `StmtContext::new(...)`) automatically transitions the parser to the correct starting state for that symbol.
-- On success, `accept()` returns a pair containing the selected start value and user data. `accept_all()` returns an iterator over such pairs.
-
----
-
-## Userdata Type (Optional)
-
-```
-%userdata <RustType> ;
-```
-
-Pass the initial value to `<Start>Context::new(userdata)`. Reduce actions access the context's state through `data: &mut UserData`. Successful acceptance returns the final user data alongside the start value.
-
-### Example
-```rust
-struct ParserState {
-    errors: Vec<String>,
-}
-
-// In the grammar:
-%userdata ParserState;
-
-// In your reduce action:
 Expr(i32) : Term {
-    if Term < 0 {
-        data.errors.push("Negative number encountered".to_string());
+    if let Some(next) = lookahead.to_term() {
+        println!("Next token is {next:?}");
     }
     Term
 };
 ```
 
----
+## Variable substitution
 
-## Resolving Conflicts
+RustyLR expands `$name` in Rust fragments inside the grammar, including directive arguments, token patterns, nonterminal types and actions. For example, `Expr` in an action is a matched value, while `$Expr` expands to the declared Rust type.
 
-### Panic-Mode Error Recovery
+| Variable | Expansion | Default |
+| --- | --- | --- |
+| `$tokentype` | Input token type | Required |
+| `$userdata` | User data type | `()` |
+| `$location` | Location type | `rusty_lr::DefaultLocation` |
+| `$error` or `$errortype` | Reduce action error type | `rusty_lr::DefaultReduceActionError` |
+| `$Expr` | Declared type of nonterminal `Expr` | |
+| `$number` | Match pattern of terminal `number` | |
 
-```rust
-Expr: '{' Stmt* '}'
-    | '{' error '}' { println!("Recovered from syntax error at: {:?}", @error); }
-    ;
-```
+### Extracting terminal values
 
-The reserved terminal `error` is used to implement panic-mode recovery. Recovery is entered only for `NoAction`, which means the CFG cannot consume the lookahead terminal. `ReduceAction` means the terminal was grammatically feedable, but a runtime semantic action failed.
-
-When the parser encounters an unexpected token:
-1. **Pop Stack**: The parser pops states off the parser stack until it finds a state that can shift the `error` symbol. If no branch can recover, the returned `ParseError` contains a `ParseErrorBranch::NoAction` entry for each branch that encountered a syntax error.
-2. **Shift `error`**: The parser shifts the `error` symbol onto the stack. The initial span/location of the `error` token is set to the span of the popped tokens.
-3. **Handle Lookahead & Merge**: 
-   - The parser checks the current lookahead token (the one that caused the syntax error).
-   - If the lookahead token can legally follow `error` in the grammar, it is shifted and recovery succeeds.
-   - If the lookahead token cannot follow `error`, its location span is **merged** into the `error` token's span, the token itself is discarded, and the parser returns `Ok(())` (resuming normal execution for subsequent tokens).
-   - Any subsequent fed tokens that cannot follow `error` will continue to be discarded and have their locations merged into the `error` token's location span.
-4. **Resume/Reduce**: Once a valid token is fed and successfully shifted, normal parsing resumes, and the recovery rule will eventually be reduced.
-
-#### Notes
-- The `error` token does not carry a semantic value.
-- You can access the entire span of all discarded/merged tokens using the location binder `@error`.
-- The parser prefers non-error paths and only triggers error recovery if all active branches fail with `NoAction`.
-- **Comparison to Bison**: Unlike Bison, which runs a blocking pull-loop internally to discard tokens until it finds a synchronizing token, RustyLR integrates with a push-based model (`feed()`). If a token cannot follow `error`, RustyLR discards it and merges its location span into the `error` token's span, returning control to the caller. This enables reactive parsing and easy diagnostics via `@error` containing the full range of discarded tokens.
-
-### Operator Precedence
-
-```
-%left term1 term2 ... ;
-%right term3 term4 ... ;
-%precedence term5 term6 ... ;
-```
-
-Used to resolve shift/reduce conflicts in expressions. The precedence of terminals is defined by the declaration order of the `%left`, `%right`, and `%precedence` directives (lower to higher).
-
-- **`%left`**: Declares left-associative operators (e.g., `a + b + c` parses as `(a + b) + c`).
-- **`%right`**: Declares right-associative operators (e.g., `a ^ b ^ c` parses as `a ^ (b ^ c)`).
-- **`%precedence`**: Declares precedence without associativity. Banning chained usage of the operator without parentheses.
-- The reserved `error` terminal may be listed in precedence declarations to resolve conflicts introduced by panic-mode recovery productions.
-
-When a conflict arises between shifting a terminal and reducing a production rule:
-1. The parser compares the precedence of the lookahead terminal to the precedence of the production's *operator*.
-2. The rule's operator is the rightmost terminal in the rule that has a precedence assigned.
-3. If the lookahead terminal has higher precedence, the parser **shifts**.
-4. If the rule operator has higher precedence, the parser **reduces**.
-5. If precedences are equal:
-   - For `%left`, the parser **reduces**.
-   - For `%right`, the parser **shifts**.
-   - For `%precedence`, the parser reports a syntax error.
-
-#### Explicit Precedence (`%prec`)
-You can override a production's default operator using the `%prec` directive followed by a terminal name:
+Give the field a name in the `%token` pattern to reuse it in an action.
 
 ```rust
-%left '+';
-%left '*';
-%left UnaryMinus;
+%token number Token::Number(n);
 
-Expr
-    : Expr '+' Expr
-    | Expr '*' Expr
-    | '-' Expr %prec UnaryMinus // Gives unary minus higher precedence than '*'
-    ;
+Value(i32) : number {
+    let $number = number else { unreachable!() };
+    n
+};
 ```
 
-## Error Type (Optional)
+Here `$number` expands to `Token::Number(n)`. The plain `number` on the right holds the token that matched.
 
-```
-%error <RustType> ;
-```
+### Substitution errors
 
-Sets the type of the error in `return Err(custom_error)` inside a reduce action. The default is `rusty_lr::DefaultReduceActionError`.
+`CircularDependency` means one definition depends on itself, possibly through other definitions. Break the cycle by writing a concrete type or pattern. `MaxSubstitutionDepthExceeded` means the chain exceeded 100 levels. Shorten the chain by expanding intermediate definitions directly.
 
-A reduce-action error rejects one branch and never triggers panic-mode recovery. If another branch successfully shifts the same terminal, the feed succeeds. A successful feed returns `Ok(())` and omits errors from pruned branches. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. Parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch. Successful acceptance consumes the context.
+## Locations and errors
 
-## No Optimization
+| To do this | Use |
+| --- | --- |
+| Record where a match occurred | `%location` and `@` bindings |
+| Reject one interpretation from Rust | `%error` and `return Err(...)` |
+| Continue parsing after unexpected input | The reserved terminal `error` |
 
-```
-%nooptim;
-```
+### Location tracking
 
-Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, pattern reduce-state folding, equivalent-state minimization, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
-
-## Location Tracking
-
-```
-%location <RustType> ;
-```
-
-Enables location tracking in the parser. The specified `<RustType>` must implement the `rusty_lr::Location` trait:
+Use `%location std::ops::Range<usize>;` for byte spans. For character input, pass each character with the range of bytes it occupies in the original string.
 
 ```rust
-pub trait Location: Clone {
-    fn new<'a>(stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
-    where
-        Self: 'a;
+for (start, ch) in input.char_indices() {
+    context.feed_location(ch, start..start + ch.len_utf8())?;
 }
 ```
 
-`Location::new` receives an iterator over child locations from right to left. If a production `A : x y z` is reduced, the iterator yields `z`, then `y`, then `x`, and `len` is `3`. The returned value becomes the location of `A`.
-
-When `len` is `0`, RustyLR is creating a zero-width location, such as for an empty production or end-of-file marker. A common convention is to return an empty span at the end of the previous stack location. The built-in `std::ops::Range<T>` implementation follows that convention, so byte spans can usually be enabled directly:
+In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction.
 
 ```rust
+Expr(i32) : left=Expr '+' right=Term {
+    println!("Left operand {:?}, whole expression {:?}", @left, @$);
+    left + right
+};
+```
+
+A custom location type implements [`rusty_lr::Location`](rusty_lr_core/src/location.rs). Its `new(stack, len)` method receives child locations in reverse order. For `A: x y z;`, take three locations from the iterator, starting with `z`. A length of zero represents an empty production or EOF. The built-in range implementation uses the end of the previous span for both bounds in that case, or the default position on an empty stack.
+
+<a name="error-type-optional"></a>
+
+### Reduce action errors
+
+`%error` (also spelled `%errortype`) sets the error type for Rust actions. The default is `rusty_lr::DefaultReduceActionError`.
+
+```rust
+%error &'static str;
+
+Quotient(i32) : a=Term '/' b=Term {
+    if b == 0 {
+        return Err("division by zero");
+    }
+    a / b
+};
+```
+
+Returning `Err` rejects the current branch. Other actions, including a competing shift, remain available. See [branch failures and retries](README.md#when-parsing-fails).
+
+### Panic-mode error recovery
+
+Use the reserved terminal `error` to tell the parser where it can resume after a syntax error. Choose a recognizable boundary such as a closing brace or semicolon.
+
+```rust
+%%
+%tokentype char;
 %location std::ops::Range<usize>;
-```
+%userdata Vec<std::ops::Range<usize>>;
+%start Block;
 
-To feed locations, use `feed_location` instead of `feed`:
-```rust
-context.feed_location(token, span);
-```
-
-`NoAction` means the CFG cannot consume the lookahead terminal and leaves the parser stack unchanged. `ReduceAction` means the terminal was grammatically feedable, but runtime execution failed. Only `NoAction` can enter panic-mode recovery.
-
-Within reduce actions, access symbol spans using the `@` prefix:
-```rust
-Expr(i32) : e1=Expr '+' e2=Expr {
-    println!("Start/End position: {:?}", @$); // Location of this Expr
-    println!("Left operand position: {:?}", @e1);
-    e1 + e2
-};
-```
-
----
-
-## Variable Substitution
-
-You can use variables prefixed with `$` inside any RustCode block in the grammar. This includes:
-- `%tokentype`
-- `%location`
-- `%userdata`
-- `%error`
-- `%token` terminal definitions
-- Non-terminal production return types
-- Reduce actions
-
-### Supported Variables
-- `$tokentype` -> Evaluates to the type defined by `%tokentype`.
-- `$location` -> Evaluates to the type defined by `%location` (defaults to `::rusty_lr::DefaultLocation`).
-- `$userdata` -> Evaluates to the type defined by `%userdata` (defaults to `()`).
-- `$error` or `$errortype` -> Evaluates to the type defined by `%errortype` / `%error` (defaults to `::rusty_lr::DefaultReduceActionError`).
-- `$NonTerminalName` -> Evaluates to the `ProductionType` defined for `NonTerminalName`.
-- `$terminal_name` -> Evaluates to the match pattern/definition of `<terminal_name>`.
-
-### Substitution Errors
-- **Circular Dependency**: If you introduce circular dependencies among type/definition variables, a compile-time error (`CircularDependency`) is returned.
-- **Max Depth Exceeded**: A maximum recursion limit of `100` is enforced to prevent infinite compilation loops. If exceeded, a compile-time error (`MaxSubstitutionDepthExceeded`) is returned.
-
-### Example
-```rust
-%tokentype Token;
-%userdata MyUser;
-%error MyError;
-%token a Token::A;
-
-Expr($tokentype) : a { $tokentype };
-Term($location) : a { $location };
-Rule($userdata) : a { $userdata };
-```
-
-### Extracting Terminal Values (Syntax Sugar)
-
-In formal grammar, a **Terminal Symbol** (often called a **token** in parser generators) represents an indivisible unit of input from the lexer. When defining a terminal symbol using `%token`, you typically wrap it inside an enum variant. For example:
-```rust
-%tokentype Token;
-%token ident Token::Ident(ident);
-```
-
-Notice that the variable bound inside the pattern `Token::Ident(ident)` has the exact same name as the terminal symbol `ident`.
-
-Inside a reduce action, you can use variable substitution to easily match and extract this inner value into a local variable without writing out the full boilerplate `let Token::Ident(ident) = ...`:
-
-```rust
-Rule(ResultType) : ident {
-    let $ident = ident else {
-        unreachable!("Expected ident token");
-    };
-    // Now you can use the extracted `ident` value directly!
-    println!("Ident value: {}", ident);
-}
-```
-
-Because `$ident` expands directly to the terminal's pattern stream (`Token::Ident(ident)`), the line `let $ident = ident else { ... };` automatically expands to:
-
-```rust
-let Token::Ident(ident) = ident else {
-    unreachable!("Expected ident token");
-};
-```
-
-This syntax sugar is extremely useful for reducing boilerplate code when processing token streams in your compiler's parser rules.
-
----
-
-## Advanced Parser Controls
-
-The controls in this section are useful for ambiguous grammars, parser-mode tuning, or conflict cases that cannot be expressed cleanly with ordinary precedence declarations. Most grammars can start without these directives.
-
-### Memory Optimization with `box`
-
-Internally, the generated parser stores all semantic values (the `%tokentype` and all non-terminals' `ProductionType`s) in a single unified `enum` representing the parser's data stack.
-
-Because the memory footprint of a Rust `enum` is dictated by its largest variant, if even one `ProductionType` is exceptionally large (e.g., a large AST struct), the size of *every* stack slot will inflate. This can result in significant memory waste and performance degradation.
-
-To avoid this, you can write the `box` keyword in front of `%tokentype` or any non-terminal's `ProductionType` (inside the parentheses, e.g. `(box Type)`). The parser generator will automatically box that type in the data enum (generating `Box<Type>`), and will automatically wrap (`Box::new(...)`) or unwrap (`*val`) it in reduce actions so that you do not have to write `Box::new` or dereference it yourself:
-
-```rust
-%tokentype box MyToken;
-
-Expr (box MyLargeASTNode)
-    : left=Expr '+' right=Term {
-        // `left` and `right` are automatically unboxed (of type `MyLargeASTNode`),
-        // and the returned value is automatically wrapped in a `Box::new`.
-        MyLargeASTNode::Binary(left, right)
-    }
+Block
+    : '{' 'a'* '}'
+    | '{' error '}' { data.push(@error); }
     ;
 ```
 
-### Custom Token Ranges
+Feed `{a??}` with one byte per span. The first `?` is unexpected. The parser unwinds to the opening brace, shifts `error` in place of the discarded `a` and tries the same `?` again. Neither `?` can follow `error`, so each `feed_location` call absorbs its token into the error span and returns `Ok(())`. The closing `}` lets parsing resume. The action records `1..4`.
 
-When defining ranges of custom tokens (e.g. `[zero-nine]`), the range ordering is determined by the **declaration order of your `%token` directives**, rather than the inherent values of the enum elements.
+`error` carries a location but no semantic value. Recovery starts only when [all branches reaching a token fail syntactically](README.md#when-parsing-fails). If the parser finds no recovery point, it returns a parse error. You can include `error` in a precedence declaration if a recovery production introduces a shift/reduce conflict.
 
-If tokens are declared as:
+## Resolving conflicts
 
-```rust
-%token zero Token::Num(0);
-%token one  Token::Num(1);
-%token two  Token::Num(2);
-// ...
-%token nine Token::Num(9);
-```
+A shift reads another token. A reduction finishes a production. Use operator precedence to choose between a shift and a reduction, or rule priority to choose between reductions. Unresolved choices remain available to [the parser](README.md#understanding-a-conflict).
 
-The range `[zero-two]` matches `zero`, `one`, and `two`.
+### Operator precedence
 
-For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unless declaration-order ranges materially simplify the grammar.
-
-### GLR Parser Generation
-
-RustyLR explores competing actions at runtime by default. [Conflict policies](#diagnostic-suppression) can reject unresolved conflicts during generation.
-
-RustyLR generates `<Start>Context` as an alias of `<Start>DfsContext`. The parser follows one branch at a time and saves alternatives at conflicts. Both `feed()` and `feed_location()` return `Result<(), ParseError>`. Use `discard_branch()` to reject the current branch explicitly.
-
-Call `accept()` for the first result or `accept_all()` to [enumerate successful parses](GLR.md#enumerating-successful-parses). The [GLR guide](GLR.md#key-api-components) describes checkpoint replay, user data and queries such as `expected_token()`.
-
-### Advanced GLR Reduce Controls
-
-A reduce action receives `lookahead` as a `&TerminalSymbol<TokenType>`. It can refer to a user token or a special symbol such as `error`.
-
-You can inspect the lookahead token that triggered the current reduction:
+Declare levels from lowest to highest. Symbols on the same line share a level.
 
 ```rust
-Expr(i32) : Term {
-    if let Some(next_token) = lookahead.to_term() {
-        println!("Lookahead is: {:?}", next_token);
-    }
-    Term
-};
+%left '+' '-';
+%left '*' '/';
+%right '^';
+%precedence UnaryMinus;
 ```
 
-Returning `Err` rejects only the current branch. A competing shift remains available even if all reductions fail. See [branch pruning](GLR.md#advanced-dynamic-ambiguity-resolution) for an example.
+A production takes the precedence of its rightmost terminal with a declared level. RustyLR compares this level to the lookahead's level. Higher lookahead precedence favors shifting. Higher production precedence favors reducing. If either level is missing, precedence alone cannot settle the conflict.
 
-### Rule Priority
+At equal precedence, the declaration determines what happens.
+
+| Declaration | Decision | Example |
+| --- | --- | --- |
+| `%left` | Reduce | `a-b-c` groups as `(a-b)-c` |
+| `%right` | Shift | `a^b^c` groups as `a^(b^c)` |
+| `%precedence` | Leave the choice unresolved | The level has no associativity |
+
+The [calculator](example/calculator_u8/src/parser.rustylr) gives `*` higher precedence than `+`. The CLI shows why the parser shifts `*` before reducing the addition, then compares the two groupings.
+
+![Terminal output comparing the selected shift with the discarded reduction for addition followed by multiplication](images/precedence.svg)
+
+### Explicit precedence (`%prec`)
+
+Override one alternative's level with `%prec`. A name used only for precedence needs no corresponding input token. With the declarations above, unary minus binds more tightly than exponentiation.
 
 ```rust
 Expr
-    : Expr '+' Expr %dprec 2
-    | Expr '*' Expr %dprec 1
+    : Expr '-' Expr
+    | Expr '^' Expr
+    | '-' Expr %prec UnaryMinus
+    | 'n'
     ;
 ```
 
-Assigns static priority numbers to rules to resolve reduce/reduce conflicts. If two rules can be reduced at the same time, the parser resolves the conflict by choosing the rule with the highest `%dprec` value (default is `0`).
+### Rule priority
 
-Use `%dprec` for reduce/reduce conflicts in advanced or GLR-oriented grammars. For ordinary expression parsing, operator precedence declarations are usually clearer.
-
-### LALR Parser Generation
-
-```
-%lalr;
-```
-
-Forces RustyLR to generate LALR(1) parsing tables. By default, RustyLR builds minimal-LR(1) (IELR-style) tables, which provide full LR(1) parsing strength while keeping table sizes close to LALR(1).
-
-Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. See the [example grammar](example/diagnostics/lalr.rustylr).
-
-### Diagnostic Suppression
-
-Use `%deny` to turn selected [conflict diagnostics](GLR.md#conflict-severity-and-suppression) into generation errors.
-
-- `%deny conflicts;` rejects every unresolved shift/reduce or reduce/reduce conflict, including cases that more lookahead could resolve.
-- `%deny ambiguity;` rejects only confirmed ambiguity. The search has limits, so a successful build cannot guarantee an unambiguous grammar.
+`%dprec` assigns an integer priority to a production. If multiple reductions compete, RustyLR keeps only those with the highest priority. The default is `0`. A tie can still cause a conflict.
 
 ```rust
+S: Keyword | Name;
+Keyword: 'x' %dprec 2;
+Name:    'x' %dprec 1;
+```
+
+Both reductions match `x` at EOF. Here only `Keyword` survives. Unlike [greedy and lazy quantifiers](#greedy-and-lazy-quantifiers), priority removes the lower-ranked alternative during generation.
+
+## Diagnostic suppression
+
+Use `%deny` to make selected conflicts fail generation. Use `%allow` to suppress a diagnostic or make an exception. These directives leave parser actions and exploration order unchanged.
+
+| Directive | Effect |
+| --- | --- |
+| `%deny conflicts;` | Reject all visible unresolved conflicts, including greedy and lazy choices and those that more input could settle. |
+| `%deny ambiguity;` | Reject confirmed ambiguities. The [search has limits](example/diagnostics/README.md#reading-conflict-diagnostics), so a successful check cannot guarantee an unambiguous grammar. |
+| `%allow name;` | Suppress every occurrence of a diagnostic. |
+| `%allow name(target);` | Suppress the diagnostic wherever the target matches. |
+
+RustyLR applies `%allow` before `%deny` regardless of declaration order. If both deny policies appear, `%deny conflicts;` takes precedence. Hiding reports with `--no-conflict` still enforces these policies.
+
+```rust
+%%
 %tokentype char;
 %start E;
 %deny conflicts;
@@ -703,57 +436,69 @@ Use `%deny` to turn selected [conflict diagnostics](GLR.md#conflict-severity-and
 E: E '+' E | 'n';
 ```
 
-Here the exception allows the conflict on `'+'`. A conflict on another terminal still fails generation. With `%deny ambiguity;` alone, a pair that requires two tokens of lookahead remains a hint. If both policies appear, `%deny conflicts;` takes precedence. Neither policy changes precedence resolution or runtime behavior.
+This exception covers **every** shift/reduce conflict on `'+'`. Check [the report](example/diagnostics/README.md#conflict-severity-and-suppression) before applying a suggestion from the CLI or editor.
 
-Greedy and lazy quantifiers set the exploration order. Both alternatives remain available, so `%deny conflicts;` still rejects the conflict. For example, `S: 'a'* 'a'*;` and `S: 'a'*? 'a'*;` both admit two parses of `a`. Both fail under `%deny ambiguity;` as well.
+### Suppressing a diagnostic
 
-`%allow` applies before `%deny` regardless of declaration order.
+Targets can be names, literals, ranges or sets. Use a bare `$` for EOF and `'$'` for a literal dollar sign. A complement such as `[^num]` targets `<Others>` when `num` is the only declared token.
 
-#### Suppressing a diagnostic
-
+```rust
+%allow nonterm_unreachable(UnusedRule);
+%allow unused_terminals(['a'-'z' '+']);
+%allow terminals_merged(b'0'-b'9');
+%allow reduce_reduce_conflict($);
 ```
-%allow <diagnostic_name>;
-%allow <diagnostic_name>(<target>);
+
+### Valid diagnostic names
+
+Unknown names are generation errors.
+
+| Name | Meaning |
+| --- | --- |
+| `nonterm_unreachable` | No start symbol can reach this nonterminal. |
+| `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
+| `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
+| `unused_terminals` | A declared terminal goes unused. |
+| `terminals_merged` | The generator combined terminals into a class. |
+| `redundant_rule_removed` | Terminal merging made a production redundant. |
+| `unit_production_eliminated` | The generator replaced a production that forwards a single nonterminal. |
+| `optional_expanded` | The generator expanded an optional pattern to avoid a reduction cycle. |
+| `shift_reduce_conflict_resolved` | Precedence settled a shift/reduce conflict. |
+| `reduce_reduce_conflict_resolved` | Priority settled a reduce/reduce conflict. |
+| `shift_reduce_conflict` | A shift and a reduction remain available on the same token. |
+| `reduce_reduce_conflict` | Multiple reductions remain available on the same token. |
+
+## Parser generation and storage
+
+### LALR parser generation
+
+Use `%lalr;` to merge states with the same core when generating the parser. This can [introduce conflicts](example/diagnostics/README.md#conflicts-introduced-by-lalr-state-merging) that the default construction avoids. It changes the generated table and leaves the depth-first search algorithm in place.
+
+### No optimization
+
+Use `%nooptim;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
+
+The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
+
+### Memory use for repetitions
+
+RustyLR can keep the parser stack space for a list constant as the list grows. This works for discarded terminals such as `'a'!+` and for some nonterminals. For example, given `Item: '(' 'a' ')';`, the parser can add each completed item to the list immediately in `Item+`, `Item*` or `$sep(Item, ',', +)`.
+
+To switch to left recursion, RustyLR needs action-free list rules with at most one terminal as a separator. An item can run an action, but it must consume input and leave no stored value. Even `Item!+` may need to keep a typed value on the stack if another production uses it.
+
+The generator checks for competing actions, precedence decisions and recovery points before and after changing the recursion. It preserves the original grouping for custom location merges. Default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds allow regrouping.
+
+When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
+
+[`%nooptim;`](#no-optimization) disables both optimizations. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+
+### Memory optimization with `box`
+
+The largest variant of the parser's semantic value enum affects the size of every slot. Use `box` to store a large token or nonterminal value on the heap.
+
+```rust
+%tokentype box Token;
+Expr(box AstNode) : Atom;
 ```
 
-Suppresses specific compile-time warnings or informational diagnostics. If an unknown diagnostic name is provided, RustyLR will trigger a compile-time error to catch typos.
-
-- **Global Suppression**: Using `%allow <diagnostic_name>;` suppresses all occurrences of that diagnostic globally.
-- **Targeted Suppression**: Using `%allow <diagnostic_name>(<target>);` suppresses the diagnostic only for a specific target. The target can be a non-terminal identifier (e.g. `MyRule`), a terminal literal (e.g. `'+'` or `b'c'`), a character/byte range literal (e.g. `'a'-'z'` or `b'a'-b'z'`), or a terminal set (e.g. `[ 'a'-'z' '+' ]`).
-
-For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict([^num]);` targets all other token values.
-
-For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict($);` suppresses reduce/reduce conflicts at EOF. Use `'$'` to target a literal dollar character instead.
-
-The default build summary suggests a directive for the highest-priority group. For example, `%allow shift_reduce_conflict('+');` hides every GLR shift/reduce conflict on `'+'`. Check the DFS order with `rustylr --analyze src/grammar.rustylr` before applying the suggestion or the equivalent editor quick fix. Greedy and lazy quantifiers affect exploration order and leave diagnostics enabled.
-
-Macros, build scripts, the CLI and the language server apply suppression before grouping conflicts. The remaining terminals determine each group's [diagnostic level](GLR.md#conflict-severity-and-suppression) and examples. Suppression leaves parser actions and DFS order unchanged.
-
-#### Valid Diagnostic Names
-
-- **Warnings:**
-  - `nonterm_unreachable`: A non-terminal is defined but cannot be reached from the start symbol.
-  - `unused_nonterm_data`: A non-terminal has a data type defined, but that data is never utilized in any reduce actions.
-  - `nonterm_unproductive`: A non-terminal is defined but cannot derive any sequence of terminal symbols.
-  - `unused_terminals`: Terminals that are defined but never used in any grammar rule.
-- **Infos:**
-  - `terminals_merged`: Info about terminals being merged into a terminal class.
-  - `redundant_rule_removed`: Info about a production rule being optimized out due to terminal class rules merging.
-  - `unit_production_eliminated`: Info about a single non-terminal rule being replaced directly by its child rule.
-  - `optional_expanded`: Info about an auto-generated optional pattern being expanded to avoid a zero-consuming GLR reduce cycle.
-  - `reduce_reduce_conflict_resolved`: Info about a reduce/reduce conflict resolved via precedence.
-  - `shift_reduce_conflict_resolved`: Info about a shift/reduce conflict resolved via precedence.
-- **GLR conflicts** (warning, note or hint depending on the evidence in each group)
-  - `shift_reduce_conflict`: A shift and a reduction compete on the same lookahead terminal.
-  - `reduce_reduce_conflict`: Two or more reductions compete on the same lookahead terminal.
-
-#### Example
-
-```
-%allow nonterm_unreachable(UnusedRule);      // Suppress unused warning specifically for UnusedRule
-%allow unused_terminals('+');                // Suppress unused warning specifically for terminal '+'
-%allow unused_terminals([ 'a'-'z' '+' ]);    // Suppress unused warning specifically for set [ 'a'-'z' '+' ]
-%allow terminals_merged('a'-'z');            // Suppress merged info specifically for character range 'a'-'z'
-%allow shift_reduce_conflict_resolved('+');   // Suppress resolution info specifically for terminal '+'
-%allow nonterm_unproductive;                 // Suppress all unproductive warnings globally
-```
+RustyLR handles boxing and unboxing. Pass `Token` to `feed` and use `AstNode` directly in actions. The trade-off is an allocation for each boxed value.

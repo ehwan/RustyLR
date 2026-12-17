@@ -113,6 +113,14 @@ impl RenderedDiagnostic {
     /// Format into a concise, readable multi-line message suitable for LSP diagnostics and `compile_error!`.
     pub fn format_plain(&self, include_backtrace: bool) -> String {
         let mut out = self.title.clone();
+        // The CLI displays the reduction order at the source spans. Editors
+        // and compile_error! only receive this plain-text report.
+        if self.code == Some("reduce_reduce_conflict") && !self.notes.is_empty() {
+            for label in &self.labels {
+                out.push('\n');
+                out.push_str(&label.message);
+            }
+        }
         if !self.notes.is_empty() {
             out.push('\n');
             for note in &self.notes {
@@ -159,9 +167,10 @@ impl RenderedDiagnostic {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CounterexampleDisplayMode {
-    /// GLR conflict: compare the order of two actions within the full DFS search.
-    GlrConflict,
+enum CounterexampleDisplayMode<'a> {
+    ShiftReduce,
+    /// Production IDs in the same order as the numbered source labels.
+    ReduceReduce(&'a [usize]),
     /// Resolved conflict (`%left`/`%right`/`%prec`/`%dprec`): show `parsed as` vs `instead of`.
     ResolvedConflict,
 }
@@ -401,11 +410,93 @@ impl Grammar {
         }
     }
 
+    fn shift_reduce_labels(
+        &self,
+        term: &str,
+        shift_first: bool,
+        shift_rules: &[usize],
+        reduce_rules: &[(usize, Vec<String>)],
+    ) -> Vec<DiagnosticLabel> {
+        // A recursive production or several rules generated from one pattern
+        // can supply both actions. Label each source span only once.
+        let mut shifts = Vec::new();
+        for &rule in shift_rules {
+            let Some((nt, local)) = self.get_rule_by_id(rule) else {
+                continue;
+            };
+            let location = nt
+                .root_location()
+                .unwrap_or_else(|| nt.rules[local].location());
+            if !shifts.contains(&location) {
+                shifts.push(location);
+            }
+        }
+
+        let mut labels = Vec::new();
+        for &(rule, _) in reduce_rules {
+            let Some((nt, local)) = self.get_rule_by_id(rule) else {
+                continue;
+            };
+            let (location, target) = match nt.root_location() {
+                Some(span) => (span, "this pattern".to_string()),
+                None => (nt.rules[local].location(), format!("`{}`", nt.pretty_name)),
+            };
+            let shared = shifts.contains(&location);
+            let message = if !shared {
+                format!("Finish {target} here")
+            } else if shift_first {
+                format!("Read {term} or finish {target} here")
+            } else {
+                format!("Finish {target} here or read the next {term}")
+            };
+            let label = DiagnosticLabel {
+                location,
+                is_primary: shared || !shift_first,
+                message,
+            };
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+        for location in shifts {
+            if !labels.iter().any(|label| label.location == location) {
+                labels.push(DiagnosticLabel {
+                    location,
+                    is_primary: shift_first,
+                    message: format!("Read {term} here"),
+                });
+            }
+        }
+        labels
+    }
+
+    // Use the target name unless several alternatives reduce to that name.
+    // In that case refer to the source label, even in a later pair comparison.
+    fn reduction_reference(&self, action: &ConflictAction, rules: &[usize]) -> String {
+        let ConflictAction::Reduce { production_idx } = action else {
+            unreachable!("a reduce/reduce example only contains reductions");
+        };
+        let name = |rule: usize| &self.nonterminals[self.builder.rules[rule].rule.lhs].pretty_name;
+        let target = name(*production_idx);
+        if rules
+            .iter()
+            .any(|&r| r != *production_idx && name(r) == target)
+        {
+            let index = rules
+                .iter()
+                .position(|r| r == production_idx)
+                .expect("example production belongs to the conflict group");
+            format!("Rule #{}", index + 1)
+        } else {
+            format!("`{target}`")
+        }
+    }
+
     fn format_counterexamples(
         &self,
         counterexamples: &[ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>],
         lookahead: Option<TerminalSymbol<TerminalClass>>,
-        mode: CounterexampleDisplayMode,
+        mode: CounterexampleDisplayMode<'_>,
     ) -> Vec<String> {
         let mut lines = Vec::new();
         let multiple = counterexamples.len() > 1;
@@ -438,20 +529,45 @@ impl Grammar {
                     let example_str = self.format_symbol_sequence(example);
                     let (tree1, tree2) =
                         format_derivation_pair(branch1_tree, branch2_tree, fmt_term, fmt_nonterm);
-                    let a1 = self.format_action_summary(branch1_action, lookahead);
-                    let a2 = self.format_action_summary(branch2_action, lookahead);
-
                     lines.push(format!("example{prefix_tag}: `{example_str}`"));
-                    match mode {
-                        CounterexampleDisplayMode::GlrConflict => {
-                            lines.push("  Multiple parses found for the same input. Current exploration order:".into());
-                            lines.push(format!("  1. ({a1}): `{tree1}`"));
-                            lines.push(format!("  2. ({a2}): `{tree2}`"));
+                    if let CounterexampleDisplayMode::ReduceReduce(rules) = mode {
+                        let first = self.reduction_reference(branch1_action, rules);
+                        let second = self.reduction_reference(branch2_action, rules);
+                        lines.push(format!("  {first}: `{tree1}`"));
+                        lines.push(format!("  {second}: `{tree2}`"));
+                        continue;
+                    }
+                    // When both branches cite the very same production, the
+                    // action and grouping are the only differences to compare.
+                    use ConflictAction::{Reduce, Shift};
+                    let same_rule = match (branch1_action, branch2_action) {
+                        (Reduce { production_idx }, Shift { shift_rules })
+                        | (Shift { shift_rules }, Reduce { production_idx }) => {
+                            !shift_rules.is_empty()
+                                && shift_rules.iter().all(|r| r == production_idx)
                         }
-                        CounterexampleDisplayMode::ResolvedConflict => {
-                            lines.push(format!("  parsed as ({a1}):  `{tree1}`"));
-                            lines.push(format!("  instead of ({a2}): `{tree2}`"));
+                        _ => false,
+                    };
+                    let action = |branch: &ConflictAction| {
+                        if same_rule && mode == CounterexampleDisplayMode::ShiftReduce {
+                            match branch {
+                                Reduce { .. } => "Reduce".to_string(),
+                                Shift { .. } => "Shift".to_string(),
+                            }
+                        } else {
+                            format!("({})", self.format_action_summary(branch, lookahead))
                         }
+                    };
+                    let a1 = action(branch1_action);
+                    let a2 = action(branch2_action);
+
+                    if mode == CounterexampleDisplayMode::ResolvedConflict {
+                        lines.push(format!("  parsed as {a1}:  `{tree1}`"));
+                        lines.push(format!("  instead of {a2}: `{tree2}`"));
+                    } else {
+                        lines.push("  Parse order:".into());
+                        lines.push(format!("  1. {a1}: `{tree1}`"));
+                        lines.push(format!("  2. {a2}: `{tree2}`"));
                     }
                 }
                 ConflictCounterexample::LookaheadConflict {
@@ -467,13 +583,36 @@ impl Grammar {
                     unknown,
                 } => {
                     let la_prose = self.format_terminal_prose(*la);
-                    let a1 = self.format_action_summary(branch1_action, Some(*la));
-                    let a2 = self.format_action_summary(branch2_action, Some(*la));
-
-                    let actions = if mode == CounterexampleDisplayMode::GlrConflict {
-                        format!("Current exploration order: {a1} before {a2}.")
-                    } else {
-                        format!("Competing actions: {a1} vs {a2}.")
+                    let action = |branch| match mode {
+                        CounterexampleDisplayMode::ReduceReduce(rules) => {
+                            self.reduction_reference(branch, rules)
+                        }
+                        _ => self.format_action_summary(branch, Some(*la)),
+                    };
+                    let a1 = action(branch1_action);
+                    let a2 = action(branch2_action);
+                    let show_next = witness.is_none()
+                        && branch1_next != branch2_next
+                        && !branch1_next.is_empty()
+                        && !branch2_next.is_empty();
+                    // When no next-token comparison names the branches, identify
+                    // the pair in the heading of a larger reduction group.
+                    let prefix_tag = match mode {
+                        CounterexampleDisplayMode::ReduceReduce(rules)
+                            if rules.len() > 2 && !show_next =>
+                        {
+                            format!("{prefix_tag} for {a1} and {a2}")
+                        }
+                        _ => prefix_tag,
+                    };
+                    let actions = match mode {
+                        CounterexampleDisplayMode::ShiftReduce => {
+                            Some(format!("Parse order: {a1} before {a2}."))
+                        }
+                        CounterexampleDisplayMode::ResolvedConflict => {
+                            Some(format!("Competing actions: {a1} vs {a2}."))
+                        }
+                        CounterexampleDisplayMode::ReduceReduce(_) => None,
                     };
                     if let Some(proof) = witness {
                         let word = |ts: &[TerminalSymbol<TerminalClass>]| {
@@ -532,7 +671,9 @@ impl Grammar {
                                 pattern(1)
                             ));
                         }
-                        lines.push(format!("  {actions}"));
+                        if let Some(actions) = actions {
+                            lines.push(format!("  {actions}"));
+                        }
                         continue;
                     }
                     if let Some(bound) = bound {
@@ -571,38 +712,42 @@ impl Grammar {
                             "  {example} Both branches can then shift {tokens}."
                         ));
                     }
-                    if branch1_next != branch2_next
-                        && !branch1_next.is_empty()
-                        && !branch2_next.is_empty()
-                    {
+                    if show_next {
                         if continuation.is_empty() {
                             lines.push(format!("  {example}"));
                         }
                         let n1 = self.format_terminal_list(branch1_next, 5);
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
-                            CounterexampleDisplayMode::GlrConflict => {
-                                lines.push("  Current exploration order:".into());
+                            CounterexampleDisplayMode::ShiftReduce => {
+                                lines.push("  Parse order:".into());
                                 lines.push(format!("  1. ({a1}): expects {n1}"));
                                 lines.push(format!("  2. ({a2}): expects {n2}"));
                             }
-                            _ => {
+                            CounterexampleDisplayMode::ReduceReduce(_) => {
+                                lines.push(format!("  {a1} expects {n1} and {a2} expects {n2}."));
+                            }
+                            CounterexampleDisplayMode::ResolvedConflict => {
                                 lines.push(format!("  branch 1 ({a1}): expects {n1}"));
                                 lines.push(format!("  branch 2 ({a2}): expects {n2}"));
                             }
                         }
                     } else if continuation.is_empty() {
-                        lines.push(format!("  {example} {actions}"));
-                    } else {
+                        let suffix = actions.map(|text| format!(" {text}")).unwrap_or_default();
+                        lines.push(format!("  {example}{suffix}"));
+                    } else if let Some(actions) = actions {
                         lines.push(format!("  {actions}"));
                     }
                 }
             }
         }
 
-        if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
+        if mode != CounterexampleDisplayMode::ResolvedConflict && saw_any_ambiguous {
+            if multiple {
+                lines.push("Each example compares two actions. Another branch may succeed before either one.".into());
+            }
             lines.push(
-                "`accept()` returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `accept_all()` to inspect all results.".into(),
+                "`accept()` returns the first successful parse. `accept_all()` iterates over all successful parses.".into(),
             );
         }
 
@@ -611,18 +756,6 @@ impl Grammar {
                 "An unknown result alone does not imply ambiguity or rule out a finite bound."
                     .into(),
             );
-        }
-        lines
-    }
-
-    fn format_reduce_reduce_rules_summary(&self, reduce_rules: &[usize]) -> Vec<String> {
-        let mut lines = Vec::new();
-        lines.push("Conflicting rules:".to_string());
-        for &reduce_rule in reduce_rules {
-            lines.push(format!(
-                "  >>> {}",
-                self.format_production_summary(reduce_rule)
-            ));
         }
         lines
     }
@@ -833,7 +966,7 @@ impl Grammar {
         } else {
             ""
         };
-        format!("{conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
+        format!("{conflict} | {result}{partial} | {order}").replace(['\r', '\n'], " ")
     }
 
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
@@ -1264,60 +1397,18 @@ impl Grammar {
                         .iter()
                         .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
 
-                let order_str = match shift_reduce_order {
-                    ShiftReduceOrder::ReduceFirst => "Reduce -> Shift",
-                    ShiftReduceOrder::ShiftFirst => "Shift -> Reduce",
-                };
-                let title = if has_ambiguous {
-                    let winner = match shift_reduce_order {
-                        ShiftReduceOrder::ReduceFirst => "Reduce",
-                        ShiftReduceOrder::ShiftFirst => "Shift",
-                    };
-                    format!(
-                        "Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
-                    )
-                } else {
-                    format!("Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
-                };
-
-                let mut labels = Vec::new();
-                let (shift_primary, reduce_primary) = match shift_reduce_order {
-                    ShiftReduceOrder::ReduceFirst => (false, true),
-                    ShiftReduceOrder::ShiftFirst => (true, false),
-                };
-                let shift_tag = if shift_primary {
-                    "DFS first (Shift)"
-                } else {
-                    "DFS after reductions (Shift)"
-                };
-                let reduce_tag = if reduce_primary {
-                    "DFS before shift (Reduce)"
-                } else {
-                    "DFS after shift (Reduce)"
-                };
-                for &shift_rule in shift_rules {
-                    self.push_rule_labels(
-                        &mut labels,
-                        shift_rule,
-                        shift_primary,
-                        &format!("{shift_tag}: "),
-                        shift_tag,
-                    );
-                }
-                for &(reduce_rule, _) in reduce_rules {
-                    self.push_rule_labels(
-                        &mut labels,
-                        reduce_rule,
-                        reduce_primary,
-                        &format!("{reduce_tag}: "),
-                        reduce_tag,
-                    );
-                }
+                let shift_primary = matches!(shift_reduce_order, ShiftReduceOrder::ShiftFirst);
+                let labels =
+                    self.shift_reduce_labels(&term_prose, shift_primary, shift_rules, reduce_rules);
 
                 if brief {
                     let title = Self::conflict_summary(
                         &format!("Shift/Reduce on {term_prose}"),
-                        order_str,
+                        if shift_primary {
+                            "Shift first"
+                        } else {
+                            "Reduce first"
+                        },
                         counterexamples,
                         reduce_rules.len() > 1,
                         *coverage,
@@ -1325,15 +1416,25 @@ impl Grammar {
                     return summary(title, labels);
                 }
 
+                let ambiguity = if has_ambiguous {
+                    ": grammar is ambiguous"
+                } else {
+                    ""
+                };
+                let title = format!("Shift/Reduce conflict on {term_prose}{ambiguity}");
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     Some(*term),
-                    CounterexampleDisplayMode::GlrConflict,
+                    CounterexampleDisplayMode::ShiftReduce,
                 );
                 if notes.is_empty() {
-                    let r_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-                    notes.push(format!("DFS exploration order: {order_str}"));
-                    for &r in &r_ids {
+                    // No example is available to show the order of the alternatives.
+                    notes.push(if shift_primary {
+                        format!("Parse order: shift {term_prose} before reducing.")
+                    } else {
+                        format!("Parse order: reduce before shifting {term_prose}.")
+                    });
+                    for &(r, _) in reduce_rules {
                         notes.push(format!("  reduce: `{}`", self.format_production_summary(r)));
                     }
                 }
@@ -1388,29 +1489,23 @@ impl Grammar {
                         .iter()
                         .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
 
-                let title = if has_ambiguous {
-                    format!(
-                        "Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
-                    )
-                } else if only_lookahead {
-                    format!("Reduce/Reduce conflict on {terms_str}")
+                let ambiguity = if has_ambiguous {
+                    ": grammar is ambiguous"
                 } else {
-                    format!("Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)")
+                    ""
                 };
+                let title = format!("Reduce/Reduce conflict on {terms_str}{ambiguity}");
 
                 let mut labels = Vec::new();
                 for (idx, &(reduce_rule, _)) in reduce_rules.iter().enumerate() {
-                    let tag = if idx == 0 {
-                        "DFS 1st (Reduce)".to_string()
-                    } else {
-                        format!("DFS #{} (Reduce)", idx + 1)
-                    };
+                    let prefix = format!("{}. Reduce to ", idx + 1);
+                    let lhs = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
                     self.push_rule_labels(
                         &mut labels,
                         reduce_rule,
                         idx == 0,
-                        &format!("{tag}: "),
-                        &tag,
+                        &prefix,
+                        &format!("{prefix}`{lhs}`"),
                     );
                 }
 
@@ -1436,15 +1531,12 @@ impl Grammar {
                     return summary(title, labels);
                 }
 
+                let rules: Vec<_> = reduce_rules.iter().map(|(r, _)| *r).collect();
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     terms.first().copied(),
-                    CounterexampleDisplayMode::GlrConflict,
+                    CounterexampleDisplayMode::ReduceReduce(&rules),
                 );
-                if notes.is_empty() {
-                    let r_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-                    notes.extend(self.format_reduce_reduce_rules_summary(&r_ids));
-                }
 
                 Self::describe_coverage(*coverage, &mut notes);
                 let helps = if coverage.merge_only() {

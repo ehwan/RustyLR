@@ -209,27 +209,27 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
     }
 }
 
-/// Backtracking depth-first GLR parsing context.
+/// Parsing context with lazy depth-first backtracking.
 ///
 /// This context advances only one active parse branch at a time and records choice points as checkpoints
 /// whenever a lookahead encounters multiple valid CFG actions. If the active branch fails on a
 /// later token (or is explicitly discarded via [`Context::discard_branch`]), the context backtracks
 /// to the most recent checkpoint and replays buffered inputs from that point.
 ///
-/// # Performance Characteristics
+/// # Checkpoints and replay
 ///
-/// On deterministic spans with no live checkpoints, stack segments, `UserData`, and fed tokens are
-/// mutated or moved in place with **zero token buffering and zero cloning**, approaching
-/// deterministic parser performance. The trade-off is that if the active branch fails after a long
-/// ambiguous span, buffered tokens must be replayed from the checkpoint.
+/// With no live checkpoints, the parser moves tokens, stack segments and user data
+/// in place without cloning them or buffering input for replay. A late failure
+/// can require replaying every token since a checkpoint.
 ///
-/// Generated contexts reserve one list fold per forced reduction only when
-/// the grammar contains eligible nonterminal lists. The default of one slot
-/// keeps previously generated five-argument aliases working. Prefer the
-/// generated start context alias. Helpers naming this type directly should
-/// be generic over `LIST_FOLD_SLOTS` to accept both zero and one slot.
+/// # Generated context types
 ///
-/// # Query Semantics
+/// Prefer the generated start context alias, such as `ExprContext`. If a helper
+/// names this type directly, make it generic over `LIST_FOLD_SLOTS`. The generator
+/// uses one slot per forced reduction when it can combine item and list reductions
+/// and zero otherwise. The default of one keeps older five-argument aliases working.
+///
+/// # Query semantics
 ///
 /// `&self` query methods ([`Context::can_feed`], [`Context::can_accept`], [`Context::can_panic`],
 /// and [`Context::expected_token`]) simulate unvisited checkpoints across buffered tokens using
@@ -289,7 +289,7 @@ impl<
     const LIST_FOLD_SLOTS: usize,
 > Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
 {
-    /// Create a new DFS GLR parsing context initialized with `userdata`.
+    /// Create a parsing context initialized with `userdata`.
     pub fn new(userdata: Data::UserData) -> Self {
         const {
             assert!(LIST_FOLD_SLOTS <= 1);
@@ -323,7 +323,7 @@ impl<
         }
     }
 
-    /// Create a new DFS GLR parsing context using `Default::default()` as user data.
+    /// Create a parsing context using `Default::default()` as user data.
     pub fn with_default_userdata() -> Self
     where
         Data::UserData: Default,
@@ -375,7 +375,7 @@ impl<
         self.active
             .as_ref()
             .map(|branch| &branch.userdata)
-            .expect("userdata() requires an active DFS GLR branch")
+            .expect("userdata() requires an active parse branch")
     }
 
     /// Borrow the user data for the current active branch as an iterator.
@@ -391,7 +391,7 @@ impl<
         self.active
             .as_mut()
             .map(|branch| &mut branch.userdata)
-            .expect("userdata_mut() requires an active DFS GLR branch")
+            .expect("userdata_mut() requires an active parse branch")
     }
 
     /// Mutably borrow the user data for the current active branch as an iterator.
@@ -405,7 +405,7 @@ impl<
         self.active
             .as_ref()
             .map(|branch| self.pool.state(branch.node))
-            .expect("state() requires an active DFS GLR branch")
+            .expect("state() requires an active parse branch")
     }
 
     /// Get the current parser state of the active branch as an iterator.
@@ -432,7 +432,7 @@ impl<
         let branch = self
             .active
             .as_ref()
-            .expect("to_tree_list() requires an active DFS GLR branch");
+            .expect("to_tree_list() requires an active parse branch");
         let mut trees: Vec<_> = self.pool.tree_iter(branch.node).cloned().collect();
         trees.reverse();
         crate::tree::TreeList { trees }
@@ -2550,7 +2550,7 @@ impl<
                     node = parent;
                 } else {
                     panic!(
-                        "Accepted DFS GLR path for virtual start branch {} has no start value",
+                        "Accepted parse for virtual start branch {} has no start value",
                         Start::BRANCH_INDEX
                     );
                 }
@@ -2559,7 +2559,7 @@ impl<
 
         Start::extract(start_data).unwrap_or_else(|| {
             panic!(
-                "Accepted DFS GLR path produced a value that does not match virtual start branch {}",
+                "Accepted parse produced a value that does not match virtual start branch {}",
                 Start::BRANCH_INDEX
             )
         })

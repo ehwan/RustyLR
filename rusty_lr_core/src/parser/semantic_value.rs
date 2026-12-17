@@ -25,7 +25,7 @@ pub trait SemanticValue: Sized {
 
     /// Performs a reduce action with the given production rule index.
     ///
-    /// In GLR parsing, returning `Err` rejects only this reduction path.
+    /// Returning `Err` rejects only this reduction path.
     /// Other reductions and any competing shift remain available.
     fn reduce_action(
         // the child values for the reduction

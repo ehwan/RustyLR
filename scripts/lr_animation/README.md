@@ -53,7 +53,7 @@ Copy one of the JSON files in `examples/` and edit:
 - `theme`: `"academic-light"` (default) or `"modern-dark"` (can also be overridden via `--theme`).
 - `timing`: Step durations in seconds.
 
-## Embedding in `README.md` / `GLR.md`
+## Embedding an animation in Markdown
 
 ```markdown
 ![LR(1) Shift–Reduce Parsing](images/lr_shift_reduce.svg)

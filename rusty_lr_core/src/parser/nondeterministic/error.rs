@@ -1,24 +1,24 @@
 use std::fmt::Debug;
 use std::fmt::Display;
 
-/// Error type for feed()
+/// Failure to feed a token or finish a parse.
 #[derive(Clone, Debug)]
 pub struct ParseError<Term, Location, ReduceActionError, UserData> {
     /// The terminal symbol that caused the error.
     pub term: crate::TerminalSymbol<Term>,
     /// Location of the terminal symbol.
     pub location: Location,
-    /// Errors grouped by the GLR branch that produced them.
+    /// Failures from the branches that reached this token.
     pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>>,
     /// Whether this error was produced by using a context after it had already been consumed.
     pub context_consumed: bool,
 }
 
-/// Errors observed while processing one GLR branch for a single lookahead.
+/// Errors observed while processing one branch for a single lookahead.
 ///
 /// A branch failure is either a grammatical `NoAction` at one parser state or one reduce-action
 /// error raised at one parser state. Keeping that pair in a single value makes it explicit that
-/// the state and semantic error came from the same nondeterministic branch. Reusing a context after
+/// the state and semantic error came from the same branch. Reusing a context after
 /// every branch has already been consumed is reported by `ParseError::context_consumed`, because no
 /// reusable branch remains to attach branch-local state to.
 #[derive(Clone, Debug)]

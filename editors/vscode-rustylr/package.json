@@ -1,7 +1,7 @@
 {
   "name": "rustylr-lsp",
   "displayName": "RustyLR LSP",
-  "description": "LSP support for RustyLR, a Bison-inspired parser generator and compiler frontend framework for Rust.",
+  "description": "Write RustyLR grammars in VS Code with conflict diagnostics, quick fixes, completion and navigation.",
   "version": "0.1.4",
   "publisher": "ehwan",
   "license": "MIT OR Apache-2.0",

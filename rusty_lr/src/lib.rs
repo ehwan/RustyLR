@@ -1,33 +1,112 @@
-//! # rusty_lr
-//! ***A Bison-like parser generator and compiler frontend for Rust. It generates optimized IELR(1) and LALR(1) parsing tables, using depth-first GLR parsing by default.***
+//! # RustyLR
 //!
-//! RustyLR is a parser generator that converts context-free grammars into optimized IELR(1)/LALR(1) tables with lazy depth-first backtracking. It supports custom reduce actions in Rust with rich, diagnostic-driven error reporting.
-//! Highly inspired by tools like *Bison* and *Yacc*, it uses a familiar syntax while integrating seamlessly with Rust's ecosystem.
-//! It constructs optimized state machines, ensuring efficient and reliable parsing.
+//! RustyLR generates Rust parsers with lazy, depth-first backtracking. Feed each
+//! token once. When more than one interpretation fits, later input or a Rust
+//! action can rule out a branch. You can also keep every successful parse.
 //!
-//! ## Features
-//!  - **Custom Reduce Actions:** Define custom actions in Rust, allowing you to build into custom data structures easily.
-//!  - **Automatic Optimization:** Reduces parser table size and improves performance by grouping terminals with identical behavior across parser states.
-//!  - **Parser tables:** Supports minimal-LR(1) (IELR-style) and LALR(1) tables with lazy depth-first backtracking.
-//!  - **Lazy-Backtracking GLR:** Resolves shift/reduce and reduce/reduce conflicts at runtime using lazy checkpoints and buffered replay, incurring zero token buffering or stack cloning on deterministic spans.
-//!  - **Detailed Diagnostics:** Detect grammar conflicts, verbose conflict resolving stages, and optimization stages.
-//!  - **Location Tracking:** Track the location of every token in the parse tree, useful for error reporting and debugging.
+//! ## Generate a parser
 //!
-//! ## Rejecting ambiguous grammars
+//! Use the [`rustylr` command-line tool](https://github.com/ehwan/RustyLR/tree/main/rusty_lr_executable)
+//! to check your grammar and generate a Rust module. Add `rusty_lr` to your
+//! application for the runtime.
 //!
-//! With `%deny ambiguity;`, the macro fails when it finds two parses of the same input.
-//! Here either repetition can consume the first `a`, even though the first repetition is lazy.
-//!
-//! ```compile_fail
-//! rusty_lr::lr1! {
-//!     %deny ambiguity;
-//!     %tokentype char;
-//!     %start S;
-//!     S: 'a'*? 'a'*;
-//! }
+//! ```sh
+//! cargo install rustylr
+//! cargo add rusty_lr
 //! ```
-
-// re-exports
+//!
+//! The [first parser tutorial](https://github.com/ehwan/RustyLR#your-first-parser)
+//! walks through a complete project.
+//!
+//! ## One input, two results
+//!
+//! For `7-3-1`, the two groupings `(7-3)-1` and `7-(3-1)` give `3` and `5`.
+//! Here the ambiguity is intentional, so the grammar allows the conflict on `-`.
+//!
+//! Save this grammar as `src/grammar.rustylr`.
+//!
+//! ```text
+//! %%
+//! %tokentype char;
+//! %start Expr;
+//! %allow shift_reduce_conflict('-');
+//!
+//! Expr(i32)
+//!     : left=Expr '-' right=Expr { left - right }
+//!     | digit=['0'-'9'] { digit.to_digit(10).unwrap() as i32 }
+//!     ;
+//! ```
+//!
+//! Run `rustylr src/grammar.rustylr src/parser.rs`. Declare `mod parser;`
+//! in `src/main.rs` and use the generated context inside `main`.
+//!
+// The doctests use the optional macro to stand in for the generated module.
+#![cfg_attr(feature = "derive", doc = "```rust")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! # mod parser {
+//! # rusty_lr::lr1! {
+//! # %tokentype char;
+//! # %start Expr;
+//! # %allow shift_reduce_conflict('-');
+//!
+//! # Expr(i32)
+//! #     : left=Expr '-' right=Expr { left - right }
+//! #     | digit=['0'-'9'] { digit.to_digit(10).unwrap() as i32 }
+//! #     ;
+//! # }
+//! # }
+//! let mut context = parser::ExprContext::with_default_userdata();
+//! for ch in "7-3-1".chars() {
+//!     context.feed(ch).unwrap();
+//! }
+//! let mut values: Vec<_> = context.accept_all().unwrap().map(|(n, _)| n).collect();
+//! values.sort_unstable();
+//! assert_eq!(values, [3, 5]);
+//! ```
+//!
+//! Each `%start` generates a context, here `ExprContext`. Use
+//! [`accept()`](parser::nondeterministic::Context::accept) for the first successful
+//! `(value, userdata)` pair. [`accept_all()`](parser::nondeterministic::Context::accept_all)
+//! finds that same pair immediately and returns an iterator that searches for
+//! more results on demand. Dropping it skips any unexplored branches.
+//!
+//! To choose left associativity, replace `%allow shift_reduce_conflict('-');`
+//! with `%left '-';`. The parser then returns only `3`.
+//!
+//! ## Working with a partially parsed input
+//!
+//! The generated context exposes the methods of [`Context`](parser::nondeterministic::Context).
+//! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider
+//! saved alternatives without running Rust actions. An action can still reject
+//! a path that these queries consider possible. With the `tree` feature, call
+//! `context.to_tree_list()` to inspect the active syntax tree.
+//!
+//! Use `userdata_mut()` to edit the active branch. Put updates that need to run
+//! again during replay in a reduce action. To abandon the current branch, call
+//! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).
+//! It returns the discarded user data. Check `is_empty()` to see if another
+//! branch survived.
+//!
+//! ## Checking a grammar
+//!
+//! Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing code.
+//! Use `%deny conflicts;` to reject all unresolved choices or `%deny ambiguity;`
+//! to reject only confirmed ambiguities. In this grammar either repetition can
+//! consume the first `a`, even though the first repetition is lazy.
+//!
+// A missing macro must not count as the expected ambiguity error.
+#![cfg_attr(feature = "derive", doc = "```compile_fail")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! # rusty_lr::lr1! {
+//! %deny ambiguity;
+//! %tokentype char;
+//! %start S;
+//! S: 'a'*? 'a'*;
+//! # }
+//! ```
+//!
+//! See the [grammar reference](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md)
+//! for patterns, Rust actions, source locations and error recovery.
 
 pub use rusty_lr_core::*;
 #[cfg(feature = "derive")]

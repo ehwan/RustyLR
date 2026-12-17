@@ -178,23 +178,132 @@ fn warnings_infos_and_diagnostic_suppression() {
 }
 
 #[test]
+fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
+    let labels = |input| {
+        let grammar = build_full(input);
+        let conflict = grammar
+            .infos
+            .iter()
+            .find(|info| info.is_glr_conflict())
+            .unwrap();
+        grammar.render_info(conflict).labels
+    };
+
+    let expr = labels(quote! {
+        %tokentype char; %start Expr;
+        Expr: Expr '+' Expr | 'n';
+    });
+    assert_eq!(expr.len(), 1);
+    assert!(expr[0].is_primary);
+    assert_eq!(expr[0].message, "Finish `Expr` here or read the next '+'");
+
+    // Distinct generated rules point back to the same repetition.
+    let pattern = labels(quote! {
+        %tokentype char; %start Name;
+        Name: .+ '.' .+;
+    });
+    assert_eq!(pattern.len(), 1);
+    assert!(pattern[0].is_primary);
+    assert_eq!(pattern[0].message, "Read '.' or finish this pattern here");
+
+    let separate = labels(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: 'p' 'b' 'x' | A 'b' 'y';
+        A: 'p';
+    });
+    assert_eq!(separate.len(), 2);
+    assert_ne!(separate[0].location, separate[1].location);
+    assert!(
+        separate
+            .iter()
+            .any(|l| l.is_primary && l.message == "Finish `A` here")
+    );
+    assert!(
+        separate
+            .iter()
+            .any(|l| !l.is_primary && l.message == "Read 'b' here")
+    );
+}
+
+#[test]
+fn shift_reduce_order_stays_in_the_body_even_without_an_example() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: 'g' 'a'+ 'a'+ | 'l' 'b'+? 'b'+;
+    });
+    let mut orders = Vec::new();
+    for mut info in grammar.infos.iter().cloned() {
+        if let Info::ShiftReduceConflictGLR {
+            counterexamples, ..
+        } = &mut info
+        {
+            counterexamples.clear();
+            let report = grammar.render_info(&info);
+            assert!(!report.title.contains("first"));
+            orders.push(report.notes[0].clone());
+        }
+    }
+    orders.sort();
+    assert_eq!(
+        orders,
+        [
+            "Parse order: reduce before shifting 'b'.",
+            "Parse order: shift 'a' before reducing.",
+        ]
+    );
+}
+
+#[test]
+fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S(i32): 'p' {1} | 'p' {2} | 'p' {3};
+    });
+    let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
+    let report = grammar.render_info(conflict);
+    let notes = report.notes.join("\n");
+    let last = notes.split_once("example (case 3)").unwrap().1;
+    assert!(last.contains("Rule #2:") && last.contains("Rule #3:"));
+    assert!(!last.contains("Rule #1:"));
+    assert!(!notes.contains("Parse order:") && !notes.contains("Reduce to"));
+}
+
+#[test]
+fn unbounded_lookahead_identifies_the_pair_in_a_larger_group() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: A 'x' | B 'y' | C 'z';
+        A: 'a' A 'b' | 'p';
+        B: 'a' B 'b' | 'p';
+        C: 'a' C 'b' | 'p';
+    });
+    let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
+    let notes = grammar.render_info(conflict).notes.join("\n");
+    assert!(
+        notes.contains("for `B` and `C`: no fixed lookahead"),
+        "{notes}"
+    );
+    assert!(!notes.contains("Parse order:"));
+}
+
+#[test]
 fn build_summaries_keep_source_labels_and_local_results() {
     let cases: &[(&str, &[(&str, &str)])] = &[
         (
             include_str!("../../../../example/diagnostics/multiple.rustylr"),
             &[
-                ("ambiguous | DFS Reduce -> Shift", "2. ("),
-                ("k <= 3 | DFS A before B", "expects 'x'"),
-                ("no fixed lookahead | DFS C before D", "('a')^n"),
+                ("ambiguous | Reduce first", "2. Shift:"),
+                ("k <= 3 | A before B", "expects 'x'"),
+                ("no fixed lookahead | C before D", "('a')^n"),
                 (
-                    "unknown (64-token limit) | DFS F before G",
+                    "unknown (64-token limit) | F before G",
                     "prefix search reached its 64-token limit",
                 ),
             ],
         ),
         (
             include_str!("../../../../example/diagnostics/sampled.rustylr"),
-            &[("ambiguous", "2. (")],
+            &[("ambiguous", "`C`: `C('p')")],
         ),
         (
             include_str!("../../../../example/diagnostics/lalr.rustylr"),
@@ -207,14 +316,8 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/order.rustylr"),
             &[
-                (
-                    "on 'a' | ambiguous | DFS Shift -> Reduce",
-                    "DFS tries Shift first",
-                ),
-                (
-                    "on 'b' | ambiguous | DFS Reduce -> Shift",
-                    "DFS tries Reduce first",
-                ),
+                ("on 'a' | ambiguous | Shift first", "1. (shift 'a' in"),
+                ("on 'b' | ambiguous | Reduce first", "1. (reduce `'b'+?"),
             ],
         ),
         (
@@ -250,6 +353,18 @@ fn build_summaries_keep_source_labels_and_local_results() {
             .map(|info| {
                 let brief = g.render_build_info(info);
                 let full = g.render_info(info);
+                assert!(!full.format_plain(true).contains("DFS"));
+                assert!(!brief.title.contains("DFS"));
+                assert!(
+                    full.labels
+                        .iter()
+                        .all(|label| !label.message.contains("DFS"))
+                );
+                if matches!(info, Info::ReduceReduceConflictGLR { .. }) {
+                    let notes = full.notes.join("\n");
+                    assert!(!notes.contains("Parse order:") && !notes.contains("Reduce to"));
+                    assert!(!full.title.contains("earlier rule first"));
+                }
                 assert_eq!(brief.level, full.level);
                 assert_eq!(brief.labels, full.labels);
                 assert_eq!(brief.allow_suggestion, full.allow_suggestion);

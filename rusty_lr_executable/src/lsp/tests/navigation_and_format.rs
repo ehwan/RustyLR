@@ -135,11 +135,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
             .contains("Shift/Reduce conflict on `plus`: grammar is ambiguous")
     );
     assert!(sr.message.contains("example: `E plus E plus E`"));
-    assert!(
-        sr.message.contains("Current exploration order"),
-        "{}",
-        sr.message
-    );
+    assert!(sr.message.contains("Parse order"), "{}", sr.message);
     assert!(!sr.message.contains("backtrace") && !sr.message.contains("item trace"));
 
     // Reduce/Reduce conflict counterexample
@@ -156,8 +152,9 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     );
     assert!(
         rr.message.contains("example: `num`")
-            && rr.message.contains("1. (reduce `A ->")
-            && rr.message.contains("2. (reduce `B ->")
+            && rr.message.contains("1. Reduce to `A`")
+            && rr.message.contains("2. Reduce to `B`")
+            && !rr.message.contains("Parse order:")
     );
 
     // GLR ambiguity warning + %allow quick fix
@@ -171,7 +168,16 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
                 && d.message.contains("Shift/Reduce conflict on '*'")
         })
         .unwrap();
-    assert!(glr_info.message.contains("1. (") && glr_info.message.contains("2. ("));
+    // Repeating one production adds no information, but different rules
+    // still need to be identifiable when a group contains both cases.
+    for detail in [
+        "1. Reduce: `(E '*' E) '*' E`",
+        "2. Shift: `E '*' (E '*' E)`",
+        "1. (reduce `E -> E '+' E`)",
+        "2. (shift '*' in `E -> E '*' E`)",
+    ] {
+        assert!(glr_info.message.contains(detail), "{}", glr_info.message);
+    }
     assert_eq!(
         glr_info.data,
         Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict('*');" }))
@@ -299,7 +305,7 @@ fn grammar_safety_diagnostics() {
 }
 
 #[test]
-fn dfs_order_diagnostics() {
+fn reduction_order_appears_once_in_plain_text() {
     let ds = compile_and_get_diagnostics(
         "%%\n%tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
     );
@@ -307,8 +313,9 @@ fn dfs_order_diagnostics() {
         .iter()
         .find(|d| d.message.contains("Reduce/Reduce conflict"))
         .unwrap();
-    assert!(note.message.contains("1. (reduce `A ->"));
-    assert!(note.message.contains("2. (reduce `B ->"));
+    assert_eq!(note.message.matches("1. Reduce to `A`").count(), 1);
+    assert_eq!(note.message.matches("2. Reduce to `B`").count(), 1);
+    assert!(!note.message.contains("Parse order:"));
     assert!(note.message.contains("k <= 2"), "{}", note.message);
     assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
     assert!(!note.message.contains("unambiguous"));
@@ -351,7 +358,9 @@ fn lookahead_counts_terminals_beyond_example_search_depth() {
     assert!(message.contains("expects 'x'") && message.contains("expects 'y'"));
     let sr = conflict_message("S: 'p' 'b' 'x' | A 'b' 'y'; A: 'p';");
     assert!(
-        sr.contains("k <= 2") && sr.contains("Reduce -> Shift"),
+        sr.contains("k <= 2")
+            && sr.contains("Parse order:\n  1. (reduce `A -> 'p'`)")
+            && !sr.contains("(reduce first)"),
         "{sr}"
     );
     let nullable = conflict_message("S: A X 'b' 'x' | B Y 'b' 'y'; A: 'p'; B: 'p'; X: ; Y: ;");
@@ -365,7 +374,8 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
             "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
         ));
         assert!(message.contains("no fixed lookahead"), "{message}");
-        assert!(message.contains("('t')") && message.contains("Current exploration order: reduce"));
+        assert!(message.contains("('t')") && !message.contains("Parse order:"));
+        assert!(message.contains("1. Reduce to `A`\n2. Reduce to `B`"));
         assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
     let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
@@ -437,7 +447,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
     let diagnostics = compile_and_get_diagnostics(source);
     assert_eq!(diagnostics.len(), 4);
     for (token, detail, severity) in [
-        ('+', "2. (", DiagnosticSeverity::WARNING),
+        ('+', "2. Shift:", DiagnosticSeverity::WARNING),
         ('b', "expects 'x'", DiagnosticSeverity::HINT),
         ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
         ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
@@ -482,8 +492,8 @@ fn later_ambiguity_displaces_a_bounded_example() {
     let d = compile_and_get_diagnostics(source);
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
-    assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
-    assert!(d[0].message.contains("2. ("));
+    let case = d[0].message.split_once("example (case 3)").unwrap().1;
+    assert!(case.contains("`B`: `B('p')") && case.contains("`C`: `C('p')"));
     assert!(!d[0].message.contains("case 4"));
 }
 
@@ -662,8 +672,10 @@ fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
     let d = compile_and_get_diagnostics(src);
     assert_eq!(d.len(), 1);
     let message = &d[0].message;
-    assert!(message.contains("1. (reduce `B ->"));
-    assert!(message.contains("2. (reduce `C ->"));
+    assert!(message.contains("1. Reduce to `A`\n2. Reduce to `B`\n3. Reduce to `C`"));
+    let last_pair = message.split_once("example (case 3)").unwrap().1;
+    assert!(last_pair.contains("`B`: `S(B(") && last_pair.contains("`C`: `S(C("));
+    assert!(!message.contains("Parse order:"));
     assert!(message.contains("Another branch may succeed"));
     assert!(!message.contains("chosen"));
 }
@@ -677,7 +689,7 @@ fn deny_preserves_suppression_and_raises_severity() {
         .find(|d| d.message.contains("grammar is ambiguous"))
         .unwrap();
     assert_eq!(d.severity, Some(DiagnosticSeverity::ERROR));
-    assert!(d.message.contains("Current exploration order"));
+    assert!(d.message.contains("Parse order"));
     assert!(d.data.is_some());
     let allowed = src.replace("%%", "%% %allow shift_reduce_conflict('+');");
     assert!(compile_and_get_diagnostics(&allowed).is_empty());
