@@ -331,3 +331,24 @@ fn deny_explains_ambiguity_policy() {
         assert!(hover_markup(src, src.find(word).unwrap()).contains("confirmed ambiguity"));
     }
 }
+
+#[test]
+fn merge_hover_distinguishes_read_only_and_owned_inputs() {
+    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { let _ = @$; (lhs, rhs_data) };\nE(i32): 'e' {0};";
+    for (word, detail) in [
+        ("lhs", "lhs: i32"),
+        ("rhs_data", "rhs_data: usize"),
+        ("@$", "@$: &"),
+        ("%merge", "Merge actions"),
+    ] {
+        let doc = hover_markup(src, src.find(word).unwrap() + 1);
+        assert!(doc.contains(detail) && !doc.contains("&mut"), "{doc}");
+    }
+}
+
+#[test]
+fn merge_hover_handles_incomplete_rules_elsewhere() {
+    let src = "%%\n%tokentype char;\n%start Missing;\n%merge E { lhs };\nE(box i32): 'e' {0};";
+    let doc = hover_markup(src, src.find("lhs").unwrap() + 1);
+    assert!(doc.contains("lhs: i32"), "{doc}");
+}

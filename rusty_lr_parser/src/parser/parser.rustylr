@@ -68,6 +68,7 @@ use rusty_lr_core::production::Associativity;
 %token left Lexed::Left(_);
 %token right Lexed::Right(_);
 %token token Lexed::Token(_);
+%token merge Lexed::Merge(_);
 %token start Lexed::Start(_);
 %token tokentype Lexed::TokenType(_);
 %token userdata Lexed::UserData(_);
@@ -623,6 +624,17 @@ Directive
         data.error_recovered.push( RecoveredError {
             message: "Expected token name".to_string(),
             link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#token-definition-must-defined".to_string(),
+            location: @error
+        });
+    }
+    | percent merge ident Action semicolon {
+        let $ident = ident else { unreachable!() };
+        data.merges.push((Located::new(ident.to_string(), @ident), Action.map(|group| group.into_token_stream())));
+    }
+    | percent merge error semicolon {
+        data.error_recovered.push(RecoveredError {
+            message: "Expected a nonterminal after %merge".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#merge".to_string(),
             location: @error
         });
     }

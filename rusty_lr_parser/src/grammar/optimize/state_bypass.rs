@@ -19,6 +19,16 @@ impl Grammar {
         nonterm_idx: usize,
         rule: &Rule,
     ) -> Option<bool> {
+        // Neither side may skip an observable boundary or erase its input.
+        let is_target = |id: usize| self.merges.contains_key(self.nonterminals[id].name.value());
+        if is_target(nonterm_idx)
+            || rule
+                .tokens
+                .iter()
+                .any(|token| matches!(token.symbol, Symbol::NonTerminal(id) if is_target(id)))
+        {
+            return None;
+        }
         // Never bypass if any RHS symbol carries chained custom reduce actions from unit elimination.
         if rule
             .tokens

@@ -1,0 +1,359 @@
+mod interleaved {
+    use std::ops::Range;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %userdata Vec<u8>;
+        %start S;
+        %allow reduce_reduce_conflict(';');
+        %allow shift_reduce_conflict(';');
+        %allow reduce_reduce_conflict($);
+        %merge A {
+            let _: &rusty_lr::TerminalSymbol<char> = lookahead;
+            let _: &Range<usize> = @$;
+            assert_eq!(@$, &(10..11));
+            assert!(matches!(lookahead, rusty_lr::TerminalSymbol::Terminal(';')));
+            let mut values=lhs_data;
+            values.extend(rhs_data);
+            (lhs+rhs,values)
+        };
+        S(u32): A ';' { A } | B ';' { 8 } | D ';' { 16 };
+        A(u32): X { 1 } | Y { 2 } | Z { 4 };
+        X: 'x' {data.push(1);};
+        B: 'x' {data.push(8);};
+        Y: 'x' {data.push(2);};
+        D: 'x' {data.push(16);};
+        Z: 'x' {data.push(4);};
+    }
+
+    #[test]
+    fn only_matching_alternatives_run_before_the_parent() {
+        let mut ctx = SContext::new(vec![]);
+        ctx.feed_location('x', 10..11).unwrap();
+        assert!(ctx.can_feed(&';'));
+        assert!(ctx.userdata().is_empty());
+        ctx.feed_location(';', 11..12).unwrap();
+        ctx.debug_check();
+        assert_eq!(ctx.userdata(), &[1, 2, 4]);
+        #[cfg(feature = "tree")]
+        {
+            let trees = ctx.to_tree_list();
+            assert!(trees.to_string().contains("Packed"));
+            assert!(
+                trees
+                    .iter()
+                    .any(|t| matches!(t,rusty_lr::tree::Tree::Packed(xs) if xs.len()==3))
+            );
+        }
+        let all = ctx.clone().accept_all().unwrap().collect::<Vec<_>>();
+        assert_eq!(all, [(7, vec![1, 2, 4]), (8, vec![8]), (16, vec![16])]);
+        assert_eq!(ctx.discard_branch(), Some(vec![1, 2, 4]));
+        ctx.debug_check();
+        assert_eq!(ctx.accept().unwrap(), all[1]);
+    }
+}
+
+mod nested {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %allow reduce_reduce_conflict($);
+        %merge S { lhs+rhs };
+        %merge Inner { lhs*rhs };
+        S(u32): A { 1 } | Inner { Inner } | D { 8 };
+        A: 'x';
+        Inner(u32): B { 2 } | C { 3 };
+        B: 'x';
+        C: 'x';
+        D: 'x';
+    }
+
+    #[test]
+    fn same_span_different_symbols_finish_inside_out() {
+        let mut ctx = SContext::new(());
+        ctx.feed('x').unwrap();
+        assert_eq!(ctx.accept_all().unwrap().collect::<Vec<_>>(), [(15, ())]);
+    }
+}
+
+mod merge_only {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %userdata usize;
+        %merge A { let sum: $userdata = lhs+rhs+lhs_data+rhs_data; (lhs, sum) };
+        %allow reduce_reduce_conflict('x');
+        %allow reduce_reduce_conflict($);
+        S: A!+;
+        A(box usize): L { 1 } | R { 2 };
+        L: 'x';
+        R: 'x';
+    }
+    #[test]
+    fn unused_values_still_participate_in_user_data_folds() {
+        let mut ctx = SContext::new(0);
+        for _ in 0..8 {
+            ctx.feed('x').unwrap();
+            ctx.debug_check();
+        }
+        assert_eq!(
+            ctx.accept_all().unwrap().collect::<Vec<_>>(),
+            [((), 3 * 255)]
+        );
+    }
+}
+
+mod recovery {
+    rusty_lr::lr1! {
+        %nooptim;
+        %tokentype char;
+        %userdata Vec<u8>;
+        %start S;
+        %merge S { let mut d=lhs_data; d.extend(rhs_data); d };
+        %allow reduce_reduce_conflict('b');
+        S: A 'b' error ';' | B 'b' error ';' | B 'b' 'c';
+        A: 'a' {data.push(1);};
+        B: 'a' {data.push(2);};
+    }
+    #[test]
+    fn recovery_is_considered_only_after_all_normal_paths_fail() {
+        for (input, values) in [("abc", vec![2]), ("ab!;", vec![1, 2])] {
+            let mut ctx = SContext::new(vec![]);
+            for c in input.chars() {
+                ctx.feed(c).unwrap();
+                ctx.debug_check();
+            }
+            assert_eq!(
+                ctx.accept_all().unwrap().collect::<Vec<_>>(),
+                [((), values)]
+            );
+        }
+    }
+}
+
+mod rejected {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %error &'static str;
+        %start S;
+        %merge A { lhs+rhs };
+        %allow reduce_reduce_conflict($);
+        S: A { assert_eq!(A,3); Err("parent")? };
+        A(u8): X {1} | Y {2} | Z {Err("child")?};
+        X:'x';
+        Y:'x';
+        Z:'x';
+    }
+    #[test]
+    fn rejected_candidates_report_once_and_the_parent_cannot_retry() {
+        let mut ctx = SContext::new(());
+        ctx.feed('x').unwrap();
+        let err = ctx.accept().unwrap_err();
+        assert!(ctx.is_empty());
+        assert_eq!(
+            err.branch_errors
+                .iter()
+                .map(|e| *e.reduce_action_error().unwrap())
+                .collect::<Vec<_>>(),
+            ["child", "parent"]
+        );
+    }
+}
+
+mod empty {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %merge S;
+        %allow reduce_reduce_conflict($);
+        S: A | B;
+        A:;
+        B:;
+    }
+    #[test]
+    fn structural_merge_includes_zero_width_eof() {
+        assert_eq!(SContext::new(()).accept_all().unwrap().count(), 1);
+    }
+}
+
+mod checkpoint_order {
+    use std::{cell::Cell, rc::Rc};
+
+    #[derive(Clone, Debug)]
+    pub struct State {
+        reject: u16,
+        reject_parent: bool,
+        seen: Rc<Cell<u16>>,
+    }
+    impl State {
+        fn visit(&self, bit: u16) -> Result<(), ()> {
+            let previous = self.seen.get();
+            assert_eq!(previous & bit, 0, "alternative executed twice");
+            self.seen.set(previous | bit);
+            if self.reject & bit == 0 {
+                Ok(())
+            } else {
+                Err(())
+            }
+        }
+    }
+    rusty_lr::lr1! {
+        %nooptim;
+        %tokentype char;
+        %start Root;
+        %userdata State;
+        %error ();
+        %allow reduce_reduce_conflict('b');
+        %allow reduce_reduce_conflict('c');
+        %merge Outer { (lhs|rhs,lhs_data) };
+        %merge Inner { (lhs|rhs,lhs_data) };
+        Root(u16): Outer '!' { if data.reject_parent {return Err(());} Outer }
+                  | P B2 'c' 'd' '!' {2}
+                  | Q 'b' 'c' 'd' '!' {8}
+                  | R C2 'c' 'd' '!' {32}
+                  | U 'b' 'c' 'd' '!' {128};
+        Outer(u16): P B1 'c' 'd' {1} | P B3 'c' 'd' {4}
+                   | Inner 'd' {Inner} | T 'b' 'c' 'd' {512};
+        Inner(box u16): R C1 'c' {16} | R C3 'c' {64} | Z 'b' 'c' {256};
+        P:'a';
+        Q:'a' {data.visit(8)?;};
+        R:'a';
+        U:'a' {data.visit(128)?;};
+        Z:'a' {data.visit(256)?;};
+        T:'a' {data.visit(512)?;};
+        B1:'b' {data.visit(1)?;};
+        B2:'b' {data.visit(2)?;};
+        B3:'b' {data.visit(4)?;};
+        C1:'b' {data.visit(16)?;};
+        C2:'b' {data.visit(32)?;};
+        C3:'b' {data.visit(64)?;};
+    }
+
+    #[test]
+    fn nested_replay_preserves_every_unmerged_position() {
+        // Bits follow the grammar's DFS priority. The first surviving
+        // participant determines the position of the entire result.
+        let skips = 2 | 8 | 32 | 128;
+        for reject in 0u16..1024 {
+            for reject_parent in [true, false] {
+                let survivors = 1023 & !reject;
+                let group = survivors & !skips;
+                let mut expected = Vec::new();
+                for n in 0..10 {
+                    let bit = 1 << n;
+                    if survivors & skips & bit != 0 {
+                        expected.push(bit);
+                    } else if !reject_parent && group != 0 && group.trailing_zeros() == n {
+                        expected.push(group);
+                    }
+                }
+                for limit in [1, usize::MAX] {
+                    let seen = Rc::new(Cell::new(0));
+                    let mut ctx = RootContext::new(State {
+                        reject,
+                        reject_parent,
+                        seen: seen.clone(),
+                    });
+                    let live = "abcd!".chars().all(|c| ctx.feed(c).is_ok());
+                    ctx.debug_check();
+                    let results: Vec<_> = if live {
+                        ctx.accept_all()
+                            .ok()
+                            .into_iter()
+                            .flatten()
+                            .take(limit)
+                            .map(|v| v.0)
+                            .collect()
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(
+                        results,
+                        expected[..limit.min(expected.len())],
+                        "mask {reject} parent rejection {reject_parent}"
+                    );
+                    if reject == 0 && !reject_parent && limit == 1 {
+                        assert_eq!(seen.get() & skips, 0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+mod separate_prefixes {
+    rusty_lr::lr1! {
+        %nooptim;
+        %tokentype char;
+        %start S;
+        %merge M {lhs+rhs};
+        %allow reduce_reduce_conflict('x');
+        %allow reduce_reduce_conflict(';');
+        S(u8): P M ';' {M} | Q M ';' {M+10};
+        P:;
+        Q:;
+        M(u8): 'x' {1} | 'x' {2};
+    }
+    #[test]
+    fn identical_suffixes_with_distinct_prefixes_stay_separate() {
+        let mut ctx = SContext::new(());
+        ctx.feed('x').unwrap();
+        ctx.feed(';').unwrap();
+        assert_eq!(
+            ctx.accept_all().unwrap().collect::<Vec<_>>(),
+            [(3, ()), (13, ())]
+        );
+    }
+}
+
+mod recursive {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start E;
+        %merge E { lhs + rhs };
+        %allow shift_reduce_conflict('x');
+        E(usize): left=E right=E { left * right } | 'x' { 1 };
+    }
+
+    #[test]
+    fn recursive_spans_count_each_binary_tree_once() {
+        let mut ctx = EContext::new(());
+        for expected in [1, 1, 2, 5, 14, 42, 132, 429, 1430] {
+            ctx.feed('x').unwrap();
+            ctx.debug_check();
+            assert_eq!(
+                ctx.clone().accept_all().unwrap().collect::<Vec<_>>(),
+                [(expected, ())]
+            );
+        }
+    }
+}
+
+mod identifiers {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Statement;
+        %merge Name {
+            let mut choices = lhs;
+            choices.extend(rhs);
+            choices
+        };
+        %allow reduce_reduce_conflict(';');
+        Statement(Vec<&'static str>) : Name ';' { Name };
+        Name(Vec<&'static str>) : Variable { vec!["variable"] }
+                               | TypeName { vec!["type"] };
+        Variable : 'x';
+        TypeName : 'x';
+    }
+
+    #[test]
+    fn syntax_example_keeps_both_interpretations() {
+        let mut ctx = StatementContext::new(());
+        ctx.feed('x').unwrap();
+        ctx.feed(';').unwrap();
+        let (mut names, ()) = ctx.accept().unwrap();
+        names.sort();
+        assert_eq!(names, ["type", "variable"]);
+    }
+}

@@ -601,7 +601,7 @@ impl Grammar {
                 // that Item has no stored value. Reducing earlier would drop it
                 // before the next action runs. Require progress even with a separator.
                 Symbol::NonTerminal(n)
-                    if self.nonterminals[n].ruletype.is_none()
+                    if !self.retains_value(n)
                         && matches!(original.firsts.get(&n), Some((_, false))) => {}
                 _ => continue,
             }

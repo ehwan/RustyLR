@@ -47,6 +47,7 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
         content,
         grammar_start,
         false,
+        false,
         &terminals,
         &non_terminals,
         &mut raw_tokens,
@@ -188,11 +189,13 @@ fn traverse_tokens(
     tokens: Vec<TokenTree>,
     full_content: &str,
     section_offset: usize,
+    in_merge: bool,
     in_action: bool,
     terminals: &HashSet<String>,
     non_terminals: &HashSet<String>,
     raw_tokens: &mut Vec<RawSemanticToken>,
 ) {
+    let mut merge_directive = false;
     let eof_target =
         !in_action && matches!(tokens.as_slice(), [TokenTree::Punct(p)] if p.as_char() == '$');
     let mut iter = tokens.into_iter().peekable();
@@ -207,6 +210,7 @@ fn traverse_tokens(
                     sub_tokens,
                     full_content,
                     section_offset,
+                    in_merge || merge_directive,
                     sub_in_action,
                     terminals,
                     non_terminals,
@@ -219,6 +223,9 @@ fn traverse_tokens(
                 let range = span.byte_range();
                 let absolute_start = section_offset + range.start;
 
+                if ch == ';' {
+                    merge_directive = false;
+                }
                 if ch == '%' {
                     if !in_action {
                         if let Some(TokenTree::Ident(next_ident)) = iter.peek() {
@@ -232,6 +239,7 @@ fn traverse_tokens(
                                 length: end_pos.character - start_pos.character,
                                 token_type: 2, // directive
                             });
+                            merge_directive = next_ident == "merge";
                             let policy = next_ident == "deny";
                             iter.next();
                             if policy {
@@ -386,7 +394,11 @@ fn traverse_tokens(
             TokenTree::Ident(ident) => {
                 let name = ident.to_string();
                 if in_action {
-                    if name == "data" || name == "lookahead" {
+                    if name == "lookahead"
+                        || (!in_merge && name == "data")
+                        || (in_merge
+                            && matches!(name.as_str(), "lhs" | "rhs" | "lhs_data" | "rhs_data"))
+                    {
                         let span = ident.span();
                         let range = span.byte_range();
                         let absolute_start = section_offset + range.start;

@@ -18,6 +18,32 @@ pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
     let range_end = position_to_offset(content, range.end);
     let mut hints = Vec::new();
 
+    for (_, action) in &args.merges {
+        let Some(proc_macro2::TokenTree::Group(group)) =
+            action.as_ref().and_then(|ts| ts.clone().into_iter().next())
+        else {
+            continue;
+        };
+        let span = group.span().byte_range();
+        if ranges_overlap(span.start, span.end, range_start, range_end) {
+            hints.push(InlayHint {
+                position: offset_to_position(content, span.start),
+                label: InlayHintLabel::String("MergeAction".to_string()),
+                kind: None,
+                text_edits: None,
+                tooltip: completion::keyword_documentation("%merge").map(|value| {
+                    lsp_types::InlayHintTooltip::MarkupContent(lsp_types::MarkupContent {
+                        kind: lsp_types::MarkupKind::Markdown,
+                        value,
+                    })
+                }),
+                padding_left: Some(true),
+                padding_right: Some(true),
+                data: None,
+            });
+        }
+    }
+
     for rule in &args.rules {
         for line in &rule.rule_lines {
             for (_, pattern) in &line.tokens {

@@ -991,6 +991,91 @@ impl Grammar {
         });
     }
 
+    fn emit_merges(&self, variants: &[Ident]) -> TokenStream {
+        if self.merges.is_empty() {
+            return TokenStream::new();
+        }
+        let module = &self.module_prefix;
+        let mut targets = Vec::new();
+        let mut local = Vec::new();
+        let mut arms = TokenStream::new();
+        // Iterate in grammar order for reproducible expansions.
+        for (i, nt) in self.nonterminals.iter().enumerate() {
+            let Some(merge) = self.merges.get(nt.name.value()) else {
+                continue;
+            };
+            let name =
+                utils::ident_from_located(nt.name.value(), &nt.name.location(), &self.span_manager);
+            targets.push(name.clone());
+            if merge.local_only {
+                local.push(name.clone());
+            }
+            let action = &merge.action;
+            let variant = &variants[i];
+            let (values, wrap) = if nt.ruletype.is_some() {
+                let unpack = nt
+                    .ruletype_boxed
+                    .then(|| quote! {let (lhs,rhs)=(*lhs,*rhs);});
+                let value = if nt.ruletype_boxed {
+                    quote! {::std::boxed::Box::new(__value)}
+                } else {
+                    quote! {__value}
+                };
+                (
+                    quote! {
+                        let (Self::#variant(lhs),Self::#variant(rhs))=(__left,__right) else {unreachable!()};
+                        #unpack
+                    },
+                    quote! {Self::#variant(#value)},
+                )
+            } else {
+                (TokenStream::new(), quote! {Self::Empty})
+            };
+            let data = self
+                .explicit_userdata
+                .then(|| quote! {let (lhs_data,rhs_data)=(__left_data,__right_data);});
+            let bind = match (nt.ruletype.is_some(), self.explicit_userdata) {
+                (true, true) => quote! {let (__value,__data)},
+                (true, false) => quote! {let __value},
+                (false, true) => quote! {let __data},
+                (false, false) => quote! {let ()},
+            };
+            let result = if self.explicit_userdata {
+                quote! {__data}
+            } else {
+                quote! {()}
+            };
+            arms.extend(quote! {
+                NonTerminals::#name=>{
+                    #values
+                    #data
+                    #bind = {#action};
+                    (#wrap,#result)
+                },
+            });
+        }
+        let finish = (!local.is_empty()).then(|| {
+            quote! {
+                fn finish_merge(symbol:Self::NonTerm,value:&mut Self) {
+                    if matches!(symbol,#(NonTerminals::#local)|*) {*value=Self::Empty;}
+                }
+            }
+        });
+        quote! {
+            const HAS_MERGES:bool=true;
+            fn is_merge_target(symbol:Self::NonTerm)->bool {
+                matches!(symbol,#(NonTerminals::#targets)|*)
+            }
+            fn merge(symbol:Self::NonTerm,(__left,__left_data):(Self,Self::UserData),
+                (__right,__right_data):(Self,Self::UserData),
+                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location
+            )->(Self,Self::UserData){
+                match symbol {#arms _=>unreachable!()}
+            }
+            #finish
+        }
+    }
+
     fn emit_data_stack(&self, stream: &mut TokenStream) {
         use rusty_lr_core::Symbol;
         use rusty_lr_core::TerminalSymbol;
@@ -2045,6 +2130,7 @@ impl Grammar {
             }
         };
 
+        let merge_methods = self.emit_merges(&variant_names_for_nonterm);
         stream.extend(quote! {
 
         #data_enum_definition
@@ -2065,6 +2151,7 @@ impl Grammar {
             type NonTerm = #nonterminals_enum_name;
             type ReduceActionError = #reduce_error_typename;
             type UserData = #user_data_typename;
+            #merge_methods
             type Location = #location_typename;
             const ELIDE_NOOP_LOCATION_STACK: bool = <#location_typename as #module_prefix::Location>::IS_NOOP;
 

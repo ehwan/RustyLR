@@ -12,6 +12,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
 | Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
+| Combine alternative subtrees | [`%merge`](#merge) |
 | Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%lalr`](#lalr-parser-generation), [`%nooptim`](#no-optimization), [`box`](#memory-optimization-with-box) |
 
 ## Grammar files
@@ -257,6 +258,57 @@ Expr(i32) : Term {
     Term
 };
 ```
+
+<a id="merge"></a>
+## Merge actions
+
+Use `%merge` when several parses of a nonterminal should produce one result. For example, a later name lookup might decide whether an identifier denotes a variable or a type. The parser can keep both interpretations in one value and build the surrounding expression once.
+
+```rust
+%tokentype char;
+%start Statement;
+%merge Name {
+    let mut choices = lhs;
+    choices.extend(rhs);
+    choices
+};
+
+Statement(Vec<&'static str>) : Name ';' { Name };
+Name(Vec<&'static str>) : Variable { vec!["variable"] }
+                       | TypeName { vec!["type"] };
+Variable : 'x';
+TypeName : 'x';
+```
+
+On `x;`, both reductions of `Name` cover the same token range and leave the same stack prefix below `Name`. The merge action receives two owned vectors. The `Statement` action runs once with the combined vector. The grammar still has a conflict. [Diagnostic policies](#diagnostic-suppression) apply independently of merging.
+
+Declare at most one `%merge` per nonterminal. The bindings depend on the declared or inferred result type `T` and the explicit [`%userdata`](#userdata-type-optional) type `U`.
+
+| Declarations | Owned bindings | Action result |
+| --- | --- | --- |
+| Both | `lhs`, `rhs` of type `T` and `lhs_data`, `rhs_data` of type `U` | `(T, U)` |
+| Result type only | `lhs`, `rhs` | `T` |
+| User data only | `lhs_data`, `rhs_data` | `U` |
+| Neither | None | `()`, or omit the block as in `%merge Name;` |
+
+With both types present, choose a value and its matching branch data together. For instance, if `Expr` has a `cost` field, the following action retains the cheaper interpretation.
+
+```rust
+%merge Expr {
+    if lhs.cost <= rhs.cost { (lhs, lhs_data) }
+    else { (rhs, rhs_data) }
+};
+```
+
+`lookahead` borrows the [next symbol](#advanced-glr-reduce-controls). `@$` and `@0` borrow the common [location](#location-tracking). Both references are read-only. Custom location implementations and reduce actions must assign the same location to matching spans. A merge action returns its result directly. Reject an invalid alternative in a [reduce action](#reduce-action-errors) before it reaches the merge.
+
+### When merging happens
+
+Before the next action, RustyLR searches pending alternatives for the same nonterminal, half-open token range and shared stack prefix. This includes zero-width reductions and reductions at EOF. Inner merges finish before their parents. Unrelated alternatives keep their DFS positions. The merged result occupies the first participating position. If a later action rejects it, parsing continues with the remaining alternatives. The original participants cannot be retried separately.
+
+For `n` successful candidates the action runs `n - 1` times, even if the parent discards the result with `!`. A single candidate needs no call. Fold order is unspecified. Use an associative, commutative operation when the result must be independent of order. Side effects can occur during `feed` or before `accept_all()` yields its first result. Dropping that iterator skips only unexplored alternatives. Queries such as `can_feed` run no user actions.
+
+Ordinary paths retain priority over [panic-mode recovery](#panic-mode-error-recovery). A successful feed discards failures for that token. With the `tree` feature, `Tree::Packed` contains every participating derivation even if the action chooses a single value.
 
 ## Variable substitution
 

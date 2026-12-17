@@ -53,6 +53,7 @@ pub enum Lexed {
     Left(Ident),         // %left
     Right(Ident),        // %right
     Token(Ident),        // %token
+    Merge(Ident),        // %merge
     Start(Ident),        // %start
     TokenType(Ident),    // %tokentype
     UserData(Ident),     // %userdata
@@ -115,7 +116,7 @@ impl Lexed {
             Lexed::Token(ident) => {
                 stream.append(ident);
             }
-            Lexed::Start(ident) => {
+            Lexed::Start(ident) | Lexed::Merge(ident) => {
                 stream.append(ident);
             }
             Lexed::TokenType(ident) => {
@@ -194,6 +195,7 @@ impl std::fmt::Display for Lexed {
             Lexed::Left(_) => write!(f, "left"),
             Lexed::Right(_) => write!(f, "right"),
             Lexed::Token(_) => write!(f, "token"),
+            Lexed::Merge(_) => write!(f, "merge"),
             Lexed::Start(_) => write!(f, "start"),
             Lexed::TokenType(_) => write!(f, "tokentype"),
             Lexed::UserData(_) => write!(f, "userdata"),
@@ -216,6 +218,7 @@ fn ident_to_keyword(ident: Ident) -> Option<Lexed> {
         "left" => Some(Lexed::Left(ident)),
         "right" => Some(Lexed::Right(ident)),
         "token" => Some(Lexed::Token(ident)),
+        "merge" => Some(Lexed::Merge(ident)),
         "start" => Some(Lexed::Start(ident)),
         "tokentype" => Some(Lexed::TokenType(ident)),
         "userdata" => Some(Lexed::UserData(ident)),

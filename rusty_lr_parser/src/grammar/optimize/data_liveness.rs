@@ -68,7 +68,12 @@ impl Grammar {
                     }
                 }
 
-                if can_remove {
+                if let Some(merge) = self.merges.get_mut(nonterm.name.value()) {
+                    // A merge remains an observer of its own inputs. This
+                    // flag only governs the lifetime after the fold, so it
+                    // does not change the fixed point of parent reads.
+                    merge.local_only = can_remove;
+                } else if can_remove {
                     can_removes.push(i);
                 }
             }

@@ -22,8 +22,8 @@ use std::boxed::Box;
 /*
 ====================================Grammar=====================================
 
-# of terminal classes: 43
-# of states: 202
+# of terminal classes: 44
+# of states: 208
 
 0: Rule -> ident RuleType colon RuleLines semicolon
 1: Rule -> ident RuleType colon RuleLines error semicolon
@@ -89,114 +89,117 @@ use std::boxed::Box;
 61: Directive -> percent token ident [^semicolon]+ semicolon
 62: Directive -> percent token ident semicolon
 63: Directive -> percent token error semicolon
-64: Directive -> percent start ident semicolon
-65: Directive -> percent start error semicolon
-66: Directive -> percent tokentype [^semicolon]+ semicolon
-67: Directive -> percent tokentype semicolon
-68: Directive -> percent userdata [^semicolon]+ semicolon
-69: Directive -> percent userdata semicolon
-70: Directive -> percent left IdentOrLiteral+ semicolon
-71: Directive -> percent left error semicolon
-72: Directive -> percent right IdentOrLiteral+ semicolon
-73: Directive -> percent right error semicolon
-74: Directive -> percent precedence IdentOrLiteral+ semicolon
-75: Directive -> percent precedence error semicolon
-76: Directive -> percent errortype [^semicolon]+ semicolon
-77: Directive -> percent errortype semicolon
-78: Directive -> percent moduleprefix [^semicolon]+ semicolon
-79: Directive -> percent moduleprefix semicolon
-80: Directive -> percent lalr semicolon
-81: Directive -> percent lalr error semicolon
-82: Directive -> percent nooptim semicolon
-83: Directive -> percent nooptim error semicolon
-84: Directive -> percent location [^semicolon]+ semicolon
-85: Directive -> percent location semicolon
-86: Directive -> percent deny ident semicolon
-87: Directive -> percent deny error semicolon
-88: Directive -> percent allow ident semicolon
-89: Directive -> percent allow ident lparen AllowTarget rparen semicolon
-90: Directive -> percent allow ident lparen error rparen semicolon
-91: Directive -> percent allow error semicolon
-92: Directive -> percent error semicolon
-93: GrammarLine -> Rule
-94: GrammarLine -> Directive
-95: Grammar -> GrammarLine+
-96: MappedSymbol+ -> MappedSymbol
-97: MappedSymbol+ -> MappedSymbol+ MappedSymbol
-98: MappedSymbol* -> MappedSymbol+
-99: MappedSymbol* ->
-100: PrecDef+ -> PrecDef
-101: PrecDef+ -> PrecDef+ PrecDef
-102: PrecDef* -> PrecDef+
-103: PrecDef* ->
-104: caret? -> caret
-105: caret? ->
-106: TerminalSetItem+ -> TerminalSetItem
-107: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
-108: TerminalSetItem* -> TerminalSetItem+
-109: TerminalSetItem* ->
-110: Pattern+ -> Pattern
-111: Pattern+ -> Pattern+ Pattern
-112: Pattern* -> Pattern+
-113: Pattern* ->
-114: $sep(Pattern*, pipe, +) -> Pattern*
-115: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
-116: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
-117: comma? -> comma
-118: comma? ->
-119: question? -> question
-120: question? ->
-121: [^semicolon] -> ident
-122: [^semicolon] -> colon
-123: [^semicolon] -> pipe
-124: [^semicolon] -> percent
-125: [^semicolon] -> equal
-126: [^semicolon] -> plus
-127: [^semicolon] -> star
-128: [^semicolon] -> question
-129: [^semicolon] -> caret
-130: [^semicolon] -> minus
-131: [^semicolon] -> exclamation
-132: [^semicolon] -> dot
-133: [^semicolon] -> dollar
-134: [^semicolon] -> comma
-135: [^semicolon] -> int_literal
-136: [^semicolon] -> byte_literal
-137: [^semicolon] -> byte_str_literal
-138: [^semicolon] -> char_literal
-139: [^semicolon] -> str_literal
-140: [^semicolon] -> [other_literal, <Others>]
-141: [^semicolon] -> parengroup
-142: [^semicolon] -> bracegroup
-143: [^semicolon] -> lparen
-144: [^semicolon] -> rparen
-145: [^semicolon] -> lbracket
-146: [^semicolon] -> rbracket
-147: [^semicolon] -> left
-148: [^semicolon] -> right
-149: [^semicolon] -> token
-150: [^semicolon] -> start
-151: [^semicolon] -> tokentype
-152: [^semicolon] -> userdata
-153: [^semicolon] -> errortype
-154: [^semicolon] -> moduleprefix
-155: [^semicolon] -> lalr
-156: [^semicolon] -> prec
-157: [^semicolon] -> precedence
-158: [^semicolon] -> nooptim
-159: [^semicolon] -> dprec
-160: [^semicolon] -> location
-161: [^semicolon] -> allow
-162: [^semicolon] -> deny
-163: [^semicolon]+ -> [^semicolon]
-164: [^semicolon]+ -> [^semicolon]+ [^semicolon]
-165: [^semicolon]+ -> [^semicolon]+
-166: IdentOrLiteral+ -> IdentOrLiteral
-167: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
-168: IdentOrLiteral+ -> IdentOrLiteral+
-169: GrammarLine+ -> GrammarLine
-170: GrammarLine+ -> GrammarLine GrammarLine+
-171: Augmented -> VirtualStart(0) Grammar eof
+64: Directive -> percent merge ident Action semicolon
+65: Directive -> percent merge error semicolon
+66: Directive -> percent start ident semicolon
+67: Directive -> percent start error semicolon
+68: Directive -> percent tokentype [^semicolon]+ semicolon
+69: Directive -> percent tokentype semicolon
+70: Directive -> percent userdata [^semicolon]+ semicolon
+71: Directive -> percent userdata semicolon
+72: Directive -> percent left IdentOrLiteral+ semicolon
+73: Directive -> percent left error semicolon
+74: Directive -> percent right IdentOrLiteral+ semicolon
+75: Directive -> percent right error semicolon
+76: Directive -> percent precedence IdentOrLiteral+ semicolon
+77: Directive -> percent precedence error semicolon
+78: Directive -> percent errortype [^semicolon]+ semicolon
+79: Directive -> percent errortype semicolon
+80: Directive -> percent moduleprefix [^semicolon]+ semicolon
+81: Directive -> percent moduleprefix semicolon
+82: Directive -> percent lalr semicolon
+83: Directive -> percent lalr error semicolon
+84: Directive -> percent nooptim semicolon
+85: Directive -> percent nooptim error semicolon
+86: Directive -> percent location [^semicolon]+ semicolon
+87: Directive -> percent location semicolon
+88: Directive -> percent deny ident semicolon
+89: Directive -> percent deny error semicolon
+90: Directive -> percent allow ident semicolon
+91: Directive -> percent allow ident lparen AllowTarget rparen semicolon
+92: Directive -> percent allow ident lparen error rparen semicolon
+93: Directive -> percent allow error semicolon
+94: Directive -> percent error semicolon
+95: GrammarLine -> Rule
+96: GrammarLine -> Directive
+97: Grammar -> GrammarLine+
+98: MappedSymbol+ -> MappedSymbol
+99: MappedSymbol+ -> MappedSymbol+ MappedSymbol
+100: MappedSymbol* -> MappedSymbol+
+101: MappedSymbol* ->
+102: PrecDef+ -> PrecDef
+103: PrecDef+ -> PrecDef+ PrecDef
+104: PrecDef* -> PrecDef+
+105: PrecDef* ->
+106: caret? -> caret
+107: caret? ->
+108: TerminalSetItem+ -> TerminalSetItem
+109: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
+110: TerminalSetItem* -> TerminalSetItem+
+111: TerminalSetItem* ->
+112: Pattern+ -> Pattern
+113: Pattern+ -> Pattern+ Pattern
+114: Pattern* -> Pattern+
+115: Pattern* ->
+116: $sep(Pattern*, pipe, +) -> Pattern*
+117: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
+118: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
+119: comma? -> comma
+120: comma? ->
+121: question? -> question
+122: question? ->
+123: [^semicolon] -> ident
+124: [^semicolon] -> colon
+125: [^semicolon] -> pipe
+126: [^semicolon] -> percent
+127: [^semicolon] -> equal
+128: [^semicolon] -> plus
+129: [^semicolon] -> star
+130: [^semicolon] -> question
+131: [^semicolon] -> caret
+132: [^semicolon] -> minus
+133: [^semicolon] -> exclamation
+134: [^semicolon] -> dot
+135: [^semicolon] -> dollar
+136: [^semicolon] -> comma
+137: [^semicolon] -> int_literal
+138: [^semicolon] -> byte_literal
+139: [^semicolon] -> byte_str_literal
+140: [^semicolon] -> char_literal
+141: [^semicolon] -> str_literal
+142: [^semicolon] -> [other_literal, <Others>]
+143: [^semicolon] -> parengroup
+144: [^semicolon] -> bracegroup
+145: [^semicolon] -> lparen
+146: [^semicolon] -> rparen
+147: [^semicolon] -> lbracket
+148: [^semicolon] -> rbracket
+149: [^semicolon] -> left
+150: [^semicolon] -> right
+151: [^semicolon] -> token
+152: [^semicolon] -> merge
+153: [^semicolon] -> start
+154: [^semicolon] -> tokentype
+155: [^semicolon] -> userdata
+156: [^semicolon] -> errortype
+157: [^semicolon] -> moduleprefix
+158: [^semicolon] -> lalr
+159: [^semicolon] -> prec
+160: [^semicolon] -> precedence
+161: [^semicolon] -> nooptim
+162: [^semicolon] -> dprec
+163: [^semicolon] -> location
+164: [^semicolon] -> allow
+165: [^semicolon] -> deny
+166: [^semicolon]+ -> [^semicolon]
+167: [^semicolon]+ -> [^semicolon]+ [^semicolon]
+168: [^semicolon]+ -> [^semicolon]+
+169: IdentOrLiteral+ -> IdentOrLiteral
+170: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
+171: IdentOrLiteral+ -> IdentOrLiteral+
+172: GrammarLine+ -> GrammarLine
+173: GrammarLine+ -> GrammarLine GrammarLine+
+174: Augmented -> VirtualStart(0) Grammar eof
 
 */
 // =============================Generated Codes Begin==============================
@@ -261,6 +264,7 @@ pub enum TerminalClasses {
     left,
     right,
     token,
+    merge,
     start,
     tokentype,
     userdata,
@@ -288,10 +292,10 @@ impl TerminalClasses {
     #[inline]
     pub fn from_usize(value: usize) -> Self {
         debug_assert!(
-            value < 46usize,
+            value < 47usize,
             "Terminal class index {} is out of bounds (max {})",
             value,
-            46usize
+            47usize
         );
         unsafe { ::std::mem::transmute(value as u8) }
     }
@@ -326,6 +330,7 @@ impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
             TerminalClasses::left => "left",
             TerminalClasses::right => "right",
             TerminalClasses::token => "token",
+            TerminalClasses::merge => "merge",
             TerminalClasses::start => "start",
             TerminalClasses::tokentype => "tokentype",
             TerminalClasses::userdata => "userdata",
@@ -381,6 +386,7 @@ impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
             Lexed::Left(_) => TerminalClasses::left,
             Lexed::Right(_) => TerminalClasses::right,
             Lexed::Token(_) => TerminalClasses::token,
+            Lexed::Merge(_) => TerminalClasses::merge,
             Lexed::Start(_) => TerminalClasses::start,
             Lexed::TokenType(_) => TerminalClasses::tokentype,
             Lexed::UserData(_) => TerminalClasses::userdata,
@@ -4220,9 +4226,127 @@ impl Data {
         __data_stack.push(Self::Empty);
         Ok(())
     }
-    ///Directive -> percent start ident semicolon
+    ///Directive -> percent merge ident Action semicolon
     #[inline]
     fn reduce_Directive_3(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<Location>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::__variant2(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                Data::__terminals(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
+        }
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::std::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        __data_stack.pop();
+        let mut Action = match __data_stack.pop().unwrap() {
+            Data::__variant2(val) => val,
+            _ => unreachable!(),
+        };
+        let mut ident = match __data_stack.pop().unwrap() {
+            Data::__terminals(val) => val,
+            _ => unreachable!(),
+        };
+        __data_stack.truncate(__data_stack.len() - 2);
+        {
+            let Lexed::Ident(ident) = ident else { unreachable!() };
+            data.merges
+                .push((
+                    Located::new(ident.to_string(), __rustylr_location_ident),
+                    Action.map(|group| group.into_token_stream()),
+                ));
+        };
+        __data_stack.push(Self::Empty);
+        Ok(())
+    }
+    ///Directive -> percent merge error semicolon
+    #[inline]
+    fn reduce_Directive_4(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<Location>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
+        }
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::std::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        __data_stack.truncate(__data_stack.len() - 4);
+        {
+            data.error_recovered
+                .push(RecoveredError {
+                    message: "Expected a nonterminal after %merge".to_string(),
+                    link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#merge"
+                        .to_string(),
+                    location: __rustylr_location_error,
+                });
+        };
+        __data_stack.push(Self::Empty);
+        Ok(())
+    }
+    ///Directive -> percent start ident semicolon
+    #[inline]
+    fn reduce_Directive_5(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4278,7 +4402,7 @@ impl Data {
     }
     ///Directive -> percent start error semicolon
     #[inline]
-    fn reduce_Directive_4(
+    fn reduce_Directive_6(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4331,7 +4455,7 @@ impl Data {
     }
     ///Directive -> percent tokentype [^semicolon]+ semicolon
     #[inline]
-    fn reduce_Directive_5(
+    fn reduce_Directive_7(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4389,7 +4513,7 @@ impl Data {
     }
     ///Directive -> percent tokentype semicolon
     #[inline]
-    fn reduce_Directive_6(
+    fn reduce_Directive_8(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4438,7 +4562,7 @@ impl Data {
     }
     ///Directive -> percent userdata [^semicolon]+ semicolon
     #[inline]
-    fn reduce_Directive_7(
+    fn reduce_Directive_9(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4496,7 +4620,7 @@ impl Data {
     }
     ///Directive -> percent userdata semicolon
     #[inline]
-    fn reduce_Directive_8(
+    fn reduce_Directive_10(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4545,7 +4669,7 @@ impl Data {
     }
     ///Directive -> percent left IdentOrLiteral+ semicolon
     #[inline]
-    fn reduce_Directive_9(
+    fn reduce_Directive_11(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4602,7 +4726,7 @@ impl Data {
     }
     ///Directive -> percent left error semicolon
     #[inline]
-    fn reduce_Directive_10(
+    fn reduce_Directive_12(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4655,7 +4779,7 @@ impl Data {
     }
     ///Directive -> percent right IdentOrLiteral+ semicolon
     #[inline]
-    fn reduce_Directive_11(
+    fn reduce_Directive_13(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4712,7 +4836,7 @@ impl Data {
     }
     ///Directive -> percent right error semicolon
     #[inline]
-    fn reduce_Directive_12(
+    fn reduce_Directive_14(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4765,7 +4889,7 @@ impl Data {
     }
     ///Directive -> percent precedence IdentOrLiteral+ semicolon
     #[inline]
-    fn reduce_Directive_13(
+    fn reduce_Directive_15(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4817,7 +4941,7 @@ impl Data {
     }
     ///Directive -> percent precedence error semicolon
     #[inline]
-    fn reduce_Directive_14(
+    fn reduce_Directive_16(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4870,7 +4994,7 @@ impl Data {
     }
     ///Directive -> percent errortype [^semicolon]+ semicolon
     #[inline]
-    fn reduce_Directive_15(
+    fn reduce_Directive_17(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4928,7 +5052,7 @@ impl Data {
     }
     ///Directive -> percent errortype semicolon
     #[inline]
-    fn reduce_Directive_16(
+    fn reduce_Directive_18(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -4977,7 +5101,7 @@ impl Data {
     }
     ///Directive -> percent moduleprefix [^semicolon]+ semicolon
     #[inline]
-    fn reduce_Directive_17(
+    fn reduce_Directive_19(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5035,7 +5159,7 @@ impl Data {
     }
     ///Directive -> percent moduleprefix semicolon
     #[inline]
-    fn reduce_Directive_18(
+    fn reduce_Directive_20(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5084,7 +5208,7 @@ impl Data {
     }
     ///Directive -> percent lalr semicolon
     #[inline]
-    fn reduce_Directive_19(
+    fn reduce_Directive_21(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5124,7 +5248,7 @@ impl Data {
     }
     ///Directive -> percent lalr error semicolon
     #[inline]
-    fn reduce_Directive_20(
+    fn reduce_Directive_22(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5177,7 +5301,7 @@ impl Data {
     }
     ///Directive -> percent nooptim semicolon
     #[inline]
-    fn reduce_Directive_21(
+    fn reduce_Directive_23(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5212,7 +5336,7 @@ impl Data {
     }
     ///Directive -> percent nooptim error semicolon
     #[inline]
-    fn reduce_Directive_22(
+    fn reduce_Directive_24(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5265,7 +5389,7 @@ impl Data {
     }
     ///Directive -> percent location [^semicolon]+ semicolon
     #[inline]
-    fn reduce_Directive_23(
+    fn reduce_Directive_25(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5323,7 +5447,7 @@ impl Data {
     }
     ///Directive -> percent location semicolon
     #[inline]
-    fn reduce_Directive_24(
+    fn reduce_Directive_26(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5377,7 +5501,7 @@ impl Data {
     }
     ///Directive -> percent deny ident semicolon
     #[inline]
-    fn reduce_Directive_25(
+    fn reduce_Directive_27(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5443,7 +5567,7 @@ impl Data {
     }
     ///Directive -> percent deny error semicolon
     #[inline]
-    fn reduce_Directive_26(
+    fn reduce_Directive_28(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5496,7 +5620,7 @@ impl Data {
     }
     ///Directive -> percent allow ident semicolon
     #[inline]
-    fn reduce_Directive_27(
+    fn reduce_Directive_29(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5552,7 +5676,7 @@ impl Data {
     }
     ///Directive -> percent allow ident lparen AllowTarget rparen semicolon
     #[inline]
-    fn reduce_Directive_28(
+    fn reduce_Directive_30(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5628,7 +5752,7 @@ impl Data {
     }
     ///Directive -> percent allow ident lparen error rparen semicolon
     #[inline]
-    fn reduce_Directive_29(
+    fn reduce_Directive_31(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5693,7 +5817,7 @@ impl Data {
     }
     ///Directive -> percent allow error semicolon
     #[inline]
-    fn reduce_Directive_30(
+    fn reduce_Directive_32(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5746,7 +5870,7 @@ impl Data {
     }
     ///Directive -> percent error semicolon
     #[inline]
-    fn reduce_Directive_31(
+    fn reduce_Directive_33(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -7683,6 +7807,26 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                 )
             }
             93usize => {
+                Self::reduce_Directive_32(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            94usize => {
+                Self::reduce_Directive_33(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            95usize => {
                 Self::reduce_GrammarLine_0(
                     data_stack,
                     location_stack,
@@ -7692,7 +7836,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            96usize => {
+            98usize => {
                 Self::reduce__MappedSymbolPlusInner16_0(
                     data_stack,
                     location_stack,
@@ -7702,7 +7846,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            97usize => {
+            99usize => {
                 Self::reduce__MappedSymbolPlusInner16_1(
                     data_stack,
                     location_stack,
@@ -7712,7 +7856,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            98usize => {
+            100usize => {
                 Self::reduce__MappedSymbolStar17_0(
                     data_stack,
                     location_stack,
@@ -7722,7 +7866,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            99usize => {
+            101usize => {
                 Self::reduce__MappedSymbolStar17_1(
                     data_stack,
                     location_stack,
@@ -7732,7 +7876,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            100usize => {
+            102usize => {
                 Self::reduce__PrecDefPlusInner18_0(
                     data_stack,
                     location_stack,
@@ -7742,7 +7886,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            101usize => {
+            103usize => {
                 Self::reduce__PrecDefPlusInner18_1(
                     data_stack,
                     location_stack,
@@ -7752,7 +7896,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            102usize => {
+            104usize => {
                 Self::reduce__PrecDefStar19_0(
                     data_stack,
                     location_stack,
@@ -7762,7 +7906,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            103usize => {
+            105usize => {
                 Self::reduce__PrecDefStar19_1(
                     data_stack,
                     location_stack,
@@ -7772,7 +7916,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            104usize => {
+            106usize => {
                 Self::reduce__caretQuestion20_0(
                     data_stack,
                     location_stack,
@@ -7782,7 +7926,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            105usize => {
+            107usize => {
                 Self::reduce__caretQuestion20_1(
                     data_stack,
                     location_stack,
@@ -7792,7 +7936,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            106usize => {
+            108usize => {
                 Self::reduce__TerminalSetItemPlusInner21_0(
                     data_stack,
                     location_stack,
@@ -7802,7 +7946,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            107usize => {
+            109usize => {
                 Self::reduce__TerminalSetItemPlusInner21_1(
                     data_stack,
                     location_stack,
@@ -7812,7 +7956,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            108usize => {
+            110usize => {
                 Self::reduce__TerminalSetItemStar22_0(
                     data_stack,
                     location_stack,
@@ -7822,7 +7966,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            109usize => {
+            111usize => {
                 Self::reduce__TerminalSetItemStar22_1(
                     data_stack,
                     location_stack,
@@ -7832,7 +7976,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            110usize => {
+            112usize => {
                 Self::reduce__PatternPlusInner23_0(
                     data_stack,
                     location_stack,
@@ -7842,7 +7986,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            111usize => {
+            113usize => {
                 Self::reduce__PatternPlusInner23_1(
                     data_stack,
                     location_stack,
@@ -7852,7 +7996,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            112usize => {
+            114usize => {
                 Self::reduce__PatternStar24_0(
                     data_stack,
                     location_stack,
@@ -7862,7 +8006,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            113usize => {
+            115usize => {
                 Self::reduce__PatternStar24_1(
                     data_stack,
                     location_stack,
@@ -7872,7 +8016,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            114usize => {
+            116usize => {
                 Self::reduce___PatternStar24SepPlusInner25_0(
                     data_stack,
                     location_stack,
@@ -7882,7 +8026,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            115usize => {
+            117usize => {
                 Self::reduce___PatternStar24SepPlusInner25_1(
                     data_stack,
                     location_stack,
@@ -7892,7 +8036,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            116usize => {
+            118usize => {
                 Self::reduce___PatternStar24SepPlus26_0(
                     data_stack,
                     location_stack,
@@ -7902,7 +8046,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            119usize => {
+            121usize => {
                 Self::reduce__questionQuestion28_0(
                     data_stack,
                     location_stack,
@@ -7912,7 +8056,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            120usize => {
+            122usize => {
                 Self::reduce__questionQuestion28_1(
                     data_stack,
                     location_stack,
@@ -7922,7 +8066,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            163usize => {
+            166usize => {
                 Self::reduce___TermSet29PlusInner30_0(
                     data_stack,
                     location_stack,
@@ -7932,7 +8076,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            164usize => {
+            167usize => {
                 Self::reduce___TermSet29PlusInner30_1(
                     data_stack,
                     location_stack,
@@ -7942,7 +8086,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            165usize => {
+            168usize => {
                 Self::reduce___TermSet29Plus31_0(
                     data_stack,
                     location_stack,
@@ -7952,7 +8096,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            166usize => {
+            169usize => {
                 Self::reduce__IdentOrLiteralPlusInner32_0(
                     data_stack,
                     location_stack,
@@ -7962,7 +8106,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            167usize => {
+            170usize => {
                 Self::reduce__IdentOrLiteralPlusInner32_1(
                     data_stack,
                     location_stack,
@@ -7972,7 +8116,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            168usize => {
+            171usize => {
                 Self::reduce__IdentOrLiteralPlus33_0(
                     data_stack,
                     location_stack,
@@ -7982,18 +8126,18 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            118usize => {
+            120usize => {
                 data_stack.push(Self::Empty);
                 Ok(())
             }
-            117usize | 169usize => {
+            119usize | 172usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
-            170usize => {
+            173usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
@@ -8043,101 +8187,86 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     6, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
                     8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12,
                     12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
-                    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 13, 14, 15, 15,
-                    16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24,
-                    24, 25, 26, 26, 27, 27, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+                    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 13, 13, 14,
+                    15, 15, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23,
+                    23, 24, 24, 25, 26, 26, 27, 27, 28, 28, 28, 28, 28, 28, 28, 28, 28,
                     28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
-                    28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 29, 29, 30,
-                    31, 31, 32, 33, 33, 34,
+                    28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+                    29, 29, 30, 31, 31, 32, 33, 33, 34,
                 ];
                 static RULE_LENGTHS: &[u32] = &[
                     5, 6, 1, 0, 3, 1, 3, 3, 3, 3, 3, 2, 1, 3, 3, 1, 3, 3, 1, 3, 3, 1, 3,
                     3, 4, 4, 1, 1, 2, 3, 2, 3, 2, 3, 2, 1, 3, 3, 1, 1, 1, 1, 3, 8, 10,
-                    10, 8, 9, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 4, 4, 4, 3,
-                    4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 3, 4, 3, 4, 4, 3, 4, 4, 4, 7, 7,
-                    4, 3, 1, 1, 1, 1, 2, 1, 0, 1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0,
-                    1, 3, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                    10, 8, 9, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 5, 4, 4, 4,
+                    4, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 3, 4, 3, 4, 4, 3, 4, 4, 4,
+                    7, 7, 4, 3, 1, 1, 1, 1, 2, 1, 0, 1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2,
+                    1, 0, 1, 3, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                    1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 3,
+                    1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 3,
                 ];
                 static SHIFT_TERM_DATA: &[u32] = &[
-                    2147516461, 2147549184, 3571716, 2147581967, 163842, 2147680256,
+                    2147516462, 2147549184, 3571716, 2147581967, 163842, 2147680256,
                     294919, 327688, 2147876875, 2147909644, 2147942413, 2147975182,
                     524305, 557075, 229381, 2147745792, 294919, 327688, 2147876875,
-                    2147909644, 2147942413, 2147975182, 524305, 557075, 2150006827,
+                    2147909644, 2147942413, 2147975182, 524305, 557075, 2150006828,
                     2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
                     2147975182, 524305, 557075, 2147745792, 294919, 327688, 2147876875,
-                    2147909644, 2147942413, 2147975182, 524305, 557075, 2148859947,
-                    2148073478, 2148139008, 2148270091, 2148401165, 2148532267, 688170,
-                    2148204544, 2148237355, 819242, 2148335627, 2148368427, 950314,
-                    2148466701, 2148499499, 1081364, 2148139008, 2148270091, 2148401165,
-                    1245204, 1343497, 2148958246, 1540135, 1605672, 1671209, 1703978,
+                    2147909644, 2147942413, 2147975182, 524305, 557075, 2148859948,
+                    2148073478, 2148139008, 2148270091, 2148401165, 2148532268, 688171,
+                    2148204544, 2148237356, 819243, 2148335627, 2148368428, 950315,
+                    2148466701, 2148499500, 1081364, 2148139008, 2148270091, 2148401165,
+                    1245204, 1343497, 2148958247, 1540136, 1605673, 1671210, 1703979,
                     2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
-                    2147975182, 524305, 557075, 1409042, 2148958246, 1540135, 1605672,
-                    1671209, 1703978, 1507368, 1572904, 1638440, 2147745792, 294919,
+                    2147975182, 524305, 557075, 1409042, 2148958247, 1540136, 1605673,
+                    1671210, 1703979, 1507369, 1572905, 1638441, 2147745792, 294919,
                     327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
-                    557075, 2148958246, 1540135, 1605672, 1671209, 2147745792, 294919,
+                    557075, 2148958247, 1540136, 1605673, 1671210, 2147745792, 294919,
                     327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
-                    557075, 2148958246, 1540135, 1605672, 1671209, 1703978, 1900547,
+                    557075, 2148958247, 1540136, 1605673, 1671210, 1703979, 1900547,
                     2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
-                    2147975182, 524305, 557075, 1998866, 2064393, 2148958246, 1540135,
-                    1605672, 1671209, 1703978, 2149875755, 2097190, 2228263, 2149810219,
-                    2149613608, 2195474, 2149613608, 2293778, 2359314, 2424850, 2490386,
-                    2148958246, 1540135, 1605672, 1671209, 1703978, 2621443, 3440677,
-                    2150957099, 2147680256, 294919, 327688, 2147876875, 2147909644,
-                    2147942413, 2147975182, 524305, 557075, 2148958246, 1540135, 1605672,
-                    1671209, 1703978, 2147680256, 294919, 327688, 2147876875, 2147909644,
-                    2147942413, 2147975182, 524305, 557075, 2850820, 2883614, 3080225,
-                    2150662187, 2150400000, 2150432779, 2150465549, 2150498347,
-                    2150596618, 2150629419, 2850820, 2150826000, 2150858795, 3506213,
-                    3604501, 3866646, 4030487, 4358168, 4522009, 4653082, 4784155,
-                    4915228, 2152529949, 5177375, 5341216, 2152955938, 5603363, 6225956,
-                    2153873451, 2150400000, 2150432779, 2150465549, 2151120939, 3670053,
-                    2150400000, 2150432779, 2150465549, 3833893, 2150400000, 2150432779,
-                    2150465549, 2151383083, 3932197, 3997733, 2151546880, 2151776299,
-                    2151612416, 2151612417, 2151612418, 2151612419, 2151612420,
-                    2151612421, 2151612422, 2151612423, 2151612424, 2151612425,
-                    2151612426, 2151612427, 2151612428, 2151612429, 2151612430,
-                    2151612431, 2151612432, 2151612433, 2151612434, 2151612435,
-                    2151612436, 2151612437, 2151612438, 2151612439, 2151612440,
-                    2151612441, 2151612442, 2151612443, 2151612444, 2151612445,
-                    2151612446, 2151612447, 2151612448, 2151612449, 2151612450,
-                    2151612451, 2151612452, 4096037, 2151612454, 2151612455, 2151612456,
-                    2151612457, 2151612458, 2151677952, 2151677953, 2151677954,
-                    2151677955, 2151677956, 2151677957, 2151677958, 2151677959,
-                    2151677960, 2151677961, 2151677962, 2151677963, 2151677964,
-                    2151677965, 2151677966, 2151677967, 2151677968, 2151677969,
-                    2151677970, 2151677971, 2151677972, 2151677973, 2151677974,
-                    2151677975, 2151677976, 2151677977, 2151677978, 2151677979,
-                    2151677980, 2151677981, 2151677982, 2151677983, 2151677984,
-                    2151677985, 2151677986, 2151677987, 2151677988, 2151677990,
-                    2151677991, 2151677992, 2151677993, 2151677994, 4259877, 4325413,
-                    2151874560, 2151940139, 4423717, 4489253, 2151612416, 2151612417,
-                    2151612418, 2151612419, 2151612420, 2151612421, 2151612422,
-                    2151612423, 2151612424, 2151612425, 2151612426, 2151612427,
-                    2151612428, 2151612429, 2151612430, 2151612431, 2151612432,
-                    2151612433, 2151612434, 2151612435, 2151612436, 2151612437,
-                    2151612438, 2151612439, 2151612440, 2151612441, 2151612442,
-                    2151612443, 2151612444, 2151612445, 2151612446, 2151612447,
-                    2151612448, 2151612449, 2151612450, 2151612451, 2151612452, 4554789,
-                    2151612454, 2151612455, 2151612456, 2151612457, 2151612458, 4620325,
-                    2151612416, 2151612417, 2151612418, 2151612419, 2151612420,
-                    2151612421, 2151612422, 2151612423, 2151612424, 2151612425,
-                    2151612426, 2151612427, 2151612428, 2151612429, 2151612430,
-                    2151612431, 2151612432, 2151612433, 2151612434, 2151612435,
-                    2151612436, 2151612437, 2151612438, 2151612439, 2151612440,
-                    2151612441, 2151612442, 2151612443, 2151612444, 2151612445,
-                    2151612446, 2151612447, 2151612448, 2151612449, 2151612450,
-                    2151612451, 2151612452, 4685861, 2151612454, 2151612455, 2151612456,
-                    2151612457, 2151612458, 4751397, 2151612416, 2151612417, 2151612418,
-                    2151612419, 2151612420, 2151612421, 2151612422, 2151612423,
-                    2151612424, 2151612425, 2151612426, 2151612427, 2151612428,
-                    2151612429, 2151612430, 2151612431, 2151612432, 2151612433,
-                    2151612434, 2151612435, 2151612436, 2151612437, 2151612438,
-                    2151612439, 2151612440, 2151612441, 2151612442, 2151612443,
-                    2151612444, 2151612445, 2151612446, 2151612447, 2151612448,
-                    2151612449, 2151612450, 2151612451, 2151612452, 4816933, 2151612454,
-                    2151612455, 2151612456, 2151612457, 2151612458, 4882469, 2151612416,
+                    2147975182, 524305, 557075, 1998866, 2064393, 2148958247, 1540136,
+                    1605673, 1671210, 1703979, 2149875756, 2097191, 2228264, 2149810220,
+                    2149613609, 2195474, 2149613609, 2293778, 2359314, 2424850, 2490386,
+                    2148958247, 1540136, 1605673, 1671210, 1703979, 2621443, 3440678,
+                    2150957100, 2147680256, 294919, 327688, 2147876875, 2147909644,
+                    2147942413, 2147975182, 524305, 557075, 2148958247, 1540136, 1605673,
+                    1671210, 1703979, 2147680256, 294919, 327688, 2147876875, 2147909644,
+                    2147942413, 2147975182, 524305, 557075, 2850820, 2883615, 3080226,
+                    2150662188, 2150400000, 2150432779, 2150465549, 2150498348,
+                    2150596618, 2150629420, 2850820, 2150826000, 2150858796, 3506214,
+                    3604501, 3866646, 4030487, 4358168, 4554777, 4718618, 4849691,
+                    4980764, 5111837, 2152726558, 5373984, 5537825, 2153152547, 5799972,
+                    6422565, 2154070060, 2150400000, 2150432779, 2150465549, 2151120940,
+                    3670054, 2150400000, 2150432779, 2150465549, 3833894, 2150400000,
+                    2150432779, 2150465549, 2151383084, 3932198, 3997734, 2151546880,
+                    2151776300, 2151612416, 2151612417, 2151612418, 2151612419,
+                    2151612420, 2151612421, 2151612422, 2151612423, 2151612424,
+                    2151612425, 2151612426, 2151612427, 2151612428, 2151612429,
+                    2151612430, 2151612431, 2151612432, 2151612433, 2151612434,
+                    2151612435, 2151612436, 2151612437, 2151612438, 2151612439,
+                    2151612440, 2151612441, 2151612442, 2151612443, 2151612444,
+                    2151612445, 2151612446, 2151612447, 2151612448, 2151612449,
+                    2151612450, 2151612451, 2151612452, 2151612453, 4096038, 2151612455,
+                    2151612456, 2151612457, 2151612458, 2151612459, 2151677952,
+                    2151677953, 2151677954, 2151677955, 2151677956, 2151677957,
+                    2151677958, 2151677959, 2151677960, 2151677961, 2151677962,
+                    2151677963, 2151677964, 2151677965, 2151677966, 2151677967,
+                    2151677968, 2151677969, 2151677970, 2151677971, 2151677972,
+                    2151677973, 2151677974, 2151677975, 2151677976, 2151677977,
+                    2151677978, 2151677979, 2151677980, 2151677981, 2151677982,
+                    2151677983, 2151677984, 2151677985, 2151677986, 2151677987,
+                    2151677988, 2151677989, 2151677991, 2151677992, 2151677993,
+                    2151677994, 2151677995, 4259878, 4325414, 2151874560, 2151972908,
+                    2150826000, 2150858796, 4456486, 4522022, 2152071168, 2152136748,
+                    4620326, 4685862, 2151612416, 2151612417, 2151612418, 2151612419,
+                    2151612420, 2151612421, 2151612422, 2151612423, 2151612424,
+                    2151612425, 2151612426, 2151612427, 2151612428, 2151612429,
+                    2151612430, 2151612431, 2151612432, 2151612433, 2151612434,
+                    2151612435, 2151612436, 2151612437, 2151612438, 2151612439,
+                    2151612440, 2151612441, 2151612442, 2151612443, 2151612444,
+                    2151612445, 2151612446, 2151612447, 2151612448, 2151612449,
+                    2151612450, 2151612451, 2151612452, 2151612453, 4751398, 2151612455,
+                    2151612456, 2151612457, 2151612458, 2151612459, 4816934, 2151612416,
                     2151612417, 2151612418, 2151612419, 2151612420, 2151612421,
                     2151612422, 2151612423, 2151612424, 2151612425, 2151612426,
                     2151612427, 2151612428, 2151612429, 2151612430, 2151612431,
@@ -8145,22 +8274,40 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2151612437, 2151612438, 2151612439, 2151612440, 2151612441,
                     2151612442, 2151612443, 2151612444, 2151612445, 2151612446,
                     2151612447, 2151612448, 2151612449, 2151612450, 2151612451,
-                    2151612452, 4948005, 2151612454, 2151612455, 2151612456, 2151612457,
-                    2151612458, 5013541, 5079077, 2152595499, 5144613, 2150400000,
-                    2150432779, 2150465549, 2152693803, 5242917, 5308453, 5373989,
-                    2152890411, 5439525, 2151612416, 2151612417, 2151612418, 2151612419,
-                    2151612420, 2151612421, 2151612422, 2151612423, 2151612424,
-                    2151612425, 2151612426, 2151612427, 2151612428, 2151612429,
-                    2151612430, 2151612431, 2151612432, 2151612433, 2151612434,
-                    2151612435, 2151612436, 2151612437, 2151612438, 2151612439,
-                    2151612440, 2151612441, 2151612442, 2151612443, 2151612444,
-                    2151612445, 2151612446, 2151612447, 2151612448, 2151612449,
-                    2151612450, 2151612451, 2151612452, 5505061, 2151612454, 2151612455,
-                    2151612456, 2151612457, 2151612458, 5570597, 2153119744, 2153644075,
-                    5668881, 6127653, 2153185280, 294919, 5734408, 2153250827,
-                    2153349133, 557075, 2153447467, 5799978, 2153316363, 5898282,
-                    2153414669, 6193189, 2153742336, 2153807915, 6291493, 6357029,
-                    6422565, 2147549184, 3571716, 2154070060,
+                    2151612452, 2151612453, 4882470, 2151612455, 2151612456, 2151612457,
+                    2151612458, 2151612459, 4948006, 2151612416, 2151612417, 2151612418,
+                    2151612419, 2151612420, 2151612421, 2151612422, 2151612423,
+                    2151612424, 2151612425, 2151612426, 2151612427, 2151612428,
+                    2151612429, 2151612430, 2151612431, 2151612432, 2151612433,
+                    2151612434, 2151612435, 2151612436, 2151612437, 2151612438,
+                    2151612439, 2151612440, 2151612441, 2151612442, 2151612443,
+                    2151612444, 2151612445, 2151612446, 2151612447, 2151612448,
+                    2151612449, 2151612450, 2151612451, 2151612452, 2151612453, 5013542,
+                    2151612455, 2151612456, 2151612457, 2151612458, 2151612459, 5079078,
+                    2151612416, 2151612417, 2151612418, 2151612419, 2151612420,
+                    2151612421, 2151612422, 2151612423, 2151612424, 2151612425,
+                    2151612426, 2151612427, 2151612428, 2151612429, 2151612430,
+                    2151612431, 2151612432, 2151612433, 2151612434, 2151612435,
+                    2151612436, 2151612437, 2151612438, 2151612439, 2151612440,
+                    2151612441, 2151612442, 2151612443, 2151612444, 2151612445,
+                    2151612446, 2151612447, 2151612448, 2151612449, 2151612450,
+                    2151612451, 2151612452, 2151612453, 5144614, 2151612455, 2151612456,
+                    2151612457, 2151612458, 2151612459, 5210150, 5275686, 2152792108,
+                    5341222, 2150400000, 2150432779, 2150465549, 2152890412, 5439526,
+                    5505062, 5570598, 2153087020, 5636134, 2151612416, 2151612417,
+                    2151612418, 2151612419, 2151612420, 2151612421, 2151612422,
+                    2151612423, 2151612424, 2151612425, 2151612426, 2151612427,
+                    2151612428, 2151612429, 2151612430, 2151612431, 2151612432,
+                    2151612433, 2151612434, 2151612435, 2151612436, 2151612437,
+                    2151612438, 2151612439, 2151612440, 2151612441, 2151612442,
+                    2151612443, 2151612444, 2151612445, 2151612446, 2151612447,
+                    2151612448, 2151612449, 2151612450, 2151612451, 2151612452,
+                    2151612453, 5701670, 2151612455, 2151612456, 2151612457, 2151612458,
+                    2151612459, 5767206, 2153316352, 2153840684, 5865489, 6324262,
+                    2153381888, 294919, 5931016, 2153447435, 2153545741, 557075,
+                    2153644076, 5996587, 2153512971, 6094891, 2153611277, 6389798,
+                    2153938944, 2154004524, 6488102, 6553638, 6619174, 2147549184,
+                    3571716, 2154266669,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
                     0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45,
@@ -8170,16 +8317,17 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     137, 137, 138, 139, 139, 140, 140, 141, 141, 142, 142, 142, 147, 150,
                     159, 159, 159, 164, 173, 173, 174, 177, 181, 181, 181, 181, 181, 181,
                     183, 183, 183, 183, 183, 184, 184, 186, 186, 186, 186, 186, 187, 187,
-                    187, 202, 206, 207, 207, 207, 210, 210, 211, 211, 215, 216, 216, 217,
-                    217, 219, 262, 262, 262, 304, 304, 305, 305, 306, 306, 308, 309, 309,
-                    310, 310, 353, 353, 354, 354, 397, 397, 398, 398, 441, 441, 442, 442,
-                    485, 485, 486, 486, 488, 488, 489, 489, 493, 494, 494, 495, 495, 497,
-                    497, 498, 498, 541, 541, 542, 542, 544, 546, 553, 553, 553, 554, 555,
-                    555, 556, 557, 557, 557, 557, 557, 557, 557, 557, 558, 558, 560, 561,
-                    561, 562, 562, 563, 563, 563, 565, 565, 566, 566,
+                    187, 203, 207, 208, 208, 208, 211, 211, 212, 212, 216, 217, 217, 218,
+                    218, 220, 264, 264, 264, 307, 307, 308, 308, 309, 309, 311, 313, 314,
+                    314, 315, 315, 317, 318, 318, 319, 319, 363, 363, 364, 364, 408, 408,
+                    409, 409, 453, 453, 454, 454, 498, 498, 499, 499, 501, 501, 502, 502,
+                    506, 507, 507, 508, 508, 510, 510, 511, 511, 555, 555, 556, 556, 558,
+                    560, 567, 567, 567, 568, 569, 569, 570, 571, 571, 571, 571, 571, 571,
+                    571, 571, 572, 572, 574, 575, 575, 576, 576, 577, 577, 577, 579, 579,
+                    580, 580,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
-                    2153938944, 6488076, 2153971725, 2154037262, 6553633, 2147614721,
+                    2154135552, 6684684, 2154168333, 2154233870, 6750241, 2147614721,
                     2150072322, 2151022595, 2150170629, 2148761607, 2150203400,
                     2150236175, 2150301712, 2148761607, 2150039560, 2148761607,
                     2148794376, 2148761607, 2148925448, 2149253142, 2149318679,
@@ -8192,11 +8340,11 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2150727697, 2150793234, 2150531082, 2150760452, 2150891529,
                     2151186442, 2151219231, 2151284768, 2151251978, 2151186442,
                     2151219231, 2151448608, 2151612444, 2151645213, 2151710750,
-                    2151677980, 2151612444, 2151645213, 2152071198, 2151612444,
-                    2151645213, 2152202270, 2151612444, 2151645213, 2152333342,
-                    2151612444, 2151645213, 2152464414, 2151186442, 2151219231,
-                    2152759328, 2151612444, 2151645213, 2153021470, 2153512967,
-                    2153545739, 2153938944, 6488076, 2153971725, 2154004513,
+                    2151677980, 2151907337, 2151612444, 2151645213, 2152267806,
+                    2151612444, 2151645213, 2152398878, 2151612444, 2151645213,
+                    2152529950, 2151612444, 2151645213, 2152661022, 2151186442,
+                    2151219231, 2152955936, 2151612444, 2151645213, 2153218078,
+                    2153709575, 2153742347, 2154135552, 6684684, 2154168333, 2154201121,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
                     0, 0, 5, 6, 6, 6, 13, 13, 15, 15, 15, 15, 17, 17, 17, 17, 17, 23, 24,
@@ -8206,39 +8354,40 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 47, 47, 47, 47, 50, 50,
                     53, 53, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 55, 55, 56, 56,
                     56, 56, 56, 56, 56, 56, 56, 59, 59, 59, 59, 60, 60, 60, 60, 63, 63,
-                    63, 63, 63, 63, 66, 66, 66, 67, 67, 67, 67, 67, 67, 67, 67, 67, 67,
-                    67, 70, 70, 70, 70, 73, 73, 73, 73, 76, 76, 76, 76, 79, 79, 79, 79,
-                    79, 79, 79, 79, 82, 82, 82, 82, 82, 82, 82, 82, 82, 85, 85, 85, 85,
-                    85, 85, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87,
-                    87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 91, 91, 91, 91,
+                    63, 63, 63, 63, 66, 66, 66, 67, 67, 67, 67, 67, 67, 67, 68, 68, 68,
+                    68, 68, 68, 68, 68, 68, 68, 71, 71, 71, 71, 74, 74, 74, 74, 77, 77,
+                    77, 77, 80, 80, 80, 80, 80, 80, 80, 80, 83, 83, 83, 83, 83, 83, 83,
+                    83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88, 88, 88,
+                    88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 92,
+                    92, 92, 92,
                 ];
                 static REDUCE_DATA: &[u32] = &[
-                    2, 1, 3, 2, 1, 2, 3, 1, 99, 4, 1, 99, 16, 1, 99, 37, 1, 99, 43, 1,
-                    99, 0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 11, 1, 27, 12,
-                    1, 27, 13, 1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 19, 1, 27, 37, 1,
-                    27, 38, 1, 27, 39, 1, 27, 40, 1, 27, 41, 1, 27, 42, 1, 27, 43, 1, 27,
-                    0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 9, 1, 27, 11, 1,
-                    27, 12, 1, 27, 13, 1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 18, 1, 27,
-                    19, 1, 27, 37, 1, 27, 38, 1, 27, 39, 1, 27, 40, 1, 27, 41, 1, 27, 42,
-                    1, 27, 43, 1, 27, 0, 1, 26, 3, 1, 26, 4, 1, 26, 7, 1, 26, 8, 1, 26,
-                    9, 1, 26, 11, 1, 26, 12, 1, 26, 13, 1, 26, 14, 1, 26, 16, 1, 26, 17,
-                    1, 26, 18, 1, 26, 19, 1, 26, 37, 1, 26, 38, 1, 26, 39, 1, 26, 40, 1,
-                    26, 41, 1, 26, 42, 1, 26, 43, 1, 26, 0, 1, 38, 3, 1, 38, 4, 1, 38, 7,
-                    1, 38, 8, 1, 38, 9, 1, 38, 11, 1, 38, 12, 1, 38, 13, 1, 38, 14, 1,
-                    38, 16, 1, 38, 17, 1, 38, 18, 1, 38, 19, 1, 38, 37, 1, 38, 38, 1, 38,
-                    39, 1, 38, 40, 1, 38, 41, 1, 38, 42, 1, 38, 43, 1, 38, 0, 1, 39, 3,
+                    2, 1, 3, 2, 1, 2, 3, 1, 101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44,
+                    1, 101, 0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 11, 1, 27,
+                    12, 1, 27, 13, 1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 19, 1, 27, 38,
+                    1, 27, 39, 1, 27, 40, 1, 27, 41, 1, 27, 42, 1, 27, 43, 1, 27, 44, 1,
+                    27, 0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 9, 1, 27, 11,
+                    1, 27, 12, 1, 27, 13, 1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 18, 1,
+                    27, 19, 1, 27, 38, 1, 27, 39, 1, 27, 40, 1, 27, 41, 1, 27, 42, 1, 27,
+                    43, 1, 27, 44, 1, 27, 0, 1, 26, 3, 1, 26, 4, 1, 26, 7, 1, 26, 8, 1,
+                    26, 9, 1, 26, 11, 1, 26, 12, 1, 26, 13, 1, 26, 14, 1, 26, 16, 1, 26,
+                    17, 1, 26, 18, 1, 26, 19, 1, 26, 38, 1, 26, 39, 1, 26, 40, 1, 26, 41,
+                    1, 26, 42, 1, 26, 43, 1, 26, 44, 1, 26, 0, 1, 38, 3, 1, 38, 4, 1, 38,
+                    7, 1, 38, 8, 1, 38, 9, 1, 38, 11, 1, 38, 12, 1, 38, 13, 1, 38, 14, 1,
+                    38, 16, 1, 38, 17, 1, 38, 18, 1, 38, 19, 1, 38, 38, 1, 38, 39, 1, 38,
+                    40, 1, 38, 41, 1, 38, 42, 1, 38, 43, 1, 38, 44, 1, 38, 0, 1, 39, 3,
                     1, 39, 4, 1, 39, 7, 1, 39, 8, 1, 39, 9, 1, 39, 11, 1, 39, 12, 1, 39,
-                    13, 1, 39, 14, 1, 39, 16, 1, 39, 17, 1, 39, 18, 1, 39, 19, 1, 39, 37,
-                    1, 39, 38, 1, 39, 39, 1, 39, 40, 1, 39, 41, 1, 39, 42, 1, 39, 43, 1,
+                    13, 1, 39, 14, 1, 39, 16, 1, 39, 17, 1, 39, 18, 1, 39, 19, 1, 39, 38,
+                    1, 39, 39, 1, 39, 40, 1, 39, 41, 1, 39, 42, 1, 39, 43, 1, 39, 44, 1,
                     39, 0, 1, 40, 3, 1, 40, 4, 1, 40, 7, 1, 40, 8, 1, 40, 9, 1, 40, 11,
                     1, 40, 12, 1, 40, 13, 1, 40, 14, 1, 40, 16, 1, 40, 17, 1, 40, 18, 1,
-                    40, 19, 1, 40, 37, 1, 40, 38, 1, 40, 39, 1, 40, 40, 1, 40, 41, 1, 40,
-                    42, 1, 40, 43, 1, 40, 0, 1, 41, 3, 1, 41, 4, 1, 41, 7, 1, 41, 8, 1,
+                    40, 19, 1, 40, 38, 1, 40, 39, 1, 40, 40, 1, 40, 41, 1, 40, 42, 1, 40,
+                    43, 1, 40, 44, 1, 40, 0, 1, 41, 3, 1, 41, 4, 1, 41, 7, 1, 41, 8, 1,
                     41, 9, 1, 41, 11, 1, 41, 12, 1, 41, 13, 1, 41, 14, 1, 41, 16, 1, 41,
-                    17, 1, 41, 18, 1, 41, 19, 1, 41, 37, 1, 41, 38, 1, 41, 39, 1, 41, 40,
-                    1, 41, 41, 1, 41, 42, 1, 41, 43, 1, 41, 3, 1, 113, 18, 1, 113, 0, 1,
-                    105, 11, 1, 105, 13, 1, 105, 20, 1, 105, 43, 1, 105, 0, 1, 104, 11,
-                    1, 104, 13, 1, 104, 20, 1, 104, 43, 1, 104, 20, 1, 109, 0, 1, 15, 11,
+                    17, 1, 41, 18, 1, 41, 19, 1, 41, 38, 1, 41, 39, 1, 41, 40, 1, 41, 41,
+                    1, 41, 42, 1, 41, 43, 1, 41, 44, 1, 41, 3, 1, 115, 18, 1, 115, 0, 1,
+                    107, 11, 1, 107, 13, 1, 107, 20, 1, 107, 44, 1, 107, 0, 1, 106, 11,
+                    1, 106, 13, 1, 106, 20, 1, 106, 44, 1, 106, 20, 1, 111, 0, 1, 15, 11,
                     1, 15, 13, 1, 15, 20, 1, 15, 0, 1, 16, 11, 1, 16, 13, 1, 16, 20, 1,
                     16, 0, 1, 17, 11, 1, 17, 13, 1, 17, 20, 1, 17, 0, 1, 21, 11, 1, 21,
                     13, 1, 21, 20, 1, 21, 0, 1, 22, 11, 1, 22, 13, 1, 22, 20, 1, 22, 0,
@@ -8246,129 +8395,131 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     18, 20, 1, 18, 0, 1, 19, 11, 1, 19, 13, 1, 19, 20, 1, 19, 0, 1, 20,
                     11, 1, 20, 13, 1, 20, 20, 1, 20, 0, 1, 25, 3, 1, 25, 4, 1, 25, 7, 1,
                     25, 8, 1, 25, 9, 1, 25, 11, 1, 25, 12, 1, 25, 13, 1, 25, 14, 1, 25,
-                    16, 1, 25, 17, 1, 25, 18, 1, 25, 19, 1, 25, 37, 1, 25, 38, 1, 25, 39,
-                    1, 25, 40, 1, 25, 41, 1, 25, 42, 1, 25, 43, 1, 25, 0, 1, 106, 11, 1,
-                    106, 13, 1, 106, 20, 1, 106, 20, 1, 108, 0, 1, 107, 11, 1, 107, 13,
-                    1, 107, 20, 1, 107, 0, 1, 24, 3, 1, 24, 4, 1, 24, 7, 1, 24, 8, 1, 24,
+                    16, 1, 25, 17, 1, 25, 18, 1, 25, 19, 1, 25, 38, 1, 25, 39, 1, 25, 40,
+                    1, 25, 41, 1, 25, 42, 1, 25, 43, 1, 25, 44, 1, 25, 0, 1, 108, 11, 1,
+                    108, 13, 1, 108, 20, 1, 108, 20, 1, 110, 0, 1, 109, 11, 1, 109, 13,
+                    1, 109, 20, 1, 109, 0, 1, 24, 3, 1, 24, 4, 1, 24, 7, 1, 24, 8, 1, 24,
                     9, 1, 24, 11, 1, 24, 12, 1, 24, 13, 1, 24, 14, 1, 24, 16, 1, 24, 17,
-                    1, 24, 18, 1, 24, 19, 1, 24, 37, 1, 24, 38, 1, 24, 39, 1, 24, 40, 1,
-                    24, 41, 1, 24, 42, 1, 24, 43, 1, 24, 0, 1, 35, 3, 1, 35, 4, 1, 35, 7,
+                    1, 24, 18, 1, 24, 19, 1, 24, 38, 1, 24, 39, 1, 24, 40, 1, 24, 41, 1,
+                    24, 42, 1, 24, 43, 1, 24, 44, 1, 24, 0, 1, 35, 3, 1, 35, 4, 1, 35, 7,
                     1, 35, 8, 1, 35, 9, 1, 35, 11, 1, 35, 12, 1, 35, 13, 1, 35, 14, 1,
-                    35, 16, 1, 35, 17, 1, 35, 18, 1, 35, 19, 1, 35, 37, 1, 35, 38, 1, 35,
-                    39, 1, 35, 40, 1, 35, 41, 1, 35, 42, 1, 35, 43, 1, 35, 0, 1, 37, 3,
+                    35, 16, 1, 35, 17, 1, 35, 18, 1, 35, 19, 1, 35, 38, 1, 35, 39, 1, 35,
+                    40, 1, 35, 41, 1, 35, 42, 1, 35, 43, 1, 35, 44, 1, 35, 0, 1, 37, 3,
                     1, 37, 4, 1, 37, 7, 1, 37, 8, 1, 37, 9, 1, 37, 11, 1, 37, 12, 1, 37,
-                    13, 1, 37, 14, 1, 37, 16, 1, 37, 17, 1, 37, 18, 1, 37, 19, 1, 37, 37,
-                    1, 37, 38, 1, 37, 39, 1, 37, 40, 1, 37, 41, 1, 37, 42, 1, 37, 43, 1,
-                    37, 0, 1, 110, 3, 1, 110, 7, 1, 110, 8, 1, 110, 11, 1, 110, 12, 1,
-                    110, 13, 1, 110, 14, 1, 110, 17, 1, 110, 18, 1, 110, 19, 1, 110, 0,
+                    13, 1, 37, 14, 1, 37, 16, 1, 37, 17, 1, 37, 18, 1, 37, 19, 1, 37, 38,
+                    1, 37, 39, 1, 37, 40, 1, 37, 41, 1, 37, 42, 1, 37, 43, 1, 37, 44, 1,
+                    37, 0, 1, 112, 3, 1, 112, 7, 1, 112, 8, 1, 112, 11, 1, 112, 12, 1,
+                    112, 13, 1, 112, 14, 1, 112, 17, 1, 112, 18, 1, 112, 19, 1, 112, 0,
                     1, 28, 3, 1, 28, 4, 1, 28, 7, 1, 28, 8, 1, 28, 9, 1, 28, 11, 1, 28,
                     12, 1, 28, 13, 1, 28, 14, 1, 28, 16, 1, 28, 17, 1, 28, 18, 1, 28, 19,
-                    1, 28, 37, 1, 28, 38, 1, 28, 39, 1, 28, 41, 1, 28, 42, 1, 28, 43, 1,
+                    1, 28, 38, 1, 28, 39, 1, 28, 40, 1, 28, 42, 1, 28, 43, 1, 28, 44, 1,
                     28, 0, 1, 29, 3, 1, 29, 4, 1, 29, 7, 1, 29, 8, 1, 29, 9, 1, 29, 11,
                     1, 29, 12, 1, 29, 13, 1, 29, 14, 1, 29, 16, 1, 29, 17, 1, 29, 18, 1,
-                    29, 19, 1, 29, 37, 1, 29, 38, 1, 29, 39, 1, 29, 40, 1, 29, 41, 1, 29,
-                    42, 1, 29, 43, 1, 29, 0, 1, 30, 3, 1, 30, 4, 1, 30, 7, 1, 30, 8, 1,
+                    29, 19, 1, 29, 38, 1, 29, 39, 1, 29, 40, 1, 29, 41, 1, 29, 42, 1, 29,
+                    43, 1, 29, 44, 1, 29, 0, 1, 30, 3, 1, 30, 4, 1, 30, 7, 1, 30, 8, 1,
                     30, 9, 1, 30, 11, 1, 30, 12, 1, 30, 13, 1, 30, 14, 1, 30, 16, 1, 30,
-                    17, 1, 30, 18, 1, 30, 19, 1, 30, 37, 1, 30, 38, 1, 30, 39, 1, 30, 41,
-                    1, 30, 42, 1, 30, 43, 1, 30, 0, 1, 31, 3, 1, 31, 4, 1, 31, 7, 1, 31,
+                    17, 1, 30, 18, 1, 30, 19, 1, 30, 38, 1, 30, 39, 1, 30, 40, 1, 30, 42,
+                    1, 30, 43, 1, 30, 44, 1, 30, 0, 1, 31, 3, 1, 31, 4, 1, 31, 7, 1, 31,
                     8, 1, 31, 9, 1, 31, 11, 1, 31, 12, 1, 31, 13, 1, 31, 14, 1, 31, 16,
-                    1, 31, 17, 1, 31, 18, 1, 31, 19, 1, 31, 37, 1, 31, 38, 1, 31, 39, 1,
-                    31, 40, 1, 31, 41, 1, 31, 42, 1, 31, 43, 1, 31, 0, 1, 32, 3, 1, 32,
+                    1, 31, 17, 1, 31, 18, 1, 31, 19, 1, 31, 38, 1, 31, 39, 1, 31, 40, 1,
+                    31, 41, 1, 31, 42, 1, 31, 43, 1, 31, 44, 1, 31, 0, 1, 32, 3, 1, 32,
                     4, 1, 32, 7, 1, 32, 8, 1, 32, 9, 1, 32, 11, 1, 32, 12, 1, 32, 13, 1,
-                    32, 14, 1, 32, 16, 1, 32, 17, 1, 32, 18, 1, 32, 19, 1, 32, 37, 1, 32,
-                    38, 1, 32, 39, 1, 32, 41, 1, 32, 42, 1, 32, 43, 1, 32, 0, 1, 33, 3,
+                    32, 14, 1, 32, 16, 1, 32, 17, 1, 32, 18, 1, 32, 19, 1, 32, 38, 1, 32,
+                    39, 1, 32, 40, 1, 32, 42, 1, 32, 43, 1, 32, 44, 1, 32, 0, 1, 33, 3,
                     1, 33, 4, 1, 33, 7, 1, 33, 8, 1, 33, 9, 1, 33, 11, 1, 33, 12, 1, 33,
-                    13, 1, 33, 14, 1, 33, 16, 1, 33, 17, 1, 33, 18, 1, 33, 19, 1, 33, 37,
-                    1, 33, 38, 1, 33, 39, 1, 33, 40, 1, 33, 41, 1, 33, 42, 1, 33, 43, 1,
+                    13, 1, 33, 14, 1, 33, 16, 1, 33, 17, 1, 33, 18, 1, 33, 19, 1, 33, 38,
+                    1, 33, 39, 1, 33, 40, 1, 33, 41, 1, 33, 42, 1, 33, 43, 1, 33, 44, 1,
                     33, 0, 1, 34, 3, 1, 34, 4, 1, 34, 7, 1, 34, 8, 1, 34, 9, 1, 34, 11,
                     1, 34, 12, 1, 34, 13, 1, 34, 14, 1, 34, 16, 1, 34, 17, 1, 34, 18, 1,
-                    34, 19, 1, 34, 37, 1, 34, 38, 1, 34, 39, 1, 34, 40, 1, 34, 41, 1, 34,
-                    42, 1, 34, 43, 1, 34, 0, 1, 42, 3, 1, 42, 4, 1, 42, 7, 1, 42, 8, 1,
+                    34, 19, 1, 34, 38, 1, 34, 39, 1, 34, 40, 1, 34, 41, 1, 34, 42, 1, 34,
+                    43, 1, 34, 44, 1, 34, 0, 1, 42, 3, 1, 42, 4, 1, 42, 7, 1, 42, 8, 1,
                     42, 9, 1, 42, 11, 1, 42, 12, 1, 42, 13, 1, 42, 14, 1, 42, 16, 1, 42,
-                    17, 1, 42, 18, 1, 42, 19, 1, 42, 37, 1, 42, 42, 1, 42, 43, 1, 42, 3,
-                    1, 112, 18, 1, 112, 0, 1, 111, 3, 1, 111, 7, 1, 111, 8, 1, 111, 11,
-                    1, 111, 12, 1, 111, 13, 1, 111, 14, 1, 111, 17, 1, 111, 18, 1, 111,
-                    19, 1, 111, 3, 1, 114, 18, 1, 114, 18, 1, 116, 3, 1, 113, 18, 1, 113,
-                    3, 1, 115, 18, 1, 115, 0, 1, 36, 3, 1, 36, 4, 1, 36, 7, 1, 36, 8, 1,
+                    17, 1, 42, 18, 1, 42, 19, 1, 42, 38, 1, 42, 43, 1, 42, 44, 1, 42, 3,
+                    1, 114, 18, 1, 114, 0, 1, 113, 3, 1, 113, 7, 1, 113, 8, 1, 113, 11,
+                    1, 113, 12, 1, 113, 13, 1, 113, 14, 1, 113, 17, 1, 113, 18, 1, 113,
+                    19, 1, 113, 3, 1, 116, 18, 1, 116, 18, 1, 118, 3, 1, 115, 18, 1, 115,
+                    3, 1, 117, 18, 1, 117, 0, 1, 36, 3, 1, 36, 4, 1, 36, 7, 1, 36, 8, 1,
                     36, 9, 1, 36, 11, 1, 36, 12, 1, 36, 13, 1, 36, 14, 1, 36, 16, 1, 36,
-                    17, 1, 36, 18, 1, 36, 19, 1, 36, 37, 1, 36, 38, 1, 36, 39, 1, 36, 40,
-                    1, 36, 41, 1, 36, 42, 1, 36, 43, 1, 36, 18, 1, 118, 18, 1, 117, 18,
-                    1, 120, 18, 1, 119, 0, 1, 44, 3, 1, 44, 4, 1, 44, 7, 1, 44, 8, 1, 44,
+                    17, 1, 36, 18, 1, 36, 19, 1, 36, 38, 1, 36, 39, 1, 36, 40, 1, 36, 41,
+                    1, 36, 42, 1, 36, 43, 1, 36, 44, 1, 36, 18, 1, 120, 18, 1, 119, 18,
+                    1, 122, 18, 1, 121, 0, 1, 44, 3, 1, 44, 4, 1, 44, 7, 1, 44, 8, 1, 44,
                     9, 1, 44, 11, 1, 44, 12, 1, 44, 13, 1, 44, 14, 1, 44, 16, 1, 44, 17,
-                    1, 44, 18, 1, 44, 19, 1, 44, 37, 1, 44, 38, 1, 44, 39, 1, 44, 40, 1,
-                    44, 41, 1, 44, 42, 1, 44, 43, 1, 44, 18, 1, 120, 0, 1, 45, 3, 1, 45,
+                    1, 44, 18, 1, 44, 19, 1, 44, 38, 1, 44, 39, 1, 44, 40, 1, 44, 41, 1,
+                    44, 42, 1, 44, 43, 1, 44, 44, 1, 44, 18, 1, 122, 0, 1, 45, 3, 1, 45,
                     4, 1, 45, 7, 1, 45, 8, 1, 45, 9, 1, 45, 11, 1, 45, 12, 1, 45, 13, 1,
-                    45, 14, 1, 45, 16, 1, 45, 17, 1, 45, 18, 1, 45, 19, 1, 45, 37, 1, 45,
-                    38, 1, 45, 39, 1, 45, 40, 1, 45, 41, 1, 45, 42, 1, 45, 43, 1, 45, 0,
+                    45, 14, 1, 45, 16, 1, 45, 17, 1, 45, 18, 1, 45, 19, 1, 45, 38, 1, 45,
+                    39, 1, 45, 40, 1, 45, 41, 1, 45, 42, 1, 45, 43, 1, 45, 44, 1, 45, 0,
                     1, 47, 3, 1, 47, 4, 1, 47, 7, 1, 47, 8, 1, 47, 9, 1, 47, 11, 1, 47,
                     12, 1, 47, 13, 1, 47, 14, 1, 47, 16, 1, 47, 17, 1, 47, 18, 1, 47, 19,
-                    1, 47, 37, 1, 47, 38, 1, 47, 39, 1, 47, 40, 1, 47, 41, 1, 47, 42, 1,
-                    47, 43, 1, 47, 0, 1, 46, 3, 1, 46, 4, 1, 46, 7, 1, 46, 8, 1, 46, 9,
+                    1, 47, 38, 1, 47, 39, 1, 47, 40, 1, 47, 41, 1, 47, 42, 1, 47, 43, 1,
+                    47, 44, 1, 47, 0, 1, 46, 3, 1, 46, 4, 1, 46, 7, 1, 46, 8, 1, 46, 9,
                     1, 46, 11, 1, 46, 12, 1, 46, 13, 1, 46, 14, 1, 46, 16, 1, 46, 17, 1,
-                    46, 18, 1, 46, 19, 1, 46, 37, 1, 46, 38, 1, 46, 39, 1, 46, 40, 1, 46,
-                    41, 1, 46, 42, 1, 46, 43, 1, 46, 0, 1, 43, 3, 1, 43, 4, 1, 43, 7, 1,
+                    46, 18, 1, 46, 19, 1, 46, 38, 1, 46, 39, 1, 46, 40, 1, 46, 41, 1, 46,
+                    42, 1, 46, 43, 1, 46, 44, 1, 46, 0, 1, 43, 3, 1, 43, 4, 1, 43, 7, 1,
                     43, 8, 1, 43, 9, 1, 43, 11, 1, 43, 12, 1, 43, 13, 1, 43, 14, 1, 43,
-                    16, 1, 43, 17, 1, 43, 18, 1, 43, 19, 1, 43, 37, 1, 43, 38, 1, 43, 39,
-                    1, 43, 40, 1, 43, 41, 1, 43, 42, 1, 43, 43, 1, 43, 0, 1, 14, 3, 1,
+                    16, 1, 43, 17, 1, 43, 18, 1, 43, 19, 1, 43, 38, 1, 43, 39, 1, 43, 40,
+                    1, 43, 41, 1, 43, 42, 1, 43, 43, 1, 43, 44, 1, 43, 0, 1, 14, 3, 1,
                     14, 4, 1, 14, 7, 1, 14, 8, 1, 14, 11, 1, 14, 12, 1, 14, 13, 1, 14,
-                    14, 1, 14, 16, 1, 14, 17, 1, 14, 19, 1, 14, 37, 1, 14, 43, 1, 14, 0,
+                    14, 1, 14, 16, 1, 14, 17, 1, 14, 19, 1, 14, 38, 1, 14, 44, 1, 14, 0,
                     1, 13, 3, 1, 13, 4, 1, 13, 7, 1, 13, 8, 1, 13, 11, 1, 13, 12, 1, 13,
-                    13, 1, 13, 14, 1, 13, 16, 1, 13, 17, 1, 13, 19, 1, 13, 37, 1, 13, 43,
-                    1, 13, 3, 1, 99, 4, 1, 99, 16, 1, 99, 37, 1, 99, 43, 1, 99, 3, 1, 4,
-                    37, 1, 4, 43, 1, 4, 0, 1, 96, 3, 1, 96, 4, 1, 96, 7, 1, 96, 8, 1, 96,
-                    11, 1, 96, 12, 1, 96, 13, 1, 96, 14, 1, 96, 16, 1, 96, 17, 1, 96, 19,
-                    1, 96, 37, 1, 96, 43, 1, 96, 0, 1, 12, 3, 1, 12, 4, 1, 12, 7, 1, 12,
-                    8, 1, 12, 11, 1, 12, 12, 1, 12, 13, 1, 12, 14, 1, 12, 16, 1, 12, 17,
-                    1, 12, 19, 1, 12, 37, 1, 12, 43, 1, 12, 3, 1, 98, 4, 1, 98, 16, 1,
-                    98, 37, 1, 98, 43, 1, 98, 0, 1, 97, 3, 1, 97, 4, 1, 97, 7, 1, 97, 8,
-                    1, 97, 11, 1, 97, 12, 1, 97, 13, 1, 97, 14, 1, 97, 16, 1, 97, 17, 1,
-                    97, 19, 1, 97, 37, 1, 97, 43, 1, 97, 3, 1, 103, 16, 1, 103, 37, 1,
-                    103, 43, 1, 103, 0, 1, 51, 3, 1, 51, 4, 1, 51, 11, 1, 51, 13, 1, 51,
-                    16, 1, 51, 37, 1, 51, 43, 1, 51, 0, 1, 52, 3, 1, 52, 4, 1, 52, 11, 1,
-                    52, 13, 1, 52, 16, 1, 52, 37, 1, 52, 43, 1, 52, 0, 1, 53, 3, 1, 53,
-                    4, 1, 53, 11, 1, 53, 13, 1, 53, 16, 1, 53, 37, 1, 53, 43, 1, 53, 3,
-                    1, 8, 4, 1, 8, 16, 1, 8, 37, 1, 8, 43, 1, 8, 3, 1, 7, 4, 1, 7, 16, 1,
-                    7, 37, 1, 7, 43, 1, 7, 3, 1, 9, 4, 1, 9, 16, 1, 9, 37, 1, 9, 43, 1,
-                    9, 3, 1, 10, 4, 1, 10, 16, 1, 10, 37, 1, 10, 43, 1, 10, 3, 1, 11, 4,
-                    1, 11, 16, 1, 11, 37, 1, 11, 43, 1, 11, 3, 1, 100, 4, 1, 100, 16, 1,
-                    100, 37, 1, 100, 43, 1, 100, 3, 1, 102, 16, 1, 102, 37, 1, 102, 43,
-                    1, 102, 3, 1, 101, 4, 1, 101, 16, 1, 101, 37, 1, 101, 43, 1, 101, 3,
-                    1, 50, 37, 1, 50, 3, 1, 48, 37, 1, 48, 43, 1, 48, 3, 1, 49, 37, 1,
-                    49, 43, 1, 49, 3, 1, 6, 37, 1, 6, 43, 1, 6, 0, 1, 0, 4, 1, 0, 44, 1,
-                    0, 0, 1, 1, 4, 1, 1, 44, 1, 1, 3, 1, 5, 37, 1, 5, 43, 1, 5, 0, 1, 71,
-                    4, 1, 71, 44, 1, 71, 0, 1, 166, 11, 1, 166, 13, 1, 166, 37, 1, 166,
-                    37, 1, 168, 0, 1, 167, 11, 1, 167, 13, 1, 167, 37, 1, 167, 0, 1, 70,
-                    4, 1, 70, 44, 1, 70, 0, 1, 73, 4, 1, 73, 44, 1, 73, 0, 1, 72, 4, 1,
-                    72, 44, 1, 72, 0, 1, 62, 4, 1, 62, 44, 1, 62, 0, 1, 163, 1, 1, 163,
-                    2, 1, 163, 3, 1, 163, 4, 1, 163, 5, 1, 163, 6, 1, 163, 7, 1, 163, 8,
-                    1, 163, 9, 1, 163, 10, 1, 163, 11, 1, 163, 12, 1, 163, 13, 1, 163,
-                    14, 1, 163, 15, 1, 163, 16, 1, 163, 17, 1, 163, 18, 1, 163, 19, 1,
-                    163, 20, 1, 163, 21, 1, 163, 22, 1, 163, 23, 1, 163, 24, 1, 163, 25,
-                    1, 163, 26, 1, 163, 27, 1, 163, 28, 1, 163, 29, 1, 163, 30, 1, 163,
-                    31, 1, 163, 32, 1, 163, 33, 1, 163, 34, 1, 163, 35, 1, 163, 36, 1,
-                    163, 37, 1, 163, 38, 1, 163, 39, 1, 163, 40, 1, 163, 41, 1, 163, 42,
-                    1, 163, 37, 1, 165, 0, 1, 164, 1, 1, 164, 2, 1, 164, 3, 1, 164, 4, 1,
-                    164, 5, 1, 164, 6, 1, 164, 7, 1, 164, 8, 1, 164, 9, 1, 164, 10, 1,
-                    164, 11, 1, 164, 12, 1, 164, 13, 1, 164, 14, 1, 164, 15, 1, 164, 16,
-                    1, 164, 17, 1, 164, 18, 1, 164, 19, 1, 164, 20, 1, 164, 21, 1, 164,
-                    22, 1, 164, 23, 1, 164, 24, 1, 164, 25, 1, 164, 26, 1, 164, 27, 1,
-                    164, 28, 1, 164, 29, 1, 164, 30, 1, 164, 31, 1, 164, 32, 1, 164, 33,
-                    1, 164, 34, 1, 164, 35, 1, 164, 36, 1, 164, 37, 1, 164, 38, 1, 164,
-                    39, 1, 164, 40, 1, 164, 41, 1, 164, 42, 1, 164, 0, 1, 61, 4, 1, 61,
-                    44, 1, 61, 0, 1, 63, 4, 1, 63, 44, 1, 63, 0, 1, 64, 4, 1, 64, 44, 1,
-                    64, 0, 1, 65, 4, 1, 65, 44, 1, 65, 0, 1, 67, 4, 1, 67, 44, 1, 67, 0,
-                    1, 66, 4, 1, 66, 44, 1, 66, 0, 1, 69, 4, 1, 69, 44, 1, 69, 0, 1, 68,
-                    4, 1, 68, 44, 1, 68, 0, 1, 77, 4, 1, 77, 44, 1, 77, 0, 1, 76, 4, 1,
-                    76, 44, 1, 76, 0, 1, 79, 4, 1, 79, 44, 1, 79, 0, 1, 78, 4, 1, 78, 44,
-                    1, 78, 0, 1, 80, 4, 1, 80, 44, 1, 80, 0, 1, 81, 4, 1, 81, 44, 1, 81,
-                    0, 1, 75, 4, 1, 75, 44, 1, 75, 0, 1, 74, 4, 1, 74, 44, 1, 74, 0, 1,
-                    82, 4, 1, 82, 44, 1, 82, 0, 1, 83, 4, 1, 83, 44, 1, 83, 0, 1, 85, 4,
-                    1, 85, 44, 1, 85, 0, 1, 84, 4, 1, 84, 44, 1, 84, 18, 1, 54, 18, 1,
-                    55, 18, 1, 56, 18, 1, 59, 18, 1, 57, 18, 1, 58, 0, 1, 90, 4, 1, 90,
-                    44, 1, 90, 18, 1, 60, 0, 1, 89, 4, 1, 89, 44, 1, 89, 0, 1, 88, 4, 1,
-                    88, 44, 1, 88, 0, 1, 91, 4, 1, 91, 44, 1, 91, 0, 1, 86, 4, 1, 86, 44,
-                    1, 86, 0, 1, 87, 4, 1, 87, 44, 1, 87, 0, 1, 92, 4, 1, 92, 44, 1, 92,
-                    0, 1, 93, 4, 1, 93, 44, 1, 93, 44, 1, 169, 44, 1, 170,
+                    13, 1, 13, 14, 1, 13, 16, 1, 13, 17, 1, 13, 19, 1, 13, 38, 1, 13, 44,
+                    1, 13, 3, 1, 101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44, 1, 101, 3,
+                    1, 4, 38, 1, 4, 44, 1, 4, 0, 1, 98, 3, 1, 98, 4, 1, 98, 7, 1, 98, 8,
+                    1, 98, 11, 1, 98, 12, 1, 98, 13, 1, 98, 14, 1, 98, 16, 1, 98, 17, 1,
+                    98, 19, 1, 98, 38, 1, 98, 44, 1, 98, 0, 1, 12, 3, 1, 12, 4, 1, 12, 7,
+                    1, 12, 8, 1, 12, 11, 1, 12, 12, 1, 12, 13, 1, 12, 14, 1, 12, 16, 1,
+                    12, 17, 1, 12, 19, 1, 12, 38, 1, 12, 44, 1, 12, 3, 1, 100, 4, 1, 100,
+                    16, 1, 100, 38, 1, 100, 44, 1, 100, 0, 1, 99, 3, 1, 99, 4, 1, 99, 7,
+                    1, 99, 8, 1, 99, 11, 1, 99, 12, 1, 99, 13, 1, 99, 14, 1, 99, 16, 1,
+                    99, 17, 1, 99, 19, 1, 99, 38, 1, 99, 44, 1, 99, 3, 1, 105, 16, 1,
+                    105, 38, 1, 105, 44, 1, 105, 0, 1, 51, 3, 1, 51, 4, 1, 51, 11, 1, 51,
+                    13, 1, 51, 16, 1, 51, 38, 1, 51, 44, 1, 51, 0, 1, 52, 3, 1, 52, 4, 1,
+                    52, 11, 1, 52, 13, 1, 52, 16, 1, 52, 38, 1, 52, 44, 1, 52, 0, 1, 53,
+                    3, 1, 53, 4, 1, 53, 11, 1, 53, 13, 1, 53, 16, 1, 53, 38, 1, 53, 44,
+                    1, 53, 3, 1, 8, 4, 1, 8, 16, 1, 8, 38, 1, 8, 44, 1, 8, 3, 1, 7, 4, 1,
+                    7, 16, 1, 7, 38, 1, 7, 44, 1, 7, 3, 1, 9, 4, 1, 9, 16, 1, 9, 38, 1,
+                    9, 44, 1, 9, 3, 1, 10, 4, 1, 10, 16, 1, 10, 38, 1, 10, 44, 1, 10, 3,
+                    1, 11, 4, 1, 11, 16, 1, 11, 38, 1, 11, 44, 1, 11, 3, 1, 102, 4, 1,
+                    102, 16, 1, 102, 38, 1, 102, 44, 1, 102, 3, 1, 104, 16, 1, 104, 38,
+                    1, 104, 44, 1, 104, 3, 1, 103, 4, 1, 103, 16, 1, 103, 38, 1, 103, 44,
+                    1, 103, 3, 1, 50, 38, 1, 50, 3, 1, 48, 38, 1, 48, 44, 1, 48, 3, 1,
+                    49, 38, 1, 49, 44, 1, 49, 3, 1, 6, 38, 1, 6, 44, 1, 6, 0, 1, 0, 4, 1,
+                    0, 45, 1, 0, 0, 1, 1, 4, 1, 1, 45, 1, 1, 3, 1, 5, 38, 1, 5, 44, 1, 5,
+                    0, 1, 73, 4, 1, 73, 45, 1, 73, 0, 1, 169, 11, 1, 169, 13, 1, 169, 38,
+                    1, 169, 38, 1, 171, 0, 1, 170, 11, 1, 170, 13, 1, 170, 38, 1, 170, 0,
+                    1, 72, 4, 1, 72, 45, 1, 72, 0, 1, 75, 4, 1, 75, 45, 1, 75, 0, 1, 74,
+                    4, 1, 74, 45, 1, 74, 0, 1, 62, 4, 1, 62, 45, 1, 62, 0, 1, 166, 1, 1,
+                    166, 2, 1, 166, 3, 1, 166, 4, 1, 166, 5, 1, 166, 6, 1, 166, 7, 1,
+                    166, 8, 1, 166, 9, 1, 166, 10, 1, 166, 11, 1, 166, 12, 1, 166, 13, 1,
+                    166, 14, 1, 166, 15, 1, 166, 16, 1, 166, 17, 1, 166, 18, 1, 166, 19,
+                    1, 166, 20, 1, 166, 21, 1, 166, 22, 1, 166, 23, 1, 166, 24, 1, 166,
+                    25, 1, 166, 26, 1, 166, 27, 1, 166, 28, 1, 166, 29, 1, 166, 30, 1,
+                    166, 31, 1, 166, 32, 1, 166, 33, 1, 166, 34, 1, 166, 35, 1, 166, 36,
+                    1, 166, 37, 1, 166, 38, 1, 166, 39, 1, 166, 40, 1, 166, 41, 1, 166,
+                    42, 1, 166, 43, 1, 166, 38, 1, 168, 0, 1, 167, 1, 1, 167, 2, 1, 167,
+                    3, 1, 167, 4, 1, 167, 5, 1, 167, 6, 1, 167, 7, 1, 167, 8, 1, 167, 9,
+                    1, 167, 10, 1, 167, 11, 1, 167, 12, 1, 167, 13, 1, 167, 14, 1, 167,
+                    15, 1, 167, 16, 1, 167, 17, 1, 167, 18, 1, 167, 19, 1, 167, 20, 1,
+                    167, 21, 1, 167, 22, 1, 167, 23, 1, 167, 24, 1, 167, 25, 1, 167, 26,
+                    1, 167, 27, 1, 167, 28, 1, 167, 29, 1, 167, 30, 1, 167, 31, 1, 167,
+                    32, 1, 167, 33, 1, 167, 34, 1, 167, 35, 1, 167, 36, 1, 167, 37, 1,
+                    167, 38, 1, 167, 39, 1, 167, 40, 1, 167, 41, 1, 167, 42, 1, 167, 43,
+                    1, 167, 0, 1, 61, 4, 1, 61, 45, 1, 61, 0, 1, 63, 4, 1, 63, 45, 1, 63,
+                    38, 1, 50, 0, 1, 64, 4, 1, 64, 45, 1, 64, 0, 1, 65, 4, 1, 65, 45, 1,
+                    65, 0, 1, 66, 4, 1, 66, 45, 1, 66, 0, 1, 67, 4, 1, 67, 45, 1, 67, 0,
+                    1, 69, 4, 1, 69, 45, 1, 69, 0, 1, 68, 4, 1, 68, 45, 1, 68, 0, 1, 71,
+                    4, 1, 71, 45, 1, 71, 0, 1, 70, 4, 1, 70, 45, 1, 70, 0, 1, 79, 4, 1,
+                    79, 45, 1, 79, 0, 1, 78, 4, 1, 78, 45, 1, 78, 0, 1, 81, 4, 1, 81, 45,
+                    1, 81, 0, 1, 80, 4, 1, 80, 45, 1, 80, 0, 1, 82, 4, 1, 82, 45, 1, 82,
+                    0, 1, 83, 4, 1, 83, 45, 1, 83, 0, 1, 77, 4, 1, 77, 45, 1, 77, 0, 1,
+                    76, 4, 1, 76, 45, 1, 76, 0, 1, 84, 4, 1, 84, 45, 1, 84, 0, 1, 85, 4,
+                    1, 85, 45, 1, 85, 0, 1, 87, 4, 1, 87, 45, 1, 87, 0, 1, 86, 4, 1, 86,
+                    45, 1, 86, 18, 1, 54, 18, 1, 55, 18, 1, 56, 18, 1, 59, 18, 1, 57, 18,
+                    1, 58, 0, 1, 92, 4, 1, 92, 45, 1, 92, 18, 1, 60, 0, 1, 91, 4, 1, 91,
+                    45, 1, 91, 0, 1, 90, 4, 1, 90, 45, 1, 90, 0, 1, 93, 4, 1, 93, 45, 1,
+                    93, 0, 1, 88, 4, 1, 88, 45, 1, 88, 0, 1, 89, 4, 1, 89, 45, 1, 89, 0,
+                    1, 94, 4, 1, 94, 45, 1, 94, 0, 1, 95, 4, 1, 95, 45, 1, 95, 45, 1,
+                    172, 45, 1, 173,
                 ];
                 static REDUCE_OFFSETS: &[u32] = &[
                     0, 0, 0, 3, 6, 6, 21, 78, 78, 141, 204, 204, 204, 267, 330, 393, 456,
@@ -8381,16 +8532,16 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2136, 2160, 2184, 2199, 2214, 2214, 2229, 2244, 2259, 2274, 2286,
                     2301, 2307, 2316, 2325, 2334, 2343, 2343, 2352, 2361, 2361, 2361,
                     2361, 2370, 2382, 2385, 2397, 2397, 2406, 2406, 2406, 2415, 2415,
-                    2424, 2424, 2424, 2433, 2562, 2565, 2694, 2694, 2703, 2703, 2712,
-                    2712, 2712, 2721, 2721, 2730, 2730, 2739, 2739, 2748, 2748, 2757,
+                    2424, 2424, 2424, 2433, 2565, 2568, 2700, 2700, 2709, 2709, 2718,
+                    2718, 2721, 2721, 2730, 2730, 2739, 2739, 2739, 2748, 2748, 2757,
                     2757, 2766, 2766, 2775, 2775, 2784, 2784, 2793, 2793, 2802, 2802,
-                    2811, 2811, 2820, 2820, 2820, 2829, 2829, 2838, 2838, 2847, 2847,
-                    2856, 2856, 2865, 2865, 2874, 2874, 2874, 2874, 2877, 2880, 2883,
-                    2883, 2886, 2889, 2889, 2892, 2892, 2901, 2904, 2904, 2913, 2922,
-                    2922, 2931, 2931, 2931, 2940, 2940, 2949, 2949, 2958, 2967, 2970,
-                    2973, 2973, 2973,
+                    2811, 2811, 2820, 2820, 2829, 2829, 2838, 2838, 2847, 2847, 2847,
+                    2856, 2856, 2865, 2865, 2874, 2874, 2883, 2883, 2892, 2892, 2901,
+                    2901, 2901, 2901, 2904, 2907, 2910, 2910, 2913, 2916, 2916, 2919,
+                    2919, 2928, 2931, 2931, 2940, 2949, 2949, 2958, 2958, 2958, 2967,
+                    2967, 2976, 2976, 2985, 2994, 2997, 3000, 3000, 3000,
                 ];
-                let num_rules = 172usize;
+                let num_rules = 175usize;
                 let mut rules = Vec::with_capacity(num_rules);
                 for i in 0..num_rules {
                     let lhs = NonTerminals::from_usize(RULE_NAMES[i] as usize);
@@ -8400,7 +8551,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 202usize;
+                let num_states = 208usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;
@@ -8474,8 +8625,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     };
                     state_rows.push(intermediate);
                 }
-                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 182, 183, 2, 185, 186, 2];
-                static CHAIN_STEPS: &[u16] = &[32768, 17, 18, 37, 18, 37];
+                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 188, 189, 2, 191, 192, 2];
+                static CHAIN_STEPS: &[u16] = &[32768, 17, 18, 38, 18, 38];
                 let mut chain_step_cursor = 0usize;
                 for meta in CHAIN_STATE_META.chunks_exact(3) {
                     let state_idx = meta[0] as usize;
