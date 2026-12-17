@@ -397,8 +397,10 @@ impl Grammar {
                     lookahead: la,
                     branch1_action,
                     branch2_action,
+                    continuation,
                     branch1_next,
                     branch2_next,
+                    bound,
                 } => {
                     let prefix_str = self.format_symbol_sequence(prefix);
                     let la_prose = self.format_terminal_prose(*la);
@@ -415,22 +417,43 @@ impl Grammar {
                         ));
                     }
 
-                    // Only display immediate next expected tokens when they already diverge at k=2.
+                    if let Some(bound) = bound {
+                        lines.push(format!(
+                            "  Lookahead upper bound for this pair in pre-compression state {}: k <= {} (including the current token).",
+                            bound.state, bound.tokens
+                        ));
+                        if bound.tokens == 2 {
+                            lines.push("  The next token distinguishes the two branches.".into());
+                        }
+                    } else {
+                        lines.push("  No lookahead bound was established for this pair.".into());
+                    }
+                    if !continuation.is_empty() {
+                        let tokens = continuation
+                            .iter()
+                            .map(|&t| self.format_terminal_prose(t))
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        lines.push(format!("  Both branches can then shift {tokens}."));
+                    }
                     if branch1_next != branch2_next
-                        && (!branch1_next.is_empty() || !branch2_next.is_empty())
+                        && !branch1_next.is_empty()
+                        && !branch2_next.is_empty()
                     {
                         let n1 = self.format_terminal_list(branch1_next, 5);
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
                             CounterexampleDisplayMode::GlrConflict => {
-                                lines.push(format!("  tried 1st ({a1}): expects {n1}"));
-                                lines.push(format!("  tried 2nd ({a2}): expects {n2}"));
+                                lines.push(format!("  tried earlier ({a1}): expects {n1}"));
+                                lines.push(format!("  tried later ({a2}): expects {n2}"));
                             }
                             _ => {
                                 lines.push(format!("  branch 1 ({a1}): expects {n1}"));
                                 lines.push(format!("  branch 2 ({a2}): expects {n2}"));
                             }
                         }
+                    } else if mode == CounterexampleDisplayMode::GlrConflict {
+                        lines.push(format!("  DFS tries {a1} before {a2}."));
                     } else {
                         lines.push(format!("  competing actions: {a1} vs {a2}"));
                     }
@@ -453,7 +476,7 @@ impl Grammar {
                 }
             } else if saw_only_lookahead {
                 lines.push(
-                    "Unambiguous lookahead conflict: GLR backtracks automatically to the other branch if the first branch fails."
+                    "DFS tries the first alternative and backtracks if it fails on later input. The analysis applies only to the displayed pairs."
                         .to_string(),
                 );
             }
@@ -1015,7 +1038,7 @@ impl Grammar {
                     )
                 } else if only_lookahead {
                     format!(
-                        "GLR Shift/Reduce conflict on {term_prose}: non-LR(1) lookahead (unambiguous; DFS: {order_str})"
+                        "GLR Shift/Reduce conflict on {term_prose}: the current token does not distinguish the alternatives (DFS: {order_str})"
                     )
                 } else {
                     format!("GLR Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
@@ -1075,7 +1098,7 @@ impl Grammar {
                     ]
                 } else {
                     vec![
-                        "GLR handles this automatically by backtracking; factor out the shared prefix only if you want to avoid checkpointing"
+                        "Factor out the shared prefix to avoid checkpointing at this conflict."
                             .to_string(),
                     ]
                 };
@@ -1120,10 +1143,12 @@ impl Grammar {
                     )
                 } else if only_lookahead {
                     format!(
-                        "GLR Reduce/Reduce conflict on {terms_str}: non-LR(1) lookahead (unambiguous)"
+                        "GLR Reduce/Reduce conflict on {terms_str}: the current token does not distinguish the alternatives (DFS tries earlier rule first)"
                     )
                 } else {
-                    format!("GLR Reduce/Reduce conflict on {terms_str}")
+                    format!(
+                        "GLR Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)"
+                    )
                 };
 
                 let mut labels = Vec::new();
@@ -1159,7 +1184,7 @@ impl Grammar {
                     ]
                 } else {
                     vec![
-                        "GLR handles this automatically by backtracking; factor out the shared prefix only if you want to avoid checkpointing"
+                        "Factor out the shared prefix to avoid checkpointing at this conflict."
                             .to_string(),
                     ]
                 };
@@ -1216,7 +1241,7 @@ impl Grammar {
                 )
             } else if only_lookahead {
                 format!(
-                    "Shift/Reduce conflict on {term_prose}: non-LR(1) lookahead (grammar is unambiguous)"
+                    "Shift/Reduce conflict on {term_prose}: the current token does not distinguish the alternatives"
                 )
             } else {
                 format!("Shift/Reduce conflict on {term_prose}")
@@ -1252,8 +1277,6 @@ impl Grammar {
 
             let helps = if only_lookahead {
                 vec![
-                    "This conflict is not ambiguous — the grammar needs more than 1 token of lookahead here."
-                        .to_string(),
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
                         .to_string(),
                 ]
@@ -1325,7 +1348,7 @@ impl Grammar {
                 )
             } else if only_lookahead {
                 format!(
-                    "Reduce/Reduce conflict on {terms_str}: non-LR(1) lookahead (grammar is unambiguous)"
+                    "Reduce/Reduce conflict on {terms_str}: the current token does not distinguish the alternatives"
                 )
             } else {
                 format!("Reduce/Reduce conflict on {terms_str}")
@@ -1351,8 +1374,6 @@ impl Grammar {
 
             let helps = if only_lookahead {
                 vec![
-                    "This conflict is not ambiguous — the competing rules expect different tokens later."
-                        .to_string(),
                     "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
                         .to_string(),
                 ]

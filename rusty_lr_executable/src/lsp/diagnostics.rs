@@ -246,7 +246,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             }
         }
     } else {
-        // Surface GLR conflicts as non-blocking Information (ambiguous/shadowed) or Hint (unambiguous lookahead)
+        // Surface GLR conflicts as non-blocking Information (ambiguous/shadowed) or Hint (lookahead example)
         // with one-click `%allow` quick fix support.
         for info in &grammar.infos {
             let (is_glr_conflict, has_ambiguous) = match info {

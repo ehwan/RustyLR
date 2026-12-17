@@ -2,10 +2,11 @@ mod counterexample;
 mod diags;
 mod error;
 mod grammar;
+mod lookahead;
 mod state;
 
 pub use counterexample::{
-    ConflictAction, ConflictCounterexample, DerivationTree, format_derivation_pair,
+    ConflictAction, ConflictCounterexample, DerivationTree, LookaheadBound, format_derivation_pair,
 };
 pub use diags::DiagnosticCollector;
 pub use error::BuildError;
