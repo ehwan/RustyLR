@@ -201,6 +201,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         }
     }
 
+    #[inline(always)]
     pub(super) fn simulated_state<Data>(
         pool: &NodePool<Data, StateIndex>,
         extra_state_stack: &[StateIndex],
@@ -223,6 +224,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
             })
     }
 
+    #[inline(always)]
     pub(super) fn pop_simulated<Data: SemanticValue>(
         pool: &NodePool<Data, StateIndex>,
         extra_state_stack: &mut Vec<StateIndex>,
@@ -262,6 +264,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         node_range
     }
 
+    #[inline(always)]
     pub(super) fn simulate_planned_reduction<Data, Tables>(
         pool: &NodePool<Data, StateIndex>,
         tables: &Tables,
