@@ -676,6 +676,13 @@ pub enum Info {
 }
 
 impl Info {
+    pub fn is_glr_conflict(&self) -> bool {
+        matches!(
+            self,
+            Self::ShiftReduceConflictGLR { .. } | Self::ReduceReduceConflictGLR { .. }
+        )
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Info::TerminalsMerged { .. } => "terminals_merged",
