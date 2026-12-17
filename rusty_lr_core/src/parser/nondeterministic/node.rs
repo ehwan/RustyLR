@@ -101,12 +101,15 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         #[cfg(not(feature = "tree"))]
         let _ = tables;
         if P::HAS_GLR_EMPTY_FOLDS && fold != FoldAction::None {
-            debug_assert!(self.is_exclusive() && Data::ELIDE_NOOP_LOCATION_STACK);
+            debug_assert!(self.is_exclusive());
             self.sub_offset = 0;
             let _rule = match fold {
                 FoldAction::InitEmpty { rule } => {
                     self.state_stack.push(shift.state);
                     self.data_stack.push(Data::new_empty());
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        self.location_stack.push(location);
+                    }
                     rule
                 }
                 FoldAction::AppendEmptyLoop { rule, pop_extra: 0 } => {
@@ -114,6 +117,13 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
                         shift.state.into_usize(),
                         self.state_stack.last().unwrap().into_usize()
                     );
+                    if !Data::ELIDE_NOOP_LOCATION_STACK {
+                        let previous = self.location_stack.last_mut().unwrap();
+                        *previous = <Data::Location as crate::Location>::new(
+                            [&location, &*previous].into_iter(),
+                            2,
+                        );
+                    }
                     rule
                 }
                 _ => unreachable!("invalid GLR repetition fold"),

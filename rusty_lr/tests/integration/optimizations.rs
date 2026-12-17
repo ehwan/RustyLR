@@ -1773,3 +1773,61 @@ mod glr_valueless_overlap {
         }
     }
 }
+
+mod glr_repetition_recovery {
+    macro_rules! grammar {
+        ($name:ident, $($flags:tt)*) => {
+            mod $name {
+                rusty_lr::lr1! {
+                    %glr;
+                    $($flags)*
+                    %tokentype char;
+                    %location std::ops::Range<usize>;
+                    %start Root;
+                    Root((usize, std::ops::Range<usize>)):
+                        'a'!+ ';' { (1, @1.clone()) }
+                      | 'a' error ';' { (2, @error.clone()) }
+                      | 's' 'b'!* ';' { (3, @2.clone()) }
+                      | 's' error ';' { (4, @error.clone()) }
+                      | 'c'!+ error ';' { (5, @error.clone()) };
+                }
+            }
+        }
+    }
+    grammar!(optimized,);
+    grammar!(reference, %nooptim;);
+
+    #[test]
+    fn keep_recovery_points_and_merge_ranges_across_folded_runs() {
+        for input in [
+            "a;", "aax;", "aaaaxxx;", "s;", "sb;", "sbbbb;", "sbbbbxx;", "cccx;",
+        ] {
+            let mut d = optimized::RootContext::with_default_userdata();
+            let mut b = optimized::RootBfsContext::with_default_userdata();
+            let mut rd = reference::RootContext::with_default_userdata();
+            let mut rb = reference::RootBfsContext::with_default_userdata();
+            for (i, t) in input.chars().enumerate() {
+                assert_eq!(d.can_panic(), rd.can_panic(), "{input} at {i}");
+                assert_eq!(b.can_panic(), rb.can_panic(), "{input} at {i}");
+                let loc = 3 * i..3 * i + 1;
+                d.feed_location(t, loc.clone()).unwrap();
+                b.feed_location(t, loc.clone()).unwrap();
+                rd.feed_location(t, loc.clone()).unwrap();
+                rb.feed_location(t, loc).unwrap();
+                if t == 'b' {
+                    assert!(d.state_stack().count() <= 3);
+                    assert!(b.state_stacks().all(|s| s.count() <= 3));
+                }
+            }
+            let expected = rd.accept().unwrap();
+            if input == "aax;" {
+                assert_eq!(expected.0.0, 2);
+            }
+            if input == "sbbbb;" {
+                assert_eq!(expected.0.1, 3..13);
+            }
+            assert_eq!(d.accept().unwrap(), expected, "{input}");
+            assert_eq!(b.accept().unwrap(), rb.accept().unwrap(), "{input}");
+        }
+    }
+}

@@ -487,14 +487,14 @@ impl Grammar {
             return Err(err);
         }
 
-        if self.optimize && !self.custom_location && !self.error_used {
-            let blocked = Self::conflict_nonterminals(&builder, &states, &collector);
+        if self.optimize && !self.custom_location {
+            let blocked = Self::blocked_repetitions(&builder, &states, &collector);
             self.try_left_recursive_repetitions(augmented_idx, &blocked);
         }
         Ok(())
     }
 
-    fn conflict_nonterminals(
+    fn blocked_repetitions(
         builder: &rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
         states: &[State<TerminalSymbol<TerminalClass>, usize>],
         diagnostics: &DiagnosticCollector<TerminalSymbol<TerminalClass>>,
@@ -508,6 +508,20 @@ impl Grammar {
                 reductions.len() > 1 || state.shift_goto_map_term.contains_key(term)
             }) {
                 blocked.extend(state.ruleset.iter().map(|item| lhs(item.production_idx)));
+            } else if state
+                .shift_goto_map_term
+                .contains_key(&TerminalSymbol::Error)
+                || state.reduce_map.contains_key(&TerminalSymbol::Error)
+            {
+                // Unwinding can stop here even after several more shifts. The
+                // entry state (dot zero) remains below the whole repetition.
+                blocked.extend(
+                    state
+                        .ruleset
+                        .iter()
+                        .filter(|item| item.dot > 0)
+                        .map(|item| lhs(item.production_idx)),
+                );
             }
         }
         // Precedence resolution can remove items before the final state scan.
@@ -581,7 +595,7 @@ impl Grammar {
                     self.find_glr_nullable_reduce_cycle_error(&g.states)
                         .is_none()
                 })
-                .map(|g| Self::conflict_nonterminals(&builder, &g.states, &trial));
+                .map(|g| Self::blocked_repetitions(&builder, &g.states, &trial));
             if blocked
                 .as_ref()
                 .is_some_and(|set| changed.iter().all(|(idx, _)| !set.contains(idx)))

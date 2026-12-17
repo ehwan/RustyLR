@@ -582,7 +582,7 @@ impl Grammar {
             );
         }
 
-        let custom_location = !grammar_args.location_typename.is_empty();
+        let explicit_location = !grammar_args.location_typename.is_empty();
         let location_loc = grammar_args
             .location_typename
             .first()
@@ -785,7 +785,7 @@ impl Grammar {
             other_terminal_class_id: 0,
             other_used: false,
             error_used: false,
-            custom_location,
+            custom_location: explicit_location && !is_integer_range(&location_typename),
             glr_left: Default::default(),
 
             other_terminal_index: 0,
@@ -1726,4 +1726,52 @@ fn is_placeholder_type(ruletype: &Option<TokenStream>) -> bool {
         }
     }
     false
+}
+
+// Rotation changes the grouping of Location::new calls. The built-in Range
+// keeps only the first start and last end. Do not infer that law for aliases
+// or custom implementations, including user types named Range.
+fn is_integer_range(ty: &TokenStream) -> bool {
+    let Ok(path) = syn::parse2::<syn::Path>(ty.clone()) else {
+        return false;
+    };
+    let mut parts = path.segments.iter();
+    let (Some(root), Some(ops), Some(range), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    if !(root.ident == "std" || root.ident == "core")
+        || ops.ident != "ops"
+        || range.ident != "Range"
+        || !root.arguments.is_none()
+        || !ops.arguments.is_none()
+    {
+        return false;
+    }
+    let syn::PathArguments::AngleBracketed(args) = &range.arguments else {
+        return false;
+    };
+    let Some(syn::GenericArgument::Type(syn::Type::Path(bound))) = args.args.first() else {
+        return false;
+    };
+    args.args.len() == 1
+        && bound.qself.is_none()
+        && bound.path.get_ident().is_some_and(|id| {
+            matches!(
+                id.to_string().as_str(),
+                "usize"
+                    | "u8"
+                    | "u16"
+                    | "u32"
+                    | "u64"
+                    | "u128"
+                    | "isize"
+                    | "i8"
+                    | "i16"
+                    | "i32"
+                    | "i64"
+                    | "i128"
+            )
+        })
 }
