@@ -12,7 +12,7 @@ use super::Node;
 use super::NodeId;
 use super::ParseError;
 use super::ParseErrorBranch;
-use super::node::NodePool;
+use super::node::{NodePool, ShiftFold};
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
 use super::plan::PlannedGlrReduction;
@@ -759,6 +759,7 @@ impl<
     fn shift_node_for_terminal(
         &mut self,
         node: NodeId,
+        source: ShiftFold<P::TermClass>,
         shift: ShiftTarget<StateIndex>,
         next_sub_offset: u16,
         term: Option<TerminalSymbol<P::Term>>,
@@ -775,38 +776,14 @@ impl<
             new_node_idx
         };
 
-        let node_ = self.pool.node_mut(shift_node);
-        node_.state_stack.push(shift.state);
-        node_.sub_offset = next_sub_offset;
-        if !Data::ELIDE_NOOP_LOCATION_STACK {
-            node_.location_stack.push(location);
-        }
-
-        if shift.push {
-            let term = term.expect("term required when shift.push is true");
-            #[cfg(feature = "tree")]
-            node_
-                .tree_stack
-                .push(crate::tree::Tree::new_terminal(term.clone()));
-            match term {
-                TerminalSymbol::Terminal(t) => {
-                    node_.data_stack.push(Data::new_terminal(t));
-                }
-                TerminalSymbol::Error | TerminalSymbol::Eof | TerminalSymbol::VirtualStart(_) => {
-                    node_.data_stack.push(Data::new_empty());
-                }
-            }
-        } else {
-            #[cfg(feature = "tree")]
-            {
-                let tree_term = term.expect("term required when tree feature is enabled");
-                node_
-                    .tree_stack
-                    .push(crate::tree::Tree::new_terminal(tree_term));
-            }
-            node_.data_stack.push(Data::new_empty());
-        }
-
+        self.pool.node_mut(shift_node).shift_terminal::<P>(
+            self.tables,
+            source,
+            shift,
+            next_sub_offset,
+            term,
+            location,
+        );
         shift_node
     }
 
@@ -1091,8 +1068,14 @@ impl<
             };
             (term_opt, buffered.location.clone())
         };
-        let shift_node =
-            self.shift_node_for_terminal(node, shift_target, next_sub_offset, term_opt, location);
+        let shift_node = self.shift_node_for_terminal(
+            node,
+            ShiftFold::Planned(class),
+            shift_target,
+            next_sub_offset,
+            term_opt,
+            location,
+        );
         StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
@@ -1146,8 +1129,14 @@ impl<
             };
             (term_opt, borrowed.location.clone())
         };
-        let shift_node =
-            self.shift_node_for_terminal(node, shift_target, next_sub_offset, term_opt, location);
+        let shift_node = self.shift_node_for_terminal(
+            node,
+            ShiftFold::Planned(class),
+            shift_target,
+            next_sub_offset,
+            term_opt,
+            location,
+        );
         StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
@@ -1190,6 +1179,7 @@ impl<
 
         let shift_node = self.shift_node_for_terminal(
             node,
+            ShiftFold::Planned(P::TermClass::EOF),
             shift_target,
             next_sub_offset,
             Some(TerminalSymbol::Eof),
@@ -1234,6 +1224,7 @@ impl<
 
         let shift_node = self.shift_node_for_terminal(
             node,
+            ShiftFold::Planned(P::TermClass::ERROR),
             shift_target,
             next_sub_offset,
             Some(TerminalSymbol::Error),
@@ -2058,11 +2049,12 @@ impl<
         let class = P::TermClass::from_term(&term);
         // With no checkpoint the token can move straight to the stack, even inside a chain.
         if self.checkpoints.is_empty() {
-            if let Some((shift, offset)) =
+            if let Some((shift, offset, fold)) =
                 super::plan::direct_shift::<P, _>(&self.pool, self.tables, active.node, class)
             {
                 let node = self.shift_node_for_terminal(
                     active.node,
+                    ShiftFold::Direct(fold),
                     shift,
                     offset,
                     Some(TerminalSymbol::Terminal(term)),
@@ -2116,6 +2108,7 @@ impl<
                 let input = current_input.take().unwrap();
                 branch.node = self.shift_node_for_terminal(
                     branch.node,
+                    ShiftFold::Planned(input.class),
                     target,
                     offset,
                     Some(input.term),

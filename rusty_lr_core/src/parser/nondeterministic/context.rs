@@ -6,7 +6,7 @@ use super::NodeId;
 use super::ParseError;
 use super::error::FeedSuccess;
 use super::error::ParseErrorBranch;
-use super::node::NodePool;
+use super::node::{NodePool, ShiftFold};
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
 use super::plan::PlannedGlrReduction;
@@ -496,6 +496,7 @@ impl<
 
     fn shift_terminal_for_plan(
         &mut self,
+        class: P::TermClass,
         node: NodeId,
         shift: crate::parser::table::ShiftTarget<StateIndex>,
         next_sub_offset: u16,
@@ -513,56 +514,20 @@ impl<
             new_node_idx
         };
 
-        let node_ = self.pool.node_mut(shift_node);
-        node_.state_stack.push(shift.state);
-        node_.sub_offset = next_sub_offset;
-        if !Data::ELIDE_NOOP_LOCATION_STACK {
-            node_.location_stack.push(location);
-        }
-        #[cfg(feature = "tree")]
-        {
-            if shift.push {
-                node_
-                    .tree_stack
-                    .push(crate::tree::Tree::new_terminal(term.clone()));
-                match term {
-                    TerminalSymbol::Terminal(term) => {
-                        node_.data_stack.push(Data::new_terminal(term));
-                    }
-                    TerminalSymbol::Error
-                    | TerminalSymbol::Eof
-                    | TerminalSymbol::VirtualStart(_) => {
-                        node_.data_stack.push(Data::new_empty());
-                    }
-                }
-            } else {
-                node_.tree_stack.push(crate::tree::Tree::new_terminal(term));
-                node_.data_stack.push(Data::new_empty());
-            }
-        }
-        #[cfg(not(feature = "tree"))]
-        {
-            if shift.push {
-                match term {
-                    TerminalSymbol::Terminal(term) => {
-                        node_.data_stack.push(Data::new_terminal(term));
-                    }
-                    TerminalSymbol::Error
-                    | TerminalSymbol::Eof
-                    | TerminalSymbol::VirtualStart(_) => {
-                        node_.data_stack.push(Data::new_empty());
-                    }
-                }
-            } else {
-                node_.data_stack.push(Data::new_empty());
-            }
-        }
-
+        self.pool.node_mut(shift_node).shift_terminal::<P>(
+            self.tables,
+            ShiftFold::Planned(class),
+            shift,
+            next_sub_offset,
+            Some(term),
+            location,
+        );
         self.next_branches.push(Branch::new(shift_node, userdata));
     }
 
     fn apply_feed_plan(
         &mut self,
+        class: P::TermClass,
         container: &FeedPlanContainer<P::NonTerm, StateIndex>,
         mut plan_id: usize,
         mut node: NodeId,
@@ -585,6 +550,7 @@ impl<
                     unreachable!("GLR feed plan must contain at least one shift or reduction")
                 };
                 self.shift_terminal_for_plan(
+                    class,
                     node,
                     shift,
                     plan.next_sub_offset,
@@ -662,6 +628,7 @@ impl<
                             shift_allowed |= pass;
                             let mut branch_accepted = false;
                             match self.apply_feed_plan(
+                                class,
                                 container,
                                 reduction.next_plan,
                                 next_node,
@@ -715,6 +682,7 @@ impl<
                         Ok(next_node) => {
                             shift_allowed |= pass;
                             match self.apply_feed_plan(
+                                class,
                                 container,
                                 reduction.next_plan,
                                 next_node,
@@ -774,6 +742,7 @@ impl<
                         .try_remove_node_subtree_recursive(branch_to_remove.node);
                 }
                 self.shift_terminal_for_plan(
+                    class,
                     node,
                     shift,
                     plan.next_sub_offset,
@@ -960,6 +929,7 @@ impl<
             self.pool.state(node)
         );
         match self.apply_feed_plan(
+            P::TermClass::ERROR,
             container,
             plan_id,
             node,
@@ -1025,40 +995,19 @@ impl<
             if node_ref.is_exclusive() {
                 let direct_shift =
                     super::plan::direct_shift::<P, _>(&self.pool, self.tables, branch_node, class);
-                if let Some((shift, next_sub_offset)) = direct_shift {
+                if let Some((shift, next_sub_offset, fold)) = direct_shift {
                     debug_assert!(self.branch_errors.is_empty());
                     debug_assert!(self.fallback_branches.is_empty());
                     debug_assert!(self.next_branches.is_empty());
 
-                    let node_ = self.pool.node_mut(branch_node);
-                    node_.state_stack.push(shift.state);
-                    node_.sub_offset = next_sub_offset;
-                    if !Data::ELIDE_NOOP_LOCATION_STACK {
-                        node_.location_stack.push(location);
-                    }
-                    #[cfg(feature = "tree")]
-                    {
-                        if shift.push {
-                            node_.tree_stack.push(crate::tree::Tree::new_terminal(
-                                TerminalSymbol::Terminal(term.clone()),
-                            ));
-                            node_.data_stack.push(Data::new_terminal(term));
-                        } else {
-                            node_.tree_stack.push(crate::tree::Tree::new_terminal(
-                                TerminalSymbol::Terminal(term),
-                            ));
-                            node_.data_stack.push(Data::new_empty());
-                        }
-                    }
-                    #[cfg(not(feature = "tree"))]
-                    {
-                        if shift.push {
-                            node_.data_stack.push(Data::new_terminal(term));
-                        } else {
-                            node_.data_stack.push(Data::new_empty());
-                        }
-                    }
-
+                    self.pool.node_mut(branch_node).shift_terminal::<P>(
+                        self.tables,
+                        ShiftFold::Direct(fold),
+                        shift,
+                        next_sub_offset,
+                        Some(TerminalSymbol::Terminal(term)),
+                        location,
+                    );
                     return Ok(FeedSuccess { errors: None });
                 }
             }
@@ -1102,6 +1051,7 @@ impl<
                 container.put_extra_state_stack(extra_state_stack);
                 let mut saved_error_input = None;
                 let applied = self.apply_feed_plan(
+                    class,
                     &container,
                     plan_id,
                     node,
@@ -1184,6 +1134,7 @@ impl<
                     // Once the CFG admits this terminal, later failures are semantic/runtime branch
                     // pruning and must not be reclassified as syntax recovery input.
                     match self.apply_feed_plan(
+                        class,
                         &container,
                         plan_id,
                         node,
@@ -1281,6 +1232,7 @@ impl<
                         // After shifting `error`, the original lookahead is a normal feed again:
                         // it may need nullable reductions before the terminal shift is visible.
                         match self.apply_feed_plan(
+                            class,
                             &container,
                             plan_id,
                             error_node,
@@ -1508,6 +1460,7 @@ impl<
             ) {
                 feedable_branch_found = true;
                 match self.apply_feed_plan(
+                    P::TermClass::EOF,
                     &container,
                     plan_id,
                     node,

@@ -30,6 +30,7 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 - **Automatic Parser Optimization:** Shrinks parsing tables and boosts runtime performance by grouping terminal symbols that exhibit identical behavior across parser states.
 - **Multiple Parsing Strategies:** Supports minimal-LR(1) (IELR-style) and LALR(1) tables with deterministic LR and Lazy-Backtracking GLR execution.
 - **Lazy-Backtracking GLR:** Resolves shift/reduce and reduce/reduce conflicts at runtime using lazy checkpoints and buffered token replay, incurring zero token buffering and zero stack/`UserData` cloning on deterministic spans.
+- **Bounded repetition stacks** — DFS and BFS can parse runs of discarded terminals with constant parser stack depth when both the original and left-recursive tables are conflict-free. See [GLR parsing](GLR.md) for eligibility.
 - **Detailed Diagnostics:** Distinguishes ambiguous grammars from unambiguous non-LR(1) lookahead conflicts, generates concrete counterexample parse trees (including `parsed as` vs `instead of` for resolved conflicts and DFS `chosen` vs `shadowed` parses in GLR mode), and logs optimization passes.
 - **Static & Dynamic Conflict Resolution:** Resolve grammar conflicts at compile time (precedence/associativity) or dynamically at runtime via semantic pruning (`Err`, `*shift = false`, `discard_branch()`).
 - **Location Tracking:** Automatically tracks positions of tokens and non-terminals, simplifying error reporting in compiler diagnostics.

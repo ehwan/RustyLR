@@ -1646,3 +1646,85 @@ mod state_minimization_equivalence {
         }
     }
 }
+
+mod glr_terminal_repetitions {
+    use rusty_lr::lr1;
+    lr1! {
+        %glr;
+        %tokentype char;
+        %start Root;
+        Prefix(usize): 'p' { 42 };
+        Root(usize): Prefix 'a'!+ ';' { Prefix }
+                   | 's' 'a'!* ';' { 0 };
+    }
+
+    #[test]
+    #[cfg(feature = "tree")]
+    fn both_trees_retain_all_folded_terminals() {
+        let mut dfs = RootContext::with_default_userdata();
+        let mut bfs = RootBfsContext::with_default_userdata();
+        for t in "paaa".chars() {
+            dfs.feed(t).unwrap();
+            bfs.feed(t).unwrap();
+        }
+        let tree = dfs.to_tree_list().to_string();
+        assert_eq!(tree, bfs.to_tree_lists().next().unwrap().to_string());
+        assert_eq!(
+            tree.lines().filter(|line| line.ends_with(" a")).count(),
+            3,
+            "{tree}"
+        );
+    }
+
+    #[test]
+    fn repeated_shifts_bound_both_stacks_and_preserve_lookahead() {
+        for (prefix, n, expected) in [('p', 1, 42), ('p', 10000, 42), ('s', 0, 0), ('s', 10000, 0)]
+        {
+            let mut dfs = RootContext::with_default_userdata();
+            let mut bfs = RootBfsContext::with_default_userdata();
+            dfs.feed(prefix).unwrap();
+            bfs.feed(prefix).unwrap();
+            assert_eq!(dfs.can_feed(&';'), prefix == 's');
+            assert_eq!(bfs.can_feed(&';'), prefix == 's');
+            for _ in 0..n {
+                dfs.feed('a').unwrap();
+                bfs.feed('a').unwrap();
+                assert!(dfs.state_stack().count() <= 4);
+                assert!(bfs.state_stacks().all(|s| s.count() <= 4));
+            }
+            assert!(dfs.feed('p').is_err());
+            assert!(bfs.feed('p').is_err());
+            dfs.feed(';').unwrap();
+            bfs.feed(';').unwrap();
+            assert_eq!(dfs.accept().unwrap().0, expected);
+            assert_eq!(bfs.accept().unwrap().0, expected);
+        }
+    }
+}
+
+mod glr_valueless_overlap {
+    use rusty_lr::lr1;
+    lr1! {
+        %glr;
+        %tokentype char;
+        %start Root;
+        Root(usize): 'g' 'a'!+ tail='a'+ { tail.len() }
+                   | 'l' 'a'!+? tail='a'+ { tail.len() };
+    }
+
+    #[test]
+    fn overlapping_valueless_repetitions_preserve_dfs_order_and_bfs_splits() {
+        for (input, expected) in [("gaaaa", 1), ("laaaa", 3)] {
+            let mut dfs = RootContext::with_default_userdata();
+            let mut bfs = RootBfsContext::with_default_userdata();
+            for t in input.chars() {
+                dfs.feed(t).unwrap();
+                bfs.feed(t).unwrap();
+            }
+            assert_eq!(dfs.accept().unwrap().0, expected);
+            let mut splits: Vec<_> = bfs.accept_all().unwrap().map(|(n, _)| n).collect();
+            splits.sort_unstable();
+            assert_eq!(splits, [1, 2, 3]);
+        }
+    }
+}

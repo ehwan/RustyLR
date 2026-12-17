@@ -1,7 +1,5 @@
-//! Mandatory GLR epsilon self-loop normalization.
-//!
-//! Unlike optimization passes, this normalization is required for GLR correctness
-//! (preventing zero-consuming reduce cycles) and is not disabled by `%nooptim;`.
+//! GLR normalization. Always eliminate unsafe optional self-loops, then use the
+//! validated automaton to guard optional repetition optimizations.
 
 use rusty_lr_core::Symbol;
 
@@ -407,7 +405,7 @@ impl Grammar {
         None
     }
 
-    pub(super) fn expand_glr_epsilon_self_loop_optionals(&mut self) -> Result<(), ParseError> {
+    pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
         if !self.glr {
             return Ok(());
         }
@@ -486,6 +484,89 @@ impl Grammar {
             return Err(err);
         }
 
+        if self.optimize
+            && !self.custom_location
+            && !self.error_used
+            && Self::no_conflicts(&collector)
+        {
+            self.try_left_recursive_repetitions(augmented_idx);
+        }
         Ok(())
+    }
+
+    fn no_conflicts(
+        c: &rusty_lr_core::builder::DiagnosticCollector<
+            rusty_lr_core::TerminalSymbol<super::TerminalClass>,
+        >,
+    ) -> bool {
+        c.shift_reduce_conflicts.is_empty()
+            && c.reduce_reduce_conflicts.is_empty()
+            && c.reduce_reduce_resolved.is_empty()
+            && c.shift_reduce_resolved_shift.is_empty()
+            && c.shift_reduce_resolved_reduce.is_empty()
+    }
+
+    // An exit preference is observable only at a conflict. Check both automata:
+    // moving the reduction earlier can introduce a new conflict on a shared prefix.
+    fn try_left_recursive_repetitions(&mut self, augmented_idx: usize) {
+        use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
+        let mut changed = Vec::new();
+        for (idx, nt) in self.nonterminals.iter_mut().enumerate() {
+            if nt.nonterm_type != Some(PlusRight)
+                || nt.ruletype.is_some()
+                || !nt.is_auto_generated()
+                || nt.is_protected()
+                || nt.rules.iter().any(|r| {
+                    r.reduce_action.is_some()
+                        || r.prec.is_some()
+                        || r.dprec.is_some()
+                        || r.tokens.iter().any(|s| !s.reduce_action_chains.is_empty())
+                })
+            {
+                continue;
+            }
+            let [base, step] = nt.rules.as_mut_slice() else {
+                continue;
+            };
+            let ([item], [first, tail]) = (base.tokens.as_slice(), step.tokens.as_slice()) else {
+                continue;
+            };
+            if matches!(
+                item.symbol,
+                Symbol::Terminal(rusty_lr_core::TerminalSymbol::Terminal(_))
+            ) && first.symbol == item.symbol
+                && tail.symbol == Symbol::NonTerminal(idx)
+            {
+                changed.push((idx, base.shift_reduce_order.take()));
+                step.tokens.swap(0, 1);
+                nt.nonterm_type = Some(PlusLeft);
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        let mut builder = self.create_builder_from_current_rules();
+        let mut trial = rusty_lr_core::builder::DiagnosticCollector::new(true);
+        let result = if self.lalr {
+            builder.build_lalr(augmented_idx, &mut trial)
+        } else {
+            builder.build(augmented_idx, &mut trial)
+        };
+        if Self::no_conflicts(&trial)
+            && result.is_ok_and(|g| {
+                self.find_glr_nullable_reduce_cycle_error(&g.states)
+                    .is_none()
+            })
+        {
+            self.glr_left
+                .extend(changed.into_iter().map(|(idx, _)| idx));
+            return;
+        }
+        for (idx, order) in changed {
+            let nt = &mut self.nonterminals[idx];
+            nt.rules[0].shift_reduce_order = order;
+            nt.rules[1].tokens.swap(0, 1);
+            nt.nonterm_type = Some(PlusRight);
+        }
     }
 }

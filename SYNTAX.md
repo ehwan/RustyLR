@@ -298,6 +298,8 @@ When `%glr;` is enabled (using the default `<Start>Context` / `<Start>DfsContext
 - **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
 - **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
 
+For a discarded terminal repetition such as `'a'!+` or `'a'!*`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks the original and rewritten tables for conflicts, preserving the original greedy or lazy boundary whenever a choice exists. See [GLR parsing](GLR.md) for the remaining conditions.
+
 In deterministic LR and breadth-first GLR (`<Start>BfsContext`), lazy quantifiers accept the exact same CFG language as their greedy counterparts (deterministic LR still reports unresolved conflicts as compile-time errors, and `<Start>BfsContext::accept_all()` still yields all valid parse trees).
 
 ```rust
@@ -483,7 +485,7 @@ A reduce-action error is semantic failure, not a syntax `NoAction`. It does not 
 %nooptim;
 ```
 
-Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, deterministic pattern reduce-state folding, equivalent-state minimization, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
+Disables optimization passes on the generated table (such as unit-production elimination, terminal class merging, reduce-only state bypass, pattern reduce-state folding, equivalent-state minimization, and linear terminal-shift chain compression). Use this for debugging or to speed up the parser generation compilation phase itself.
 
 
 

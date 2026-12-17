@@ -6,10 +6,10 @@ use super::node::NodePool;
 
 use crate::parser::nonterminal::NonTerminal;
 use crate::parser::semantic_value::SemanticValue;
-use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ReduceRules;
 use crate::parser::table::ShiftTarget;
+use crate::parser::table::{FoldAction, Index};
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
@@ -20,7 +20,7 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
     tables: &P::Tables,
     node: NodeId,
     class: P::TermClass,
-) -> Option<(ShiftTarget<P::StateIndex>, u16)> {
+) -> Option<(ShiftTarget<P::StateIndex>, u16, FoldAction)> {
     let top = pool.node(node);
     let state = top
         .state_stack
@@ -28,7 +28,9 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
         .map(|s| s.into_usize())
         .unwrap_or_else(|| pool.state(node));
     match tables.term_action(state, class) {
-        Some(action) if action.reduce().is_none() => action.shift().map(|target| (target, 0)),
+        Some(action) if action.reduce().is_none() => action
+            .shift_with_fold()
+            .map(|(target, fold)| (target, 0, fold)),
         None if P::HAS_CHAINS => {
             let offset = if top.state_stack.is_empty() {
                 pool.sub_offset(node)
@@ -36,8 +38,11 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
                 top.sub_offset
             };
             let step = tables.chain_step(state, offset as usize)?;
-            (class.to_usize() == step.expected.to_usize())
-                .then_some((step.target, step.next_offset))
+            (class.to_usize() == step.expected.to_usize()).then_some((
+                step.target,
+                step.next_offset,
+                FoldAction::None,
+            ))
         }
         _ => None,
     }

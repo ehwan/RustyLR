@@ -9,9 +9,10 @@ use super::TerminalClass;
 use crate::nonterminal_info::ReduceAction;
 
 impl Grammar {
-    /// In deterministic optimized mode, fold unambiguous reduce-only states belonging to pure
+    /// Fold unambiguous reduce-only states belonging to pure
     /// auto-generated pattern rules (`VecInit`, `OptionSome`, `VecPush`, and valueless
     /// left-recursive `None`) directly into their incoming shift/goto transitions.
+    /// GLR admits only verified valueless terminal repetitions.
     pub(in crate::grammar) fn fold_pattern_reduce_states(
         &self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
@@ -85,7 +86,8 @@ impl Grammar {
             let nonterm = &self.nonterminals[nonterm_idx];
             let rule = &nonterm.rules[local_rule_id];
 
-            if !nonterm.is_auto_generated()
+            if (self.glr && !self.glr_left.contains(&nonterm_idx))
+                || !nonterm.is_auto_generated()
                 || rule
                     .tokens
                     .iter()
@@ -235,6 +237,9 @@ impl Grammar {
             let check_append = |sym: Symbol<TerminalSymbol<TerminalClass>, usize>,
                                 orig_target: IntermediateShift<usize>|
              -> Option<IntermediateShift<usize>> {
+                if self.glr && !matches!(sym, Symbol::Terminal(_)) {
+                    return None;
+                }
                 if orig_target.fold != FoldAction::None {
                     return None;
                 }
@@ -410,7 +415,11 @@ impl Grammar {
         //    Update live (non-terminal gotos before terminal shifts) so we never double-fold
         //    onto a `next_target` that already carries a `FoldAction`.
         for s_prev in 0..states.len() {
-            let nonterm_len = states[s_prev].shift_goto_map_nonterm.len();
+            let nonterm_len = if self.glr {
+                0
+            } else {
+                states[s_prev].shift_goto_map_nonterm.len()
+            };
             for entry_idx in 0..nonterm_len {
                 let (nt, orig_target) = states[s_prev].shift_goto_map_nonterm[entry_idx];
                 if orig_target.fold != FoldAction::None {

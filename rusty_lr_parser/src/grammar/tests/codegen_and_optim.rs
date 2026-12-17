@@ -689,7 +689,7 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
             .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight) && nt.ruletype.is_none())
     );
     assert!(
-        !glr.nonterminals
+        glr.nonterminals
             .iter()
             .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusLeft))
     );
@@ -711,7 +711,8 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
             .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 1, .. }))
     );
     assert!(det_opt.states.len() < det_noopt.states.len());
-    assert!(collect_folds(&det_noopt).is_empty() && collect_folds(&glr).is_empty());
+    assert!(collect_folds(&det_noopt).is_empty());
+    assert!(!collect_folds(&glr).is_empty());
 
     let code = det_opt.emit_compiletime().to_string();
     assert!(!code.contains("fn fold_init") && !code.contains("fn fold_append"));
@@ -1292,4 +1293,54 @@ fn automaton_state_minimization_and_guards() {
     });
     assert!(g_conv.states.len() < g_conv_noopt.states.len());
     assert!(syn::parse2::<syn::File>(g_conv.emit_compiletime()).is_ok());
+}
+
+#[test]
+fn glr_terminal_repetition_folds_require_two_conflict_free_tables() {
+    for config in [quote! {}, quote! {%lalr;}] {
+        let build = |body: proc_macro2::TokenStream| {
+            build_full(quote! {
+                %glr; %tokentype char; %start S; #config #body
+            })
+        };
+        let safe = build(quote! {S: 'a'!+? ';';});
+        assert_eq!(safe.glr_left.len(), 1);
+        let folds = collect_folds(&safe);
+        assert!(
+            folds
+                .iter()
+                .any(|f| matches!(f, FoldAction::InitEmpty { .. }))
+        );
+        assert!(
+            folds
+                .iter()
+                .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
+        );
+        assert!(
+            safe.emit_compiletime()
+                .to_string()
+                .contains("HAS_GLR_EMPTY_FOLDS")
+        );
+        for body in [
+            quote! {%nooptim; S:'a'!+ ';';},
+            quote! {%location std::ops::Range<usize>; S:'a'!+ ';';},
+            quote! {S:'a'!+ ';' | error ';';},
+            quote! {S:'a'!+ 'a';},
+            quote! {S:'a'!+? 'a';},
+            // The original grammar shifts the second 'a' in both alternatives.
+            // Left recursion would require a premature reduction after the first.
+            quote! {S:'a'!+ 'b' | 'a' 'a' 'c';},
+        ] {
+            let g = build(body.clone());
+            assert!(g.glr_left.is_empty(), "{body}");
+            assert!(collect_folds(&g).is_empty());
+            assert!(
+                g.nonterminals
+                    .iter()
+                    .any(|nt| nt.nonterm_type == Some(NonTerminalType::PlusRight)
+                        && nt.rules[0].shift_reduce_order.is_some()),
+                "{body}"
+            );
+        }
+    }
 }

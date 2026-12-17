@@ -1,7 +1,12 @@
 use std::num::NonZeroUsize;
 
 use crate::parser::semantic_value::SemanticValue;
-use crate::parser::table::Index;
+use crate::parser::table::{FoldAction, Index};
+
+pub(super) enum ShiftFold<Class> {
+    Direct(FoldAction),
+    Planned(Class),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct NodeId(NonZeroUsize);
@@ -73,6 +78,106 @@ impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
 }
 
 impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
+    #[inline(always)]
+    pub(super) fn shift_terminal<P>(
+        &mut self,
+        tables: &P::Tables,
+        source: ShiftFold<P::TermClass>,
+        shift: crate::parser::table::ShiftTarget<StateIndex>,
+        next_sub_offset: u16,
+        term: Option<crate::TerminalSymbol<Data::Term>>,
+        location: Data::Location,
+    ) where
+        P: crate::parser::Parser<
+                Term = Data::Term,
+                NonTerm = Data::NonTerm,
+                StateIndex = StateIndex,
+            >,
+        Data::Term: Clone,
+        StateIndex: Index,
+    {
+        use crate::parser::table::{ParserTables, TermActionRef};
+        // Only unbranched, location-free grammars can emit these terminal folds.
+        // Resolve at commit time, after any planned reductions have changed the state.
+        if P::HAS_GLR_EMPTY_FOLDS && !shift.push {
+            let fold = match source {
+                ShiftFold::Direct(fold) => fold,
+                ShiftFold::Planned(class) => {
+                    let state = self.state_stack.last().map(|s| s.into_usize()).unwrap_or(0);
+                    match tables.term_action(state, class) {
+                        Some(TermActionRef::ShiftFold(_, fold)) => fold,
+                        _ => FoldAction::None,
+                    }
+                }
+            };
+            if fold != FoldAction::None {
+                debug_assert!(
+                    self.is_exclusive() && self.parent.is_none() && Data::ELIDE_NOOP_LOCATION_STACK
+                );
+                self.sub_offset = 0;
+                let _rule = match fold {
+                    FoldAction::InitEmpty { rule } => {
+                        self.state_stack.push(shift.state);
+                        self.data_stack.push(Data::new_empty());
+                        rule
+                    }
+                    FoldAction::AppendEmptyLoop { rule, pop_extra: 0 } => {
+                        debug_assert_eq!(
+                            shift.state.into_usize(),
+                            self.state_stack.last().unwrap().into_usize()
+                        );
+                        rule
+                    }
+                    _ => unreachable!("invalid GLR repetition fold"),
+                };
+                #[cfg(feature = "tree")]
+                {
+                    let leaf = crate::tree::Tree::new_terminal(term.unwrap());
+                    let children = if matches!(fold, FoldAction::InitEmpty { .. }) {
+                        vec![leaf]
+                    } else {
+                        vec![self.tree_stack.pop().unwrap(), leaf]
+                    };
+                    self.tree_stack.push(crate::tree::Tree::new_nonterminal(
+                        tables.rule(_rule as usize).lhs,
+                        children,
+                    ));
+                }
+                return;
+            }
+        }
+        self.state_stack.push(shift.state);
+        self.sub_offset = next_sub_offset;
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            self.location_stack.push(location);
+        }
+
+        if shift.push {
+            let term = term.expect("term required when shift.push is true");
+            #[cfg(feature = "tree")]
+            self.tree_stack
+                .push(crate::tree::Tree::new_terminal(term.clone()));
+            match term {
+                crate::TerminalSymbol::Terminal(t) => {
+                    self.data_stack.push(Data::new_terminal(t));
+                }
+                crate::TerminalSymbol::Error
+                | crate::TerminalSymbol::Eof
+                | crate::TerminalSymbol::VirtualStart(_) => {
+                    self.data_stack.push(Data::new_empty());
+                }
+            }
+        } else {
+            #[cfg(feature = "tree")]
+            {
+                let tree_term = term.expect("term required when tree feature is enabled");
+                self.tree_stack
+                    .push(crate::tree::Tree::new_terminal(tree_term));
+            }
+            self.data_stack.push(Data::new_empty());
+        }
+    }
+
     /// Clear this node to `Default::default()`.
     pub fn clear(&mut self) {
         self.parent = None;

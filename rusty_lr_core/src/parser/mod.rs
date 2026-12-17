@@ -82,6 +82,9 @@ pub trait Parser {
     /// Whether any transition in this parser's table carries [`table::FoldAction::AppendEmptyLoop`].
     const HAS_EMPTY_LOOP_FOLDS: bool = true;
 
+    /// GLR tables with conflict-free, valueless terminal repetition folds.
+    const HAS_GLR_EMPTY_FOLDS: bool = false;
+
     /// The type of terminal symbols.
     type Term: 'static;
     /// The type of terminal classes.

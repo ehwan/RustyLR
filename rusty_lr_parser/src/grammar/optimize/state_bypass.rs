@@ -35,11 +35,11 @@ impl Grammar {
         match &rule.reduce_action {
             // A rule with `reduce_action: None` still pushes `Data::__variantN(())` when the
             // non-terminal has a ruletype, so it can only bypass into `Data::Empty` when valueless.
-            // In deterministic mode, leave valueless `PlusLeft` base rules (`A+ -> A`) for
+            // Leave valueless `PlusLeft` base rules (`A+ -> A`) for
             // `fold_pattern_reduce_states` (`FoldAction::InitEmpty`) so tree flattening, location
             // merges, and lookahead subset checks stay exact.
             None => {
-                if !self.glr
+                if (!self.glr || self.glr_left.contains(&nonterm_idx))
                     && self.nonterminals[nonterm_idx].nonterm_type
                         == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
                 {
