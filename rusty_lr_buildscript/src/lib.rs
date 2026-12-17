@@ -681,7 +681,7 @@ impl Builder {
                         ])
                     }
 
-                    err @ (ParseError::TableConstruction { location, .. }
+                    ref err @ (ParseError::TableConstruction { location, .. }
                     | ParseError::UnproductiveStart { location, .. }
                     | ParseError::ReductionCycle { location, .. }) => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
