@@ -83,6 +83,20 @@ pub enum ParseError {
     /// name given to %start not defined
     StartNonTerminalNotDefined(Location),
 
+    TableConstruction {
+        location: Location,
+        reason: String,
+    },
+    UnproductiveStart {
+        location: Location,
+        name: String,
+    },
+    ReductionCycle {
+        location: Location,
+        productions: Vec<String>,
+        lookahead: String,
+    },
+
     /// unknown terminal symbol name
     TerminalNotDefined(Location),
 
@@ -102,7 +116,10 @@ pub enum ParseError {
     PrecedenceNotDefined(IdentOrLiteral),
 
     /// ReduceAction must be defined but not defined
-    RuleTypeDefinedButActionNotDefined { nonterm: Location, rule: Location },
+    RuleTypeDefinedButActionNotDefined {
+        nonterm: Location,
+        rule: Location,
+    },
 
     /// Only terminal or terminal set is allowed
     OnlyTerminalSet(Location),
@@ -139,7 +156,10 @@ pub enum ParseError {
     },
 
     /// unknown diagnostic name allowed
-    InvalidAllowDiagnostic { location: Location, name: String },
+    InvalidAllowDiagnostic {
+        location: Location,
+        name: String,
+    },
 
     /// a nullable production can be reduced forever in GLR without consuming input
     GlrNullableReduceCycle {
@@ -249,6 +269,11 @@ impl ParseError {
     ) -> TokenStream {
         let mut output = TokenStream::new();
         let message = self.short_message();
+        // A production often spans several tokens. Emit its cycle diagnostic once.
+        if let ParseError::ReductionCycle { location, .. } = self {
+            let span = span_manager.get_span_in_location(location);
+            return quote_spanned! {span=> compile_error!(#message);};
+        }
         for loc in self.locations() {
             for span in span_manager.get_spans_in_location(&loc) {
                 output.extend(quote_spanned! {
@@ -268,6 +293,9 @@ impl ParseError {
 
             ParseError::InvalidTerminalRange { location, .. } => vec![*location],
 
+            ParseError::TableConstruction { location, .. }
+            | ParseError::UnproductiveStart { location, .. }
+            | ParseError::ReductionCycle { location, .. } => vec![*location],
             ParseError::StartNonTerminalNotDefined(loc) => vec![*loc],
 
             ParseError::TerminalNotDefined(loc) => vec![*loc],
@@ -310,6 +338,13 @@ impl ParseError {
                 )
             }
 
+            ParseError::TableConstruction { reason, .. } => format!("Could not construct the parsing table ({reason})"),
+            ParseError::UnproductiveStart { name, .. } => format!(
+                "Start symbol `{name}` cannot derive a finite token sequence. Add a terminating production or choose another start symbol."
+            ),
+            ParseError::ReductionCycle { productions, lookahead, .. } => format!(
+                "Reduction cycle on {lookahead} involving `{}` can repeat without consuming input. Remove the cycle or make the recursive path consume a token.", productions.join("`, `")
+            ),
             ParseError::StartNonTerminalNotDefined(_) => {
                 "Name given to %start not defined".to_string()
             }

@@ -21,6 +21,10 @@ Once the `%glr;` directive is active, grammar conflicts will not be reported as 
 
 ---
 
+## Reduction cycles
+
+A reduction cycle that can repeat without consuming input is a generation error. For example, in `S: A; A: A B | 'x'; B: ;`, reducing the empty `B` and then `A B` can restore the same stack on the same lookahead. Both DFS and BFS must be able to finish processing a token. Remove the recursive alternative or make `B` consume a token.
+
 ## How Lazy-Backtracking GLR Works
 
 When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`, defined in `rusty_lr::parser::nondeterministic::dfs::Context`):

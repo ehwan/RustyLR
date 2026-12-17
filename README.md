@@ -200,6 +200,8 @@ By default, `%glr;` generates `<Start>Context` (an alias of `<Start>DfsContext`)
 
 If you specifically need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), `%glr;` also provides an optional breadth-first context (`<Start>BfsContext`) sharing the same parsing tables.
 
+Every start symbol must derive a finite token sequence. RustyLR checks for reductions that can repeat on a single lookahead, even when precedence leaves just one action. These checks also run with `%nooptim;`. If grammar generation fails, the CLI exits with status 1 and leaves the output file untouched.
+
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
 For more details, see [GLR.md](GLR.md).
