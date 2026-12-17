@@ -407,19 +407,31 @@ mod singleton_release {
         }
     }
 
+    fn unexpected_replay() {
+        panic!("unrelated branch was replayed")
+    }
+
     fn unexpected_merge() -> (Held, (Rc<Cell<usize>>, usize)) {
         panic!("a singleton cannot invoke merge")
     }
 
     rusty_lr::lr1! {
         %tokentype char;
+        // Keep P and Q distinct so an unrelated checkpoint stays live.
+        %nooptim;
         %userdata (Rc<Cell<usize>>, usize);
         %start S;
+        %error &'static str;
+        %allow reduce_reduce_conflict('n');
+        %allow reduce_reduce_conflict('e');
         %merge Name { unexpected_merge() };
-        S: Outer+;
+        S: Outer+ | P Outer+ ';' | Q Outer+ '.';
+        P: 'p' { assert_eq!(data.1, 0); };
+        Q: 'p' { unexpected_replay(); };
         Outer: Middle { assert_eq!(data.0.get(), data.1); };
         Middle: Name! { assert_eq!(data.0.get(), data.1); };
-        Name(Held): 'n' { data.1 += 1; Held(data.0.clone()) };
+        Name(Held): 'n' { data.1 += 1; Held(data.0.clone()) }
+                  | 'e' { Err("forced")? };
     }
 
     #[test]
@@ -435,27 +447,60 @@ mod singleton_release {
         ctx.accept().unwrap();
         assert_eq!(dropped.get(), 32);
     }
+
+    #[test]
+    fn unrelated_checkpoint_does_not_delay_singleton_release() {
+        let dropped = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new((dropped.clone(), 0));
+        for c in "pnn;".chars() {
+            ctx.feed(c).unwrap();
+            ctx.debug_check();
+            if c != 'p' {
+                assert_eq!(ctx.checkpoint_count(), 1, "after {c}");
+            }
+        }
+        assert_eq!(dropped.get(), 2);
+        ctx.accept().unwrap();
+    }
+
+    #[test]
+    fn rejected_forced_reduction_consumes_the_branch() {
+        let dropped = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new((dropped.clone(), 0));
+        ctx.feed('n').unwrap();
+        ctx.feed('e').unwrap();
+        let err = ctx.feed('n').unwrap_err();
+        assert!(ctx.is_empty());
+        assert_eq!(err.branch_errors.len(), 1);
+        assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"forced"));
+        assert_eq!(dropped.get(), 1);
+    }
 }
 
 mod forced_suffix {
+    use std::{cell::Cell, rc::Rc};
+
     rusty_lr::lr1! {
         %nooptim;
         %tokentype char;
         %start S;
         %allow reduce_reduce_conflict('u');
         %allow reduce_reduce_conflict('x');
-        %merge Choice {lhs+rhs};
+        %userdata Rc<Cell<usize>>;
+        %merge Choice { (lhs+rhs, lhs_data) };
         S(usize): Choice ';' {Choice};
         Choice(usize): P Tail {Tail} | Q Tail {2*Tail};
         P: 'a' {()};
         Q: 'a' {()};
-        Tail(usize): 'u' Tail {1+Tail} | 'x' {1};
+        Tail(usize): 'u' Tail { data.set(data.get()+1); 1+Tail }
+                   | 'x' { data.set(data.get()+1); 1 };
     }
 
     #[test]
     fn shared_prefix_replays_long_forced_suffix_exactly_once() {
         for n in [0, 1, 16, 256, 1024] {
-            let mut ctx = SContext::new(());
+            let reductions = Rc::new(Cell::new(0));
+            let mut ctx = SContext::new(reductions.clone());
             ctx.feed('a').unwrap();
             for _ in 0..n {
                 ctx.feed('u').unwrap();
@@ -467,9 +512,13 @@ mod forced_suffix {
             ctx.debug_check();
             assert_eq!(ctx.checkpoint_count(), 0);
             assert_eq!(
-                ctx.accept_all().unwrap().collect::<Vec<_>>(),
-                [(3 * (n + 1), ())]
+                ctx.accept_all()
+                    .unwrap()
+                    .map(|(v, _)| v)
+                    .collect::<Vec<_>>(),
+                [3 * (n + 1)]
             );
+            assert_eq!(reductions.get(), 2 * (n + 1));
         }
     }
 }

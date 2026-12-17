@@ -282,8 +282,9 @@ where
                 Cursor::Pending(options) => options,
                 Cursor::Plan(id) => Self::options(plans, id),
                 Cursor::Fresh => {
-                    // Until a fork, each fresh lookahead advances input or
-                    // finishes one synthetic shift. No paths can converge yet.
+                    // A forced reduction follows a finite plan. Returning to
+                    // Fresh consumes input or finishes one synthetic shift,
+                    // so the same configuration cannot recur before a fork.
                     if forked && !seen.insert((pos, error, retry, stack.clone())) {
                         continue;
                     }
@@ -479,8 +480,8 @@ where
         error: Option<&Data::Location>,
         errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> Data::UserData {
-        // An exclusive top with a local predecessor cannot share that
-        // predecessor with any pending checkpoint.
+        // Avoid allocating the first frame if the predecessor is local
+        // to this exclusive node and no checkpoint can share it.
         if self.checkpoints.is_empty()
             || (self.pool.node(node).len() > 1 && self.pool.node(node).is_exclusive())
         {
