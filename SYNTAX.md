@@ -37,9 +37,11 @@ This document provides a comprehensive guide to the grammar definition syntax us
 
 ## Overview
 
-RustyLR grammars can be defined in two ways:
-1. **Procedural Macros:** Using the `lr1!` macro inline in your Rust code.
-2. **Build Scripts:** Using a standalone grammar file (e.g., `src/grammar.rustylr`) processed by the `rustylr` command-line tool. stand-alone files use the `%%` delimiter to separate Rust helper code (imports, custom enums) from the grammar definition. Everything preceding `%%` is copied as-is into the generated parser file.
+A standalone `.rustylr` file starts with optional Rust items such as imports and token definitions. A line containing `%%` separates those items from the grammar. Keep the delimiter even when the Rust section is empty.
+
+- **CLI** — Run `rustylr src/grammar.rustylr src/parser.rs` to generate a Rust module from a file.
+- **Cargo build script** — Enable the `build` feature on your build dependency and use `rusty_lr::build::Builder` in `build.rs` to process the same file.
+- **Procedural macro** — Put only the grammar after `%%` inside `rusty_lr::lr1! { ... }`. Define any Rust items outside the macro.
 
 ---
 
@@ -73,7 +75,7 @@ pub enum Token {
 %token name <MatchPattern> ;
 ```
 
-Binds a grammar terminal symbol (`name`) to a pattern (`<MatchPattern>`) used to classify input tokens. 
+Use `%token` to give a Rust match pattern a terminal name. For `char` and `u8` input, you can use literals like `'+'` and `b'+'` directly without a `%token` declaration.
 
 ### How it works under the hood
 Under the hood, RustyLR generates a standard Rust `match` statement where each `<MatchPattern>` is used directly as a match arm pattern to identify the token:
@@ -152,7 +154,6 @@ Using this approach:
 - Complex matching is achieved purely through native Rust pattern matching, avoiding any runtime overhead or intermediate conversion boilerplate.
 
 ### Notes
-- **Literal Tokens:** If `%tokentype` is set to `char` or `u8`, you do not need to define tokens using `%token`. Instead, use character literals (`'+'`, `'a'`) or byte literals (`b'+'`, `b'a'`) directly in the grammar.
 - **Incomplete Token Space:** You do not need to exhaustively define every single possible enum variant. Any tokens not explicitly matched can still be captured using negation sets (e.g., `[^ plus minus]`).
 
 ---
@@ -209,7 +210,7 @@ NonTerminal(RustType) : ... ;
 - **`RustType`**: The Rust type that this non-terminal evaluates to when reduced.
 
 ### Type Inference with `_`
-If you do not want to specify types manually, you can use the `_` placeholder. RustyLR will inspect the rule's reduce actions and identity transitions to infer the correct type automatically:
+If you do not want to specify types manually, you can use the `_` placeholder. RustyLR infers the type from a production that forwards a single value, either implicitly or through an identity action such as `{ $1 }`. Give an explicit type when every action computes a new value.
 
 ```rust
 Expr(_): Term;
@@ -367,7 +368,7 @@ You can define multiple start symbols by writing multiple `%start` directives:
 
 When multiple start symbols are defined, RustyLR generates an individual context for each start symbol (e.g., `ExprContext` and `StmtContext`).
 - Initializing the context (via `ExprContext::new(...)` or `StmtContext::new(...)`) automatically transitions the parser to the correct starting state for that symbol.
-- Calling `accept()` or `accept_all()` on a context returns the exact type of that start symbol.
+- On success, `accept()` returns a pair containing the selected start value and user data. Where available, `accept_all()` returns an iterator over such pairs.
 
 ---
 
@@ -377,7 +378,7 @@ When multiple start symbols are defined, RustyLR generates an individual context
 %userdata <RustType> ;
 ```
 
-Specifies a custom state type passed to the parser's `feed` and `accept` functions. This allows you to thread compilation state, symbol tables, or diagnostics through your reduce actions.
+Pass the initial value to `<Start>Context::new(userdata)`. Reduce actions access the context's state through `data: &mut UserData`. Successful acceptance returns the final user data alongside the start value.
 
 ### Example
 ```rust
@@ -475,9 +476,9 @@ Expr
 %error <RustType> ;
 ```
 
-Defines a custom error type returned by reduce actions. If your reduce action returns a `Result`, returning an `Err(custom_error)` will stop execution (or prune the GLR branch) and bubble the error up wrapped in `ParseError::ReduceAction`.
+Sets the type of the error in `return Err(custom_error)` inside a reduce action. The default is `rusty_lr::DefaultReduceActionError`. A deterministic parser reports `ParseError::ReduceAction`. In GLR mode the error prunes the failing branch.
 
-A reduce-action error is semantic failure, not a syntax `NoAction`. It does not enter panic-mode error recovery. In deterministic mode, `NoAction` leaves the context unchanged and reusable, while `ReduceAction` moves user data into the error because the reduce action may have partially mutated semantic state; later `feed()` or `accept()` attempts on that context return `ParseError::ConsumedContext`. `accept()` and `accept_all()` mutably borrow the context: `NoAction` leaves it reusable, while success moves the accepted result and user data out and consumes it. In GLR mode, if another branch successfully shifts the same terminal, the feed succeeds and reports the pruned-branch error in the GLR feed success value. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. GLR parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch.
+A reduce-action error is semantic failure, not a syntax `NoAction`. It does not enter panic-mode error recovery. In deterministic mode, `NoAction` leaves the context unchanged and reusable, while `ReduceAction` moves user data into the error because the reduce action may have partially mutated semantic state; later `feed()` or `accept()` attempts on that context return `ParseError::ConsumedContext`. `accept()` and `accept_all()` mutably borrow the context: `NoAction` leaves it reusable, while success moves the accepted result and user data out and consumes it. In GLR mode, if another branch successfully shifts the same terminal, the feed succeeds. DFS returns `Ok(())`. Only BFS reports pruned sibling errors through `FeedSuccess::errors`. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. GLR parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch.
 
 ## No Optimization
 

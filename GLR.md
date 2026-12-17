@@ -149,9 +149,11 @@ If a reduce action evaluates to a semantic error and returns `Err`, the parser i
 You can control lookahead behavior directly by modifying the mutable `shift` flag (exposed in reduce actions as `shift: &mut bool`). Setting `*shift = false;` instructs the parser not to perform a pending shift action on the current lookahead token, effectively forcing a reduction and pruning the shift alternative (note: `*shift = false` only suppresses a pending shift when reductions run before shifting, i.e., `ReduceFirst`).
 
 ### Example: Enforcing Precedence via Actions
-Here is how you can resolve the operator conflicts in the expression grammar dynamically inside the reduce actions:
+Keep the `Digit` production from the [expression grammar](#example-ambiguous-expression-grammar) and replace its `E` productions with the following. The `%error` directive sets the error type returned by the addition action.
 
 ```rust
+%error String;
+
 E(i32)
     : E '+' e2=E {
         match lookahead.to_term() {

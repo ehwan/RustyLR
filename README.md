@@ -45,7 +45,7 @@ Add the runtime library to your `Cargo.toml`. The generated parser will depend o
 
 ```toml
 [dependencies]
-rusty_lr = "..." # Ensure this matches the version of the CLI executable
+rusty_lr = "4.9"
 ```
 
 ### 2. Install the `rustylr` CLI
@@ -139,7 +139,7 @@ fn main() {
 
     for token in tokens {
         if let Err(err) = context.feed(token) {
-            eprintln!("Parse error: {}", err);
+            eprintln!("Parse error: {err:?}");
             return;
         }
     }
@@ -149,14 +149,14 @@ fn main() {
             println!("Parsed result: {}", result); // Output: 11
         }
         Err(err) => {
-            eprintln!("Failed to finalize parsing: {}", err);
+            eprintln!("Failed to finalize parsing: {err:?}");
         }
     }
 }
 ```
 
 > [!IMPORTANT]
-> The `rustylr` CLI executable and the `rusty_lr` library in your `Cargo.toml` must be from compatible releases. Generated parsers record an internal generator version, and `rusty_lr` checks that it is compatible when a parser context is created. If they do not match, the runtime panics with a message that tells you which `rusty_lr` version to use or which `rustylr` version to re-emit with.
+> Use compatible releases of the `rustylr` CLI and the `rusty_lr` runtime. They have separate version numbers. Generated parsers record an internal generator version, and `rusty_lr` checks that it is compatible when a parser context is created. If they do not match, the runtime panics with a message that tells you which `rusty_lr` version to use or which `rustylr` version to re-emit with.
 
 ---
 
@@ -326,7 +326,7 @@ RustyLR's syntax builds upon standard Yacc/Bison design but is optimized for Rus
 See [SYNTAX.md](SYNTAX.md) for the complete reference.
 
 ### Type Inference with `_`
-You can omit explicit production return types using the `_` placeholder. RustyLR will infer the type based on identity productions and reduce actions:
+You can omit explicit production return types using the `_` placeholder. RustyLR infers the type from a production that forwards a single value:
 
 ```rust
 Expr(_): Term;
