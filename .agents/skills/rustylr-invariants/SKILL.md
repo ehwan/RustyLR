@@ -2,10 +2,10 @@
 name: rustylr-invariants
 description: >-
   RustyLR runtime, parser generator, GLR (DFS/BFS), error/context lifecycle,
-  grammar normalization, and example/versioning invariants. Use this skill
+  grammar normalization, conflict diagnostics, and example/versioning invariants. Use this skill
   whenever modifying parser runtime code, table/code generation, GLR/DFS/BFS
   contexts, error handling or panic-mode recovery, grammar normalization or
-  optimizations, CLI/LSP version compatibility, examples, or related
+  optimizations, conflict analysis or reporting, CLI/LSP version compatibility, examples, or related
   documentation.
 ---
 
@@ -39,18 +39,38 @@ Keep the following design constraints and runtime behaviors consistent across co
 - `accept()`/`accept_all()` borrow mutably: `NoAction` can be retried after more input, while success consumes the context.
 - In GLR mode, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
 - In BFS mode (`<Start>BfsContext`), a successful `feed()` may also return pruned sibling branch errors via `FeedSuccess::errors`.
+- Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --analyze <grammar-file> --state 0` to inspect parser states.
 
 ## Traits & Diagnostics Inspection
 
 - Generated contexts implement `Clone` when token types, semantic values, and user data implement `Clone` (also required for GLR branch-local user data).
 - Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch in GLR mode. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
 
-## Grammar Normalization & Debugging
+## Conflict Diagnostics
 
-- Report lookahead bounds only for a specific state, terminal and pair of actions. Cover all incoming stacks with shared histories and count the current terminal. Require a reachable shared entry, repeatable stack operations and accepting continuations on both sides before reporting unbounded common prefixes. Never infer unboundedness from an abstract cycle or a finite bound from partial saturation. For unknown results, report the prefix search stop reason only if no later proof resolves the pair. Keep representative counterexamples separate from proofs and skip example generation on normalization trial tables. Filter suppressed GLR cells before grouping. Key severity, coverage and examples by the full diagnostic group including its backtrace. Replay competing derivations on a common input with an accepting continuation before confirming ambiguity. Compare DFS order within each pair. Report confirmed ambiguity as a warning, unknown or unbounded lookahead as a note and bounded examples as hints. Keep pair search budgets independent of the display cap. Preserve late ambiguities and flag incomplete coverage. Attribute a conflict to LALR merging only when every source state was conflict-free on that token. Preserve native conflicts in mixed groups. Keep intentional DFS ordering visible. Macros and build scripts default to one summary per grammar with the highest priority group and its suppression directive. Preserve per-group output on request. Keep CLI and LSP details, DFS order and suppression targets aligned using the grammar fixtures in `example/diagnostics`.
+- Report lookahead bounds only for a specific state, terminal and pair of actions. Cover all incoming stacks with shared histories and count the current terminal.
+- Require a reachable shared entry, repeatable stack operations and accepting continuations on both sides before reporting unbounded common prefixes. Never infer unboundedness from an abstract cycle or a finite bound from partial saturation.
+- For unknown results, report the prefix search stop reason only if no later proof resolves the pair.
+- Keep representative counterexamples separate from proofs and skip example generation on normalization trial tables.
+- Filter suppressed GLR cells before grouping. Key severity, coverage and examples by the full diagnostic group including its backtrace.
+- Replay competing derivations on a common input with an accepting continuation before confirming ambiguity. Compare DFS order within each pair.
+- Report confirmed ambiguity as a warning, unknown or unbounded lookahead as a note and bounded examples as hints.
+- Keep pair search budgets independent of the display cap. Preserve late ambiguities and flag incomplete coverage.
+- Attribute a conflict to LALR merging only when every source state was conflict-free on that token. Preserve native conflicts in mixed groups. Keep intentional DFS ordering visible.
+- Macros and build scripts default to one summary per grammar with the highest priority group and its suppression directive. Preserve per-group output on request.
+- Keep CLI and LSP details, DFS order and suppression targets aligned using the grammar fixtures in `example/diagnostics`.
+
+## Grammar Validation
+
 - Validate productivity for every start before optimization, including under `%nooptim;`. Preserve unit productions on paths to zero-consuming cycles. Check for cyclic reductions on the same lookahead after precedence resolution, including cells with a single action. Keep optional expansion ahead of GLR cycle validation and recheck trial tables.
 - In GLR grammars, safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
+
+## Grammar Optimization
+
 - `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and auto-generated pure pattern reduce-state folding via `FoldAction`) for debugging while mandatory GLR correctness normalizations may still run.
 - Deterministic valueless repetitions (`P+`, `P*`, `$sep(..., +/*)`) desugar to left-recursive `PlusLeft` rules for O(1) LR stack depth and `InitEmpty`/`AppendEmptyLoop` folding.
-- GLR may rewrite only generated, action-free, valueless single-terminal repetitions with at most one terminal separator after checking their LR states in both original and trial tables. Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback. Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping. Restrict GLR folds to verified generated terminal helpers for discarded runs, vector construction and optional values. Account for the separator when appending across a shared prefix. Keep direct shifts, planned shifts and DFS checkpoint simulation consistent across shared stack segments.
-- Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --state <grammar-file>` to inspect parser states.
+- GLR may rewrite only generated, action-free, valueless single-terminal repetitions with at most one terminal separator after checking their LR states in both original and trial tables.
+- Exclude helpers in conflicting states and participants in resolved conflicts. Revalidate remaining candidates after partial rollback.
+- Preserve right recursion under `%nooptim;`, for custom location merges, and when a state inside the repetition can shift or reduce on `error`. Default locations and standard integer ranges allow regrouping.
+- Restrict GLR folds to verified generated terminal helpers for discarded runs, vector construction and optional values. Account for the separator when appending across a shared prefix.
+- Keep direct shifts, planned shifts and DFS checkpoint simulation consistent across shared stack segments.
