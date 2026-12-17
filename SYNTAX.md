@@ -348,15 +348,13 @@ Expr(i32) : '('! Expr ')'! ;
 %start NonTerminalName ;
 ```
 
-Defines the entry point of the grammar. RustyLR automatically creates an augmented rule with an internal start marker, the selected start non-terminal, and `eof`.
+Defines the entry point of the grammar. Each start symbol must be able to derive a finite sequence of tokens, which may be empty. RustyLR automatically creates an augmented rule with an internal start marker, the selected start non-terminal, and `eof`.
 
 RustyLR generates a `<Start>Context` for every start symbol, including grammars with only one `%start`. Each context initializes parsing for its start symbol and returns that start symbol's typed value when parsing is accepted.
 
 Generated contexts implement `Clone` when the generated semantic-value storage and user data satisfy the required `Clone` bounds. Token values and non-terminal production values stored by the parser must implement `Clone` only when cloning contexts or using parser modes that clone runtime branches.
 
 Context state-stack inspection treats the root parser state as implicit. The reported stack begins with the internal start-branch marker for the selected `%start`.
-
-Each start symbol must derive a finite sequence of terminals, possibly empty. A recursive production needs a terminating alternative. For example, `A: A;` alone cannot derive any input. RustyLR checks every declared start before optimization, including with `%nooptim;`.
 
 ### Multiple Start Symbols
 
@@ -646,8 +644,6 @@ For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unles
 
 
 ### GLR Parser Generation
-
-A reduction cycle can prevent parsing from advancing even when the start symbol is productive. For example, `S: A; A: A | 'x';` allows `A` to reduce to itself indefinitely at the end of input. Remove the self-reference or make each trip through the cycle consume a terminal. Ordinary left recursion such as `A: A 'x' | ;` is valid. The generator checks the actions left after precedence resolution, including indirect cycles through nullable symbols.
 
 ```
 %glr;
