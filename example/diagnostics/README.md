@@ -6,7 +6,7 @@ From the repository root, run the same grammar through the macro, Cargo build sc
 python3 example/diagnostics/reproduce.py
 ```
 
-The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects, puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. Each fixture begins with `%%` and contains only grammar declarations. For the macro, the script replaces the separator with the opening macro invocation so line numbers match the grammar.
+The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects with only the relevant feature enabled (`derive` or `build`), puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. Each fixture begins with `%%` and contains only grammar declarations. For the macro, the script replaces the separator with the opening macro invocation so line numbers match the grammar.
 
 To inspect a single interface, choose the filename without its extension and a mode.
 

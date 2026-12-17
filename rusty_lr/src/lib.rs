@@ -16,6 +16,7 @@
 // re-exports
 
 pub use rusty_lr_core::*;
+#[cfg(feature = "derive")]
 pub use rusty_lr_derive::*;
 
 /// tools for build.rs

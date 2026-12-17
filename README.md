@@ -313,7 +313,8 @@ The extension source is available in [`editors/vscode-rustylr`](editors/vscode-r
 
 ## Cargo Features
 
-- **`build`**: Enables helper functions in `rusty_lr_buildscript` for compiling grammars inside `build.rs` scripts.
+- **`derive`** (default) exports the `lr1!` and `lr1_with_diagnostics!` macros.
+- **`build`** enables the `rusty_lr::build` API for `build.rs`. Build dependencies can set `default-features = false` and `features = ["build"]` to omit the macros.
 - **`tree`**: Enables explicit syntax tree inspection APIs such as `to_tree_list()` and `to_tree_lists()` for debugging.
 
 ---

@@ -19,6 +19,7 @@ def cargo_demo(grammar, mode):
         (project / "src").mkdir()
         macro = mode == "macro"
         deps = "dependencies" if macro else "build-dependencies"
+        feature = "derive" if macro else "build"
         manifest = f"""[workspace]
 [package]
 name = "demo-{mode}"
@@ -26,7 +27,7 @@ version = "0.1.0"
 edition = "2024"
 
 [{deps}]
-rusty_lr = {{ path = {json.dumps((ROOT / "rusty_lr").as_posix())}, features = ["{"derive" if macro else "build"}"] }}
+rusty_lr = {{ path = {json.dumps((ROOT / "rusty_lr").as_posix())}, default-features = false, features = ["{feature}"] }}
 """
         (project / "Cargo.toml").write_text(manifest, encoding="utf-8")
         text = grammar.read_text(encoding="utf-8")
