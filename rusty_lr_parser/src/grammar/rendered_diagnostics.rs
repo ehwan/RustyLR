@@ -162,7 +162,7 @@ impl RenderedDiagnostic {
 enum CounterexampleDisplayMode {
     /// Deterministic non-GLR error: show competing parses neutrally.
     DeterministicConflict,
-    /// GLR conflict: highlight which branch DFS chooses first vs which branch is shadowed.
+    /// GLR conflict: compare the order of two actions within the full DFS search.
     GlrConflict,
     /// Resolved conflict (`%left`/`%right`/`%prec`/`%dprec`): show `parsed as` vs `instead of`.
     ResolvedConflict,
@@ -431,7 +431,6 @@ impl Grammar {
 
         let mut saw_any_ambiguous = false;
         let mut saw_unknown = false;
-        let mut saw_zero_token_merge = false;
 
         for (idx, ce) in counterexamples.iter().enumerate() {
             let prefix_tag = if multiple {
@@ -447,12 +446,9 @@ impl Grammar {
                     branch2_action,
                     branch1_tree,
                     branch2_tree,
-                    zero_token_merge,
+                    ..
                 } => {
                     saw_any_ambiguous = true;
-                    if *zero_token_merge {
-                        saw_zero_token_merge = true;
-                    }
                     let example_str = self.format_symbol_sequence(example);
                     let (tree1, tree2) =
                         format_derivation_pair(branch1_tree, branch2_tree, fmt_term, fmt_nonterm);
@@ -466,8 +462,8 @@ impl Grammar {
                             lines.push(format!("  parse 2 ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::GlrConflict => {
-                            lines.push(format!("  chosen (DFS, {a1}):   `{tree1}`"));
-                            lines.push(format!("  shadowed (DFS, {a2}): `{tree2}`"));
+                            lines.push(format!("  DFS earlier ({a1}): `{tree1}`"));
+                            lines.push(format!("  DFS later ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::ResolvedConflict => {
                             lines.push(format!("  parsed as ({a1}):  `{tree1}`"));
@@ -621,17 +617,9 @@ impl Grammar {
         }
 
         if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
-            if saw_zero_token_merge {
-                lines.push(
-                    "DFS returns the first valid parse: the shadowed rule will not be reduced unless the earlier rule fails semantically (`Err`) or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                );
-            } else {
-                lines.push(
-                    "DFS returns the first valid parse: the shadowed parse shape is not produced in pure-CFG DFS unless the first branch fails later, returns `Err`, sets `*shift = false`, or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                );
-            }
+            lines.push(
+                "DFS returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `BfsContext::accept_all()` to inspect all results.".into(),
+            );
         }
 
         if saw_unknown {
@@ -1344,14 +1332,14 @@ impl Grammar {
                     ShiftReduceOrder::ShiftFirst => (true, false),
                 };
                 let shift_tag = if shift_primary {
-                    "DFS 1st (Shift)"
+                    "DFS first (Shift)"
                 } else {
-                    "DFS 2nd (Shift)"
+                    "DFS after reductions (Shift)"
                 };
                 let reduce_tag = if reduce_primary {
-                    "DFS 1st (Reduce)"
+                    "DFS before shift (Reduce)"
                 } else {
-                    "DFS 2nd (Reduce)"
+                    "DFS after shift (Reduce)"
                 };
                 for &shift_rule in shift_rules {
                     self.push_rule_labels(

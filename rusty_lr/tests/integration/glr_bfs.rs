@@ -825,3 +825,36 @@ mod three_way_equivalence {
         }
     }
 }
+
+// The common goto on T is spurious. After priority resolution X requires
+// lookahead y while Y requires x. No input has two successful branches.
+#[deny(deprecated)]
+mod disjoint_after_precedence {
+    rusty_lr::lr1! {
+        %glr;
+        %tokentype char;
+        %start S;
+        %left 'z';
+        %left 'x' 'y';
+        S(char): X T { 'A' } | Y T { 'B' } | A 'b' 'x' 'u' { 'A' } | B 'b' 'y' 'v' { 'B' };
+        X: A 'b' %prec 'z'; Y: B 'b' %prec 'z';
+        A: 'p' 'q'; B: 'p' 'q'; T: 'x' 's' | 'y' 's';
+    }
+
+    #[test]
+    fn only_one_branch_accepts_each_sentence() {
+        for (word, result) in [
+            ("pqbxs", 'B'),
+            ("pqbys", 'A'),
+            ("pqbxu", 'A'),
+            ("pqbyv", 'B'),
+        ] {
+            let mut ctx = SBfsContext::with_default_userdata();
+            for ch in word.chars() {
+                ctx.feed(ch).unwrap();
+            }
+            let values: Vec<_> = ctx.accept_all().unwrap().map(|v| v.0).collect();
+            assert_eq!(values, [result]);
+        }
+    }
+}

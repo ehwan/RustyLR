@@ -726,6 +726,8 @@ The default GLR build summary suggests a directive for its highest priority conf
 
 Use `rustylr --analyze` on a grammar file to see full examples and suppression directives. The language server also offers a quick fix.
 
+An ambiguity warning requires two successful syntactic paths on the same input after precedence resolution. The DFS labels compare the actions within each reported pair.
+
 The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1!`, `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an `unknown` result with the reason the prefix search stopped. Analysis limits do not restrict the number of tokens a running parser can read. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
 
 #### Valid Diagnostic Names

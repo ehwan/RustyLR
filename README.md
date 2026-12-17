@@ -284,7 +284,7 @@ For VSCode, install [RustyLR LSP from the Visual Studio Marketplace](https://mar
 ext install ehwan.rustylr-lsp
 ```
 
-The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, local lookahead bounds and reasons for inconclusive analysis, and GLR DFS shadowing hints with `%allow` quick fixes.
+The extension targets `*.rustylr` files and files named `rustylr.rs`. It provides diagnostics, quick fixes, formatting, go to definition, find references, hover documentation, inlay hints, semantic tokens, and completion. Conflict diagnostics include concrete counterexample parse trees, local lookahead bounds and reasons for inconclusive analysis, and the relative DFS order of each action pair with `%allow` quick fixes.
 
 The VSCode extension launches the language server from the `rustylr` executable. Install it with:
 

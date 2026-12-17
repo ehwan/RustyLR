@@ -3,6 +3,7 @@
 //! discard alternatives because it only reports positive examples.
 
 mod automaton;
+mod replay;
 mod witness;
 use super::{ConflictAction, Grammar, State};
 use crate::TerminalSymbol;
@@ -52,6 +53,7 @@ type Search<T> = Result<T, Stop>;
 
 // Separate budgets keep deep diagnostics from starving the cheap bound
 // pass. The automaton is built lazily and reused across the whole table.
+#[derive(Default)]
 struct Budget(usize);
 impl Budget {
     fn charge(&mut self, n: usize) -> Search<()> {
@@ -88,6 +90,8 @@ pub(super) struct Analysis<'a, T, N> {
     remaining: usize,
     extra: Budget,
     machine: Option<Automaton<T>>,
+    replay_budget: Budget,
+    representatives: Option<std::collections::BTreeMap<N, usize>>,
 }
 
 impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
@@ -102,7 +106,22 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
             remaining: TABLE_WORK,
             extra: Budget(DEEP_TABLE_WORK),
             machine: None,
+            replay_budget: Budget(replay::REPLAY_WORK),
+            representatives: None,
         }
+    }
+
+    fn ensure_machine(&mut self, augmented: N) -> bool {
+        if self.machine.is_none() && self.extra.0 > 0 {
+            let mut setup = Budget(SETUP_WORK);
+            if self.index_predecessors().is_some() {
+                self.machine = Automaton::build(self, augmented, &mut setup).ok();
+            }
+            if self.machine.is_none() {
+                self.extra.0 = 0;
+            }
+        }
+        self.machine.is_some()
     }
 
     pub(super) fn diagnose(
@@ -119,17 +138,8 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
         if !term.is_term() || self.extra.0 == 0 {
             return Diagnosis::Unknown(reason);
         }
-        if self.machine.is_none() {
-            let mut setup = Budget(SETUP_WORK);
-            if self.index_predecessors().is_none() {
-                self.extra.0 = 0;
-                return Diagnosis::Unknown(reason);
-            }
-            self.machine = Automaton::build(self, augmented, &mut setup).ok();
-            if self.machine.is_none() {
-                self.extra.0 = 0;
-                return Diagnosis::Unknown(reason);
-            }
+        if !self.ensure_machine(augmented) {
+            return Diagnosis::Unknown(reason);
         }
         let site = Site {
             state,

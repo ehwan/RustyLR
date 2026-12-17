@@ -183,7 +183,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/multiple.rustylr"),
             &[
-                ("ambiguous | DFS Reduce -> Shift", "shadowed (DFS"),
+                ("ambiguous | DFS Reduce -> Shift", "DFS later ("),
                 ("k <= 3 | DFS A before B", "expects 'x'"),
                 ("no fixed lookahead | DFS C before D", "('a')^n"),
                 (
@@ -194,7 +194,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
         ),
         (
             include_str!("../../../../example/diagnostics/sampled.rustylr"),
-            &[("ambiguous", "shadowed (DFS")],
+            &[("ambiguous", "DFS later (")],
         ),
         (
             include_str!("../../../../example/diagnostics/lalr.rustylr"),

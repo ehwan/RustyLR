@@ -33,6 +33,8 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 | [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
 | [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
 | [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
+| [precedence](precedence.rustylr) | Each side can reach T through a different token after precedence resolution. Expect a hint with `k <= 3`. |
+| [three](three.rustylr) | All three reductions accept `pqb`. B precedes C in their pair, but DFS returns A. |
 | [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |
 | [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
 | [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |

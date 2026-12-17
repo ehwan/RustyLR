@@ -1,0 +1,6 @@
+%%
+%glr;
+%tokentype char;
+%start S;
+S: A 'b' | B 'b' | C 'b';
+A: 'p' 'q'; B: 'p' 'q'; C: 'p' 'q';

@@ -200,13 +200,14 @@ pub struct LookaheadBound {
 /// Result of static counterexample analysis for a pair of conflicting parser actions.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConflictCounterexample<Term, NonTerm> {
-    /// Both branches derive the exact same sentential form (true grammar ambiguity / DFS shadowing).
+    /// Both branches derive the same sentential form. For unresolved conflicts,
+    /// the generator also checks a common accepting continuation.
     Ambiguous {
         /// Shared sentential form (visible leaves of both trees).
         example: Vec<Symbol<Term, NonTerm>>,
-        /// Preferred / first action (DFS winner in GLR, precedence/`%dprec` winner when resolved).
+        /// Earlier of these two DFS actions, or the statically selected action.
         branch1_action: ConflictAction,
-        /// Competing / second action (DFS shadowed in GLR, precedence/`%dprec` loser when resolved).
+        /// Later of these two DFS actions, or the statically discarded action.
         branch2_action: ConflictAction,
         /// Derivation forest along branch 1.
         branch1_tree: Vec<DerivationTree<Term, NonTerm>>,
@@ -966,7 +967,11 @@ where
         return false;
     }
     // Ensure the two derivations actually differ (always true unless identical action was passed).
-    a.stack.visible_trees() != b.stack.visible_trees()
+    a.stack
+        .frames
+        .iter()
+        .map(|f| &f.tree)
+        .ne(b.stack.frames.iter().map(|f| &f.tree))
 }
 
 /// Core bounded product BFS comparing two conflicting actions starting from `initial_stack`.
@@ -978,13 +983,32 @@ fn search_pair<Term, NonTerm, V>(
     lookahead: TerminalSymbol<Term>,
     action1: ConflictAction,
     action2: ConflictAction,
-    analysis: Option<&mut Analysis<Term, NonTerm>>,
+    mut analysis: Option<&mut Analysis<Term, NonTerm>>,
 ) -> Option<ConflictCounterexample<TerminalSymbol<Term>, NonTerm>>
 where
     Term: Copy + Ord + Hash,
     NonTerm: Copy + Ord + Hash,
     V: AutomatonView<Term, NonTerm>,
 {
+    let resolved = analysis.is_none();
+    let mut confirmed = |a: &ClosureVariant<Term, NonTerm>, b: &ClosureVariant<Term, NonTerm>| {
+        if !is_merged_pair(a, b) {
+            return false;
+        }
+        // Resolved conflicts intentionally compare against the unpruned table.
+        let Some(lr) = analysis.as_deref_mut() else {
+            return true;
+        };
+        lr.confirm_merge(
+            augmented_name,
+            &a.stack.state_key(),
+            [&a.stack, &b.stack].map(|stack| stack.frames.iter().filter_map(|f| f.tree.as_ref())),
+            |t| {
+                lookahead_allows_term(&a.allowed_lookaheads, t)
+                    && lookahead_allows_term(&b.allowed_lookaheads, t)
+            },
+        )
+    };
     // Step 0: Apply the initial diverging action on each branch.
     let (stack1, consumed1) = match &action1 {
         ConflictAction::Shift { .. } => (apply_shift_term(view, initial_stack, lookahead)?, true),
@@ -1026,7 +1050,7 @@ where
 
         for a in &c1 {
             for b in &c2 {
-                if is_merged_pair(a, b) {
+                if confirmed(a, b) {
                     return Some(build_ambiguous_counterexample(
                         &a.stack, &b.stack, action1, action2, true,
                     ));
@@ -1069,7 +1093,7 @@ where
         initial_pairs.push((stack1, stack2));
     }
 
-    if initial_pairs.is_empty() && analysis.is_none() {
+    if initial_pairs.is_empty() && resolved {
         return None;
     }
 
@@ -1098,7 +1122,7 @@ where
         // Check merge or dual acceptance.
         for a in &r1 {
             for b in &r2 {
-                if is_merged_pair(a, b) {
+                if confirmed(a, b) {
                     return Some(build_ambiguous_counterexample(
                         &a.stack, &b.stack, action1, action2, false,
                     ));

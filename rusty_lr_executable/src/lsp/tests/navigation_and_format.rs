@@ -167,7 +167,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
                 && d.message.contains("GLR Shift/Reduce conflict on '*'")
         })
         .unwrap();
-    assert!(glr_info.message.contains("chosen (DFS") && glr_info.message.contains("shadowed (DFS"));
+    assert!(glr_info.message.contains("DFS earlier (") && glr_info.message.contains("DFS later ("));
     assert_eq!(
         glr_info.data,
         Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
@@ -444,7 +444,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
     let diagnostics = compile_and_get_diagnostics(source);
     assert_eq!(diagnostics.len(), 4);
     for (token, detail, severity) in [
-        ('+', "shadowed (DFS", DiagnosticSeverity::WARNING),
+        ('+', "DFS later (", DiagnosticSeverity::WARNING),
         ('b', "expects 'x'", DiagnosticSeverity::HINT),
         ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
         ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
@@ -491,7 +491,7 @@ fn later_ambiguity_displaces_a_bounded_example() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
     assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
-    assert!(d[0].message.contains("shadowed (DFS"));
+    assert!(d[0].message.contains("DFS later ("));
     assert!(!d[0].message.contains("case 4"));
 }
 
@@ -644,4 +644,37 @@ fn suppressing_one_token_does_not_hide_its_siblings() {
             .is_empty()
         );
     }
+}
+
+#[test]
+fn a_shared_nonterminal_needs_a_common_terminal_expansion() {
+    let src = include_str!("../../../../example/diagnostics/precedence.rustylr");
+    for (order, expected) in [
+        ("%left 'z';\n%left 'x' 'y';", DiagnosticSeverity::HINT),
+        ("%left 'x' 'y';\n%left 'z';", DiagnosticSeverity::WARNING),
+    ] {
+        let source = src.replace("%left 'z';\n%left 'x' 'y';", order);
+        let d = compile_and_get_diagnostics(&source);
+        let conflict = d
+            .iter()
+            .find(|d| d.message.contains("Reduce/Reduce conflict on 'b'"))
+            .unwrap();
+        assert_eq!(conflict.severity, Some(expected), "{}", conflict.message);
+        assert_eq!(
+            conflict.message.contains("k <= 3"),
+            expected == DiagnosticSeverity::HINT
+        );
+    }
+}
+
+#[test]
+fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
+    let src = include_str!("../../../../example/diagnostics/three.rustylr");
+    let d = compile_and_get_diagnostics(src);
+    assert_eq!(d.len(), 1);
+    let message = &d[0].message;
+    assert!(message.contains("DFS earlier (reduce `B ->"));
+    assert!(message.contains("DFS later (reduce `C ->"));
+    assert!(message.contains("Another branch may succeed"));
+    assert!(!message.contains("chosen"));
 }

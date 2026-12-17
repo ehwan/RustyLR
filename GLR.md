@@ -15,7 +15,7 @@ To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar d
 Once the `%glr;` directive is active, grammar conflicts will not be reported as compiler errors. However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
-> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the `chosen` vs `shadowed` DFS parse trees) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
+> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the earlier and later action in each DFS pair) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
 
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
@@ -67,7 +67,9 @@ For example, suppose both branches read 64 copies of `'b'` before one expects `'
 | Parser-only token | The search cannot use a special token such as `error` as ordinary input. |
 | Incomplete stack history | The search could not check all incoming stacks. Inspect the rules leading to the conflict. |
 
-An unknown result alone establishes neither ambiguity nor unbounded lookahead. A separate ambiguity search can still show two derivations.
+An unknown result alone establishes neither ambiguity nor unbounded lookahead. The ambiguity search checks two derivations by replaying them on the same input after precedence and priority resolution. Before reporting a warning, it checks that the merged stack has an accepting continuation. A shared nonterminal alone is insufficient. In [precedence](example/diagnostics/precedence.rustylr), for instance, the reductions before `T` require different tokens. The check is bounded and can miss an ambiguity if a representative expansion fails.
+
+The labels `DFS earlier` and `DFS later` compare two actions. In [three](example/diagnostics/three.rustylr), A, B and C all accept `pqb`. B precedes C in the third comparison, while DFS returns A.
 
 ### Conflicts introduced by LALR state merging
 
