@@ -74,7 +74,8 @@ impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
 
 impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
     /// The preceding reduction has committed the item and its goto.
-    /// Fall back to the original pair if the list spans a checkpoint boundary.
+    /// Check ownership here so a rejected item never clones a shared accumulator.
+    /// If the list or separator is in a parent, ordinary reduction handles the split.
     #[inline(always)]
     pub(super) fn try_fold_list<P>(
         &mut self,

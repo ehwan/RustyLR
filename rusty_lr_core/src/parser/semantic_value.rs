@@ -45,7 +45,8 @@ pub trait SemanticValue: Sized {
         location0: &mut Self::Location,
     ) -> Result<(), Self::ReduceActionError>;
 
-    /// Whether forced DFS plans can contain list folds.
+    /// Generated contexts use this flag to size each forced reduction's fold
+    /// storage. Terminal folds live on table shifts and need no plan slot.
     const HAS_LIST_FOLDS: bool = false;
 
     /// Pure list reduction eligible immediately after a successful nonterminal

@@ -566,6 +566,8 @@ impl<
             };
             let mut rules = rules.to_iter();
             if action.shift().is_some() || rules.len() != 1 {
+                // The general planner reads its top from the simulated stack.
+                // Only the list-aware path still holds that goto in the linear plan.
                 if Data::HAS_LIST_FOLDS {
                     if let Some(last) = self.linear.last() {
                         extra.push(last.goto.state);

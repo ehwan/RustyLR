@@ -1,5 +1,9 @@
 //! Benchmark harness, CLI argument parsing, un-timed verification / peak-stack pass,
 //! and zero-instrumentation hot-loop measurement.
+//!
+//! Register each grammar in build.rs and parsers.rs once for both modes.
+//! Use the same inputs.rs builders in verify_all_grammars, list_cases and
+//! run_benchmarks so every advertised case has a checked result before timing.
 
 use std::hint::black_box;
 use std::path::PathBuf;

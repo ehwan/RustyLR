@@ -1,82 +1,22 @@
 ---
 name: rustylr-benchmark
 description: >-
-  Run, save, compare, and extend RustyLR's multi-grammar parser benchmark suite
-  (`rusty_lr_bench`) across DFS first-result (`accept`)
-  and enumeration (`accept_all`) modes. Use this skill when the user asks to
-  benchmark parser performance, measure throughput/table-size/stack-depth
-  impacts, or compare two branches, PRs, or commits before and after an
-  optimization.
+  Use when measuring RustyLR parser performance, comparing revisions or
+  changing the rusty_lr_bench suite, inputs or measurement methodology.
 ---
 
-# RustyLR Parser Benchmark Skill
+# RustyLR benchmarks
 
-Use [benchmark/README.md](../../../benchmark/README.md) for grammars, inputs, metrics and CLI options. Run `cargo run --release -p rusty_lr_bench -- --list` to check which cases are available on this revision.
+See the [benchmark guide](../../../benchmark/README.md) for commands, cases and metrics. Use [compare_refs.sh](scripts/compare_refs.sh) to compare revisions or local changes (`WORKTREE`). Use `--mode dfs` for first results across older releases.
 
-## Workflows
+## Comparable measurements
 
-### 1. Run Benchmarks on the Current Checkout
+- Run `cargo test -p rusty_lr_bench` before reporting results. Measure release builds only. Use at least the default warmups and iterations for PR results.
+- Use each revision's own suite. Match inputs, token counts and result modes. Report missing baselines explicitly.
+- Report overall and per-mode geometric mean speedups, state-count changes and available peak stack depths. Identify regressions that the averages hide.
 
-Always build and run with `--release`:
+## Suite changes
 
-```bash
-# Quick check (warmup=1, iters=5)
-cargo run --release -p rusty_lr_bench -- --quick
-
-# Full benchmark (warmup=5, iters=30)
-cargo run --release -p rusty_lr_bench
-
-# Targeted subset
-cargo run --release -p rusty_lr_bench -- --mode first --filter json
-cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
-```
-
-For offline builds, pass `--offline` to Cargo when the dependencies are cached.
-
-### 2. Compare Two Git Refs (Branches, PRs, or Commits)
-
-Use [compare_refs.sh](./scripts/compare_refs.sh) to benchmark `<base-ref>` against `<head-ref>` in temporary exported trees (`git archive`, never modifying `.git/` or your checkout) and print the side-by-side comparison table (`states`, `Δstates`, `base_med`, `curr_med`, `speedup`, `Δ%`, `Mtok/s`, `peak_stk`, plus overall and per-mode geometric-mean speedups):
-
-```bash
-# Compare main against a feature branch (quick pass)
-./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/linear-shift-chain --quick
-
-# Full comparison restricted to first results
-./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/pattern-reduce-folding --mode dfs
-
-# Compare main against uncommitted local changes in the current worktree
-./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main WORKTREE --quick
-```
-
-Use the shared `--mode dfs` spelling to compare first results with older revisions. Enumeration has no baseline on revisions without `glr-dfs-all`.
-
-Each ref must include its own benchmark suite to match its generator and runtime APIs. Temporary directories are always removed on exit.
-
-### 3. Manual Baseline Save & Compare
-
-When comparing across manual checkouts or preserving a baseline file across sessions:
-
-```bash
-cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_base.tsv
-# switch branch or apply edits
-cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_base.tsv
-```
-
-### 4. Extending the Benchmark Suite
-
-When adding a new grammar or input:
-
-1. Add the grammar under `benchmark/grammars/` and register it once in `benchmark/build.rs` and `benchmark/src/parsers.rs`. Both result modes share the same context type.
-2. Add deterministic input builders in `benchmark/src/inputs.rs` and wire verification + timing in `benchmark/src/harness.rs`.
-3. Keep all inputs verified in the un-timed pass before the timed loop so timing stays zero-instrumentation and semantic regressions are caught immediately.
-4. Keep `cargo test -p rusty_lr_bench` fast (under ~2 seconds) so `./scripts/bootstrap_test.sh` stays quick.
-
-## Validation Checklist
-
-Before reporting benchmark numbers or committing benchmark changes:
-
-1. Verify correctness across all grammars and modes:
-   `cargo test -p rusty_lr_bench`
-2. Confirm release mode was used (`--release`); never report debug-build timings.
-3. For PR comparisons, run at least default iterations (`warmup=5, iters=30`, without `--quick`) for final numbers and summarize overall + per-mode geometric-mean speedup alongside `Δstates` and `peak_stk`.
-4. After modifying `benchmark/`, verify workspace compatibility with `./scripts/bootstrap_test.sh` and `cargo fmt --all -- --check`.
+- Give both modes the same deterministic inputs, generated parser and tables. Verify first results and complete enumeration outside the timed loop.
+- Exclude setup, input preparation and instrumentation from timing. Keep verification fast enough for workspace tests.
+- After harness changes, run `./scripts/bootstrap_test.sh` and `cargo fmt --all -- --check`.
