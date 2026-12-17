@@ -15,7 +15,7 @@
 //! 2. **Automaton/state passes** ([`Grammar::optimize_states`]):
 //!    - [`push_liveness`]: set per-`(state, terminal)` shift `push` flags from state `ruleset` liveness.
 //!    - [`state_bypass`]: bypass unambiguous unit reduce-only states directly to parent goto targets.
-//!    - [`pattern_fold`]: (deterministic mode only) fold pure auto-generated pattern reduce states (`FoldAction`).
+//!    - [`pattern_fold`]: fold pure auto-generated pattern reduce states (`FoldAction`).
 //!    - [`pruning`]: prune unreachable states, mark `rule.is_used`, and prune dead custom reduce actions.
 //!    - [`state_minimize`]: merge bisimilar LR automaton states via Moore partition refinement.
 //!    - [`shift_chain`]: compress maximal linear terminal-shift chains into `IntermediateChain` states.
@@ -162,9 +162,9 @@ impl Grammar {
         if self.optimize {
             self.bypass_reduce_only_states(&mut states);
 
-            // In deterministic mode, fold unambiguous auto-generated pure pattern reduce-only
+            // Fold unambiguous auto-generated pure pattern reduce-only
             // states directly into their incoming shift/goto transitions.
-            if !self.glr {
+            if !self.glr || !self.glr_left.is_empty() {
                 self.fold_pattern_reduce_states(&mut states);
             }
         }

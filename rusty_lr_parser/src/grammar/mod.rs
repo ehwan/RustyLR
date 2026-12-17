@@ -143,6 +143,9 @@ pub struct Grammar {
     pub layout: TableLayout,
     pub dense_limit: usize,
 
+    /// Generated nonterminals verified against both GLR automata before folding.
+    pub(super) glr_left: std::collections::BTreeSet<usize>,
+    pub(super) custom_location: bool,
     /// type for location
     pub location_typename: TokenStream,
 
@@ -331,9 +334,8 @@ impl Grammar {
         &mut self,
     ) -> Result<rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>, ParseError>
     {
-        // This normalization is not an optimization knob: it prevents GLR reduce closure from
-        // repeatedly applying an auto-generated optional empty branch without consuming input.
-        self.expand_glr_epsilon_self_loop_optionals()?;
+        // Always normalize optional self-loops, even when repetition optimization is disabled.
+        self.normalize_glr_rules()?;
         Ok(self.create_builder_from_current_rules())
     }
 

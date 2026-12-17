@@ -915,6 +915,9 @@ impl Grammar {
                     )
                 })
         });
+        // Older runtimes must reject GLR tables whose shifts require fold handling.
+        let glr_folds =
+            (self.glr && has_folds).then(|| quote! {const HAS_GLR_EMPTY_FOLDS: bool = true;});
         // range-compressed Vec based terminal-class_id map
         stream.extend(quote! {
             /// A lightweight parser struct that references the static parser tables and production rules.
@@ -940,6 +943,7 @@ impl Grammar {
                 const HAS_CHAINS:bool = #has_chains;
                 const HAS_FOLDS:bool = #has_folds;
                 const HAS_EMPTY_LOOP_FOLDS:bool = #has_empty_loop_folds;
+                #glr_folds
 
 
                 // get_tables returns the decoded flat runtime parser tables.

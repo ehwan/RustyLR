@@ -582,6 +582,7 @@ impl Grammar {
             );
         }
 
+        let custom_location = !grammar_args.location_typename.is_empty();
         let location_loc = grammar_args
             .location_typename
             .first()
@@ -784,6 +785,8 @@ impl Grammar {
             other_terminal_class_id: 0,
             other_used: false,
             error_used: false,
+            custom_location,
+            glr_left: Default::default(),
 
             other_terminal_index: 0,
             range_resolver: RangeResolver::new(),

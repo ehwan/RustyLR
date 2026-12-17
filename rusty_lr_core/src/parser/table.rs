@@ -70,7 +70,7 @@ impl Index for u32 {
 }
 
 /// Compile-time folded reduce action attached to an incoming shift or goto transition
-/// in deterministic optimized parsers.
+/// in optimized parsers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FoldAction {
     None,

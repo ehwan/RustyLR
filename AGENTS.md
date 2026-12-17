@@ -62,3 +62,5 @@ Whenever changes are made to the grammar syntax, directives, patterns, or variab
 ## 10. Runtime, Generator, and Example Invariants
 
 Before modifying parser runtime code, table/code generation, GLR/DFS/BFS contexts, error/panic-mode semantics, grammar normalization/optimizations, version compatibility, or examples, read the `rustylr-invariants` skill at [.agents/skills/rustylr-invariants/SKILL.md](.agents/skills/rustylr-invariants/SKILL.md).
+
+GLR may rewrite only generated, action-free, valueless single-terminal repetitions after both original and trial tables pass conflict checks. Preserve right recursion for conflicts, explicit locations, error recovery, and `%nooptim;`. Only verified helpers may emit terminal `InitEmpty` and `AppendEmptyLoop { pop_extra: 0 }` folds. Keep direct and planned shifts consistent in DFS and BFS.
