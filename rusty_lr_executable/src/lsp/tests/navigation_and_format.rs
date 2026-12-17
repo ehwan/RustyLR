@@ -285,3 +285,22 @@ E(i32):left=E plus n { left }
     assert!(fixture_fmt.contains("// | Pattern error {"));
     assert!(super::super::grammar::parse_args(&fixture_fmt).is_ok());
 }
+
+#[test]
+fn grammar_safety_diagnostics() {
+    for (body, message) in [
+        ("A: A;", "cannot derive a finite token sequence"),
+        ("A: A | 'x';", "without consuming input"),
+        ("A: B | 'x'; B: A;", "without consuming input"),
+    ] {
+        let source = format!("%%\n%glr;\n%tokentype char;\n%start A;\n{body}\n");
+        let diagnostics = compile_and_get_diagnostics(&source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.severity == Some(DiagnosticSeverity::ERROR)
+                    && d.message.contains(message)),
+            "{diagnostics:?}"
+        );
+    }
+}

@@ -348,7 +348,7 @@ Expr(i32) : '('! Expr ')'! ;
 %start NonTerminalName ;
 ```
 
-Defines the entry point of the grammar. RustyLR automatically creates an augmented rule with an internal start marker, the selected start non-terminal, and `eof`.
+Defines the entry point of the grammar. Each start symbol must be able to derive a finite sequence of tokens, which may be empty. RustyLR automatically creates an augmented rule with an internal start marker, the selected start non-terminal, and `eof`.
 
 RustyLR generates a `<Start>Context` for every start symbol, including grammars with only one `%start`. Each context initializes parsing for its start symbol and returns that start symbol's typed value when parsing is accepted.
 

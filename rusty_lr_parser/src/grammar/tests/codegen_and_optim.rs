@@ -1416,3 +1416,77 @@ fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
         }
     }
 }
+
+#[test]
+fn unproductive_starts_are_invalid_before_optimization() {
+    for mode in [quote! {}, quote! {%glr;}] {
+        for opt in [quote! {}, quote! {%nooptim;}] {
+            for body in [
+                quote! {A:A;},
+                quote! {A:B C; B:A; C: ;},
+                quote! {%start Other; Other:'x'; A:A;},
+            ] {
+                let args = Grammar::parse_args(quote! {
+                    %tokentype char; #mode #opt %start A; #body
+                })
+                .unwrap();
+                let mut grammar = Grammar::from_grammar_args(args).unwrap();
+                grammar.optimize(25);
+                assert!(matches!(grammar.create_builder(),
+                    Err(ParseError::UnproductiveStart { name, .. }) if name=="A"));
+            }
+            build_full(quote! {%tokentype char; #mode #opt %start A; A: B B; B: ;});
+        }
+    }
+}
+
+#[test]
+fn reduction_cycles_require_a_common_lookahead_and_surviving_actions() {
+    for mode in [quote! {}, quote! {%glr;}] {
+        for layout in [quote! {}, quote! {%lalr;}] {
+            for opt in [quote! {}, quote! {%nooptim;}] {
+                let build = |body: proc_macro2::TokenStream| {
+                    let mut g = build_grammar_only(quote! {
+                        %tokentype char; %start S; #mode #layout #opt #body
+                    });
+                    g.optimize(25);
+                    g.create_builder().map(|_| ())
+                };
+                for body in [
+                    quote! {S:A; A:A | 'x';},
+                    quote! {A:A | 'x'; S:A;},
+                    quote! {S:A; A:A B | 'x'; B: ;},
+                    quote! {S:X; X:A Y 'x' | 'p'; Y:B X 'y' | 'q'; A: ; B: ;},
+                    quote! {S:A; A:B C | 'x'; B:A; C: ;},
+                    quote! {S:A %dprec 1; A:A %dprec 2 | 'x';},
+                    quote! {S:A 'y'; A:B | 'x'; B:A;},
+                ] {
+                    assert!(
+                        matches!(build(body.clone()), Err(ParseError::ReductionCycle { .. })),
+                        "{body}"
+                    );
+                }
+                build(quote! {S:A %dprec 2; A:A %dprec 1 | 'x';}).unwrap();
+                build(quote! {S:A; A:A 'x' | ;}).unwrap();
+                build(quote! {S:A; A:'x' A | ;}).unwrap();
+                build(quote! {S:A | B; A:'x'; B:'x';}).unwrap();
+                build(quote! {S:A | 'x'; A:A;}).unwrap();
+                let err = build(quote! {S:A; A:B | 'x'; B:A;}).unwrap_err();
+                assert!(err.short_message().contains("B -> A"));
+            }
+        }
+    }
+}
+
+#[test]
+fn nullable_prefix_can_force_stack_growth_after_precedence_resolution() {
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start S; %left 'p';
+        S:X; X:A X 'x' | 'p'; A: %prec 'p';
+    });
+    g.optimize(25);
+    assert!(matches!(
+        g.create_builder(),
+        Err(ParseError::ReductionCycle { .. })
+    ));
+}

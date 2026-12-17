@@ -58,9 +58,7 @@ fn main() {
 
     let out = match builder.build_impl() {
         Ok(out) => out,
-        Err(_) => {
-            return;
-        }
+        Err(_) => std::process::exit(1),
     };
 
     if let Some(state_idx) = args.state {

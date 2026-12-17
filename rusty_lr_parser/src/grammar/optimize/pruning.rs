@@ -77,41 +77,7 @@ impl Grammar {
     pub(super) fn prune_unproductive_nonterminals(&mut self) -> bool {
         let mut something_changed = false;
 
-        // Productivity Analysis
-        // A non-terminal is productive if it has at least one rule that contains only productive symbols (terminals, or productive non-terminals).
-        let mut productive = vec![false; self.nonterminals.len()];
-        let mut prod_changed = true;
-
-        while prod_changed {
-            prod_changed = false;
-            for (i, nonterm) in self.nonterminals.iter().enumerate() {
-                if productive[i] {
-                    continue;
-                }
-
-                let mut is_productive = false;
-                for rule in &nonterm.rules {
-                    let mut rule_productive = true;
-                    for token in &rule.tokens {
-                        if let Symbol::NonTerminal(next_nt) = token.symbol {
-                            if !productive[next_nt] {
-                                rule_productive = false;
-                                break;
-                            }
-                        }
-                    }
-                    if rule_productive {
-                        is_productive = true;
-                        break;
-                    }
-                }
-
-                if is_productive {
-                    productive[i] = true;
-                    prod_changed = true;
-                }
-            }
-        }
+        let productive = self.productive_nonterminals();
 
         // Remove rules containing unproductive non-terminals
         for (nonterm_idx, nonterm) in self.nonterminals.iter_mut().enumerate() {

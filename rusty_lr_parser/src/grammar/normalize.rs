@@ -94,7 +94,11 @@ impl Grammar {
         }
     }
 
-    fn production_pretty_name(&self, nonterm_idx: usize, tokens: &[MappedSymbol]) -> String {
+    pub(super) fn production_pretty_name(
+        &self,
+        nonterm_idx: usize,
+        tokens: &[MappedSymbol],
+    ) -> String {
         // Keep this close to the generated grammar comment format so the diagnostic explains the
         // exact table-level rewrite without exposing internal rule ids.
         let lhs = self.nonterm_pretty_name(nonterm_idx);
@@ -371,7 +375,7 @@ impl Grammar {
         }
     }
 
-    fn find_glr_nullable_reduce_cycle_error(
+    fn find_glr_reduction_cycle(
         &self,
         states: &[rusty_lr_core::builder::State<
             rusty_lr_core::TerminalSymbol<super::TerminalClass>,
@@ -405,7 +409,7 @@ impl Grammar {
                 }
             }
         }
-        None
+        self.reduction_cycle(states)
     }
 
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
@@ -424,12 +428,7 @@ impl Grammar {
             } else {
                 builder.build(augmented_idx, &mut collector)
             }
-            .unwrap_or_else(|err| {
-                unreachable!(
-                    "Error building grammar during GLR nullable expansion: {:?}",
-                    err
-                )
-            })
+            .map_err(|err| self.table_error(err))?
             .states;
 
             let mut rewrite_target = None;
@@ -475,15 +474,10 @@ impl Grammar {
         } else {
             builder.build(augmented_idx, &mut collector)
         }
-        .unwrap_or_else(|err| {
-            unreachable!(
-                "Error building grammar during GLR nullable cycle validation: {:?}",
-                err
-            )
-        })
+        .map_err(|err| self.table_error(err))?
         .states;
 
-        if let Some(err) = self.find_glr_nullable_reduce_cycle_error(&states) {
+        if let Some(err) = self.find_glr_reduction_cycle(&states) {
             return Err(err);
         }
 
@@ -623,10 +617,7 @@ impl Grammar {
             };
             let trial_blocked = result
                 .ok()
-                .filter(|g| {
-                    self.find_glr_nullable_reduce_cycle_error(&g.states)
-                        .is_none()
-                })
+                .filter(|g| self.find_glr_reduction_cycle(&g.states).is_none())
                 .map(|g| Self::blocked_repetitions(&builder, &g.states, &trial));
             if let Some(set) = &trial_blocked {
                 if changed.iter().all(|(idx, _)| !set.contains(idx)) {

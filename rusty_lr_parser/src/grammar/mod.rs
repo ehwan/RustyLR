@@ -24,6 +24,7 @@ mod layout;
 mod normalize;
 mod optimize;
 pub mod rendered_diagnostics;
+mod safety;
 #[cfg(test)]
 mod tests;
 mod type_inference;
@@ -334,9 +335,26 @@ impl Grammar {
         &mut self,
     ) -> Result<rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>, ParseError>
     {
+        self.validate_starts()?;
         // Always normalize optional self-loops, even when repetition optimization is disabled.
         self.normalize_glr_rules()?;
-        Ok(self.create_builder_from_current_rules())
+        let mut builder = self.create_builder_from_current_rules();
+        // GLR normalization already validates its final table. In deterministic
+        // mode precedence can leave a cyclic reduction as the *only* action.
+        if !self.glr && self.needs_cycle_check() {
+            let aug = self.nonterminals_index[utils::AUGMENTED_NAME];
+            let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(false);
+            let table = if self.lalr {
+                builder.build_lalr(aug, &mut collector)
+            } else {
+                builder.build(aug, &mut collector)
+            };
+            let table = table.map_err(|err| self.table_error(err))?;
+            if let Some(err) = self.reduction_cycle(&table.states) {
+                return Err(err);
+            }
+        }
+        Ok(builder)
     }
 
     pub fn build_grammar(

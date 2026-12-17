@@ -652,6 +652,14 @@ impl Builder {
                         ])
                     }
 
+                    err @ (ParseError::TableConstruction { location, .. }
+                    | ParseError::UnproductiveStart { location, .. }
+                    | ParseError::ReductionCycle { location, .. }) => {
+                        let range = span_manager.get_byterange(&location).unwrap_or(0..0);
+                        Diagnostic::error()
+                            .with_message(err.short_message())
+                            .with_labels(vec![Label::primary(file_id, range)])
+                    }
                     ParseError::StartNonTerminalNotDefined(loc) => {
                         let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
 
