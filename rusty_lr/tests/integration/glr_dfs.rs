@@ -8,9 +8,8 @@ mod ambiguous_and_discard_branch {
     use super::*;
 
     lr1! {
-        %glr;
-        %allow shift_reduce_conflict_glr('*');
-        %allow shift_reduce_conflict_glr('+');
+        %allow shift_reduce_conflict('*');
+        %allow shift_reduce_conflict('+');
         %tokentype char;
         %userdata Vec<&'static str>;
         %start E;
@@ -70,7 +69,6 @@ mod delayed_and_nested_backtracking {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %userdata Vec<&'static str>;
@@ -90,7 +88,6 @@ mod delayed_and_nested_backtracking {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %userdata Vec<&'static str>;
@@ -208,7 +205,6 @@ mod clone_counting {
     }
 
     lr1! {
-        %glr;
         %left tok_p;
         %nooptim;
         %tokentype TrackedToken;
@@ -350,7 +346,6 @@ mod static_precedence {
     use super::*;
 
     lr1! {
-        %glr;
         %left '+';
         %left '*';
         %tokentype char;
@@ -390,7 +385,6 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %userdata &'static str;
@@ -407,7 +401,6 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %userdata &'static str;
@@ -428,8 +421,7 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr('b');
+            %allow reduce_reduce_conflict('b');
             %nooptim;
             %tokentype char;
             %userdata &'static str;
@@ -448,7 +440,6 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %location std::ops::Range<usize>;
@@ -468,7 +459,6 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -483,7 +473,6 @@ mod error_and_recovery_bfs_parity {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %userdata Vec<&'static str>;
@@ -636,7 +625,6 @@ mod queries_trees_and_starts {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %userdata usize;
@@ -656,7 +644,6 @@ mod queries_trees_and_starts {
         use super::*;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %start S;
@@ -671,7 +658,6 @@ mod queries_trees_and_starts {
         use super::*;
 
         lr1! {
-            %glr;
             %tokentype char;
             %start First;
             %start Second;
@@ -761,10 +747,9 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
-            %glr;
-            %allow shift_reduce_conflict_glr('*');
-            %allow shift_reduce_conflict_glr('a');
-            %allow shift_reduce_conflict_glr(',');
+            %allow shift_reduce_conflict('*');
+            %allow shift_reduce_conflict('a');
+            %allow shift_reduce_conflict(',');
             %tokentype char;
             %start LazyComment;
             %start GreedyComment;
@@ -828,7 +813,6 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
-            %allow lazy_quantifier_without_glr;
             %tokentype char;
             %start Det;
 
@@ -843,9 +827,8 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
-            %glr;
-            %allow shift_reduce_conflict_glr('a');
-            %allow shift_reduce_conflict_glr('b');
+            %allow shift_reduce_conflict('a');
+            %allow shift_reduce_conflict('b');
             %tokentype char;
             %start MixedState;
             %start SharedInner;
@@ -867,8 +850,7 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
-            %glr;
-            %allow shift_reduce_conflict_glr('a');
+            %allow shift_reduce_conflict('a');
             %nooptim;
             %tokentype char;
             %userdata Vec<&'static str>;
@@ -890,7 +872,6 @@ mod greedy_and_lazy_quantifiers {
             use rusty_lr::lr1;
 
             lr1! {
-                %glr;
                 %tokentype char;
                 %start S;
 
@@ -907,10 +888,10 @@ mod greedy_and_lazy_quantifiers {
         use super::*;
 
         lr1! {
-            %glr;
             %tokentype char;
             %start S;
 
+            %allow shift_reduce_conflict('a');
             S(usize): xs='a'+? tail='a'+ { xs.len() + tail.len() };
         }
     }
@@ -1102,7 +1083,6 @@ mod forced_prefix {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %location std::ops::Range<usize>;
@@ -1147,7 +1127,6 @@ mod compact_linear_plan {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %userdata Vec<&'static str>;
@@ -1187,7 +1166,6 @@ mod reduce_then_shift {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %userdata usize;
@@ -1227,7 +1205,6 @@ mod planned_error_shift {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %userdata usize;
@@ -1255,11 +1232,10 @@ mod planned_error_shift {
 #[deny(deprecated)]
 mod conflict_diagnostics {
     rusty_lr::lr1_with_diagnostics! {
-        %glr;
         %tokentype char;
         %userdata ();
         %start S;
-        %allow reduce_reduce_conflict_glr(',');
+        %allow reduce_reduce_conflict(',');
         S(bool): A ',' ';' { true } | B ',' '.' { false };
         A: 'x' 'y';
         B: 'x' 'y';
@@ -1281,7 +1257,6 @@ mod conflict_diagnostics {
 #[deny(deprecated)]
 mod bounded_conflict_hint {
     rusty_lr::lr1! {
-        %glr;
         %tokentype char;
         %start S;
         S: A ',' ';' | B ',' '.';
@@ -1293,10 +1268,9 @@ mod bounded_conflict_hint {
 #[deny(deprecated)]
 mod acknowledged_ambiguity {
     rusty_lr::lr1! {
-        %glr;
         %tokentype char;
         %start E;
-        %allow shift_reduce_conflict_glr('+');
+        %allow shift_reduce_conflict('+');
         E: E '+' E | 'n';
     }
 }
@@ -1304,7 +1278,6 @@ mod acknowledged_ambiguity {
 mod independent_shift {
     use super::*;
     lr1! {
-        %glr;
         %deny ambiguity;
         %tokentype char;
         %userdata bool;

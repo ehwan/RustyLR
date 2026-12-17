@@ -127,7 +127,7 @@ fn hovers_patterns_identifier_sep_inner_and_lazy() {
     }
 
     let lazy_grammar =
-        "%%\n%glr;\n%tokentype char;\n%start S;\nS : 'a'*? 'b'+? 'c'?? $sep('d', ',', +?) ;\n";
+        "%%\n%tokentype char;\n%start S;\nS : 'a'*? 'b'+? 'c'?? $sep('d', ',', +?) ;\n";
     for (snippet, expected) in [
         ("'a'*?", "`A*?`"),
         ("'b'+?", "`A+?`"),
@@ -145,7 +145,7 @@ fn hovers_reduce_action_builtins_and_outside_action_guard() {
 #[derive(Debug, Clone)]
 pub enum Token { Num(i32) }
 %%
-%glr;
+
 %error MyError;
 %location Span;
 %userdata MyCoolData;
@@ -320,14 +320,13 @@ Expr : Expr plus Expr
 
 #[test]
 fn eof_suppression_target_is_a_terminal() {
-    let grammar =
-        "%%\n%glr; %tokentype char; %start S; %allow reduce_reduce_conflict_glr($); S: 'a';";
+    let grammar = "%%\n%tokentype char; %start S; %allow reduce_reduce_conflict($); S: 'a';";
     assert!(hover_markup(grammar, grammar.find('$').unwrap()).contains("End-of-input terminal"));
 }
 
 #[test]
 fn deny_explains_ambiguity_policy() {
-    let src = "%%\n%glr;\n%deny ambiguity;\n%tokentype char; %start S; S: 'a';";
+    let src = "%%\n%deny ambiguity;\n%tokentype char; %start S; S: 'a';";
     for word in ["deny", "ambiguity"] {
         assert!(hover_markup(src, src.find(word).unwrap()).contains("confirmed ambiguity"));
     }

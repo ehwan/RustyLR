@@ -3,6 +3,7 @@ use lsp_types::{
     MarkupContent, MarkupKind, Position, Range, TextEdit,
 };
 use proc_macro2::{TokenStream, TokenTree};
+pub(crate) use rusty_lr_parser::error::ALLOW_DIAGNOSTICS;
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{GrammarArgs, Location, PatternArgs};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +23,6 @@ pub(crate) const DIRECTIVES: &[&str] = &[
     "%left",
     "%right",
     "%precedence",
-    "%glr",
     "%lalr",
     "%nooptim",
     "%allow",
@@ -39,23 +39,6 @@ pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
     "$userdata",
     "$error",
     "$errortype",
-];
-
-pub(crate) const ALLOW_DIAGNOSTICS: &[&str] = &[
-    "nonterm_unreachable",
-    "nonterm_unproductive",
-    "unused_nonterm_data",
-    "unused_terminals",
-    "lazy_quantifier_without_glr",
-    "terminals_merged",
-    "redundant_rule_removed",
-    "unit_production_eliminated",
-    "reduce_reduce_conflict_resolved",
-    "shift_reduce_conflict_resolved",
-    "shift_reduce_conflict",
-    "reduce_reduce_conflict",
-    "shift_reduce_conflict_glr",
-    "reduce_reduce_conflict_glr",
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
@@ -421,16 +404,14 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "unused_nonterm_data"
-        | "lazy_quantifier_without_glr"
+        | "optional_expanded"
         | "unit_production_eliminated"
         | "redundant_rule_removed"
         | "reduce_reduce_conflict_resolved" => AllowTargetKind::NonTerminal,
         "unused_terminals" | "terminals_merged" => AllowTargetKind::Terminal,
-        "shift_reduce_conflict_resolved"
-        | "shift_reduce_conflict_glr"
-        | "shift_reduce_conflict"
-        | "reduce_reduce_conflict"
-        | "reduce_reduce_conflict_glr" => AllowTargetKind::Symbol,
+        "shift_reduce_conflict_resolved" | "shift_reduce_conflict" | "reduce_reduce_conflict" => {
+            AllowTargetKind::Symbol
+        }
         _ => AllowTargetKind::Any,
     }
 }
@@ -1395,9 +1376,6 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         ),
         "%dprec" => format!(
             "Assigns a dynamic precedence priority to a production, mainly for GLR reduce/reduce control.\n\nExample:\n\n```rustylr\nExpr : Expr star Expr %dprec 2 {{ ... }};\n```\n\n[Rule priority]({SYNTAX_URL}#rule-priority)"
-        ),
-        "%glr" => format!(
-            "Enables Generalized LR parser generation for ambiguous grammars.\n\nExample:\n\n```rustylr\n%glr;\n```\n\n[GLR parser generation]({SYNTAX_URL}#glr-parser-generation)"
         ),
         "%lalr" => format!(
             "Generates LALR(1) parsing tables instead of the default LR construction.\n\nExample:\n\n```rustylr\n%lalr;\n```\n\n[LALR parser generation]({SYNTAX_URL}#lalr-parser-generation)"

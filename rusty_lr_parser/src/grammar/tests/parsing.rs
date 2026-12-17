@@ -31,7 +31,7 @@ fn directives_rules_sep_and_box() {
     }
 
     let glr = Grammar::parse_args(quote! {
-        %tokentype u8; %start Expr; %glr; Expr : b'a';
+        %tokentype u8; %start Expr; Expr : b'a';
     })
     .unwrap();
     assert!(glr.glr);
@@ -55,9 +55,8 @@ fn directives_rules_sep_and_box() {
 }
 
 #[test]
-fn lazy_quantifiers_parse_and_glr_warnings() {
+fn lazy_quantifiers_work_by_default() {
     let args = Grammar::parse_args(quote! {
-        %glr;
         %tokentype char;
         %start S;
         S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?) $sep('e', ',', +?) ('f'*)?;
@@ -93,67 +92,12 @@ fn lazy_quantifiers_parse_and_glr_warnings() {
         PatternArgs::Question { lazy: false, .. }
     ));
 
-    // Without %glr;, emits 8 warnings with spans; greedy/outer optional forms do not warn.
-    let det = build_grammar_only(quote! {
-        %tokentype char;
-        %start S;
-        S : A B C;
-        A : ('a'*? 'b')+? ';' 'c'*?!;
-        B : 'd'?? ';' $sep('e'*?, ',', *?) ';' $sep('f', ',', +?);
-        C : ('g'+)? ';' 'h'*??;
-    });
-    let lazy_warns: Vec<_> = det
-        .warnings
-        .iter()
-        .filter_map(|w| match w {
-            Warning::LazyQuantifierWithoutGlr {
-                nonterm_name,
-                location,
-                ..
-            } => Some((w, nonterm_name.value().as_str(), *location)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(lazy_warns.len(), 8);
-    assert!(lazy_warns.iter().all(|(w, _, loc)| {
-        !det.is_warning_allowed(w) && det.span_manager.get_byterange(loc).is_some()
-    }));
-
-    // Targeted & global %allow suppression, and %glr; silence
-    let targeted = build_grammar_only(quote! {
-        %allow lazy_quantifier_without_glr(A);
-        %tokentype char;
-        %start S;
-        S : A B;
-        A : ('a'*? 'b')+? ';';
-        B : $sep('b', ',', +?);
-    });
-    for w in &targeted.warnings {
-        if let Warning::LazyQuantifierWithoutGlr { nonterm_name, .. } = w {
-            assert_eq!(targeted.is_warning_allowed(w), nonterm_name.value() == "A");
-        }
-    }
-
-    let global = build_grammar_only(quote! {
-        %allow lazy_quantifier_without_glr;
-        %tokentype char;
-        %start S;
-        S : 'a'*? ';' $sep('b', ',', *?);
-    });
-    assert!(global.warnings.iter().all(|w| global.is_warning_allowed(w)));
-
-    let glr_g = build_grammar_only(quote! {
-        %glr;
-        %tokentype char;
-        %start S;
+    let default = build_grammar_only(quote! {
+        %tokentype char; %start S;
         S : 'a'*? 'b'+? 'c'?? $sep('d', ',', *?);
     });
-    assert!(
-        !glr_g
-            .warnings
-            .iter()
-            .any(|w| matches!(w, Warning::LazyQuantifierWithoutGlr { .. }))
-    );
+    assert!(default.glr);
+    assert!(default.warnings.is_empty());
 }
 
 #[test]

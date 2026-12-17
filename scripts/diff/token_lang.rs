@@ -7,7 +7,7 @@ use crate::tokens::LangToken;
 ====================================Grammar=====================================
 
 # of terminal classes: 36
-# of states: 84
+# of states: 98
 
 0: Program -> Item+
 1: Item -> create or_kw replace table ident lparen $sep(Column, comma, +) rparen semi
@@ -33,51 +33,66 @@ use crate::tokens::LangToken;
 21: Expr -> lparen Expr rparen
 22: Item+ -> Item
 23: Item+ -> Item+ Item
-24: $sep(Column, comma, +) -> Column
-25: $sep(Column, comma, +) -> $sep(Column, comma, +) comma Column
-26: Attr+ -> Attr
-27: Attr+ -> Attr+ Attr
-28: $sep(Param, comma, +) -> Param
-29: $sep(Param, comma, +) -> $sep(Param, comma, +) comma Param
-30: $sep(Param, comma, *) -> $sep(Param, comma, +)
-31: $sep(Param, comma, *) -> 
-32: (arrow, ty) -> arrow ty
-33: (arrow, ty)? -> (arrow, ty)
-34: (arrow, ty)? -> 
-35: pub_kw? -> pub_kw
-36: pub_kw? -> 
-37: async_kw? -> async_kw
-38: async_kw? -> 
-39: unsafe_kw? -> unsafe_kw
-40: unsafe_kw? -> 
-41: Stmt+ -> Stmt
-42: Stmt+ -> Stmt+ Stmt
-43: Stmt* -> Stmt+
-44: Stmt* -> 
-45: mut_kw? -> mut_kw
-46: mut_kw? -> 
-47: (colon, ty) -> colon ty
-48: (colon, ty)? -> (colon, ty)
-49: (colon, ty)? -> 
-50: Expr? -> Expr
-51: Expr? -> 
-52: (else_kw, Block) -> else_kw Block
-53: (else_kw, Block)? -> (else_kw, Block)
-54: (else_kw, Block)? -> 
-55: $sep(Expr, comma, +) -> Expr
-56: $sep(Expr, comma, +) -> $sep(Expr, comma, +) comma Expr
-57: $sep(Expr, comma, *) -> $sep(Expr, comma, +)
-58: $sep(Expr, comma, *) -> 
-59: Augmented -> VirtualStart(0) Program eof
+24: Item+ -> Item+
+25: $sep(Column, comma, +) -> Column
+26: $sep(Column, comma, +) -> $sep(Column, comma, +) comma Column
+27: $sep(Column, comma, +) -> $sep(Column, comma, +)
+28: Attr+ -> Attr
+29: Attr+ -> Attr+ Attr
+30: Attr+ -> Attr+
+31: $sep(Param, comma, +) -> Param
+32: $sep(Param, comma, +) -> $sep(Param, comma, +) comma Param
+33: $sep(Param, comma, *) -> $sep(Param, comma, +)
+34: $sep(Param, comma, *) ->
+35: (arrow, ty) -> arrow ty
+36: (arrow, ty)? -> (arrow, ty)
+37: (arrow, ty)? ->
+38: pub_kw? -> pub_kw
+39: pub_kw? ->
+40: async_kw? -> async_kw
+41: async_kw? ->
+42: unsafe_kw? -> unsafe_kw
+43: unsafe_kw? ->
+44: Stmt+ -> Stmt
+45: Stmt+ -> Stmt+ Stmt
+46: Stmt* -> Stmt+
+47: Stmt* ->
+48: mut_kw? -> mut_kw
+49: mut_kw? ->
+50: (colon, ty) -> colon ty
+51: (colon, ty)? -> (colon, ty)
+52: (colon, ty)? ->
+53: Expr? -> Expr
+54: Expr? ->
+55: (else_kw, Block) -> else_kw Block
+56: (else_kw, Block)? -> (else_kw, Block)
+57: (else_kw, Block)? ->
+58: $sep(Expr, comma, +) -> Expr
+59: $sep(Expr, comma, +) -> $sep(Expr, comma, +) comma Expr
+60: $sep(Expr, comma, *) -> $sep(Expr, comma, +)
+61: $sep(Expr, comma, *) ->
+62: Augmented -> VirtualStart(0) Program eof
 
 */
 // =============================Generated Codes Begin==============================
+///Alias of [`ProgramDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type ProgramContext = ::rusty_lr::parser::deterministic::Context<
+pub type ProgramContext = ProgramDfsContext;
+#[allow(non_camel_case_types, dead_code)]
+pub type ProgramDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
     Data,
     ProgramExtracter,
     u8,
+    1usize,
+>;
+#[allow(non_camel_case_types, dead_code)]
+pub type ProgramBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
+    Parser,
+    Data,
+    ProgramExtracter,
+    u8,
+    1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -89,7 +104,7 @@ pub type Tables = ::rusty_lr::parser::table::DenseFlatTables<
     u8,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::deterministic::ParseError<
+pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     LangToken,
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
@@ -291,34 +306,37 @@ pub enum NonTerminals {
     Block,
     Stmt,
     Expr,
-    _ItemPlus8,
-    _ColumnSepPlus9,
-    _AttrPlus10,
-    _ParamSepPlus11,
-    _ParamSepStar12,
-    _Group13,
-    __Group13Question14,
-    _pub_kwQuestion15,
-    _async_kwQuestion16,
-    _unsafe_kwQuestion17,
-    _StmtPlus18,
-    _StmtStar19,
-    _mut_kwQuestion20,
-    _Group21,
-    __Group21Question22,
-    _ExprQuestion23,
+    _ItemPlusInner8,
+    _ItemPlus9,
+    _ColumnSepPlusInner10,
+    _ColumnSepPlus11,
+    _AttrPlusInner12,
+    _AttrPlus13,
+    _ParamSepPlusInner14,
+    _ParamSepStar15,
+    _Group16,
+    __Group16Question17,
+    _pub_kwQuestion18,
+    _async_kwQuestion19,
+    _unsafe_kwQuestion20,
+    _StmtPlusInner21,
+    _StmtStar22,
+    _mut_kwQuestion23,
     _Group24,
     __Group24Question25,
-    _ExprSepPlus26,
-    _ExprSepStar27,
+    _ExprQuestion26,
+    _Group27,
+    __Group27Question28,
+    _ExprSepPlusInner29,
+    _ExprSepStar30,
     Augmented,
 }
 impl NonTerminals {
     #[inline]
     pub fn from_usize(value: usize) -> Self {
         debug_assert!(
-            value < 29usize, "Non-terminal index {} is out of bounds (max {})", value,
-            29usize
+            value < 32usize, "Non-terminal index {} is out of bounds (max {})", value,
+            32usize
         );
         unsafe { ::std::mem::transmute(value as usize) }
     }
@@ -346,26 +364,29 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::Block => "Block",
             NonTerminals::Stmt => "Stmt",
             NonTerminals::Expr => "Expr",
-            NonTerminals::_ItemPlus8 => "Item+",
-            NonTerminals::_ColumnSepPlus9 => "$sep(Column, comma, +)",
-            NonTerminals::_AttrPlus10 => "Attr+",
-            NonTerminals::_ParamSepPlus11 => "$sep(Param, comma, +)",
-            NonTerminals::_ParamSepStar12 => "$sep(Param, comma, *)",
-            NonTerminals::_Group13 => "(arrow, ty)",
-            NonTerminals::__Group13Question14 => "(arrow, ty)?",
-            NonTerminals::_pub_kwQuestion15 => "pub_kw?",
-            NonTerminals::_async_kwQuestion16 => "async_kw?",
-            NonTerminals::_unsafe_kwQuestion17 => "unsafe_kw?",
-            NonTerminals::_StmtPlus18 => "Stmt+",
-            NonTerminals::_StmtStar19 => "Stmt*",
-            NonTerminals::_mut_kwQuestion20 => "mut_kw?",
-            NonTerminals::_Group21 => "(colon, ty)",
-            NonTerminals::__Group21Question22 => "(colon, ty)?",
-            NonTerminals::_ExprQuestion23 => "Expr?",
-            NonTerminals::_Group24 => "(else_kw, Block)",
-            NonTerminals::__Group24Question25 => "(else_kw, Block)?",
-            NonTerminals::_ExprSepPlus26 => "$sep(Expr, comma, +)",
-            NonTerminals::_ExprSepStar27 => "$sep(Expr, comma, *)",
+            NonTerminals::_ItemPlusInner8 => "Item+",
+            NonTerminals::_ItemPlus9 => "Item+",
+            NonTerminals::_ColumnSepPlusInner10 => "$sep(Column, comma, +)",
+            NonTerminals::_ColumnSepPlus11 => "$sep(Column, comma, +)",
+            NonTerminals::_AttrPlusInner12 => "Attr+",
+            NonTerminals::_AttrPlus13 => "Attr+",
+            NonTerminals::_ParamSepPlusInner14 => "$sep(Param, comma, +)",
+            NonTerminals::_ParamSepStar15 => "$sep(Param, comma, *)",
+            NonTerminals::_Group16 => "(arrow, ty)",
+            NonTerminals::__Group16Question17 => "(arrow, ty)?",
+            NonTerminals::_pub_kwQuestion18 => "pub_kw?",
+            NonTerminals::_async_kwQuestion19 => "async_kw?",
+            NonTerminals::_unsafe_kwQuestion20 => "unsafe_kw?",
+            NonTerminals::_StmtPlusInner21 => "Stmt+",
+            NonTerminals::_StmtStar22 => "Stmt*",
+            NonTerminals::_mut_kwQuestion23 => "mut_kw?",
+            NonTerminals::_Group24 => "(colon, ty)",
+            NonTerminals::__Group24Question25 => "(colon, ty)?",
+            NonTerminals::_ExprQuestion26 => "Expr?",
+            NonTerminals::_Group27 => "(else_kw, Block)",
+            NonTerminals::__Group27Question28 => "(else_kw, Block)?",
+            NonTerminals::_ExprSepPlusInner29 => "$sep(Expr, comma, +)",
+            NonTerminals::_ExprSepStar30 => "$sep(Expr, comma, *)",
             NonTerminals::Augmented => "Augmented",
         }
     }
@@ -379,52 +400,52 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::Block => None,
             NonTerminals::Stmt => None,
             NonTerminals::Expr => None,
-            NonTerminals::_ItemPlus8 => {
+            NonTerminals::_ItemPlusInner8 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_ColumnSepPlus9 => {
+            NonTerminals::_ItemPlus9 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Plus)
+            }
+            NonTerminals::_ColumnSepPlusInner10 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_AttrPlus10 => {
+            NonTerminals::_ColumnSepPlus11 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Plus)
+            }
+            NonTerminals::_AttrPlusInner12 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_ParamSepPlus11 => {
+            NonTerminals::_AttrPlus13 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Plus)
+            }
+            NonTerminals::_ParamSepPlusInner14 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_ParamSepStar12 => {
+            NonTerminals::_ParamSepStar15 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_Group13 => {
+            NonTerminals::_Group16 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Group)
             }
-            NonTerminals::__Group13Question14 => {
+            NonTerminals::__Group16Question17 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_pub_kwQuestion15 => {
+            NonTerminals::_pub_kwQuestion18 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_async_kwQuestion16 => {
+            NonTerminals::_async_kwQuestion19 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_unsafe_kwQuestion17 => {
+            NonTerminals::_unsafe_kwQuestion20 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_StmtPlus18 => {
+            NonTerminals::_StmtPlusInner21 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_StmtStar19 => {
+            NonTerminals::_StmtStar22 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_mut_kwQuestion20 => {
-                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
-            }
-            NonTerminals::_Group21 => {
-                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Group)
-            }
-            NonTerminals::__Group21Question22 => {
-                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
-            }
-            NonTerminals::_ExprQuestion23 => {
+            NonTerminals::_mut_kwQuestion23 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
             NonTerminals::_Group24 => {
@@ -433,10 +454,19 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::__Group24Question25 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_ExprSepPlus26 => {
+            NonTerminals::_ExprQuestion26 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
+            }
+            NonTerminals::_Group27 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Group)
+            }
+            NonTerminals::__Group27Question28 => {
+                Some(::rusty_lr::parser::nonterminal::NonTerminalType::Optional)
+            }
+            NonTerminals::_ExprSepPlusInner29 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_ExprSepStar27 => {
+            NonTerminals::_ExprSepStar30 => {
                 Some(::rusty_lr::parser::nonterminal::NonTerminalType::Star)
             }
             NonTerminals::Augmented => {
@@ -1672,9 +1702,395 @@ impl Data {
         }
         Ok(())
     }
+    ///Item+ -> Item
+    #[inline]
+    fn reduce__ItemPlusInner8_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = vec![A];
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///Item+ -> Item+ Item
+    #[inline]
+    fn reduce__ItemPlusInner8_1(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(A),
+            _ => unreachable!(),
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
+        }
+        Ok(())
+    }
+    ///Item+ -> Item+
+    #[inline]
+    fn reduce__ItemPlus9_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant2(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = __token0;
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///$sep(Column, comma, +) -> Column
+    #[inline]
+    fn reduce__ColumnSepPlusInner10_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = vec![__token0];
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///$sep(Column, comma, +) -> $sep(Column, comma, +) comma Column
+    #[inline]
+    fn reduce__ColumnSepPlusInner10_1(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut __token1 = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        __data_stack.pop();
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(__token1),
+            _ => unreachable!(),
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
+        }
+        Ok(())
+    }
+    ///$sep(Column, comma, +) -> $sep(Column, comma, +)
+    #[inline]
+    fn reduce__ColumnSepPlus11_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant2(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = __token0;
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///Attr+ -> Attr
+    #[inline]
+    fn reduce__AttrPlusInner12_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = vec![A];
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///Attr+ -> Attr+ Attr
+    #[inline]
+    fn reduce__AttrPlusInner12_1(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(A),
+            _ => unreachable!(),
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
+        }
+        Ok(())
+    }
+    ///Attr+ -> Attr+
+    #[inline]
+    fn reduce__AttrPlus13_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant2(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = __token0;
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///$sep(Param, comma, +) -> Param
+    #[inline]
+    fn reduce__ParamSepPlusInner14_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = vec![__token0];
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///$sep(Param, comma, +) -> $sep(Param, comma, +) comma Param
+    #[inline]
+    fn reduce__ParamSepPlusInner14_1(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut __token1 = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        __data_stack.pop();
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(__token1),
+            _ => unreachable!(),
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
+        }
+        Ok(())
+    }
     ///$sep(Param, comma, *) -> $sep(Param, comma, +)
     #[inline]
-    fn reduce__ParamSepStar12_0(
+    fn reduce__ParamSepStar15_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1706,7 +2122,7 @@ impl Data {
     }
     ///$sep(Param, comma, *) ->
     #[inline]
-    fn reduce__ParamSepStar12_1(
+    fn reduce__ParamSepStar15_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1725,7 +2141,7 @@ impl Data {
     }
     ///(arrow, ty) -> arrow ty
     #[inline]
-    fn reduce__Group13_0(
+    fn reduce__Group16_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1760,9 +2176,41 @@ impl Data {
         }
         Ok(())
     }
+    ///(arrow, ty)? -> (arrow, ty)
+    #[inline]
+    fn reduce___Group16Question17_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__terminals(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__terminals(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = Some(A);
+        if __push_data {
+            __data_stack.push(Self::__variant3(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
     ///(arrow, ty)? ->
     #[inline]
-    fn reduce___Group13Question14_1(
+    fn reduce___Group16Question17_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1781,7 +2229,7 @@ impl Data {
     }
     ///pub_kw? ->
     #[inline]
-    fn reduce__pub_kwQuestion15_1(
+    fn reduce__pub_kwQuestion18_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1800,7 +2248,7 @@ impl Data {
     }
     ///async_kw? ->
     #[inline]
-    fn reduce__async_kwQuestion16_1(
+    fn reduce__async_kwQuestion19_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1819,7 +2267,7 @@ impl Data {
     }
     ///unsafe_kw? ->
     #[inline]
-    fn reduce__unsafe_kwQuestion17_1(
+    fn reduce__unsafe_kwQuestion20_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1836,9 +2284,79 @@ impl Data {
         }
         Ok(())
     }
+    ///Stmt+ -> Stmt
+    #[inline]
+    fn reduce__StmtPlusInner21_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = vec![A];
+        if __push_data {
+            __data_stack.push(Self::__variant2(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
+    ///Stmt+ -> Stmt+ Stmt
+    #[inline]
+    fn reduce__StmtPlusInner21_1(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::__variant2(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(A),
+            _ => unreachable!(),
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
+        }
+        Ok(())
+    }
     ///Stmt* -> Stmt+
     #[inline]
-    fn reduce__StmtStar19_0(
+    fn reduce__StmtStar22_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1870,7 +2388,7 @@ impl Data {
     }
     ///Stmt* ->
     #[inline]
-    fn reduce__StmtStar19_1(
+    fn reduce__StmtStar22_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1889,7 +2407,7 @@ impl Data {
     }
     ///mut_kw? ->
     #[inline]
-    fn reduce__mut_kwQuestion20_1(
+    fn reduce__mut_kwQuestion23_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1908,7 +2426,7 @@ impl Data {
     }
     ///(colon, ty) -> colon ty
     #[inline]
-    fn reduce__Group21_0(
+    fn reduce__Group24_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1943,9 +2461,41 @@ impl Data {
         }
         Ok(())
     }
+    ///(colon, ty)? -> (colon, ty)
+    #[inline]
+    fn reduce___Group24Question25_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__terminals(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__terminals(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = Some(A);
+        if __push_data {
+            __data_stack.push(Self::__variant3(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
     ///(colon, ty)? ->
     #[inline]
-    fn reduce___Group21Question22_1(
+    fn reduce___Group24Question25_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1964,7 +2514,7 @@ impl Data {
     }
     ///Expr? -> Expr
     #[inline]
-    fn reduce__ExprQuestion23_0(
+    fn reduce__ExprQuestion26_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -1996,7 +2546,7 @@ impl Data {
     }
     ///Expr? ->
     #[inline]
-    fn reduce__ExprQuestion23_1(
+    fn reduce__ExprQuestion26_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2015,7 +2565,7 @@ impl Data {
     }
     ///(else_kw, Block) -> else_kw Block
     #[inline]
-    fn reduce__Group24_0(
+    fn reduce__Group27_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2050,9 +2600,41 @@ impl Data {
         }
         Ok(())
     }
+    ///(else_kw, Block)? -> (else_kw, Block)
+    #[inline]
+    fn reduce___Group27Question28_0(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<LangToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::__variant1(_)))
+            );
+        }
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = match __data_stack.pop().unwrap() {
+            Data::__variant1(val) => val,
+            _ => unreachable!(),
+        };
+        let __res = Some(A);
+        if __push_data {
+            __data_stack.push(Self::__variant4(__res));
+        } else {
+            __data_stack.push(Self::Empty);
+        }
+        Ok(())
+    }
     ///(else_kw, Block)? ->
     #[inline]
-    fn reduce___Group24Question25_1(
+    fn reduce___Group27Question28_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2071,7 +2653,7 @@ impl Data {
     }
     ///$sep(Expr, comma, +) -> Expr
     #[inline]
-    fn reduce__ExprSepPlus26_0(
+    fn reduce__ExprSepPlusInner29_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2103,7 +2685,7 @@ impl Data {
     }
     ///$sep(Expr, comma, +) -> $sep(Expr, comma, +) comma Expr
     #[inline]
-    fn reduce__ExprSepPlus26_1(
+    fn reduce__ExprSepPlusInner29_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2134,24 +2716,19 @@ impl Data {
             _ => unreachable!(),
         };
         __data_stack.pop();
-        let mut __token0 = match __data_stack.pop().unwrap() {
-            Data::__variant2(val) => val,
+        let __rustylr_slot = __data_stack.last_mut().unwrap();
+        match __rustylr_slot {
+            Self::__variant2(__rustylr_items) => __rustylr_items.push(__token1),
             _ => unreachable!(),
-        };
-        let __res = {
-            __token0.push(__token1);
-            __token0
-        };
-        if __push_data {
-            __data_stack.push(Self::__variant2(__res));
-        } else {
-            __data_stack.push(Self::Empty);
+        }
+        if !__push_data {
+            *__rustylr_slot = Self::Empty;
         }
         Ok(())
     }
     ///$sep(Expr, comma, *) -> $sep(Expr, comma, +)
     #[inline]
-    fn reduce__ExprSepStar27_0(
+    fn reduce__ExprSepStar30_0(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2183,7 +2760,7 @@ impl Data {
     }
     ///$sep(Expr, comma, *) ->
     #[inline]
-    fn reduce__ExprSepStar27_1(
+    fn reduce__ExprSepStar30_1(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
         __push_data: bool,
@@ -2452,8 +3029,88 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
+            22usize => {
+                Self::reduce__ItemPlusInner8_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            23usize => {
+                Self::reduce__ItemPlusInner8_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            24usize => {
+                Self::reduce__ItemPlus9_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            25usize => {
+                Self::reduce__ColumnSepPlusInner10_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            26usize => {
+                Self::reduce__ColumnSepPlusInner10_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            27usize => {
+                Self::reduce__ColumnSepPlus11_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            28usize => {
+                Self::reduce__AttrPlusInner12_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            29usize => {
+                Self::reduce__AttrPlusInner12_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
             30usize => {
-                Self::reduce__ParamSepStar12_0(
+                Self::reduce__AttrPlus13_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2463,7 +3120,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             31usize => {
-                Self::reduce__ParamSepStar12_1(
+                Self::reduce__ParamSepPlusInner14_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2473,7 +3130,17 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             32usize => {
-                Self::reduce__Group13_0(
+                Self::reduce__ParamSepPlusInner14_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            33usize => {
+                Self::reduce__ParamSepStar15_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2483,7 +3150,17 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             34usize => {
-                Self::reduce___Group13Question14_1(
+                Self::reduce__ParamSepStar15_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            35usize => {
+                Self::reduce__Group16_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2493,7 +3170,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             36usize => {
-                Self::reduce__pub_kwQuestion15_1(
+                Self::reduce___Group16Question17_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2502,8 +3179,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            38usize => {
-                Self::reduce__async_kwQuestion16_1(
+            37usize => {
+                Self::reduce___Group16Question17_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2512,8 +3189,18 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            40usize => {
-                Self::reduce__unsafe_kwQuestion17_1(
+            39usize => {
+                Self::reduce__pub_kwQuestion18_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            41usize => {
+                Self::reduce__async_kwQuestion19_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2523,7 +3210,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             43usize => {
-                Self::reduce__StmtStar19_0(
+                Self::reduce__unsafe_kwQuestion20_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2533,7 +3220,17 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             44usize => {
-                Self::reduce__StmtStar19_1(
+                Self::reduce__StmtPlusInner21_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            45usize => {
+                Self::reduce__StmtPlusInner21_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2543,7 +3240,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             46usize => {
-                Self::reduce__mut_kwQuestion20_1(
+                Self::reduce__StmtStar22_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2553,7 +3250,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             47usize => {
-                Self::reduce__Group21_0(
+                Self::reduce__StmtStar22_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2563,7 +3260,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             49usize => {
-                Self::reduce___Group21Question22_1(
+                Self::reduce__mut_kwQuestion23_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2573,26 +3270,6 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             50usize => {
-                Self::reduce__ExprQuestion23_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            51usize => {
-                Self::reduce__ExprQuestion23_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            52usize => {
                 Self::reduce__Group24_0(
                     data_stack,
                     location_stack,
@@ -2602,7 +3279,17 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            54usize => {
+            51usize => {
+                Self::reduce___Group24Question25_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            52usize => {
                 Self::reduce___Group24Question25_1(
                     data_stack,
                     location_stack,
@@ -2612,8 +3299,28 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
+            53usize => {
+                Self::reduce__ExprQuestion26_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            54usize => {
+                Self::reduce__ExprQuestion26_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
             55usize => {
-                Self::reduce__ExprSepPlus26_0(
+                Self::reduce__Group27_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2623,7 +3330,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             56usize => {
-                Self::reduce__ExprSepPlus26_1(
+                Self::reduce___Group27Question28_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2633,7 +3340,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             57usize => {
-                Self::reduce__ExprSepStar27_0(
+                Self::reduce___Group27Question28_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2643,7 +3350,37 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 )
             }
             58usize => {
-                Self::reduce__ExprSepStar27_1(
+                Self::reduce__ExprSepPlusInner29_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            59usize => {
+                Self::reduce__ExprSepPlusInner29_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            60usize => {
+                Self::reduce__ExprSepStar30_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            61usize => {
+                Self::reduce__ExprSepStar30_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -2660,39 +3397,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     #[inline]
     fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
         match rule_index {
-            22usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = vec![__elem];
-                data_stack.push(Self::__variant2(__res));
-            }
-            24usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = vec![__elem];
-                data_stack.push(Self::__variant2(__res));
-            }
-            26usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = vec![__elem];
-                data_stack.push(Self::__variant2(__res));
-            }
-            28usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = vec![__elem];
-                data_stack.push(Self::__variant2(__res));
-            }
-            33usize => {
+            38usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
@@ -2700,7 +3405,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
-            35usize => {
+            40usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
@@ -2708,31 +3413,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
-            37usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__terminals(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = Some(__elem);
-                data_stack.push(Self::__variant3(__res));
-            }
-            39usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__terminals(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = Some(__elem);
-                data_stack.push(Self::__variant3(__res));
-            }
-            41usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = vec![__elem];
-                data_stack.push(Self::__variant2(__res));
-            }
-            45usize => {
+            42usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
@@ -2748,91 +3429,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
-            53usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                let __res = Some(__elem);
-                data_stack.push(Self::__variant4(__res));
-            }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),
-        }
-    }
-    #[inline]
-    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
-        match rule_index {
-            23usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
-                    data_stack.truncate(new_len);
-                }
-                match data_stack.last_mut().unwrap() {
-                    Self::__variant2(__vec) => __vec.push(__elem),
-                    _ => unreachable!(),
-                }
-            }
-            25usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
-                    data_stack.truncate(new_len);
-                }
-                match data_stack.last_mut().unwrap() {
-                    Self::__variant2(__vec) => __vec.push(__elem),
-                    _ => unreachable!(),
-                }
-            }
-            27usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
-                    data_stack.truncate(new_len);
-                }
-                match data_stack.last_mut().unwrap() {
-                    Self::__variant2(__vec) => __vec.push(__elem),
-                    _ => unreachable!(),
-                }
-            }
-            29usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
-                    data_stack.truncate(new_len);
-                }
-                match data_stack.last_mut().unwrap() {
-                    Self::__variant2(__vec) => __vec.push(__elem),
-                    _ => unreachable!(),
-                }
-            }
-            42usize => {
-                let __elem = match data_stack.pop().unwrap() {
-                    Self::__variant1(val) => val,
-                    _ => unreachable!(),
-                };
-                if pop_extra > 0 {
-                    let new_len = data_stack.len() - pop_extra;
-                    data_stack.truncate(new_len);
-                }
-                match data_stack.last_mut().unwrap() {
-                    Self::__variant2(__vec) => __vec.push(__elem),
-                    _ => unreachable!(),
-                }
-            }
-            _ => unreachable!("Invalid fold_append rule: {}", rule_index),
         }
     }
 }
@@ -2857,124 +3454,129 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CHAINS: bool = true;
     const HAS_FOLDS: bool = true;
     const HAS_EMPTY_LOOP_FOLDS: bool = false;
+    const HAS_GLR_EMPTY_FOLDS: bool = true;
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES
             .get_or_init(|| {
                 static RULE_NAMES: &[u32] = &[
                     0, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 8,
-                    8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 14, 14, 15, 15, 16, 16, 17, 17,
-                    18, 18, 19, 19, 20, 20, 21, 22, 22, 23, 23, 24, 25, 25, 26, 26, 27,
-                    27, 28,
+                    8, 9, 10, 10, 11, 12, 12, 13, 14, 14, 15, 15, 16, 17, 17, 18, 18, 19,
+                    19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 25, 26, 26, 27, 28, 28,
+                    29, 29, 30, 30, 31,
                 ];
                 static RULE_LENGTHS: &[u32] = &[
                     1, 9, 6, 11, 10, 4, 3, 3, 3, 7, 3, 4, 2, 1, 3, 3, 3, 3, 4, 1, 1, 3,
-                    1, 2, 1, 3, 1, 2, 1, 3, 1, 0, 2, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 1, 0,
-                    1, 0, 2, 1, 0, 1, 0, 2, 1, 0, 1, 3, 1, 0, 3,
+                    1, 2, 1, 1, 3, 1, 1, 2, 1, 1, 3, 1, 0, 2, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+                    2, 1, 0, 1, 0, 2, 1, 0, 1, 0, 2, 1, 0, 1, 3, 1, 0, 3,
                 ];
                 static SHIFT_TERM_DATA: &[u32] = &[
-                    2147516454, 65536, 327684, 2149974024, 393250, 2147614736, 229396,
-                    294937, 262170, 2147614736, 2147975205, 65536, 327684, 2149974024,
-                    393250, 589832, 393250, 2148139024, 753689, 2148139024, 819220,
-                    851996, 2148368402, 950293, 983045, 1703948, 1998862, 2148499472,
-                    2148565009, 1114131, 950293, 2148499472, 2148565009, 1114131,
-                    1048595, 2148499472, 2148565009, 1114131, 2148499472, 2148565009,
-                    1114131, 1179678, 1376287, 1245216, 1310753, 2148499472, 2148565009,
-                    1114131, 1245216, 1310753, 2148499472, 2148565009, 1114131,
-                    2148499472, 2148565009, 1114131, 2148499472, 2148565009, 1114131,
-                    1245216, 1310753, 1474585, 2148499472, 2148565009, 1114131, 1179678,
-                    1376287, 1245216, 1310753, 1572884, 1638420, 1179678, 1376287,
-                    1245216, 1310753, 950293, 1179678, 1376287, 1245216, 1310753,
-                    2149220365, 2149253136, 1802267, 2149318674, 1900573, 2148499472,
-                    2148565009, 1114131, 1966106, 1179678, 1376287, 1245216, 1310753,
-                    2148499472, 2148565009, 1114131, 1179678, 1376287, 1245216, 1310753,
-                    2097178, 2195482, 1179678, 1376287, 1245216, 1310753, 983045,
-                    1703948, 1998862, 2148499472, 2148565009, 1114131, 950293, 2293782,
-                    2359311, 950293, 2150006793, 2150039562, 2148139024, 2654228, 851996,
-                    950293,
+                    2147516454, 65536, 393220, 2150400008, 458786, 2147614736, 262169,
+                    2147614736, 2148040741, 65536, 393220, 2150400008, 458786, 458786,
+                    2148335632, 983065, 2148335632, 1081364, 1114140, 2148630546,
+                    1245205, 1277957, 1998860, 2326542, 2148794384, 2148859921, 1409043,
+                    1245205, 2148794384, 2148859921, 1409043, 1343507, 2148794384,
+                    2148859921, 1409043, 2148794384, 2148859921, 1409043, 1474590,
+                    1671199, 1540128, 1605665, 2148794384, 2148859921, 1409043, 1540128,
+                    1605665, 2148794384, 2148859921, 1409043, 2148794384, 2148859921,
+                    1409043, 2148794384, 2148859921, 1409043, 1540128, 1605665, 1769497,
+                    2148794384, 2148859921, 1409043, 1474590, 1671199, 1540128, 1605665,
+                    1867796, 1933332, 1474590, 1671199, 1540128, 1605665, 1245205,
+                    1474590, 1671199, 1540128, 1605665, 2149515277, 2149548048, 2097179,
+                    2149613586, 2228253, 2148794384, 2148859921, 1409043, 2293786,
+                    1474590, 1671199, 1540128, 1605665, 2148794384, 2148859921, 1409043,
+                    1474590, 1671199, 1540128, 1605665, 2424858, 2555930, 1474590,
+                    1671199, 1540128, 1605665, 1277957, 1998860, 2326542, 2148794384,
+                    2148859921, 1409043, 1245205, 2686998, 2752527, 1245205, 2150432777,
+                    2150465546, 2148335632, 3080212, 1114140, 1245205,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
-                    0, 1, 5, 5, 6, 6, 6, 8, 9, 9, 10, 10, 10, 10, 10, 11, 11, 15, 17, 17,
-                    18, 18, 18, 19, 20, 21, 22, 23, 23, 24, 31, 34, 35, 38, 38, 41, 45,
-                    48, 50, 53, 53, 56, 56, 59, 61, 62, 65, 69, 70, 70, 75, 75, 80, 81,
-                    82, 83, 84, 84, 85, 88, 93, 93, 96, 100, 101, 101, 101, 106, 106,
-                    113, 114, 114, 115, 116, 116, 116, 116, 117, 118, 118, 119, 120, 121,
-                    122, 122,
+                    0, 1, 5, 5, 6, 6, 6, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 13,
+                    13, 14, 14, 14, 15, 15, 15, 15, 16, 17, 17, 18, 19, 20, 20, 20, 21,
+                    28, 31, 32, 35, 35, 38, 42, 45, 47, 50, 50, 53, 53, 56, 58, 59, 62,
+                    66, 67, 67, 72, 72, 77, 78, 79, 80, 81, 81, 81, 82, 85, 90, 90, 93,
+                    97, 98, 98, 98, 98, 103, 103, 110, 110, 111, 111, 112, 113, 113, 113,
+                    113, 113, 114, 115, 115, 116, 117, 118, 119, 119, 119,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
-                    2147942400, 2148007937, 2148040706, 2148007944, 2148040714,
-                    2149974031, 2147680259, 2147680265, 2147680259, 2148007937,
-                    2148040706, 2148040714, 2149974031, 2148040706, 2148204548,
-                    2148204555, 2148270092, 2148204548, 2148401165, 2148401166,
-                    2149941253, 2149613573, 2149711878, 2149646343, 2149711890,
-                    2149744659, 2149154823, 2148630535, 2148925466, 2149023771,
-                    2149089287, 2148696071, 2148761607, 2148827143, 2148892679,
-                    2148990983, 2149810181, 2149220372, 2149351445, 2149351446,
-                    2149416967, 2149515271, 2149548055, 2149613573, 2149711878,
-                    2149646343, 2149908504, 2149908505, 2149875717, 2150006800,
-                    2150039569, 2148204548, 2148204555, 2150105100, 2150170637,
-                    2150170638, 2150203397,
+                    2148007936, 2148073473, 2148106242, 2148139016, 2150662153,
+                    2148204556, 2148270093, 2150400018, 2147680259, 2147713034,
+                    2147811339, 2147778563, 2148171777, 2148106242, 2148204556,
+                    2148270093, 2150400018, 2148237314, 2148401156, 2148433934,
+                    2148532239, 2148499460, 2148663312, 2148696081, 2150367237,
+                    2149941253, 2149974022, 2150006791, 2150072341, 2150137878,
+                    2149449735, 2148925447, 2149220381, 2149318686, 2149384199,
+                    2148990983, 2149056519, 2149122055, 2149187591, 2149285895,
+                    2150203397, 2149515287, 2149646360, 2149679129, 2149744647,
+                    2149842951, 2149875738, 2149941253, 2150105094, 2150006791,
+                    2150301723, 2150334492, 2150268933, 2150432787, 2150465556,
+                    2148401156, 2148433934, 2150531087, 2148663312, 2150596625,
+                    2150629381,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
-                    0, 0, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 13, 14, 14, 17,
-                    17, 17, 17, 18, 18, 20, 20, 20, 21, 26, 27, 27, 30, 30, 31, 31, 32,
-                    32, 33, 33, 34, 34, 35, 35, 35, 36, 36, 36, 36, 36, 36, 37, 38, 38,
-                    40, 40, 40, 40, 41, 41, 41, 43, 43, 43, 43, 43, 43, 43, 46, 46, 46,
-                    48, 49, 49, 49, 49, 50, 51, 51, 54, 54, 56, 57, 57,
+                    0, 0, 8, 8, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+                    12, 12, 12, 17, 17, 18, 18, 18, 21, 21, 21, 21, 21, 22, 22, 22, 24,
+                    24, 24, 24, 25, 30, 31, 31, 34, 34, 35, 35, 36, 36, 37, 37, 38, 38,
+                    39, 39, 39, 40, 40, 40, 40, 40, 40, 41, 42, 42, 44, 44, 44, 44, 44,
+                    45, 45, 45, 47, 47, 47, 47, 47, 47, 47, 47, 50, 50, 50, 50, 52, 53,
+                    53, 53, 53, 53, 54, 55, 55, 58, 58, 60, 61, 61, 61,
                 ];
                 static REDUCE_DATA: &[u32] = &[
-                    9, 1, 36, 10, 1, 36, 11, 1, 36, 20, 1, 6, 25, 1, 6, 0, 1, 1, 4, 1, 1,
-                    8, 1, 1, 9, 1, 1, 10, 1, 1, 11, 1, 1, 34, 1, 1, 37, 1, 1, 0, 1, 2, 4,
-                    1, 2, 8, 1, 2, 9, 1, 2, 10, 1, 2, 11, 1, 2, 34, 1, 2, 37, 1, 2, 8, 1,
-                    5, 34, 1, 5, 9, 1, 36, 10, 1, 36, 11, 1, 36, 37, 1, 0, 20, 1, 31, 20,
-                    1, 7, 25, 1, 7, 20, 1, 30, 21, 1, 34, 21, 1, 32, 22, 1, 44, 20, 1,
-                    19, 21, 1, 19, 25, 1, 19, 26, 1, 19, 30, 1, 19, 31, 1, 19, 32, 1, 19,
-                    33, 1, 19, 20, 1, 58, 20, 1, 20, 21, 1, 20, 25, 1, 20, 26, 1, 20, 30,
-                    1, 20, 31, 1, 20, 32, 1, 20, 33, 1, 20, 20, 1, 55, 25, 1, 55, 20, 1,
-                    14, 21, 1, 14, 25, 1, 14, 26, 1, 14, 30, 1, 14, 31, 1, 14, 20, 1, 16,
-                    21, 1, 16, 25, 1, 16, 26, 1, 16, 30, 1, 16, 31, 1, 16, 32, 1, 16, 33,
-                    1, 16, 20, 1, 17, 21, 1, 17, 25, 1, 17, 26, 1, 17, 30, 1, 17, 31, 1,
-                    17, 32, 1, 17, 33, 1, 17, 20, 1, 15, 21, 1, 15, 25, 1, 15, 26, 1, 15,
-                    30, 1, 15, 31, 1, 15, 20, 1, 57, 20, 1, 56, 25, 1, 56, 20, 1, 18, 21,
-                    1, 18, 25, 1, 18, 26, 1, 18, 30, 1, 18, 31, 1, 18, 32, 1, 18, 33, 1,
-                    18, 20, 1, 21, 21, 1, 21, 25, 1, 21, 26, 1, 21, 30, 1, 21, 31, 1, 21,
-                    32, 1, 21, 33, 1, 21, 16, 1, 46, 29, 1, 49, 29, 1, 47, 5, 1, 9, 12,
+                    9, 1, 39, 10, 1, 39, 11, 1, 39, 20, 1, 6, 25, 1, 6, 20, 1, 25, 25, 1,
+                    25, 20, 1, 27, 20, 1, 26, 25, 1, 26, 0, 1, 1, 4, 1, 1, 8, 1, 1, 9, 1,
+                    1, 10, 1, 1, 11, 1, 1, 34, 1, 1, 37, 1, 1, 0, 1, 2, 4, 1, 2, 8, 1, 2,
+                    9, 1, 2, 10, 1, 2, 11, 1, 2, 34, 1, 2, 37, 1, 2, 8, 1, 5, 34, 1, 5,
+                    0, 1, 22, 4, 1, 22, 8, 1, 22, 9, 1, 22, 10, 1, 22, 11, 1, 22, 34, 1,
+                    22, 37, 1, 22, 8, 1, 28, 34, 1, 28, 9, 1, 39, 10, 1, 39, 11, 1, 39,
+                    37, 1, 24, 0, 1, 23, 4, 1, 23, 8, 1, 23, 9, 1, 23, 10, 1, 23, 11, 1,
+                    23, 34, 1, 23, 37, 1, 23, 8, 1, 30, 8, 1, 29, 34, 1, 29, 20, 1, 34,
+                    20, 1, 7, 25, 1, 7, 20, 1, 31, 25, 1, 31, 20, 1, 33, 20, 1, 32, 25,
+                    1, 32, 21, 1, 37, 21, 1, 35, 21, 1, 36, 22, 1, 47, 20, 1, 19, 21, 1,
+                    19, 25, 1, 19, 26, 1, 19, 30, 1, 19, 31, 1, 19, 32, 1, 19, 33, 1, 19,
+                    20, 1, 61, 20, 1, 20, 21, 1, 20, 25, 1, 20, 26, 1, 20, 30, 1, 20, 31,
+                    1, 20, 32, 1, 20, 33, 1, 20, 20, 1, 58, 25, 1, 58, 20, 1, 14, 21, 1,
+                    14, 25, 1, 14, 26, 1, 14, 30, 1, 14, 31, 1, 14, 20, 1, 16, 21, 1, 16,
+                    25, 1, 16, 26, 1, 16, 30, 1, 16, 31, 1, 16, 32, 1, 16, 33, 1, 16, 20,
+                    1, 17, 21, 1, 17, 25, 1, 17, 26, 1, 17, 30, 1, 17, 31, 1, 17, 32, 1,
+                    17, 33, 1, 17, 20, 1, 15, 21, 1, 15, 25, 1, 15, 26, 1, 15, 30, 1, 15,
+                    31, 1, 15, 20, 1, 60, 20, 1, 59, 25, 1, 59, 20, 1, 18, 21, 1, 18, 25,
+                    1, 18, 26, 1, 18, 30, 1, 18, 31, 1, 18, 32, 1, 18, 33, 1, 18, 20, 1,
+                    21, 21, 1, 21, 25, 1, 21, 26, 1, 21, 30, 1, 21, 31, 1, 21, 32, 1, 21,
+                    33, 1, 21, 16, 1, 49, 29, 1, 52, 29, 1, 50, 29, 1, 51, 5, 1, 9, 12,
                     1, 9, 14, 1, 9, 16, 1, 9, 17, 1, 9, 19, 1, 9, 21, 1, 9, 22, 1, 9, 26,
-                    1, 51, 26, 1, 50, 5, 1, 10, 12, 1, 10, 14, 1, 10, 16, 1, 10, 17, 1,
+                    1, 54, 26, 1, 53, 5, 1, 10, 12, 1, 10, 14, 1, 10, 16, 1, 10, 17, 1,
                     10, 19, 1, 10, 21, 1, 10, 22, 1, 10, 5, 1, 13, 12, 1, 13, 14, 1, 13,
-                    16, 1, 13, 17, 1, 13, 19, 1, 13, 21, 1, 13, 22, 1, 13, 5, 1, 12, 12,
-                    1, 12, 14, 1, 12, 16, 1, 12, 17, 1, 12, 19, 1, 12, 21, 1, 12, 22, 1,
-                    12, 22, 1, 43, 0, 1, 8, 4, 1, 8, 5, 1, 8, 8, 1, 8, 9, 1, 8, 10, 1, 8,
-                    11, 1, 8, 12, 1, 8, 14, 1, 8, 15, 1, 8, 16, 1, 8, 17, 1, 8, 19, 1, 8,
-                    21, 1, 8, 22, 1, 8, 34, 1, 8, 37, 1, 8, 5, 1, 54, 12, 1, 54, 14, 1,
-                    54, 16, 1, 54, 17, 1, 54, 19, 1, 54, 21, 1, 54, 22, 1, 54, 5, 1, 52,
-                    12, 1, 52, 14, 1, 52, 16, 1, 52, 17, 1, 52, 19, 1, 52, 21, 1, 52, 22,
-                    1, 52, 5, 1, 11, 12, 1, 11, 14, 1, 11, 16, 1, 11, 17, 1, 11, 19, 1,
-                    11, 21, 1, 11, 22, 1, 11, 0, 1, 3, 4, 1, 3, 8, 1, 3, 9, 1, 3, 10, 1,
-                    3, 11, 1, 3, 34, 1, 3, 37, 1, 3, 10, 1, 38, 11, 1, 38, 11, 1, 40, 20,
-                    1, 31, 21, 1, 34, 0, 1, 4, 4, 1, 4, 8, 1, 4, 9, 1, 4, 10, 1, 4, 11,
-                    1, 4, 34, 1, 4, 37, 1, 4,
+                    16, 1, 13, 17, 1, 13, 19, 1, 13, 21, 1, 13, 22, 1, 13, 5, 1, 44, 12,
+                    1, 44, 14, 1, 44, 16, 1, 44, 17, 1, 44, 19, 1, 44, 21, 1, 44, 22, 1,
+                    44, 5, 1, 12, 12, 1, 12, 14, 1, 12, 16, 1, 12, 17, 1, 12, 19, 1, 12,
+                    21, 1, 12, 22, 1, 12, 22, 1, 46, 5, 1, 45, 12, 1, 45, 14, 1, 45, 16,
+                    1, 45, 17, 1, 45, 19, 1, 45, 21, 1, 45, 22, 1, 45, 0, 1, 8, 4, 1, 8,
+                    5, 1, 8, 8, 1, 8, 9, 1, 8, 10, 1, 8, 11, 1, 8, 12, 1, 8, 14, 1, 8,
+                    15, 1, 8, 16, 1, 8, 17, 1, 8, 19, 1, 8, 21, 1, 8, 22, 1, 8, 34, 1, 8,
+                    37, 1, 8, 5, 1, 57, 12, 1, 57, 14, 1, 57, 16, 1, 57, 17, 1, 57, 19,
+                    1, 57, 21, 1, 57, 22, 1, 57, 5, 1, 55, 12, 1, 55, 14, 1, 55, 16, 1,
+                    55, 17, 1, 55, 19, 1, 55, 21, 1, 55, 22, 1, 55, 5, 1, 56, 12, 1, 56,
+                    14, 1, 56, 16, 1, 56, 17, 1, 56, 19, 1, 56, 21, 1, 56, 22, 1, 56, 5,
+                    1, 11, 12, 1, 11, 14, 1, 11, 16, 1, 11, 17, 1, 11, 19, 1, 11, 21, 1,
+                    11, 22, 1, 11, 0, 1, 3, 4, 1, 3, 8, 1, 3, 9, 1, 3, 10, 1, 3, 11, 1,
+                    3, 34, 1, 3, 37, 1, 3, 10, 1, 41, 11, 1, 41, 11, 1, 43, 20, 1, 34,
+                    21, 1, 37, 0, 1, 4, 4, 1, 4, 8, 1, 4, 9, 1, 4, 10, 1, 4, 11, 1, 4,
+                    34, 1, 4, 37, 1, 4, 37, 1, 0,
                 ];
                 static REDUCE_OFFSETS: &[u32] = &[
-                    0, 0, 9, 9, 9, 9, 15, 15, 15, 39, 39, 39, 63, 63, 69, 69, 69, 81, 81,
-                    81, 84, 84, 90, 93, 93, 93, 96, 96, 99, 99, 102, 102, 126, 129, 153,
-                    153, 159, 159, 177, 177, 201, 201, 225, 225, 243, 246, 246, 252, 252,
-                    276, 276, 300, 300, 303, 303, 306, 306, 309, 309, 309, 309, 333, 336,
-                    339, 339, 363, 387, 387, 411, 414, 414, 465, 489, 489, 513, 537, 561,
-                    567, 570, 570, 573, 573, 576, 576, 600,
+                    0, 0, 9, 9, 9, 9, 15, 21, 24, 24, 30, 30, 54, 54, 78, 78, 84, 84, 84,
+                    108, 114, 126, 150, 153, 159, 159, 162, 162, 168, 174, 177, 177, 183,
+                    183, 186, 186, 189, 192, 192, 195, 195, 219, 222, 246, 246, 252, 252,
+                    270, 270, 294, 294, 318, 318, 336, 339, 339, 345, 345, 369, 369, 393,
+                    393, 396, 396, 399, 399, 402, 405, 405, 405, 405, 429, 432, 435, 435,
+                    459, 483, 507, 507, 531, 534, 558, 558, 609, 633, 633, 657, 681, 705,
+                    729, 735, 738, 738, 741, 741, 744, 744, 768, 771,
                 ];
                 static SHIFT_TERM_FOLDS: &[u32] = &[
-                    3, 16777251, 13, 16777251, 80, 16777261, 116, 16777253, 117, 16777255,
+                    3, 16777254, 11, 16777254, 77, 16777264, 113, 16777256, 114, 16777258,
                 ];
                 let mut shift_term_fold_cursor = 0usize;
-                static SHIFT_NONTERM_FOLDS: &[u32] = &[
-                    1, 16777238, 2, 16777242, 6, 16777240, 8, 33619993, 9, 33554455, 10,
-                    16777242, 13, 33554459, 14, 16777244, 17, 33619997, 18, 16777249, 22,
-                    16777257, 38, 16777264, 44, 33554474, 46, 16777269, 51, 16777244, 54,
-                    16777249,
-                ];
-                let mut shift_nonterm_fold_cursor = 0usize;
-                let num_rules = 60usize;
+                let num_rules = 63usize;
                 let mut rules = Vec::with_capacity(num_rules);
                 for i in 0..num_rules {
                     let lhs = NonTerminals::from_usize(RULE_NAMES[i] as usize);
@@ -2984,7 +3586,7 @@ impl ::rusty_lr::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 84usize;
+                let num_states = 98usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;
@@ -3028,25 +3630,12 @@ impl ::rusty_lr::parser::Parser for Parser {
                         let nonterm = NonTerminals::from_usize((val & 0x7fff) as usize);
                         let state = ((val >> 15) & 0xffff) as usize;
                         let push = (val >> 31) != 0;
-                        let fold = if shift_nonterm_fold_cursor
-                            < SHIFT_NONTERM_FOLDS.len()
-                            && SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor] as usize
-                                == idx
-                        {
-                            let packed = SHIFT_NONTERM_FOLDS[shift_nonterm_fold_cursor
-                                + 1];
-                            shift_nonterm_fold_cursor += 2;
-                            ::rusty_lr::parser::table::FoldAction::from_packed(packed)
-                        } else {
-                            ::rusty_lr::parser::table::FoldAction::None
-                        };
                         shift_goto_map_nonterm
                             .push((
                                 nonterm,
-                                ::rusty_lr::parser::table::IntermediateShift::with_fold(
+                                ::rusty_lr::parser::table::IntermediateShift::new(
                                     state,
                                     push,
-                                    fold,
                                 ),
                             ));
                     }
@@ -3082,14 +3671,13 @@ impl ::rusty_lr::parser::Parser for Parser {
                     state_rows.push(intermediate);
                 }
                 debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
-                debug_assert_eq!(shift_nonterm_fold_cursor, SHIFT_NONTERM_FOLDS.len());
                 static CHAIN_STATE_META: &[u16] = &[
-                    2, 3, 5, 4, 5, 2, 10, 11, 5, 12, 13, 3, 18, 19, 5, 20, 21, 2, 78, 79,
-                    3,
+                    2, 3, 5, 4, 5, 2, 10, 11, 2, 12, 13, 5, 14, 15, 3, 24, 25, 6, 26, 27,
+                    2, 91, 92, 3,
                 ];
                 static CHAIN_STEPS: &[u16] = &[
-                    1, 2, 3, 32784, 19, 27, 32786, 5, 6, 7, 32784, 26, 23, 32784, 24, 9,
-                    10, 11, 32784, 19, 27, 32786, 11, 32784, 19,
+                    1, 2, 3, 32784, 19, 27, 32786, 20, 26, 5, 6, 7, 32784, 26, 23, 32784,
+                    24, 8, 9, 10, 11, 32784, 19, 27, 32786, 11, 32784, 19,
                 ];
                 let mut chain_step_cursor = 0usize;
                 for meta in CHAIN_STATE_META.chunks_exact(3) {

@@ -7,7 +7,6 @@ use crate::tokens::GlrToken;
 
 %%
 
-%glr;
 %tokentype GlrToken;
 %start Start;
 

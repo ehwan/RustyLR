@@ -1,7 +1,6 @@
 # rustylr
 CLI and language server for rusty_lr, a Bison-like parser generator and compiler frontend framework for Rust supporting IELR(1), LALR(1), and GLR parsing.
 
-
 ## Installation
 ```bash
 cargo install rustylr
@@ -45,9 +44,7 @@ Options:
           Do not rustfmt the output
 
   -c, --no-conflict
-          Do not print note information about any shift/reduce, reduce/reduce conflicts.
-
-          If the target is deterministic parser, conflict will be treated as an error, so this option will be ignored. This option is only for non-deterministic GLR parser.
+          Hide conflict reports. Conflicts rejected by a deny directive still fail generation
 
   -r, --no-conflict-resolve
           Do not print debug information about conflicts resolving process by any `%left`, `%right`, or `%precedence` directive
@@ -57,11 +54,6 @@ Options:
 
   -b, --no-backtrace
           Do not print backtrace of production rules when conflicts occurred. ruleset could be messed up
-
-      --glr <GLR>
-          Override the written code and set generated parser use GLR parsing algorithm
-
-          [possible values: true, false]
 
       --layout <LAYOUT>
           Set generated parser table layout representation
@@ -88,7 +80,7 @@ Options:
 
 - `--state <STATE>` prints details for a specific generated state.
 - `--no-conflict`, `--no-conflict-resolve`, and `--no-backtrace` reduce conflict diagnostic output.
-- `--glr <true|false>` and `--layout <auto|dense|sparse>` override parser-mode and table-layout settings from the grammar file.
+- `--layout <auto|dense|sparse>` overrides the table layout from the grammar file.
 
 ### Language Server
 

@@ -52,7 +52,7 @@ pub enum Token {
 %start List;
 
 %left plus minus;
-%allow reduce_reduce_conflict_glr($);
+%allow reduce_reduce_conflict($);
 
 %token num Token::Num(_);
 %token plus Token::Plus;

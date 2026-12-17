@@ -45,10 +45,7 @@ pub struct Builder {
     /// input_file to read
     input_file: Option<String>,
 
-    /// Print note information about any shift/reduce, reduce/reduce conflicts.
-    /// If the target is deterministic parser, conflict will be treated as an error,
-    /// so this option will be ignored.
-    /// This option is only for non-deterministic GLR parser.
+    /// Report conflicts. Denied conflicts always fail generation.
     note_conflicts: bool,
     cargo_conflict_warnings: Option<bool>,
 
@@ -91,7 +88,8 @@ impl Builder {
         }
     }
 
-    /// override the settings
+    /// Temporary override for the deterministic benchmark baseline.
+    #[doc(hidden)]
     pub fn glr(&mut self, glr: bool) -> &mut Self {
         self.glr = Some(glr);
         self
@@ -124,10 +122,7 @@ impl Builder {
         self
     }
 
-    /// Print note information about any shift/reduce, reduce/reduce conflicts.
-    /// If the target is deterministic parser, conflict will be treated as an error,
-    /// so this option will be ignored.
-    /// This option is only for non-deterministic GLR parser.
+    /// Report conflicts. Denied conflicts always fail generation.
     pub fn note_conflicts(&mut self, val: bool) -> &mut Self {
         self.note_conflicts = val;
         self
@@ -885,11 +880,14 @@ impl Builder {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
                             .with_message(format!("unknown diagnostic name: `{}`", name))
-                            .with_labels(vec![Label::primary(file_id, range)
-                                .with_message("unknown diagnostic name")])
-                            .with_notes(vec![
-                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, lazy_quantifier_without_glr, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict, reduce_reduce_conflict, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
+                            .with_labels(vec![
+                                Label::primary(file_id, range)
+                                    .with_message("unknown diagnostic name"),
                             ])
+                            .with_notes(vec![format!(
+                                "valid diagnostic names: {}",
+                                rusty_lr_parser::error::ALLOW_DIAGNOSTICS.join(", ")
+                            )])
                     }
 
                     ParseError::MaxSubstitutionDepthExceeded {
@@ -917,9 +915,9 @@ impl Builder {
                     } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
-                            .with_message("GLR nullable reduce cycle cannot be expanded safely")
+                            .with_message("Nullable reduce cycle cannot be expanded safely")
                             .with_labels(vec![Label::primary(file_id, range).with_message(
-                                "this nullable production participates in a zero-consuming GLR cycle",
+                                "this nullable production participates in a zero-consuming cycle",
                             )])
                             .with_notes(vec![
                                 format!(
@@ -956,9 +954,9 @@ impl Builder {
                     } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
-                            .with_message("GLR nullable reduce cycle cannot be expanded safely")
+                            .with_message("Nullable reduce cycle cannot be expanded safely")
                             .with_labels(vec![Label::primary(file_id, range).with_message(
-                                "this nullable production participates in a zero-consuming GLR cycle",
+                                "this nullable production participates in a zero-consuming cycle",
                             )])
                             .with_notes(vec![
                                 format!(
@@ -1119,7 +1117,11 @@ impl Builder {
             .map(|(rule_id, rule)| {
                 format!(
                     "{rule_id}: {}",
-                    rule.rule.clone().map(class_mapper, nonterm_mapper)
+                    rule.rule
+                        .clone()
+                        .map(class_mapper, nonterm_mapper)
+                        .to_string()
+                        .trim_end()
                 )
             })
             .collect::<Vec<_>>()

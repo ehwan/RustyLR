@@ -5,11 +5,11 @@
 
 **RustyLR is a Bison-like parser generator and compiler frontend for Rust.** Write a context-free grammar with reduce actions in Rust to build a parser and construct an abstract syntax tree.
 
-RustyLR generates optimized LR(1) tables and uses deterministic parsing by default. Enable `%glr;` to explore alternatives when a conflict occurs. Built-in diagnostics show which branch runs first, when more input can distinguish the alternatives, and when the same input has two parses.
+RustyLR generates optimized LR(1) tables and explores competing actions with depth-first search (DFS). Built-in diagnostics show which branch runs first, when more input can distinguish the alternatives, and when the same input has two parses.
 
 ![RustyLR Conflict Diagnostics and Precedence Resolution](images/title.svg)
 
-*With `%glr;`, `<Start>Context` tries one branch at a time and replays buffered tokens when it backtracks.*
+*`<Start>Context` tries one branch at a time and replays buffered tokens when it backtracks.*
 
 ![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
 
@@ -25,7 +25,7 @@ RustyLR generates optimized LR(1) tables and uses deterministic parsing by defau
 ## Features
 
 - **Optimized LR(1) tables** — The default minimal-LR(1) (IELR-style) construction keeps contexts separate when merging them would introduce conflicts. Use [`%lalr;`](SYNTAX.md#lalr-parser-generation) for LALR(1) tables.
-- **Lazy-backtracking GLR** — With [`%glr;`](GLR.md), depth-first search follows one branch and saves alternatives at conflicts. Deterministic spans without pending checkpoints require no token buffering or stack cloning.
+- **Lazy-backtracking GLR** — [Depth-first search](GLR.md) follows one branch and saves alternatives at conflicts. Deterministic spans without pending checkpoints require no token buffering or stack cloning.
 - **Static grammar analysis** — [Conflict diagnostics](GLR.md#reading-conflict-diagnostics) show competing parses, local lookahead bounds, DFS order and conflicts introduced by LALR state merging. Run `rustylr --analyze` to inspect a grammar without generating Rust.
 - **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
 - **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
@@ -164,13 +164,13 @@ fn main() {
 
 The generated parser module contains several generated components tailored to your start symbol:
 - **`Parser`**: A lightweight struct containing the static parsing tables. [(docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/trait.Parser.html)
-- **`<Start>Context`**: The default parsing context for that start symbol. It initializes the correct start state, accepts input tokens (`feed()` / `feed_location()` returning `Result<(), ParseError>`), and returns the typed `(start_value, userdata)` pair when `accept()` finalizes parsing. For `%glr;` grammars, `<Start>Context` is an alias of `<Start>DfsContext` (Lazy-Backtracking GLR). [(LR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/deterministic/struct.Context.html) [(GLR docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/dfs/struct.Context.html)
-- **`<Start>DfsContext`** (`%glr;` only): Explicit alias for the default Lazy-Backtracking GLR context.
-- **`<Start>BfsContext`** (`%glr;` only): Optional breadth-first GLR context sharing the same generated parsing tables, advancing all active branches simultaneously and supporting `accept_all()` and per-feed pruned-branch diagnostics via `FeedSuccess::errors`. [(GLR BFS docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/struct.BfsContext.html)
+- **`<Start>Context`**: The default parsing context for that start symbol. It initializes the correct start state, accepts input tokens (`feed()` / `feed_location()` returning `Result<(), ParseError>`), and returns the typed `(start_value, userdata)` pair when `accept()` finalizes parsing. It aliases `<Start>DfsContext`.
+- **`<Start>DfsContext`** explores one branch at a time and returns the first successful result.
+- **`<Start>BfsContext`**: Optional breadth-first GLR context sharing the same generated parsing tables, advancing all active branches simultaneously and supporting `accept_all()` and per-feed pruned-branch diagnostics via `FeedSuccess::errors`. [(GLR BFS docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/struct.BfsContext.html)
 
-The generated module also includes `Rule`, `Tables`, `ParseError`, `TerminalClasses`, `NonTerminals`, and `Data` types used by the runtime and debugging APIs. Contexts store parsed symbol values as a `Vec` of the generated `Data` semantic-value storage type.
+The generated module also includes `Rule`, `Tables`, `ParseError`, `TerminalClasses`, `NonTerminals`, and `Data` types used by the runtime and debugging APIs.
 
-Generated contexts implement `Clone` when their runtime storage and user data satisfy the required `Clone` bounds. The generated `Data` storage implements `Clone` conditionally, so terminal and non-terminal value types stored by the parser must implement `Clone` only when cloning contexts or using parser modes that clone runtime branches.
+Token values, stored semantic values and user data must implement `Clone` for parsing. See [branch-local data](GLR.md#parsing-with-the-glr-parser).
 
 ### Feeding Tokens
 You can feed terminal symbols either with or without location information:
@@ -182,21 +182,21 @@ context.feed(token);
 context.feed_location(token, token_location);
 ```
 
-Feed failures are classified by cause. `NoAction` means the CFG cannot consume the lookahead terminal; it leaves the parser stack and user data unchanged, and the same context can be fed again. `NoAction` is the only failure kind that can enter panic-mode recovery. `ReduceAction` means the terminal was grammatically feedable, but a runtime semantic action failed. In deterministic mode, `ReduceAction` moves user data into the error and consumes the context; later `feed()` or `accept()` attempts return `ParseError::ConsumedContext`. `accept()` borrows the context mutably: `NoAction` leaves it reusable, while successful acceptance moves the result and user data out and consumes the context. In GLR mode, `ReduceAction` consumes only the branch that failed. If every branch fails, branches that only saw `NoAction` are restored and the context remains reusable; the whole context is consumed only when no reusable branch remains.
+A syntax error (`NoAction`) can trigger panic-mode recovery. Returning `Err` from a reduce action rejects the current branch. See [error handling](SYNTAX.md#error-type-optional) for details.
 
 ---
 
 ## Lazy-Backtracking GLR Parsing
 
-RustyLR provides native support for **Lazy-Backtracking GLR** parsing. When you add the `%glr;` directive to a grammar, RustyLR handles shift/reduce and reduce/reduce conflicts at runtime instead of rejecting them at compile time.
+RustyLR explores unresolved conflicts at runtime. Use [`%deny conflicts;`](SYNTAX.md#diagnostic-suppression) to reject them when generating the parser.
 
-By default, `%glr;` generates `<Start>Context` (an alias of `<Start>DfsContext`) powered by **Lazy-Backtracking GLR**:
+The default `<Start>Context` uses **Lazy-Backtracking GLR**.
 - It maintains **one active branch** at a time, recording lazy checkpoints at conflict points and automatically backtracking with buffered token replay if the active branch fails on a later token.
 - On deterministic spans with no live checkpoints, it performs **zero token buffering and zero `UserData`/stack cloning**, approaching deterministic parser performance (trade-off: failing after a long ambiguous span replays buffered tokens from the checkpoint).
-- `feed()` and `feed_location()` return `Result<(), ParseError>` (matching deterministic LR), `accept()` returns the first valid `(start_value, userdata)` pair and consumes the context, and `discard_branch()` lets you explicitly reject the current branch and advance to the next valid alternative.
+- `feed()` and `feed_location()` return `Result<(), ParseError>`, `accept()` returns the first valid `(start_value, userdata)` pair and consumes the context, and `discard_branch()` lets you explicitly reject the current branch and advance to the next valid alternative.
 - `UserData` is branch-local and cloned at checkpoints so each branch owns independent state. When every branch reaching a token fails, `ParseError::branch_errors` reports each branch's failure; `NoAction` branches are restored for reuse, while `ReduceAction` branches are consumed.
 
-If you specifically need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), `%glr;` also provides an optional breadth-first context (`<Start>BfsContext`) sharing the same parsing tables.
+If you specifically need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), use the breadth-first context (`<Start>BfsContext`) sharing the same parsing tables.
 
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
@@ -242,7 +242,7 @@ See [SYNTAX.md - Location Tracking](SYNTAX.md#location-tracking) for configurati
 
 ## Inspecting conflicts
 
-Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing parser code. Unresolved deterministic conflicts still fail the check. GLR diagnostics show DFS exploration order, example continuations and, when proven, a local lookahead upper bound such as `k <= 3`. The count includes the current token. For some recursive conflicts the generator can also show [why no fixed lookahead suffices](GLR.md#reading-conflict-diagnostics). If neither proof succeeds, the diagnostic reports `unknown` and explains why the prefix search stopped.
+Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing parser code. Conflicts rejected by `%deny` fail the check. Diagnostics show DFS exploration order, example continuations and, when proven, a local lookahead upper bound such as `k <= 3`. The count includes the current token. For some recursive conflicts the generator can also show [why no fixed lookahead suffices](GLR.md#reading-conflict-diagnostics). If neither proof succeeds, the diagnostic reports `unknown` and explains why the prefix search stopped.
 
 By default, `lr1!` and Cargo build scripts summarize visible GLR conflicts once per grammar. The highest priority group comes with its DFS order and a suggested `%allow` directive. Suppression applies to matching terminals before the generator groups the remaining conflicts. Confirmed ambiguities trigger warnings. Unknown or unbounded lookahead gets a note, and bounded lookahead gets a hint. Only ambiguity uses Rust's `deprecated` lint for GLR conflicts, so denying warnings can make it a build error.
 
@@ -270,7 +270,7 @@ context.can_feed(&token);  // Checks if a terminal can be fed next
 println!("{:?}", context); // Prints debugging state information
 ```
 
-`Debug` for a context reports parser-state data such as state stacks, semantic-value stacks, and user data. The root parser state is implicit; reported state stacks begin at the selected start branch. In GLR mode, this is grouped by active branch. With the `tree` feature enabled, syntax trees are available through the explicit `to_tree_list()` and `to_tree_lists()` inspection APIs.
+`Debug` for a context reports parser-state data such as state stacks, semantic-value stacks, and user data. The root parser state is implicit; reported state stacks begin at the selected start branch. Results are grouped by active branch. With the `tree` feature enabled, syntax trees are available through the explicit `to_tree_list()` and `to_tree_lists()` inspection APIs.
 
 ---
 

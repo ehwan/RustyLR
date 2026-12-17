@@ -311,7 +311,7 @@ fn build_reports_prioritize_visible_conflicts_and_offer_working_suppressions() {
         }));
         let allow = report.allow_suggestion.clone().unwrap();
         assert!(report.format_build_conflict(" | ").contains(&allow));
-        src = src.replace("%glr;", &format!("%glr; {allow}"));
+        src = format!("{allow} {src}");
     }
     let g = build_full(src.parse().unwrap());
     assert!(g.render_build_conflicts(false).is_empty());
@@ -333,12 +333,12 @@ fn quantifier_order_does_not_suppress_ambiguity() {
     assert!(
         reports[0]
             .format_build_conflict(" | ")
-            .contains("shift_reduce_conflict_glr('a')")
+            .contains("shift_reduce_conflict('a')")
     );
     assert!(
         reports[1]
             .format_build_conflict(" | ")
-            .contains("shift_reduce_conflict_glr('b')")
+            .contains("shift_reduce_conflict('b')")
     );
 }
 
@@ -360,7 +360,7 @@ fn build_summary_recounts_after_partial_suppression() {
         let report = g.render_build_conflicts(false).pop().unwrap();
         assert_eq!(report.level, DiagnosticLevel::Warning);
         let fix = report.allow_suggestion.unwrap();
-        assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
+        assert_eq!(fix, "%allow reduce_reduce_conflict('c');");
         let g = build_full(format!("{src} {fix}").parse().unwrap());
         let reports = g.render_build_conflicts(true);
         assert_eq!(reports.len(), 1);

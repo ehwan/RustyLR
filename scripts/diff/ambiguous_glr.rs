@@ -23,7 +23,7 @@ use crate::tokens::GlrToken;
 11: tok_a+ -> tok_a+ tok_a
 12: tok_a+ -> tok_a+
 13: tok_a*? -> tok_a+
-14: tok_a*? -> 
+14: tok_a*? ->
 15: Augmented -> VirtualStart(0) Start eof
 
 */

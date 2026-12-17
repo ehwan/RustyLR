@@ -6,8 +6,7 @@ mod ambiguous_and_dprec {
     use super::*;
 
     lr1! {
-        %glr;
-        %allow shift_reduce_conflict_glr('a');
+        %allow shift_reduce_conflict('a');
         %tokentype char;
         %start S;
 
@@ -21,7 +20,6 @@ mod ambiguous_and_dprec {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %tokentype char;
             %start S;
 
@@ -65,8 +63,7 @@ mod userdata_and_issue_89 {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr($);
+            %allow reduce_reduce_conflict($);
             %tokentype char;
             %userdata Vec<&'static str>;
             %start S;
@@ -100,7 +97,6 @@ mod userdata_and_issue_89 {
         }
 
         lr1! {
-            %glr;
             %tokentype Token;
             %start Param;
 
@@ -153,7 +149,6 @@ mod can_feed_probes {
     use super::*;
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %start S;
@@ -212,7 +207,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %location std::ops::Range<usize>;
@@ -232,7 +226,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %tokentype char;
             %start S;
             S(char): 'x' { 'x' };
@@ -243,7 +236,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %userdata Vec<&'static str>;
@@ -266,8 +258,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
-            %allow shift_reduce_conflict_glr('y');
+            %allow shift_reduce_conflict('y');
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -285,8 +276,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr('y');
+            %allow reduce_reduce_conflict('y');
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -302,7 +292,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -321,7 +310,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -339,8 +327,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr(error);
+            %allow reduce_reduce_conflict(error);
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -356,8 +343,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
-            %allow reduce_reduce_conflict_glr('x');
+            %allow reduce_reduce_conflict('x');
             %nooptim;
             %tokentype char;
             %error &'static str;
@@ -376,7 +362,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %start S;
@@ -393,7 +378,6 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %glr;
             %nooptim;
             %tokentype char;
             %start S;
@@ -601,7 +585,6 @@ mod conflict_free_zero_clone {
     }
 
     lr1! {
-        %glr;
         %nooptim;
         %tokentype char;
         %location CloneWatchedLocation;
@@ -633,33 +616,25 @@ mod conflict_free_zero_clone {
     }
 }
 
-/// Cross-mode equivalence comparing Deterministic LR, BFS GLR, and DFS GLR.
-mod three_way_equivalence {
-    macro_rules! def_expr {
-        ($m:ident, $($extra:tt)*) => {
-            mod $m {
-                use rusty_lr::lr1;
-                lr1! {
-                    $($extra)*
-                    %tokentype char;
-                    %userdata Vec<&'static str>;
-                    %start Expr;
-                    %left '+'; %left '*'; %right '^';
+mod bfs_dfs_equivalence {
+    mod glr_expr {
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %userdata Vec<&'static str>;
+            %start Expr;
+            %left '+'; %left '*'; %right '^';
 
-                    Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
-                    Expr(i32)
-                        : left=Expr '+' right=Expr { data.push("add"); left + right }
-                        | left=Expr '*' right=Expr { data.push("mul"); left * right }
-                        | left=Expr '^' right=Expr { data.push("pow"); left.pow(right as u32) }
-                        | '(' Expr ')' { Expr }
-                        | Digit
-                        ;
-                }
-            }
-        };
+            Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+            Expr(i32)
+                : left=Expr '+' right=Expr { data.push("add"); left + right }
+                | left=Expr '*' right=Expr { data.push("mul"); left * right }
+                | left=Expr '^' right=Expr { data.push("pow"); left.pow(right as u32) }
+                | '(' Expr ')' { Expr }
+                | Digit
+                ;
+        }
     }
-    def_expr!(det_expr,);
-    def_expr!(glr_expr, %glr;);
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum Token {
@@ -668,54 +643,40 @@ mod three_way_equivalence {
         Junk,
     }
 
-    macro_rules! def_recovery {
-        ($m:ident, $($extra:tt)*) => {
-            mod $m {
-                use super::Token;
-                use rusty_lr::lr1;
-                lr1! {
-                    $($extra)*
-                    %tokentype Token;
-                    %userdata Vec<std::ops::Range<usize>>;
-                    %location std::ops::Range<usize>;
-                    %start Items;
-                    %allow unused_terminals(junk);
-                    %token num Token::Num(_);
-                    %token semi Token::Semi;
-                    %token junk Token::Junk;
+    mod glr_rec {
+        use super::Token;
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype Token;
+            %userdata Vec<std::ops::Range<usize>>;
+            %location std::ops::Range<usize>;
+            %start Items;
+            %allow unused_terminals(junk);
+            %token num Token::Num(_);
+            %token semi Token::Semi;
+            %token junk Token::Junk;
 
-                    Items(Vec<i32>): items=Item* { items };
-                    Item(i32)
-                        : num semi { let Token::Num(n) = num else { unreachable!() }; n }
-                        | error semi { data.push(@error.clone()); -1 }
-                        ;
-                }
-            }
-        };
+            Items(Vec<i32>): items=Item* { items };
+            Item(i32)
+                : num semi { let Token::Num(n) = num else { unreachable!() }; n }
+                | error semi { data.push(@error.clone()); -1 }
+                ;
+        }
     }
-    def_recovery!(det_rec,);
-    def_recovery!(glr_rec, %glr;);
 
-    macro_rules! def_patterns {
-        ($m:ident, $($extra:tt)*) => {
-            mod $m {
-                use rusty_lr::lr1;
-                lr1! {
-                    $($extra)*
-                    %tokentype char;
-                    %start Csv;
-                    Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
-                    Signed(i32): sign='-'? Digit { if sign.is_some() { -Digit } else { Digit } };
-                    Csv(i32): values=$sep(Signed, ',', +) { values.into_iter().sum() };
-                }
-            }
-        };
+    mod glr_pat {
+        use rusty_lr::lr1;
+        lr1! {
+            %tokentype char;
+            %start Csv;
+            Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
+            Signed(i32): sign='-'? Digit { if sign.is_some() { -Digit } else { Digit } };
+            Csv(i32): values=$sep(Signed, ',', +) { values.into_iter().sum() };
+        }
     }
-    def_patterns!(det_pat,);
-    def_patterns!(glr_pat, %glr;);
 
     #[test]
-    fn deterministic_bfs_and_dfs_agree_on_expr_recovery_and_patterns() {
+    fn bfs_and_dfs_agree_on_expr_recovery_and_patterns() {
         for sample in [
             "2+3*4+5",
             "2^3^2",
@@ -725,13 +686,6 @@ mod three_way_equivalence {
             "(1+2",
             "",
         ] {
-            let r_det = (|| {
-                let mut ctx = det_expr::ExprContext::new(Vec::new());
-                for ch in sample.chars() {
-                    ctx.feed(ch).map_err(|_| ())?;
-                }
-                ctx.accept().map_err(|_| ())
-            })();
             let r_bfs = (|| {
                 let mut ctx = glr_expr::ExprBfsContext::new(Vec::new());
                 for ch in sample.chars() {
@@ -748,8 +702,7 @@ mod three_way_equivalence {
                 }
                 ctx.accept().map_err(|_| ())
             })();
-            assert_eq!(r_det, r_bfs, "expr det vs bfs on {sample:?}");
-            assert_eq!(r_det, r_dfs, "expr det vs dfs on {sample:?}");
+            assert_eq!(r_bfs, r_dfs, "input={sample:?}");
         }
 
         let rec_samples: &[&[(Token, std::ops::Range<usize>)]] = &[
@@ -766,14 +719,6 @@ mod three_way_equivalence {
             &[],
         ];
         for tokens in rec_samples {
-            let r_det = (|| {
-                let mut ctx = det_rec::ItemsContext::new(Vec::new());
-                for (tok, loc) in *tokens {
-                    ctx.feed_location(tok.clone(), loc.clone())
-                        .map_err(|_| ())?;
-                }
-                ctx.accept().map_err(|_| ())
-            })();
             let r_bfs = (|| {
                 let mut ctx = glr_rec::ItemsBfsContext::new(Vec::new());
                 for (tok, loc) in *tokens {
@@ -792,18 +737,10 @@ mod three_way_equivalence {
                 }
                 ctx.accept().map_err(|_| ())
             })();
-            assert_eq!(r_det, r_bfs);
-            assert_eq!(r_det, r_dfs);
+            assert_eq!(r_bfs, r_dfs, "input={tokens:?}");
         }
 
         for sample in ["-1,2,3", "9", "-4,-5,0,9", "", "1,", ",1"] {
-            let r_det = (|| {
-                let mut ctx = det_pat::CsvContext::with_default_userdata();
-                for ch in sample.chars() {
-                    ctx.feed(ch).map_err(|_| ())?;
-                }
-                ctx.accept().map_err(|_| ())
-            })();
             let r_bfs = (|| {
                 let mut ctx = glr_pat::CsvBfsContext::with_default_userdata();
                 for ch in sample.chars() {
@@ -820,8 +757,7 @@ mod three_way_equivalence {
                 }
                 ctx.accept().map_err(|_| ())
             })();
-            assert_eq!(r_det, r_bfs, "pat det vs bfs on {sample:?}");
-            assert_eq!(r_det, r_dfs, "pat det vs dfs on {sample:?}");
+            assert_eq!(r_bfs, r_dfs, "input={sample:?}");
         }
     }
 }
@@ -831,7 +767,6 @@ mod three_way_equivalence {
 #[deny(deprecated)]
 mod disjoint_after_precedence {
     rusty_lr::lr1! {
-        %glr;
         %tokentype char;
         %start S;
         %left 'z';

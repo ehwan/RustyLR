@@ -34,7 +34,7 @@
       "patterns": [
         {
           "name": "keyword.control.directive.rustylr",
-          "match": "%(?:allow|deny|eof|error|errortype|fallback|glr|lalr|layout|left|location|nonassoc|prec|right|start|token|tokentype)\\b"
+          "match": "%(?:allow|deny|eof|error|errortype|fallback|lalr|layout|left|location|nonassoc|prec|right|start|token|tokentype)\\b"
         },
         {
           "name": "keyword.operator.section.rustylr",

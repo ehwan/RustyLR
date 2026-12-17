@@ -1011,77 +1011,6 @@ impl Grammar {
         // pattern map for auto-generated rules
         let mut pattern_map: HashMap<Pattern, PatternToToken> = HashMap::default();
 
-        fn collect_lazy_quantifier_warnings(
-            pattern: &crate::parser::args::PatternArgs,
-            nonterm_name: &Located<String>,
-            warnings: &mut Vec<crate::error::Warning>,
-        ) {
-            use crate::parser::args::PatternArgs;
-            match pattern {
-                PatternArgs::Plus {
-                    base,
-                    lazy,
-                    op_location,
-                }
-                | PatternArgs::Star {
-                    base,
-                    lazy,
-                    op_location,
-                }
-                | PatternArgs::Question {
-                    base,
-                    lazy,
-                    op_location,
-                } => {
-                    if *lazy {
-                        warnings.push(crate::error::Warning::LazyQuantifierWithoutGlr {
-                            nonterm_name: nonterm_name.clone(),
-                            location: *op_location,
-                            pattern: pattern.to_string(),
-                        });
-                    }
-                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
-                }
-                PatternArgs::Exclamation { base, .. } => {
-                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
-                }
-                PatternArgs::Group { alternatives, .. } => {
-                    for alt in alternatives {
-                        for item in alt {
-                            collect_lazy_quantifier_warnings(item, nonterm_name, warnings);
-                        }
-                    }
-                }
-                PatternArgs::Minus { base, exclude } => {
-                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
-                    collect_lazy_quantifier_warnings(exclude, nonterm_name, warnings);
-                }
-                PatternArgs::Sep {
-                    base,
-                    delimiter,
-                    lazy,
-                    location,
-                    ..
-                } => {
-                    if *lazy {
-                        warnings.push(crate::error::Warning::LazyQuantifierWithoutGlr {
-                            nonterm_name: nonterm_name.clone(),
-                            location: *location,
-                            pattern: pattern.to_string(),
-                        });
-                    }
-                    collect_lazy_quantifier_warnings(base, nonterm_name, warnings);
-                    collect_lazy_quantifier_warnings(delimiter, nonterm_name, warnings);
-                }
-                PatternArgs::Ident(_)
-                | PatternArgs::TerminalSet(_)
-                | PatternArgs::Byte(_)
-                | PatternArgs::ByteString(_)
-                | PatternArgs::Char(_)
-                | PatternArgs::String(_) => {}
-            }
-        }
-
         // insert production rules & auto-generated rules from regex pattern
         for (rule_idx, rules) in grammar_args.rules.into_iter().enumerate() {
             let mut rule_lines = Vec::new();
@@ -1089,13 +1018,6 @@ impl Grammar {
                 let mut tokens = Vec::with_capacity(rule.tokens.len());
                 let mut patterns = Vec::with_capacity(rule.tokens.len());
                 for (mapto, pattern) in std::mem::take(&mut rule.tokens) {
-                    if !grammar.glr {
-                        collect_lazy_quantifier_warnings(
-                            &pattern,
-                            &rules.name,
-                            &mut grammar.warnings,
-                        );
-                    }
                     let location = pattern.location();
                     let pattern = pattern.into_pattern(&mut grammar, false)?;
                     let pattern_rule =
@@ -1661,32 +1583,9 @@ impl Grammar {
         }
         let mut allowed_diagnostics: HashMap<String, Vec<Option<ResolvedAllowTarget>>> =
             HashMap::default();
-        let valid_diagnostics: HashSet<&str> = [
-            "nonterm_unreachable",
-            "unused_nonterm_data",
-            "nonterm_unproductive",
-            "unused_terminals",
-            "lazy_quantifier_without_glr",
-            "terminals_merged",
-            "redundant_rule_removed",
-            "unit_production_eliminated",
-            "glr_optional_expanded",
-            "reduce_reduce_conflict_resolved",
-            "shift_reduce_conflict_resolved",
-            "shift_reduce_conflict_glr",
-            "reduce_reduce_conflict_glr",
-        ]
-        .iter()
-        .copied()
-        .collect();
-
         for (allowed_loc, target) in grammar_args.allowed_diagnostics {
-            let name = match allowed_loc.value().as_str() {
-                "shift_reduce_conflict" => "shift_reduce_conflict_glr",
-                "reduce_reduce_conflict" => "reduce_reduce_conflict_glr",
-                other => other,
-            };
-            if !valid_diagnostics.contains(name) {
+            let name = allowed_loc.value().as_str();
+            if !crate::error::ALLOW_DIAGNOSTICS.contains(&name) {
                 return Err(ParseError::InvalidAllowDiagnostic {
                     location: allowed_loc.location(),
                     name: name.to_owned(),

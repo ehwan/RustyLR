@@ -871,7 +871,7 @@ impl Default for GrammarArgs {
             precedences: Vec::new(),
             rules: Vec::new(),
             lalr: false,
-            glr: false,
+            glr: true,
             deny_conflicts: false,
             deny_ambiguity: false,
             no_optim: false,

@@ -27,12 +27,24 @@ pub enum Token {
 
 */
 // =============================Generated Codes Begin==============================
+///Alias of [`EDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type EContext = ::rusty_lr::parser::deterministic::Context<
+pub type EContext = EDfsContext;
+#[allow(non_camel_case_types, dead_code)]
+pub type EDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
     Data,
     EExtracter,
     u8,
+    1usize,
+>;
+#[allow(non_camel_case_types, dead_code)]
+pub type EBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
+    Parser,
+    Data,
+    EExtracter,
+    u8,
+    1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -46,7 +58,7 @@ pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
     5usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::deterministic::ParseError<
+pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     Token,
     ::rusty_lr::DefaultLocation,
     String,

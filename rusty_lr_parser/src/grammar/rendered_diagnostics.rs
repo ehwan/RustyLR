@@ -804,28 +804,6 @@ impl Grammar {
                     backtrace_notes: Vec::new(),
                 }
             }
-            Warning::LazyQuantifierWithoutGlr {
-                location, pattern, ..
-            } => RenderedDiagnostic {
-                level: DiagnosticLevel::Warning,
-                code,
-                title: format!("Lazy quantifier `{pattern}` has no effect without `%glr;`"),
-                labels: vec![DiagnosticLabel {
-                    location: *location,
-                    is_primary: true,
-                    message: "lazy quantifier used in deterministic LR mode".to_string(),
-                }],
-                notes: vec![
-                    "Lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?/+?)`) only control backtracking exploration order in DFS GLR (`<Start>Context` / `<Start>DfsContext`)."
-                        .to_string(),
-                ],
-                helps: vec![
-                    "Add `%glr;` to enable GLR parsing or replace it with a greedy quantifier"
-                        .to_string(),
-                ],
-                allow_suggestion,
-                backtrace_notes: Vec::new(),
-            },
         }
     }
 
@@ -1630,15 +1608,10 @@ impl Grammar {
             let helps = if coverage.merge_only() {
                 vec![LALR_HELP.into()]
             } else if only_lookahead {
-                vec![
-                    "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
-                        .to_string(),
-                ]
+                vec!["Factor out the shared prefix.".to_string()]
             } else {
                 vec![
                     "Set operator precedence/associativity with `%left`, `%right`, or `%precedence` (use `%prec` to override a rule's operator)."
-                        .to_string(),
-                    "Or enable `%glr;` if this ambiguity should be resolved at runtime."
                         .to_string(),
                 ]
             };
@@ -1727,13 +1700,10 @@ impl Grammar {
             let helps = if coverage.merge_only() {
                 vec![LALR_HELP.into()]
             } else if only_lookahead {
-                vec![
-                    "Factor out the shared prefix, or enable `%glr;` to backtrack automatically."
-                        .to_string(),
-                ]
+                vec!["Factor out the shared prefix.".to_string()]
             } else {
                 vec![
-                    "Assign rule priority with `%dprec`, refactor the overlapping rules, or enable `%glr;`."
+                    "Assign rule priority with `%dprec` or refactor the overlapping rules."
                         .to_string(),
                 ]
             };

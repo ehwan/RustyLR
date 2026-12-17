@@ -62,7 +62,6 @@ pub enum Lexed {
     ErrorType(Ident),    // %error
     ModulePrefix(Ident), // %moduleprefix
     Lalr(Ident),         // %lalr
-    Glr(Ident),          // %glr
     Prec(Ident),         // %prec
     Precedence(Ident),   // %precedence
     NoOptim(Ident),      // %nooptim
@@ -137,9 +136,6 @@ impl Lexed {
             Lexed::Lalr(ident) => {
                 stream.append(ident);
             }
-            Lexed::Glr(ident) => {
-                stream.append(ident);
-            }
             Lexed::Prec(ident) => {
                 stream.append(ident);
             }
@@ -207,7 +203,6 @@ impl std::fmt::Display for Lexed {
             Lexed::ErrorType(_) => write!(f, "error"),
             Lexed::ModulePrefix(_) => write!(f, "moduleprefix"),
             Lexed::Lalr(_) => write!(f, "lalr"),
-            Lexed::Glr(_) => write!(f, "glr"),
             Lexed::Prec(_) => write!(f, "prec"),
             Lexed::Precedence(_) => write!(f, "precedence"),
             Lexed::NoOptim(_) => write!(f, "nooptim"),
@@ -230,7 +225,6 @@ fn ident_to_keyword(ident: Ident) -> Option<Lexed> {
         "error" => Some(Lexed::ErrorType(ident)),
         "moduleprefix" => Some(Lexed::ModulePrefix(ident)),
         "lalr" => Some(Lexed::Lalr(ident)),
-        "glr" => Some(Lexed::Glr(ident)),
         "prec" => Some(Lexed::Prec(ident)),
         "precedence" => Some(Lexed::Precedence(ident)),
         "nooptim" => Some(Lexed::NoOptim(ident)),

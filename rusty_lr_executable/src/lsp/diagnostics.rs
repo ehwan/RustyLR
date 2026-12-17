@@ -178,7 +178,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
                         code_description: None,
                         source: Some("rusty_lr".to_string()),
                         message: format!(
-                            "GLR nullable reduce cycle cannot be expanded safely: reducing `{nullable_rule}` in state {state} returns to the same state without consuming input. Reason: {reason}. Fix: {help}"
+                            "Nullable reduce cycle cannot be expanded safely: reducing `{nullable_rule}` in state {state} returns to the same state without consuming input. Reason: {reason}. Fix: {help}"
                         ),
                         related_information: None,
                         tags: None,
@@ -208,89 +208,52 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
     };
 
     // 7. Report conflicts using the unified consumer-friendly renderer
-    let diags_collector = grammar.build_grammar();
-    if !grammar.glr {
-        for rendered in grammar.render_conflict_errors(&diags_collector) {
-            let message = rendered.format_plain(false);
-            let locs = rendered.primary_locations();
-            if locs.is_empty() {
-                let sep_idx = content.find("%%").unwrap_or(0);
-                let range = sep_idx..(sep_idx + 2);
-                diagnostics.push(Diagnostic {
-                    range: range_to_lsp_range(content, range),
-                    severity: Some(DiagnosticSeverity::ERROR),
-                    code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
-                    code_description: None,
-                    source: Some("rusty_lr".to_string()),
-                    message,
-                    related_information: None,
-                    tags: None,
-                    data: None,
-                });
-            } else {
-                for label in &rendered.labels {
-                    let range = span_manager.get_byterange(&label.location).unwrap_or(0..0);
-                    diagnostics.push(Diagnostic {
-                        range: range_to_lsp_range(content, range),
-                        severity: Some(DiagnosticSeverity::ERROR),
-                        code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
-                        code_description: None,
-                        source: Some("rusty_lr".to_string()),
-                        message: format!("[{}] {message}", label.message),
-                        related_information: None,
-                        tags: None,
-                        data: None,
-                    });
-                }
-            }
+    grammar.build_grammar();
+    for info in &grammar.infos {
+        if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
+            continue;
         }
-    } else {
-        for info in &grammar.infos {
-            if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
-                continue;
-            }
-            let rendered = grammar.render_info(info);
-            let message = rendered.format_plain(false);
-            let severity = match rendered.level {
-                DiagnosticLevel::Warning => DiagnosticSeverity::WARNING,
-                DiagnosticLevel::Note => DiagnosticSeverity::INFORMATION,
-                DiagnosticLevel::Help => DiagnosticSeverity::HINT,
-                DiagnosticLevel::Error => DiagnosticSeverity::ERROR,
-            };
-            let allow_data = rendered
-                .allow_suggestion
-                .as_ref()
-                .map(|s| json!({ "rustylr_allow": s }));
-            let locs = rendered.primary_locations();
-            if locs.is_empty() {
-                let sep_idx = content.find("%%").unwrap_or(0);
-                let range = sep_idx..(sep_idx + 2);
+        let rendered = grammar.render_info(info);
+        let message = rendered.format_plain(false);
+        let severity = match rendered.level {
+            DiagnosticLevel::Warning => DiagnosticSeverity::WARNING,
+            DiagnosticLevel::Note => DiagnosticSeverity::INFORMATION,
+            DiagnosticLevel::Help => DiagnosticSeverity::HINT,
+            DiagnosticLevel::Error => DiagnosticSeverity::ERROR,
+        };
+        let allow_data = rendered
+            .allow_suggestion
+            .as_ref()
+            .map(|s| json!({ "rustylr_allow": s }));
+        let locs = rendered.primary_locations();
+        if locs.is_empty() {
+            let sep_idx = content.find("%%").unwrap_or(0);
+            let range = sep_idx..(sep_idx + 2);
+            diagnostics.push(Diagnostic {
+                range: range_to_lsp_range(content, range),
+                severity: Some(severity),
+                code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
+                code_description: None,
+                source: Some("rusty_lr".to_string()),
+                message,
+                related_information: None,
+                tags: None,
+                data: allow_data,
+            });
+        } else {
+            for loc in locs {
+                let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
                     range: range_to_lsp_range(content, range),
                     severity: Some(severity),
                     code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                     code_description: None,
                     source: Some("rusty_lr".to_string()),
-                    message,
+                    message: message.clone(),
                     related_information: None,
                     tags: None,
-                    data: allow_data,
+                    data: allow_data.clone(),
                 });
-            } else {
-                for loc in locs {
-                    let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
-                    diagnostics.push(Diagnostic {
-                        range: range_to_lsp_range(content, range),
-                        severity: Some(severity),
-                        code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
-                        code_description: None,
-                        source: Some("rusty_lr".to_string()),
-                        message: message.clone(),
-                        related_information: None,
-                        tags: None,
-                        data: allow_data.clone(),
-                    });
-                }
             }
         }
     }

@@ -230,12 +230,21 @@ fn completes_start_and_allow_directive_targets() {
             && !nt_labels.contains("$")
     );
 
-    let conf_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow shift_reduce_conflict_glr(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
+    let optional = nt_g.replace("nonterm_unreachable", "optional_expanded");
+    let offset = optional.find("optional_expanded(").unwrap() + "optional_expanded(".len();
+    let targets = labels(completions(
+        &optional,
+        offset_to_position(&optional, offset),
+    ));
+    assert_eq!(targets, nt_labels);
+    assert!(a_labels.contains("optional_expanded"));
+
+    let conf_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow shift_reduce_conflict(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
     let c_labels = labels(completions(
         conf_g,
         offset_to_position(
             conf_g,
-            conf_g.find("shift_reduce_conflict_glr(").unwrap() + "shift_reduce_conflict_glr(".len(),
+            conf_g.find("shift_reduce_conflict(").unwrap() + "shift_reduce_conflict(".len(),
         ),
     ));
     assert!(
@@ -360,7 +369,7 @@ fn completion_items_include_markdown_and_action_docs() {
 
 #[test]
 fn deny_offers_only_conflict_policies() {
-    let src = "%%\n%glr;\n%deny ";
+    let src = "%%\n%deny ";
     let choices = labels(completions(src, offset_to_position(src, src.len())));
     assert_eq!(
         choices,

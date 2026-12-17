@@ -136,15 +136,15 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     );
     assert!(sr.message.contains("example: `E plus E plus E`"));
     assert!(
-        sr.message.contains("Conflicting rules:")
-            && sr.message.contains("- Shift:")
-            && sr.message.contains("- Reduce:")
+        sr.message.contains("Current exploration order"),
+        "{}",
+        sr.message
     );
     assert!(!sr.message.contains("backtrace") && !sr.message.contains("item trace"));
 
     // Reduce/Reduce conflict counterexample
     let rr_diags = compile_and_get_diagnostics(
-        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%nooptim;\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
     );
     let rr = rr_diags
         .iter()
@@ -154,11 +154,15 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
         rr.message
             .contains("Reduce/Reduce conflict on `eof`: grammar is ambiguous")
     );
-    assert!(rr.message.contains("example: `num`") && rr.message.contains(">>> S -> num"));
+    assert!(
+        rr.message.contains("example: `num`")
+            && rr.message.contains("1. (reduce `A ->")
+            && rr.message.contains("2. (reduce `B ->")
+    );
 
     // GLR ambiguity warning + %allow quick fix
     let glr_diags = compile_and_get_diagnostics(
-        "%%\n%glr;\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
+        "%%\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
     );
     let glr_info = glr_diags
         .iter()
@@ -170,37 +174,22 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     assert!(glr_info.message.contains("1. (") && glr_info.message.contains("2. ("));
     assert_eq!(
         glr_info.data,
-        Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
+        Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict('*');" }))
     );
 
     // Unambiguous LR(2) lookahead diagnosis
     let lr2_diags = compile_and_get_diagnostics(
-        "%%\n%tokentype char;\n%start S;\nS : A ',' ';' | B ',' '.';\nA : 'x' 'y';\nB : 'x' 'y';\n",
+        "%%\n%tokentype char;\n%start S;\n%deny conflicts; S : A ',' ';' | B ',' '.';\nA : 'x' 'y';\nB : 'x' 'y';\n",
     );
     let lr2 = lr2_diags
         .iter()
         .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
         .unwrap();
-    assert!(
-        lr2.message
-            .contains("the current token does not distinguish the alternatives")
-    );
+    assert!(lr2.message.contains("k <= 2"));
     assert!(lr2.message.contains("expects ';'") && lr2.message.contains("expects '.'"));
 
-    // Lazy quantifier without %glr warning + quick fix
-    let lazy_diags =
-        compile_and_get_diagnostics("%%\n%tokentype char;\n%start S;\nS : 'a'*? ';';\n");
-    let lazy_w = lazy_diags
-        .iter()
-        .find(|d| {
-            d.severity == Some(DiagnosticSeverity::WARNING)
-                && d.message.contains("has no effect without `%glr;`")
-        })
-        .unwrap();
-    assert_eq!(
-        lazy_w.data,
-        Some(json!({ "rustylr_allow": "%allow lazy_quantifier_without_glr(S);" }))
-    );
+    let lazy = compile_and_get_diagnostics("%%\n%tokentype char; %start S; S: 'a'*? ';';");
+    assert!(lazy.is_empty());
 }
 
 #[test]
@@ -290,10 +279,14 @@ E(i32):left=E plus n { left }
 fn grammar_safety_diagnostics() {
     for (body, message) in [
         ("A: A;", "cannot derive a finite token sequence"),
+        (
+            "%left 'p'; A: X; X: B X 'x' | 'p'; B: %prec 'p';",
+            "Nullable reduce cycle cannot be expanded safely",
+        ),
         ("A: A | 'x';", "without consuming input"),
         ("A: B | 'x'; B: A;", "without consuming input"),
     ] {
-        let source = format!("%%\n%glr;\n%tokentype char;\n%start A;\n{body}\n");
+        let source = format!("%%\n%tokentype char;\n%start A;\n{body}\n");
         let diagnostics = compile_and_get_diagnostics(&source);
         assert!(
             diagnostics
@@ -308,7 +301,7 @@ fn grammar_safety_diagnostics() {
 #[test]
 fn dfs_order_diagnostics() {
     let ds = compile_and_get_diagnostics(
-        "%%\n%glr; %tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
+        "%%\n%tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
     );
     let note = ds
         .iter()
@@ -323,7 +316,7 @@ fn dfs_order_diagnostics() {
 
 fn conflict_message(grammar: &str) -> String {
     let diagnostics = compile_and_get_diagnostics(&format!(
-        "%%\n%glr; %nooptim; %tokentype char; %start S; {grammar}"
+        "%%\n%nooptim; %tokentype char; %start S; {grammar}"
     ));
     diagnostics
         .iter()
@@ -457,7 +450,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
         assert!(d.message.contains(detail), "{}", d.message);
         let directive = d.data.as_ref().unwrap()["rustylr_allow"].as_str().unwrap();
         let remaining =
-            compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+            compile_and_get_diagnostics(&source.replace("%%", &format!("%% {directive}")));
         assert_eq!(remaining.len(), 3);
         assert!(remaining.iter().all(|other| other.data != d.data));
     }
@@ -465,7 +458,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
 
 #[test]
 fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
-    let source = "%%\n%glr; %nooptim; %tokentype char; %start S;
+    let source = "%%\n%nooptim; %tokentype char; %start S;
         S: A | B | C 'q' | D 'q';
         A: 'a'; B: 'a'; C: 'c'; D: 'c';";
     let diagnostics = compile_and_get_diagnostics(source);
@@ -477,9 +470,8 @@ fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
     let directive = eof.data.as_ref().unwrap()["rustylr_allow"]
         .as_str()
         .unwrap();
-    assert_eq!(directive, "%allow reduce_reduce_conflict_glr($);");
-    let remaining =
-        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+    assert_eq!(directive, "%allow reduce_reduce_conflict($);");
+    let remaining = compile_and_get_diagnostics(&source.replace("%%", &format!("%% {directive}")));
     assert_eq!(remaining.len(), 1);
     assert!(remaining[0].message.contains("conflict on 'q'"));
 }
@@ -503,10 +495,8 @@ fn complement_quick_fix_uses_grammar_syntax() {
     let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
         .as_str()
         .unwrap();
-    assert_eq!(fix, "%allow reduce_reduce_conflict_glr([^num]);");
-    assert!(
-        compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {fix}"))).is_empty()
-    );
+    assert_eq!(fix, "%allow reduce_reduce_conflict([^num]);");
+    assert!(compile_and_get_diagnostics(&source.replace("%%", &format!("%% {fix}"))).is_empty());
 }
 
 #[test]
@@ -519,7 +509,7 @@ fn productive_tokens_after_shared_shifts() {
 
 #[test]
 fn unexamined_pairs_are_not_classified_as_bounded() {
-    let mut source = "%%\n%glr; %nooptim; %tokentype char; %start S; S: ".to_string();
+    let mut source = "%%\n%nooptim; %tokentype char; %start S; S: ".to_string();
     for c in 'A'..='I' {
         if c != 'A' {
             source.push_str(" | ");
@@ -543,16 +533,15 @@ fn unexamined_pairs_are_not_classified_as_bounded() {
 #[test]
 fn lalr_merge_is_distinct_from_a_grammar_conflict() {
     let source = include_str!("../../../../example/diagnostics/lalr.rustylr");
-    for glr in ["%glr;", ""] {
-        let src = source.replace("%glr;", glr);
+    for policy in ["%deny conflicts;", ""] {
+        let src = source.replace("%%", &format!("%% {policy}"));
         let d = compile_and_get_diagnostics(&src);
-        // Deterministic errors point at both competing productions.
-        let (count, severity) = if glr.is_empty() {
-            (2, DiagnosticSeverity::ERROR)
+        let severity = if policy.is_empty() {
+            DiagnosticSeverity::INFORMATION
         } else {
-            (1, DiagnosticSeverity::INFORMATION)
+            DiagnosticSeverity::ERROR
         };
-        assert_eq!(d.len(), count);
+        assert_eq!(d.len(), 1);
         for diagnostic in d {
             assert_eq!(diagnostic.severity, Some(severity));
             assert!(diagnostic.message.contains("LALR state merging"));
@@ -586,8 +575,8 @@ fn lalr_keeps_native_and_mixed_conflicts_visible() {
 #[test]
 fn same_reductions_in_different_contexts_have_independent_evidence() {
     let src = include_str!("../../../../example/diagnostics/contexts.rustylr");
-    for mode in ["%glr;", ""] {
-        let diagnostics = compile_and_get_diagnostics(&src.replace("%glr;", mode));
+    for mode in ["%deny conflicts;", ""] {
+        let diagnostics = compile_and_get_diagnostics(&src.replace("%%", &format!("%% {mode}")));
         for term in ["'b'", "'c'"] {
             let matching: Vec<_> = diagnostics
                 .iter()
@@ -598,7 +587,7 @@ fn same_reductions_in_different_contexts_have_independent_evidence() {
                 let bounded = term == "'b'";
                 assert_eq!(d.message.contains("k <= 2"), bounded);
                 assert_eq!(d.message.contains("ambiguous"), !bounded);
-                let expected = if mode.is_empty() {
+                let expected = if !mode.is_empty() {
                     DiagnosticSeverity::ERROR
                 } else if bounded {
                     DiagnosticSeverity::HINT
@@ -619,8 +608,8 @@ fn suppressing_one_token_does_not_hide_its_siblings() {
     let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
         .as_str()
         .unwrap();
-    assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
-    let remaining = compile_and_get_diagnostics(&src.replace("%glr;", &format!("%glr; {fix}")));
+    assert_eq!(fix, "%allow reduce_reduce_conflict('c');");
+    let remaining = compile_and_get_diagnostics(&src.replace("%%", &format!("%% {fix}")));
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].severity, Some(DiagnosticSeverity::HINT));
     assert!(remaining[0].message.contains("k <= 2"));
@@ -629,8 +618,8 @@ fn suppressing_one_token_does_not_hide_its_siblings() {
         ("$", src.replace("A 'b' 'x' | B 'b' 'y'", "A | B")),
     ] {
         let filtered = grammar.replace(
-            "%glr;",
-            &format!("%glr; %allow reduce_reduce_conflict_glr({target});"),
+            "%%",
+            &format!("%% %allow reduce_reduce_conflict({target});"),
         );
         let remaining = compile_and_get_diagnostics(&filtered);
         assert_eq!(remaining.len(), 1);
@@ -639,7 +628,7 @@ fn suppressing_one_token_does_not_hide_its_siblings() {
         assert!(!remaining[0].message.contains("k <="));
         assert!(
             compile_and_get_diagnostics(
-                &filtered.replace("%glr;", "%glr; %allow reduce_reduce_conflict_glr;")
+                &filtered.replace("%%", "%% %allow reduce_reduce_conflict;")
             )
             .is_empty()
         );
@@ -681,7 +670,7 @@ fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
 
 #[test]
 fn deny_preserves_suppression_and_raises_severity() {
-    let src = "%%\n%glr; %deny ambiguity; %tokentype char; %start E; E: E '+' E | 'n';";
+    let src = "%%\n%deny ambiguity; %tokentype char; %start E; E: E '+' E | 'n';";
     let ds = compile_and_get_diagnostics(src);
     let d = ds
         .iter()
@@ -690,6 +679,6 @@ fn deny_preserves_suppression_and_raises_severity() {
     assert_eq!(d.severity, Some(DiagnosticSeverity::ERROR));
     assert!(d.message.contains("Current exploration order"));
     assert!(d.data.is_some());
-    let allowed = src.replace("%glr;", "%glr; %allow shift_reduce_conflict('+');");
+    let allowed = src.replace("%%", "%% %allow shift_reduce_conflict('+');");
     assert!(compile_and_get_diagnostics(&allowed).is_empty());
 }

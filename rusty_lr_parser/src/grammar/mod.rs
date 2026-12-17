@@ -365,10 +365,9 @@ impl Grammar {
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
         if self.glr {
-            collector.suppressed_shifts =
-                self.suppressed_conflict_terms("shift_reduce_conflict_glr");
+            collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
             collector.suppressed_reductions =
-                self.suppressed_conflict_terms("reduce_reduce_conflict_glr");
+                self.suppressed_conflict_terms("reduce_reduce_conflict");
         }
         let states = if self.lalr {
             self.builder.build_lalr(augmented_idx, &mut collector)

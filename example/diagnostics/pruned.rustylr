@@ -1,5 +1,4 @@
 %%
-%glr;
 %nooptim;
 %tokentype char;
 %start S;
