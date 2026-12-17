@@ -26,6 +26,7 @@ use crate::parser::semantic_value::SemanticValue;
 use crate::parser::semantic_value::StartExtractor;
 use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
+use crate::parser::table::ReduceRules;
 use crate::parser::table::ShiftTarget;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
@@ -88,6 +89,7 @@ struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize>
 
 enum Reduction<'a, NonTerm, StateIndex> {
     Rule(usize),
+    Linear(usize, ShiftTarget<StateIndex>),
     Planned(&'a PlannedGlrReduction<NonTerm, StateIndex>),
 }
 
@@ -107,6 +109,11 @@ impl<Term> Lookahead<'_, Term> {
             Self::Buffered(pos) => &buffer[*pos].term,
         }
     }
+}
+
+enum FeedPath<StateIndex> {
+    Shift(ShiftTarget<StateIndex>, u16),
+    Plan(usize),
 }
 
 enum PlanEnd<StateIndex> {
@@ -240,6 +247,10 @@ pub struct Context<
     /// Logical token index of the next token to be fed.
     next_input_index: usize,
 
+    /// Forced reductions need only a production index and a precomputed goto.
+    linear: Vec<(usize, ShiftTarget<StateIndex>)>,
+    simulated: Vec<StateIndex>,
+
     /// Reusable CFG-only feed plan container.
     feed_plan_container: FeedPlanContainer<P::NonTerm, StateIndex>,
 
@@ -269,6 +280,8 @@ impl<
             input_buffer: VecDeque::new(),
             buffer_start_index: 0,
             next_input_index: 0,
+            linear: Vec::new(),
+            simulated: Vec::new(),
             feed_plan_container: Default::default(),
             can_feed_plan_container: Default::default(),
             tables: P::get_tables(),
@@ -491,38 +504,58 @@ impl<
         }
     }
 
-    #[inline(always)]
-    fn plan_feed_for_node(&mut self, node: NodeId, class: P::TermClass) -> Option<usize> {
-        let container = &mut self.feed_plan_container;
-        let mut extra_state_stack = container.take_extra_state_stack();
-        let node_range =
+    /// Validate the whole lookahead before executing any semantic action. Only a
+    /// genuine choice needs the sibling links of the general GLR plan.
+    #[inline]
+    fn plan_feed_for_node(
+        &mut self,
+        node: NodeId,
+        class: P::TermClass,
+    ) -> Option<FeedPath<StateIndex>> {
+        let mut range =
             FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
-        let sub_offset = if P::HAS_CHAINS {
-            self.pool.sub_offset(node)
-        } else {
-            0
-        };
-        let plan_id = if P::HAS_CHAINS {
-            container.plan_feed_with::<true, _, _>(
+        let extra = &mut self.simulated;
+        extra.clear();
+        self.linear.clear();
+        let mut state =
+            FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(&self.pool, extra, range);
+        loop {
+            let Some(action) = self.tables.term_action(state, class) else {
+                if P::HAS_CHAINS {
+                    let offset = if self.linear.is_empty() {
+                        self.pool.sub_offset(node)
+                    } else {
+                        0
+                    };
+                    let step = self.tables.chain_step(state, offset as usize)?;
+                    return (class.to_usize() == step.expected.to_usize())
+                        .then_some(FeedPath::Shift(step.target, step.next_offset));
+                }
+                return None;
+            };
+            let Some(rules) = action.reduce() else {
+                return action.shift().map(|target| FeedPath::Shift(target, 0));
+            };
+            let mut rules = rules.to_iter();
+            if action.shift().is_some() || rules.len() != 1 {
+                // Continue from the simulated stack. A failed suffix rejects the entire prefix.
+                return self
+                    .feed_plan_container
+                    .plan_feed(&self.pool, self.tables, extra, range, 0, class)
+                    .map(FeedPath::Plan);
+            }
+            let rule = rules.next().unwrap().into_usize();
+            let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
                 &self.pool,
                 self.tables,
-                &mut extra_state_stack,
-                node_range,
-                sub_offset,
-                class,
-            )
-        } else {
-            container.plan_feed_with::<false, _, _>(
-                &self.pool,
-                self.tables,
-                &mut extra_state_stack,
-                node_range,
-                0,
-                class,
-            )
-        };
-        container.put_extra_state_stack(extra_state_stack);
-        plan_id
+                extra,
+                range,
+                rule,
+            );
+            self.linear.push((rule, goto));
+            state = goto.state.into_usize();
+            range = next;
+        }
     }
 
     #[inline]
@@ -547,6 +580,10 @@ impl<
                 red.lhs,
                 Some(red.next_nonterm_shift),
             ),
+            Reduction::Linear(rule_index, goto) => {
+                let rule = tables.rule(rule_index);
+                (rule_index, rule.len, rule.lhs, Some(goto))
+            }
             Reduction::Rule(rule_index) => {
                 let rule = tables.rule(rule_index);
                 (rule_index, rule.len, rule.lhs, None)
@@ -852,12 +889,40 @@ impl<
                 StepEntry::Fresh | StepEntry::Planned(_) => {
                     let plan_id = if let StepEntry::Planned(id) = entry {
                         id
-                    } else if let Some(id) = self.plan_feed_for_node(node, class) {
-                        id
                     } else {
-                        return Err(StepOutcome::NoAction(ActiveBranch { node, userdata }));
+                        let Some(path) = self.plan_feed_for_node(node, class) else {
+                            return Err(StepOutcome::NoAction(ActiveBranch { node, userdata }));
+                        };
+                        *feedable_flag = true;
+                        for &(rule, goto) in &self.linear {
+                            let mut pass = false;
+                            match Self::execute_reduce(
+                                &mut self.pool,
+                                self.tables,
+                                node,
+                                Reduction::Linear(rule, goto),
+                                lookahead.term(&self.input_buffer),
+                                &mut pass,
+                                true,
+                                &mut userdata,
+                            ) {
+                                Ok(next) => node = next,
+                                Err(err) => {
+                                    return Err(StepOutcome::ReduceError {
+                                        state: err.state,
+                                        source: err.source,
+                                        userdata,
+                                    });
+                                }
+                            }
+                        }
+                        match path {
+                            FeedPath::Shift(target, offset) => {
+                                return Ok((node, userdata, target, offset));
+                            }
+                            FeedPath::Plan(id) => id,
+                        }
                     };
-                    *feedable_flag = true;
                     let plan_id = match Self::reduce_linear_prefix(
                         &mut self.pool,
                         self.tables,
@@ -2909,6 +2974,8 @@ where
             input_buffer: self.input_buffer.clone(),
             buffer_start_index: self.buffer_start_index,
             next_input_index: self.next_input_index,
+            linear: Vec::new(),
+            simulated: Vec::new(),
             feed_plan_container: Default::default(),
             can_feed_plan_container: Default::default(),
             tables: self.tables,

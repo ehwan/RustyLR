@@ -1136,3 +1136,43 @@ mod forced_prefix {
         );
     }
 }
+
+mod compact_linear_plan {
+    use super::*;
+
+    lr1! {
+        %glr;
+        %nooptim;
+        %tokentype char;
+        %userdata Vec<&'static str>;
+        %start S;
+
+        S(usize): 'a' Group 'd' { Group };
+        Group(usize): Pair Empty { data.push("group"); Pair + 1 };
+        Pair(usize): 'b' 'c' { data.push("pair"); 2 };
+        Empty(()): "" { data.push("empty"); };
+    }
+
+    #[test]
+    fn linear_plan_preserves_empty_reductions_and_retry_order() {
+        let mut dfs = SDfsContext::new(Vec::new());
+        let mut bfs = SBfsContext::new(Vec::new());
+        for ch in "abc".chars() {
+            dfs.feed(ch).unwrap();
+            bfs.feed(ch).unwrap();
+        }
+        let stack = dfs.state_stack().collect::<Vec<_>>();
+        assert!(dfs.accept().is_err());
+        assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
+        assert!(dfs.userdata().is_empty());
+        dfs.feed('d').unwrap();
+        bfs.feed('d').unwrap();
+        dfs.debug_check();
+        assert_eq!(dfs.checkpoint_count(), 0);
+        assert_eq!(dfs.userdata().as_slice(), ["pair", "empty", "group"]);
+        let mut cloned = dfs.clone();
+        let expected = bfs.accept().unwrap();
+        assert_eq!(dfs.accept().unwrap(), expected);
+        assert_eq!(cloned.accept().unwrap(), expected);
+    }
+}
