@@ -1,4 +1,4 @@
-/// Core parser functionality for non-deterministic parsers
+/// Depth-first parsing contexts and branch errors.
 pub mod nondeterministic;
 
 pub mod semantic_value;

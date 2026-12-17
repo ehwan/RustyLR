@@ -29,9 +29,10 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
         if extra.is_empty() {
             assert!(text.contains("Both branches can then shift ':'"), "{text}");
             assert!(
-                text.contains("expects ';'") && text.contains("expects '.'"),
+                text.contains("`A` expects ';' and `B` expects '.'."),
                 "{text}"
             );
+            assert!(!text.contains("Parse order:"), "{text}");
         }
         if success {
             assert!(text.contains("State 0:"), "{text}");
@@ -69,11 +70,13 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
         for phrase in [
             "The analysis could not determine a lookahead bound",
             "64-token limit",
-            "Current exploration order: reduce",
+            "1. Reduce to `A`",
+            "2. Reduce to `B`",
         ] {
             assert_eq!(text.contains(phrase), allow.is_empty(), "{text}");
         }
         assert!(!text.contains("no fixed lookahead"), "{text}");
+        assert!(!text.contains("Parse order:"), "{text}");
     }
     fs::remove_file(input).unwrap();
 }
@@ -101,21 +104,16 @@ fn conflict_policy_is_independent_of_note_visibility() {
             "%deny conflicts;",
             "S: 'a'* 'a'*;",
             false,
-            "DFS tries Shift first",
+            "1. (shift 'a' in",
         ),
         (
             "%deny ambiguity;",
             "S: 'a'*? 'a'*;",
             false,
-            "DFS tries Reduce first",
+            "1. (reduce `'a'*?",
         ),
         ("%deny ambiguity;", bounded, true, ""),
-        (
-            "%deny ambiguity;",
-            ambiguous,
-            false,
-            "Multiple parses found",
-        ),
+        ("%deny ambiguity;", ambiguous, false, "grammar is ambiguous"),
         (
             "%deny conflicts; %allow shift_reduce_conflict('+');",
             ambiguous,
@@ -172,4 +170,53 @@ fn deny_distinguishes_lalr_merging_from_ambiguity() {
         }
     }
     fs::remove_file(input).unwrap();
+}
+
+#[test]
+fn conflicts_show_the_order_of_alternatives() {
+    for (grammar, phrases) in [
+        (
+            "order.rustylr",
+            [
+                "1. (shift 'a' in",
+                "Read 'a' or finish this pattern here",
+                "1. (reduce `'b'+?",
+                "Finish this pattern here or read the next 'b'",
+            ],
+        ),
+        (
+            "three.rustylr",
+            [
+                "`C`: `S(C(",
+                "1. Reduce to `A`",
+                "2. Reduce to `B`",
+                "3. Reduce to `C`",
+            ],
+        ),
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .current_dir(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../example/diagnostics"
+            ))
+            .args(["--analyze", "--no-backtrace", grammar])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{text}");
+        assert!(!text.contains("DFS"), "{text}");
+        assert!(
+            !text.contains("(shift first)") && !text.contains("(reduce first)"),
+            "{text}"
+        );
+        assert_eq!(
+            text.contains("Parse order:"),
+            grammar == "order.rustylr",
+            "{text}"
+        );
+        for phrase in phrases {
+            assert!(text.contains(phrase), "{text}");
+        }
+    }
 }

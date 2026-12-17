@@ -4,16 +4,16 @@
 
 Read the relevant skill before working on its topics, including related tests and documentation.
 
-- [rustylr-invariants](.agents/skills/rustylr-invariants/SKILL.md) covers the parser runtime, GLR backtracking, error recovery, grammar validation and optimization, conflict diagnostics, table and code generation, version compatibility and examples.
+- [rustylr-invariants](.agents/skills/rustylr-invariants/SKILL.md) covers the parser runtime, depth-first backtracking, error recovery, grammar validation and optimization, conflict diagnostics, table and code generation, version compatibility and examples.
 - [rustylr-benchmark](.agents/skills/rustylr-benchmark/SKILL.md) covers performance measurements, comparisons between revisions and benchmark maintenance.
 
 ## Documentation
 
 Update the affected documentation alongside specification, API or behavior changes. Keep each detailed explanation in one place. Elsewhere, summarize what the reader needs and link to the details.
 
-- [README](README.md) introduces RustyLR, highlights features and walks through a working first parser.
+- [README](README.md) introduces RustyLR through a working parser and explains depth-first backtracking, result iteration, branch-local data and error recovery.
 - [SYNTAX](SYNTAX.md) documents grammar files, directives, productions, patterns, reduce actions and error handling. Explain new syntax with examples matching the existing reference.
-- [GLR](GLR.md) explains branch exploration, DFS result APIs, recovery across branches and conflict diagnostics. Keep reproducible commands and expected output in [diagnostic examples](example/diagnostics/README.md).
+- [Conflict diagnostics](example/diagnostics/README.md) explains how to interpret reports and includes reproducible commands and expected output.
 - Keep public API contracts in Rustdoc, shared workflow rules here and implementation constraints in the relevant skill.
 
 Preserve heading anchors used by diagnostics. When editing Markdown, verify that links from [parser.rustylr](rusty_lr_parser/src/parser/parser.rustylr) and [the build script](rusty_lr_buildscript/src/lib.rs) remain reachable and point to the intended sections.

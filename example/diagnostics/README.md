@@ -1,28 +1,98 @@
-# Reproducing GLR conflict diagnostics
+# Conflict diagnostics
 
-From the repository root, run the same grammar through the macro, Cargo build script, executable and language server.
+[Read a report](#reading-conflict-diagnostics) · [Reproduce the output](#reproducing-the-reports) · [Example grammars](#example-grammars)
 
-```sh
-python3 example/diagnostics/reproduce.py
+## Reading conflict diagnostics
+
+Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading. If the same rule permits both actions, the underline shows the choice in one place. In [multiple.rustylr](multiple.rustylr), the parser can finish `Expr` at `n+n` or read the next `+`. Compare the groupings under **Parse order** to see how both paths accept `n+n+n`.
+
+| Report | What it tells you | What to check |
+| --- | --- | --- |
+| Ambiguous | Two parses succeed on the same input. | Decide whether to keep both or disambiguate the grammar. |
+| `k <= 3`, for example | At most three tokens distinguish these choices, counting the current token. | Find where the example continuations diverge. |
+| No fixed lookahead | The two branches can share arbitrarily long prefixes and still finish. | Check for recursion that delays the decision. |
+| Unknown | The analysis could establish neither a finite bound nor unbounded lookahead. | Read the reason and inspect the rules leading to the conflict. |
+
+A **shift/reduce** conflict means the parser can read the next token or finish a production. A **reduce/reduce** conflict means two productions can finish on the same lookahead. For ordinary conflicts, the parser generally tries reductions in rule order before shifting. This can change across versions and optimization settings. Use [precedence](../../SYNTAX.md#operator-precedence) or [greedy and lazy patterns](../../SYNTAX.md#greedy-and-lazy-quantifiers) to express your intent.
+
+For reduce/reduce conflicts, the numbers beside the rules show the order the parser tries them. Each example compares two branches by name, or by number if both reduce to the same name. In [three](three.rustylr), all three reductions accept `pqb`. The example comparing `B` and `C` still refers to the second and third choices. The parser tries `A` first.
+
+### What a lookahead bound covers
+
+Consider the two alternatives in the [multiple](multiple.rustylr) example that start with the same token.
+
+```rust
+Short: A 'b' 'c' 'x' | B 'b' 'c' 'y';
+A: 'p';
+B: 'p';
 ```
 
-The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects with only the relevant feature enabled (`derive` or `build`), puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. The script preserves Rust declarations before `%%` and replaces the separator with the opening macro invocation so line numbers match the grammar.
+After `p`, the parser sees `b`. It can reduce `p` to either `A` or `B`. Both paths read `b` and `c`, then only one can read the next token. Count `b`, `c` and the distinguishing `x` or `y` to get `k <= 3`. If the parser tried `A` and sees `y`, it [backtracks](../../README.md#how-backtracking-works) and tries `B` instead.
 
-To inspect a single interface, choose the filename without its extension and a mode.
+The bound covers **one pair of actions, on one terminal, in one state** across all incoming stacks. The example illustrates just one such stack. State numbers refer to the table before compression. The bound is an upper limit. It says nothing about the minimum lookahead for the whole grammar or how long the runtime will keep a checkpoint.
 
-```sh
-python3 example/diagnostics/reproduce.py multiple --mode macro
-python3 example/diagnostics/reproduce.py multiple --mode macro --per-group
-python3 example/diagnostics/reproduce.py grouped --mode buildscript
-python3 example/diagnostics/reproduce.py stack --mode cli
-python3 example/diagnostics/reproduce.py recovery --mode lsp
+The analysis considers the grammar after precedence and rule priority, before Rust actions and panic-mode recovery. It first searches common prefixes up to 64 tokens. Further checks can rule out paths that shift input but can never reach acceptance.
+
+### Why a conflict can need unbounded lookahead
+
+```rust
+%%
+%tokentype char;
+%start S;
+
+S: A 'x' | B 'y';
+A: 'a' A 'b' | 'p';
+B: 'a' B 'b' | 'p';
 ```
 
-To run the CLI directly and include LR backtraces, use the local generator.
+After `aaap` the first `b` permits either reduction of `p`. Both branches can read `bbb`. Only the final `x` or `y` distinguishes them. Each extra `a` before `p` adds another shared `b`, so no fixed number of tokens works for every input. The grammar is still unambiguous.
+
+In the diagnostic, `('a')^n` repeats input before the conflict, and `'b' ('b')…` describes the shared prefix starting at the conflict. RustyLR checks that both paths can reach the choice together, repeat the stack operations and finish successfully. Each path can have a different ending.
+
+### When the result is unknown
+
+For example, two paths might share exactly 64 copies of `q` before one expects `x` and the other expects `y`. The prefix search can reach its limit even though token 65 settles the question. The parser can keep reading beyond that limit.
+
+| Reason | Interpretation |
+| --- | --- |
+| Token limit | The branches still agree at the end of the search. |
+| Parser stack limit or incomplete stack history | Earlier input may affect the decision. The search could not cover all incoming stacks. |
+| Work limit for this pair | The search ran out of work budget while comparing these actions. |
+| Work limit shared by the table | Other conflicts used the same budget. Isolating the rules can help. |
+| End of input | Both paths have a possible action at EOF. Check for two complete parses. |
+| Parser-only token | A symbol such as `error` cannot appear in ordinary input. |
+
+RustyLR reports ambiguity only after replaying competing derivations on a common input and checking for an accepting continuation. Two paths reaching the same nonterminal can still require different input, as in [precedence](precedence.rustylr). The search is bounded and can miss ambiguities.
+
+### Conflicts introduced by LALR state merging
+
+In the [LALR example](lalr.rustylr), the default table remembers what came before `c`. On lookahead `d`, it reduces `c` to A after `a` and to B after `b`. With `%lalr;` both contexts share a state, so both reductions become available.
+
+If every original state was conflict-free on that token, RustyLR identifies the merge as the cause and skips lookahead analysis for that entry. Try removing [`%lalr;`](../../SYNTAX.md#lalr-parser-generation). Mixed groups retain examples for the original conflicts.
+
+### Conflict severity and suppression
+
+| Strongest evidence in a group | CLI | Editor | Build summary |
+| --- | --- | --- | --- |
+| Confirmed ambiguity | Warning | Warning | Warning |
+| LALR merge, no fixed bound, unknown or incomplete coverage | Note | Information | Note |
+| Complete coverage with finite bounds only | Help | Hint | Hint |
+
+RustyLR checks up to 32 action pairs per group and shows up to three examples. A later ambiguity takes priority over a lookahead example. **Sampled pairs** means the display shows selected comparisons. Unchecked pairs or missing examples raise the group to at least a note.
+
+[`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping. For example, hiding the ambiguity on `'c'` in [targets](targets.rustylr) leaves a hint on `'b'`. Always check which other conflicts the suggested directive would hide.
+
+## Reproducing the reports
+
+From the repository root, run the [command-line tool](../../rusty_lr_executable/README.md) on [multiple.rustylr](multiple.rustylr).
 
 ```sh
-cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
+rustylr --analyze -b example/diagnostics/multiple.rustylr
 ```
+
+Expect one warning, two notes and one hint. Omit `-b` to include parser backtraces. Try adding `%allow reduce_reduce_conflict('q');` after `%%` to hide the last group. The other three stay visible. The editor offers the same directive as a quick fix.
+
+## Example grammars
 
 | Fixture | What to look for |
 | --- | --- |
@@ -34,7 +104,7 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 | [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
 | [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
 | [precedence](precedence.rustylr) | Each side can reach T through a different token after precedence resolution. Expect a hint with `k <= 3`. |
-| [three](three.rustylr) | All three reductions accept `pqb`. B precedes C in their pair, but DFS returns A. |
+| [three](three.rustylr) | All three reductions accept `pqb`. B precedes C in their pair, but the parser tries A first. |
 | [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |
 | [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
 | [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |
@@ -44,24 +114,62 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 
 The defensive case of a missing predecessor uses a synthetic LR table in `cargo test -p rusty_lr_core --features builder missing_predecessor`. The generator normally supplies the predecessor, so a hand-built table exercises the fallback directly.
 
-## Reading the summaries
+## Maintaining the examples
 
-The default `lr1!` macro and Cargo build script show one summary per grammar. The [multiple](multiple.rustylr) example produces the following macro message, omitting the compiler prefix and source highlight.
+Run these commands from the repository root with Python 3 and Cargo. The first regenerates the terminal images in the [README](../../README.md) and [CLI guide](../../rusty_lr_executable/README.md), runs the first parser in a temporary project and updates the example output and the summaries below. The second checks for differences without rewriting the examples. [Bootstrap tests](../../scripts/bootstrap_test.sh) run this check in CI.
 
+```sh
+python3 example/diagnostics/sync.py
+python3 example/diagnostics/sync.py --check
+```
+
+The images show excerpts from the local CLI with line wrapping and highlighting for readability. Edit the example grammars or the [generator](sync.py) to change what they show.
+
+<details>
+<summary>Compare reports from the editor, macros and build scripts</summary>
+
+Run [reproduce.py](reproduce.py) to compare all four interfaces. Pass the name of a grammar and `--mode` to check just one.
+
+```sh
+python3 example/diagnostics/reproduce.py
+python3 example/diagnostics/reproduce.py multiple --mode macro
+python3 example/diagnostics/reproduce.py grouped --mode buildscript
+python3 example/diagnostics/reproduce.py recovery --mode lsp
+```
+
+The script enables `derive` for the macro example and `build` for the build script. Both features are optional. It caches builds in `target/diagnostics`, preserves source line numbers in macro examples and prints LSP diagnostics as JSON.
+
+The CLI and language server show detailed examples. By default, `lr1!` and build scripts count visible groups and summarize one group at the highest severity.
+
+- **[Macros](../glr/src/parser.rs)** report each group separately with `lr1_with_diagnostics!`. Both macros use Rust's `deprecated` lint for confirmed ambiguity. Denying that lint or all warnings can fail the build. Notes and hints go to standard error.
+- **[Build scripts](../calculator/build.rs)** report each group with `.cargo_conflict_warnings(true)`. Cargo can prefix even a note or hint with `warning:`, so read the bracketed level. Use `.cargo_conflict_warnings(false)` for ordinary build script output or `.note_conflicts(false)` to hide conflict reports.
+
+Here is the default `lr1!` message without the compiler prefix and source highlight.
+
+<!-- generated: macro -->
 ```text
 4 conflict groups (1 warning, 2 notes, 1 hint)
-  Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
+  Shift/Reduce on '+' | ambiguous | Reduce first
   suppress with `%allow shift_reduce_conflict('+');`
   see all groups with `lr1_with_diagnostics!`
 ```
 
-Adding the suggested directive after `%%` leaves two notes and one hint. The next summary shows the recursive conflict on `'d'`. Use `--per-group` to inspect all visible groups. This selects `lr1_with_diagnostics!` and `.cargo_conflict_warnings(true)`. Cargo shows the following messages with file locations, suppression suggestions and a final analysis command omitted here for brevity.
+Adding the suggested directive after `%%` leaves two notes and one hint. The next summary shows the recursive conflict on `'d'`.
 
-```text
-[warning] Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
-[hint] Reduce/Reduce on 'b' | k <= 3 | DFS A before B
-[note] Reduce/Reduce on 'd' | no fixed lookahead | DFS C before D
-[note] Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
+To see each group in the original grammar, add `--per-group`. This selects `lr1_with_diagnostics!` for macros and `.cargo_conflict_warnings(true)` for build scripts.
+
+```sh
+python3 example/diagnostics/reproduce.py multiple --mode buildscript --per-group
 ```
 
-The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict('q');` after `%%` in `multiple.rustylr` hides the last group while the other three stay visible. See [Reading conflict diagnostics](../../GLR.md#reading-conflict-diagnostics) for the scope of each result.
+Look for these four lines in the Cargo output. File locations and suppression suggestions are omitted here.
+
+<!-- generated: buildscript -->
+```text
+[warning] Shift/Reduce on '+' | ambiguous | Reduce first
+[hint] Reduce/Reduce on 'b' | k <= 3 | A before B
+[note] Reduce/Reduce on 'd' | no fixed lookahead | C before D
+[note] Reduce/Reduce on 'q' | unknown (64-token limit) | F before G
+```
+
+</details>

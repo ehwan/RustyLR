@@ -4,10 +4,10 @@ version = "4.9.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-description = "Grammar parser for RustyLR, a Bison-inspired parser generator for Rust."
+description = "Grammar analysis, conflict diagnostics and Rust code generation for RustyLR."
 repository = "https://github.com/ehwan/RustyLR"
 readme = "../README.md"
-keywords = ["parser", "bison", "lr", "glr", "compiler"]
+keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing"]
 
 [dependencies]

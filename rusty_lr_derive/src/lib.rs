@@ -1,21 +1,20 @@
-//! This crate provides a procedural macro to generate a parser from a grammar.
+//! Procedural macros for embedding RustyLR grammars in Rust.
 //!
-//! This crate is private and not intended to be used directly.
-//! Please use the [`rusty_lr`](https://crates.io/crates/rusty_lr) crate instead.
+//! Enable the `derive` feature on [`rusty_lr`](https://docs.rs/rusty_lr) to use these macros.
 
 use proc_macro::TokenStream;
 use quote::quote;
 
-/// Build a parser table from a grammar definition.
+/// Generate a Rust parser from a grammar with embedded Rust actions.
 ///
-/// Reports the most severe unsuppressed GLR conflict and counts all visible
+/// Reports the most severe unsuppressed conflict and counts all visible
 /// groups. Use `lr1_with_diagnostics!` for individual reports.
 #[proc_macro]
 pub fn lr1(input: TokenStream) -> TokenStream {
     expand(input, false)
 }
 
-/// Generate the same parser as `lr1!` and report every visible GLR conflict group.
+/// Generate the same parser as `lr1!` and report every visible conflict group.
 /// Only confirmed ambiguities use Rust's `deprecated` lint.
 #[proc_macro]
 pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {

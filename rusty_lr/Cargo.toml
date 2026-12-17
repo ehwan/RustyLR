@@ -4,10 +4,10 @@ version = "4.9.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-description = "A Bison-inspired parser generator and compiler frontend for Rust, with IELR(1), LALR(1), and Lazy-Backtracking GLR parsing."
+description = "A Rust parser generator with lazy depth-first backtracking, typed actions and diagnostics for ambiguous grammars."
 repository = "https://github.com/ehwan/RustyLR"
 readme = "../README.md"
-keywords = ["parser", "bison", "lr", "glr", "compiler"]
+keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing", "compilers", "parser-implementations"]
 
 [dependencies]
@@ -16,7 +16,11 @@ rusty_lr_derive = { version = "2.55.0", path = "../rusty_lr_derive", optional = 
 rusty_lr_buildscript = { version = "0.74.0", path = "../rusty_lr_buildscript", optional = true }
 
 [features]
-default = ["derive"]
+default = []
 build = ["dep:rusty_lr_buildscript"]
 derive = ["dep:rusty_lr_derive"]
 tree = ["rusty_lr_core/tree"]
+
+[[test]]
+name = "integration"
+required-features = ["derive"]

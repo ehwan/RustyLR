@@ -4,10 +4,10 @@ version = "1.40.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-description = "CLI and LSP server for RustyLR, a Bison-inspired parser generator and compiler frontend framework for Rust."
+description = "Generate Rust parsers, inspect competing parses and run the RustyLR language server."
 repository = "https://github.com/ehwan/RustyLR"
 readme = "../README.md"
-keywords = ["parser", "bison", "lr", "glr", "compiler"]
+keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing"]
 
 [dependencies]

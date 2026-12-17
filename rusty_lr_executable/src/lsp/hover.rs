@@ -485,7 +485,7 @@ fn lookahead_documentation(args: &GrammarArgs) -> String {
     let definition_info = type_definition("tokentype", &args.token_typename);
 
     format!(
-        "### `lookahead: &{token_type}`{definition_info}\n\nGLR reduce-action control binding for inspecting the next terminal.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
+        "### `lookahead: &{token_type}`{definition_info}\n\nInspect the token that triggered this reduction.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Inspecting the next token]({SYNTAX_URL}#advanced-glr-reduce-controls)"
     )
 }
 
@@ -1049,27 +1049,27 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
             "Identifier pattern. It references a terminal or non-terminal symbol.".to_string()
         }
         PatternArgs::Plus { lazy: false, .. } => {
-            "`A+` matches one or more repetitions of `A` (greedy / shift-first in DFS GLR) and collects valued matches into a `Vec`."
+            "`A+` matches one or more repetitions of `A` (greedy / shift-first) and collects valued matches into a `Vec`."
                 .to_string()
         }
         PatternArgs::Plus { lazy: true, .. } => {
-            "`A+?` matches one or more repetitions of `A` (lazy / reduce-first in DFS GLR) and collects valued matches into a `Vec`."
+            "`A+?` matches one or more repetitions of `A` (lazy / reduce-first) and collects valued matches into a `Vec`."
                 .to_string()
         }
         PatternArgs::Star { lazy: false, .. } => {
-            "`A*` matches zero or more repetitions of `A` (greedy / shift-first in DFS GLR) and collects valued matches into a `Vec`."
+            "`A*` matches zero or more repetitions of `A` (greedy / shift-first) and collects valued matches into a `Vec`."
                 .to_string()
         }
         PatternArgs::Star { lazy: true, .. } => {
-            "`A*?` matches zero or more repetitions of `A` (lazy / reduce-first in DFS GLR) and collects valued matches into a `Vec`."
+            "`A*?` matches zero or more repetitions of `A` (lazy / reduce-first) and collects valued matches into a `Vec`."
                 .to_string()
         }
         PatternArgs::Question { lazy: false, .. } => {
-            "`A?` matches zero or one `A` (greedy / shift-first in DFS GLR) and maps valued matches to `Option<A>`."
+            "`A?` matches zero or one `A` (greedy / shift-first) and maps valued matches to `Option<A>`."
                 .to_string()
         }
         PatternArgs::Question { lazy: true, .. } => {
-            "`A??` matches zero or one `A` (lazy / reduce-first in DFS GLR) and maps valued matches to `Option<A>`."
+            "`A??` matches zero or one `A` (lazy / reduce-first) and maps valued matches to `Option<A>`."
                 .to_string()
         }
         PatternArgs::Exclamation { .. } => {
@@ -1106,9 +1106,9 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
                 "zero or more"
             };
             let mode = if *lazy {
-                "lazy / reduce-first in DFS GLR"
+                "lazy / reduce-first"
             } else {
-                "greedy / shift-first in DFS GLR"
+                "greedy / shift-first"
             };
             format!(
                 "`$sep(A, Sep, ...)` matches {quantifier} `A` patterns separated by `Sep` ({mode}) and collects valued `A` matches into a `Vec`."

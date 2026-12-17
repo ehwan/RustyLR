@@ -5,4 +5,4 @@ edition = "2024"
 rust-version = "1.85"
 
 [dependencies]
-rusty_lr = { path = "../../rusty_lr", features = ["tree"] }
+rusty_lr = { path = "../../rusty_lr", features = ["derive", "tree"] }
