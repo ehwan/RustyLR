@@ -1216,3 +1216,32 @@ mod reduce_then_shift {
         assert_eq!(accepted.accept().unwrap(), (2, 2));
     }
 }
+
+mod planned_error_shift {
+    use super::*;
+
+    lr1! {
+        %glr;
+        %nooptim;
+        %tokentype char;
+        %userdata usize;
+        %start S;
+        S(usize): Prefix error ';' { Prefix };
+        Prefix(usize): 'a' { *data += 1; *data };
+    }
+
+    #[test]
+    fn recovery_commits_the_prefix_action_once() {
+        let mut dfs = SDfsContext::new(0);
+        let mut bfs = SBfsContext::new(0);
+        for token in "axx;".chars() {
+            assert_eq!(dfs.can_panic(), bfs.can_panic());
+            dfs.feed(token).unwrap();
+            bfs.feed(token).unwrap();
+            dfs.debug_check();
+            assert_eq!(dfs.userdata(), bfs.userdata());
+        }
+        assert_eq!(dfs.accept().unwrap(), (1, 1));
+        assert_eq!(bfs.accept().unwrap(), (1, 1));
+    }
+}
