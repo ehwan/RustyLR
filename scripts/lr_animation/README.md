@@ -4,6 +4,8 @@ Zero-dependency Python 3 generators that construct canonical LR(1) automata (det
 
 ## Quick Regeneration
 
+Run these commands from the repository root.
+
 ### Deterministic LR(1) Shift–Reduce Animation
 
 ```bash
@@ -33,6 +35,14 @@ python3 scripts/lr_animation/generate_glr_dfs.py \
   --print-trace
 ```
 
+### DFS merge
+
+```bash
+python3 scripts/lr_animation/generate_glr_merge.py --print-trace
+```
+
+This illustration uses a fixed layout for `f(x);`. It runs both reductions at CP1 through the DFS simulator and checks that the two paths reach `Name` with the same stack prefix and input position. The animation shows the [merge action](../../SYNTAX.md#merge) combining the values before the parser shifts `)`. Use `--output` to change the destination or `--theme modern-dark` to preview the dark palette.
+
 ## Available Examples
 
 - **Deterministic LR(1)** (`generate.py`):
@@ -41,10 +51,11 @@ python3 scripts/lr_animation/generate_glr_dfs.py \
 - **Generalized LR / GLR** (`generate_glr.py` for BFS, `generate_glr_dfs.py` for DFS backtracking):
   - `examples/glr_arithmetic_pruning.json` — Dual-wave local ambiguity ($S \to R ; R$, $R \to T + P \mid A + d$, $T \to d$, $P \to d * d$, $A \to d + d$) on `1 + 2 * 3 ; 4 + 5 + 6`, showing two dynamic fork/prune resolutions where the reduce branch survives first (pruning on `*`) and the shift branch survives second over the shared `[R ;]` prefix (pruning on `+`).
   - `examples/glr_ambiguous_expr.json` — Ambiguous expression grammar ($S \to \mathrm{id} = E$, $E \to E + E \mid E * E \mid d$) on `x = 1 + 2 * 3`, producing multiple accepted parses.
+- **DFS merge** (`generate_glr_merge.py`) combines two readings of `x` in `f(x);` before building the call.
 
 ## Customizing the Grammar or Input
 
-Copy one of the JSON files in `examples/` and edit:
+The merge walkthrough has a fixed layout. For the other animations, copy one of the JSON files in `examples/` and edit the following fields.
 
 - `start`: Start non-terminal symbol.
 - `productions`: Ordered list of `{ "lhs": "...", "rhs": ["..."] }` productions.
@@ -59,6 +70,7 @@ Copy one of the JSON files in `examples/` and edit:
 ![LR(1) Shift–Reduce Parsing](images/lr_shift_reduce.svg)
 ![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
 ![DFS Backtracking GLR Parsing](images/glr_dfs.svg)
+![DFS merging two interpretations of a name](images/glr_merge.svg)
 ```
 
-Both outputs use pure SVG SMIL animations with system font stacks and zero JavaScript, so they animate smoothly inside GitHub Markdown `<img>` tags across Chromium, Firefox, and Safari.
+The generators use SVG SMIL animations with system fonts and no JavaScript, so the files can play inside GitHub Markdown `<img>` tags.

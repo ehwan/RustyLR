@@ -138,6 +138,14 @@ Use `NameContext::new(state)` with [`%userdata`](SYNTAX.md#userdata-type-optiona
 
 A checkpoint saves a clone of the user data. Each branch can update its own `Vec<String>` through `data`. Shared objects such as `Rc<Cell<_>>` stay shared, and backtracking cannot undo a file write. Collect messages in user data and print them after choosing a parse.
 
+### Keeping two readings in one subtree
+
+Suppose `x` in `f(x);` can name a variable or a type. You need a symbol table to decide which reading fits. With [`%merge Name`](SYNTAX.md#merge), you can keep both readings in the argument and build the call once.
+
+![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
+
+Watch the closing parenthesis. It stays under the input cursor while RustyLR checks CP1. Both reductions produce `Name` for the same `x` above the same stack prefix. In this example, the [merge action](SYNTAX.md#merge) returns `["variable", "type"]`, and the parser shifts `)` and `;` just once. RustyLR does not guarantee the order of the alternatives.
+
 ## Understanding a conflict
 
 A conflict means the parser has a choice. Sometimes later input settles it. Sometimes the same input has two complete parses, as with `archive.tar.gz`.
@@ -159,6 +167,7 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 | Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
 | Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
 | Decide using information available at runtime | [`return Err(...)` in an action](#using-rust-to-choose-a-parse) |
+| Keep alternatives inside one subtree and parse the rest once | [`%merge` actions](SYNTAX.md#merge) |
 | Fail the build on any unresolved conflict or only on confirmed ambiguity | [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) |
 
 ## When parsing fails
