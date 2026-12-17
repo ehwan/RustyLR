@@ -28,6 +28,7 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 | --- | --- |
 | [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
 | [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
+| [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
 | [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
 | [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
 | [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |

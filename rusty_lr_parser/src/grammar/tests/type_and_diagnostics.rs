@@ -193,6 +193,18 @@ fn build_summaries_keep_source_labels_and_local_results() {
             ],
         ),
         (
+            include_str!("../../../../example/diagnostics/sampled.rustylr"),
+            &[("ambiguous", "shadowed (DFS")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/lalr.rustylr"),
+            &[("introduced by LALR state merging", "Remove `%lalr;`")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/pruned.rustylr"),
+            &[("k <= 3", "expects 'z'")],
+        ),
+        (
             include_str!("../../../../example/diagnostics/order.rustylr"),
             &[
                 (

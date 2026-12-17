@@ -539,3 +539,46 @@ fn unexamined_pairs_are_not_classified_as_bounded() {
             .contains("Some action pairs could not be checked")
     );
 }
+
+#[test]
+fn lalr_merge_is_distinct_from_a_grammar_conflict() {
+    let source = include_str!("../../../../example/diagnostics/lalr.rustylr");
+    for glr in ["%glr;", ""] {
+        let src = source.replace("%glr;", glr);
+        let d = compile_and_get_diagnostics(&src);
+        // Deterministic errors point at both competing productions.
+        let (count, severity) = if glr.is_empty() {
+            (2, DiagnosticSeverity::ERROR)
+        } else {
+            (1, DiagnosticSeverity::INFORMATION)
+        };
+        assert_eq!(d.len(), count);
+        for diagnostic in d {
+            assert_eq!(diagnostic.severity, Some(severity));
+            assert!(diagnostic.message.contains("LALR state merging"));
+            assert!(diagnostic.message.contains("Remove `%lalr;`"));
+            assert!(!diagnostic.message.contains("k <="));
+        }
+        assert!(compile_and_get_diagnostics(&src.replace("%lalr;", "")).is_empty());
+    }
+}
+
+#[test]
+fn lalr_keeps_native_and_mixed_conflicts_visible() {
+    let src = include_str!("../../../../example/diagnostics/lalr.rustylr");
+    let mixed = src.replace("'b' B 'd';", "'b' B 'd' | 'a' A 'f' | 'a' B 'f';");
+    let d = compile_and_get_diagnostics(&mixed);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
+    assert!(
+        d[0].message.contains("LALR state merging"),
+        "{}",
+        d[0].message
+    );
+    assert!(d[0].message.contains("already present"));
+    assert!(!d[0].message.contains("Remove `%lalr;`"));
+    let native = compile_and_get_diagnostics(&mixed.replace("%lalr;", ""));
+    assert_eq!(native.len(), 1);
+    assert!(native[0].message.contains("ambiguous"));
+    assert!(!native[0].message.contains("LALR state merging"));
+}

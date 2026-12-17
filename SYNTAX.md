@@ -704,7 +704,7 @@ Use `%dprec` for reduce/reduce conflicts in advanced or GLR-oriented grammars. F
 
 Forces RustyLR to generate LALR(1) parsing tables. By default, RustyLR builds minimal-LR(1) (IELR-style) tables, which provide full LR(1) parsing strength while keeping table sizes close to LALR(1).
 
-Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator.
+Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. This works for both deterministic and GLR parsers. See the [example grammar](example/diagnostics/lalr.rustylr).
 
 ### Diagnostic Suppression
 

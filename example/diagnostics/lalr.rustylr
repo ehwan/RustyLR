@@ -1,0 +1,11 @@
+%%
+%glr;
+%lalr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// Keeping the contexts after 'a' and 'b' separate resolves both conflicts.
+S: 'a' A 'd' | 'b' A 'e' | 'a' B 'e' | 'b' B 'd';
+A: 'c';
+B: 'c';

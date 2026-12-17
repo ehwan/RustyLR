@@ -69,6 +69,12 @@ For example, suppose both branches read 64 copies of `'b'` before one expects `'
 
 An unknown result alone establishes neither ambiguity nor unbounded lookahead. A separate ambiguity search can still show two derivations.
 
+### Conflicts introduced by LALR state merging
+
+In the [LALR example](example/diagnostics/lalr.rustylr), the default table preserves the context before `c`. On the next token `d`, it reduces `c` to A after `a` and to B after `b`. With `%lalr;`, the parser reaches the same state in both contexts. Both reductions become available on `d` and on `e`.
+
+RustyLR checks the actions in the original LR(1) states before merging. When the merge alone introduces a conflict, the diagnostic suggests removing `%lalr;` and skips the lookahead search for that cell. A group can also include conflicts that were already present. In that case the diagnostic identifies the mixed origin and retains examples for the original conflicts.
+
 ### Conflict severity and suppression
 
 The generator checks up to 32 action pairs per group and displays up to three examples. An ambiguity found later takes priority over a lookahead example. If the search leaves unchecked pairs or cannot produce a representative example, the group gets at least a note. A greedy or lazy quantifier determines DFS order but does not silence a conflict.
@@ -76,7 +82,7 @@ The generator checks up to 32 action pairs per group and displays up to three ex
 | Evidence in the group | CLI | Editor | Build summary |
 | --- | --- | --- | --- |
 | Two parses for the same input | Warning | Warning | Warning |
-| No fixed lookahead, unknown or incomplete pair search | Note | Information | Note |
+| LALR merge, no fixed lookahead, unknown or incomplete pair search | Note | Information | Note |
 | Complete pair search with only finite bounds | Help | Hint | Hint |
 
 By default, `lr1!` and Cargo build scripts count the visible groups once per grammar and show the first group at the highest severity. The suggestion targets the conflict kind and terminal. Other groups matching the same directive are also hidden. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies before counting and leaves parsing unchanged.
