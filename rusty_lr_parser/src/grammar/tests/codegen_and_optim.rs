@@ -949,6 +949,55 @@ fn sparse_ranks_share_key_sets_and_count_conflicts_once() {
 }
 
 #[test]
+fn sparse_rank_width_and_offset_limits() {
+    use TerminalSymbol::*;
+    let mut g = build_full(quote! { %tokentype char; %start S; S : 'a'; });
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    // 252 ordinary classes plus error, EOF and one virtual start.
+    let empty_class = || TerminalClassDefinition {
+        terminals: Vec::new(),
+        multiterm_counter: 0,
+        ranges: Vec::new(),
+        data_used: false,
+    };
+    g.terminal_classes.resize_with(252, empty_class);
+    // Vary the first nine keys to produce distinct, densely populated rows.
+    // The storage budget must not be the reason the index is rejected.
+    let row = |mask: usize| IntermediateState {
+        shift_goto_map_term: (0..252)
+            .filter(|&i| i >= 9 || mask & (1 << i) == 0)
+            .map(Terminal)
+            .chain([Error, Eof, VirtualStart(0)])
+            .map(|term| (term, IntermediateShift::new(0, false)))
+            .collect(),
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+
+    g.states = vec![row(0), row(1)];
+    let (offsets, ranks) = g.sparse_terminal_ranks().unwrap();
+    assert_eq!(ranks[254], 254);
+    assert_eq!(ranks[offsets[1] as usize], u8::MAX);
+    g.terminal_classes.push(empty_class());
+    assert!(g.sparse_terminal_ranks().is_none());
+    g.terminal_classes.pop();
+
+    // 257 distinct maps exactly fill the 65,535-byte payload. Another
+    // reference to an existing map still fits, but a new map must fall back.
+    g.states.extend((2..257).map(row));
+    g.states.push(row(256));
+    let (offsets, ranks) = g.sparse_terminal_ranks().unwrap();
+    assert_eq!(ranks.len(), u16::MAX as usize);
+    assert_eq!(offsets[256], 256 * 255);
+    assert_eq!(offsets[257], offsets[256]);
+    g.states.push(row(257));
+    assert!(g.sparse_terminal_ranks().is_none());
+}
+
+#[test]
 fn table_layout_selection_repr_and_capability_consts() {
     let mut g = build_full(quote! { %tokentype u8; %start Root; Root : b'a'!+ b"hello"; });
     g.resolved_layout = ResolvedTableLayout::SparseFlat;

@@ -1071,6 +1071,8 @@ mod compact_linear_plan {
         Empty(()): "" { data.push("empty"); };
     }
 
+    const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
+
     #[test]
     fn linear_plan_preserves_empty_reductions_and_retry_order() {
         let mut dfs = SDfsContext::new(Vec::new());
@@ -1078,8 +1080,13 @@ mod compact_linear_plan {
             dfs.feed(ch).unwrap();
         }
         let stack = dfs.state_stack().collect::<Vec<_>>();
+        let err = dfs.feed('a').unwrap_err();
+        assert_eq!(err.branch_errors.len(), 1);
+        assert!(err.branch_errors[0].reduce_action_error().is_none());
+        assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
         assert!(dfs.accept().is_err());
         assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
+        assert_eq!(dfs.checkpoint_count(), 0);
         assert!(dfs.userdata().is_empty());
         dfs.feed('d').unwrap();
         dfs.debug_check();
@@ -1110,6 +1117,8 @@ mod reduce_then_shift {
         };
     }
 
+    const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
+
     #[test]
     fn single_reduction_before_shift_reports_semantic_failure_once() {
         let mut dfs = SDfsContext::new(0);
@@ -1121,6 +1130,8 @@ mod reduce_then_shift {
             Some(&"rejected")
         );
         assert_eq!(*err.branch_errors[0].userdata(), 1);
+        assert!(dfs.is_empty());
+        assert_eq!(dfs.checkpoint_count(), 0);
         assert!(dfs.feed(';').unwrap_err().is_consumed_context());
 
         let mut accepted = SDfsContext::new(1);
@@ -1143,13 +1154,33 @@ mod planned_error_shift {
         Prefix(usize): 'a' { *data += 1; *data };
     }
 
+    const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
+
+    #[test]
+    fn missing_prefix_leaves_no_recovery_target() {
+        let mut dfs = SContext::new(7);
+        assert!(!dfs.can_panic());
+        let err = dfs.feed('x').unwrap_err();
+        assert_eq!(err.branch_errors.len(), 1);
+        assert_eq!(*err.branch_errors[0].userdata(), 7);
+        assert!(err.branch_errors[0].reduce_action_error().is_none());
+        assert!(dfs.is_empty());
+        assert_eq!(dfs.checkpoint_count(), 0);
+        assert!(dfs.accept().unwrap_err().is_consumed_context());
+    }
+
     #[test]
     fn recovery_commits_the_prefix_action_once() {
         let mut dfs = SDfsContext::new(0);
         for token in "axx;".chars() {
             dfs.feed(token).unwrap();
+            assert_eq!(dfs.checkpoint_count(), 0);
             dfs.debug_check();
         }
+        let mut discarded = dfs.clone();
+        assert_eq!(discarded.discard_branch(), Some(1));
+        assert_eq!(discarded.discard_branch(), None);
+        assert!(discarded.is_empty());
         assert_eq!(dfs.accept().unwrap(), (1, 1));
     }
 }
