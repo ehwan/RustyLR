@@ -288,3 +288,29 @@ E : (a+ | a* | a? | a!) $sep(a, z, +) [a-z] [a z]-z %prec a;
         assert_eq!(find_references(invalid, pos), None);
     }
 }
+
+#[test]
+fn merge_editor_support_uses_the_grammar_action_span() {
+    let src = "%%\n%tokentype char;\n%start E;\n%merge E { lhs + rhs };\nE(i32): 'e' {0};";
+    let hints = inlay_hints(src, range_to_lsp_range(src, 0..src.len()));
+    assert!(
+        hints
+            .iter()
+            .any(|h| matches!(&h.label,InlayHintLabel::String(s) if s=="MergeAction"))
+    );
+    assert_eq!(
+        semantic_tokens(src)
+            .unwrap()
+            .data
+            .iter()
+            .filter(|t| t.token_type == 3)
+            .count(),
+        2
+    );
+    let bad = src.replace("%merge E", "%merge Missing");
+    let ds = super::diagnostics::compile_and_get_diagnostics(&bad);
+    assert!(
+        ds.iter()
+            .any(|d| d.message.contains("defined nonterminal") && d.range.start.line == 3)
+    );
+}

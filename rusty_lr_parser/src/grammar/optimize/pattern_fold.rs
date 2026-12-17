@@ -43,7 +43,7 @@ impl Grammar {
             return None;
         }
         let valued = nt.ruletype.is_some();
-        if valued != self.nonterminals[elem].ruletype.is_some() {
+        if valued != self.retains_value(elem) {
             return None;
         }
         let id = u16::try_from(index).ok()?;

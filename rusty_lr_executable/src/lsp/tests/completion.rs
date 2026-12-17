@@ -376,3 +376,16 @@ fn deny_offers_only_conflict_policies() {
         BTreeSet::from(["conflicts".into(), "ambiguity".into()])
     );
 }
+
+#[test]
+fn merge_action_has_owned_bindings_and_a_shared_location() {
+    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { (lhs, rhs_data) };\nE(i32): 'e' {0};";
+    let pos = offset_to_position(src, src.find("lhs").unwrap());
+    let names = labels(completions(src, pos));
+    for label in ["lhs", "rhs", "lhs_data", "rhs_data", "lookahead"] {
+        assert!(names.contains(label), "{names:?}");
+    }
+    assert!(!names.contains("data") && !names.contains("Err"));
+    let pos = offset_to_position(src, src.find("%merge E").unwrap() + 7);
+    assert!(labels(completions(src, pos)).contains("E"));
+}

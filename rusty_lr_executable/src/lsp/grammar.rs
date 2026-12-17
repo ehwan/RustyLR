@@ -28,6 +28,7 @@ pub(super) fn collect_identifiers(
 ) -> Vec<&Located<String>> {
     let mut collected = Vec::new();
 
+    collected.extend(args.merges.iter().map(|(target, _)| target));
     for start_name in &args.start_rule_name {
         collected.push(start_name);
     }

@@ -72,6 +72,12 @@ impl ResolvedTableLayout {
     }
 }
 
+pub(crate) struct Merge {
+    action: TokenStream,
+    // The action still needs the value even when all parents discard it.
+    local_only: bool,
+}
+
 pub struct Grammar {
     /// %moduleprefix, "rusty_lr" for normal use
     pub(crate) module_prefix: TokenStream,
@@ -79,6 +85,9 @@ pub struct Grammar {
     /// %tokentype
     pub(crate) token_typename: TokenStream,
     pub(crate) is_tokentype_boxed: bool,
+
+    pub(crate) merges: HashMap<String, Merge>,
+    pub(crate) explicit_userdata: bool,
 
     /// %userdata
     pub(crate) userdata_typename: TokenStream,
@@ -527,5 +536,19 @@ impl Grammar {
                 counterexamples: evidence.examples.clone(),
             });
         }
+    }
+}
+
+impl Grammar {
+    /// A merge-only value is discarded before any parent can read it.
+    /// Normalization runs after liveness. Without optimization the
+    /// default keeps the value alive, as for ordinary reductions.
+    fn retains_value(&self, id: usize) -> bool {
+        let nt = &self.nonterminals[id];
+        nt.ruletype.is_some()
+            && !self
+                .merges
+                .get(nt.name.value())
+                .is_some_and(|merge| merge.local_only)
     }
 }

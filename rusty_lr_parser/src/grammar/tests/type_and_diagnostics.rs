@@ -483,3 +483,72 @@ fn build_summary_recounts_after_partial_suppression() {
         assert!(reports[0].title.contains("k <= 2"));
     }
 }
+
+#[test]
+fn merge_requires_a_unique_nonterminal_and_an_action_for_owned_inputs() {
+    for (input, expected) in [
+        (
+            quote! {%tokentype char; %start S; %merge S { $1 }; S(char):'s';},
+            "no production positions",
+        ),
+        (
+            quote! {%tokentype char; %start S; %merge S { let _=@1; lhs }; S(char):'s';},
+            "no production positions",
+        ),
+        (
+            quote! {%tokentype char; %start S; %merge Missing; S:'s';},
+            "defined nonterminal",
+        ),
+        (
+            quote! {%tokentype Token; %token t Token::T; %start S; %merge t; S:t;},
+            "defined nonterminal",
+        ),
+        (
+            quote! {%tokentype char; %start S; %merge S; %merge S; S:'x';},
+            "duplicate",
+        ),
+        (
+            quote! {%tokentype char; %start S; %merge S; S(_):'x';},
+            "requires an action",
+        ),
+        (
+            quote! {%tokentype char; %userdata (); %start S; %merge S; S:'x';},
+            "requires an action",
+        ),
+    ] {
+        let args = Grammar::parse_args(input).unwrap();
+        let Err(ParseError::InvalidMerge { message, .. }) = Grammar::from_grammar_args(args) else {
+            panic!("expected merge diagnostic")
+        };
+        assert!(message.contains(expected), "{message}");
+    }
+}
+
+#[test]
+fn merge_inputs_are_live_until_the_last_observer() {
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        %merge S {lhs} ; %merge A {lhs}; %merge B {rhs};
+        S(char): A B! {A};
+        A(_): 'a';
+        B(_): 'b';
+    });
+    g.optimize(25);
+    for name in ["S", "A", "B"] {
+        let nt = &g.nonterminals[g.nonterminals_index[name]];
+        assert!(nt.is_protected() && nt.ruletype.is_some());
+        assert_eq!(g.merges[name].local_only, name == "B");
+    }
+}
+
+#[test]
+fn merge_only_value_in_optional_repetition_survives_normalization() {
+    let g = build_full(quote! {
+        %tokentype char; %start S;
+        %merge A { lhs };
+        S: A!*;
+        A(char): 'a';
+    });
+    assert!(g.merges["A"].local_only);
+    assert!(g.nonterminals[g.nonterminals_index["A"]].ruletype.is_some());
+}

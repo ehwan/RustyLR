@@ -867,6 +867,16 @@ impl Builder {
                             ])
                     }
 
+                    ParseError::InvalidMerge { location, message } => {
+                        let range = span_manager.get_byterange(&location).unwrap_or(0..0);
+                        Diagnostic::error()
+                            .with_message(message)
+                            .with_labels(vec![Label::primary(file_id, range)])
+                            .with_notes(vec![
+                                "See https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#merge"
+                                    .to_string(),
+                            ])
+                    }
                     ParseError::InvalidAllowDiagnostic { location, name } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()

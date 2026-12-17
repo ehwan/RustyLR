@@ -139,6 +139,11 @@ pub enum ParseError {
         max_depth: usize,
     },
 
+    InvalidMerge {
+        location: Location,
+        message: String,
+    },
+
     /// unknown diagnostic name allowed
     InvalidAllowDiagnostic {
         location: Location,
@@ -304,6 +309,7 @@ impl ParseError {
             ParseError::TypeInferenceFailed(location) => vec![*location],
             ParseError::CircularDependency { location, .. } => vec![*location],
             ParseError::MaxSubstitutionDepthExceeded { location, .. } => vec![*location],
+            ParseError::InvalidMerge { location, .. } => vec![*location],
             ParseError::InvalidAllowDiagnostic { location, .. } => vec![*location],
             ParseError::GlrNullableReduceCycle { location, .. } => vec![*location],
         }
@@ -386,6 +392,7 @@ impl ParseError {
                     max_depth
                 )
             }
+            ParseError::InvalidMerge { message, .. } => message.clone(),
             ParseError::InvalidAllowDiagnostic { name, .. } => {
                 format!("unknown diagnostic name: `{}`", name)
             }

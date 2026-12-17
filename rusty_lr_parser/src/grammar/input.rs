@@ -579,6 +579,7 @@ impl Grammar {
             );
         }
 
+        let explicit_userdata = !grammar_args.userdata_typename.is_empty();
         let explicit_location = !grammar_args.location_typename.is_empty();
         let location_loc = grammar_args
             .location_typename
@@ -754,6 +755,8 @@ impl Grammar {
             module_prefix,
             token_typename,
             is_tokentype_boxed,
+            merges: Default::default(),
+            explicit_userdata,
             userdata_typename: grammar_args.userdata_typename.into_iter().next().unwrap().1,
 
             error_typename,
@@ -937,6 +940,50 @@ impl Grammar {
             grammar
                 .nonterminals_index
                 .insert(rules_arg.name.value().clone(), rule_idx);
+        }
+
+        for (target, action) in grammar_args.merges {
+            let name = target.value();
+            let invalid = |message| ParseError::InvalidMerge {
+                location: target.location(),
+                message,
+            };
+            let Some(&id) = grammar.nonterminals_index.get(name) else {
+                return Err(invalid(format!(
+                    "%merge requires a defined nonterminal, found `{name}`"
+                )));
+            };
+            if grammar.merges.contains_key(name) {
+                return Err(invalid(format!("duplicate %merge for `{name}`")));
+            }
+            let nt = &mut grammar.nonterminals[id];
+            if action.is_none() && (nt.ruletype.is_some() || explicit_userdata) {
+                return Err(invalid(format!(
+                    "%merge {name} requires an action to combine values or user data"
+                )));
+            }
+            let action = substitute_stream(
+                action.unwrap_or_default(),
+                &mut providers,
+                &mut grammar.span_manager,
+                &mut stack,
+                0,
+                100,
+            )?;
+            let action = rename_tokenstream_recursive(action, None, &mut grammar.span_manager)
+                .map_err(|error| match error {
+                    ParseError::BisonVariableOutOfRange { .. } | ParseError::BisonVariableZero(_) =>
+                        invalid(format!("%merge {name} has no production positions. Use the merge bindings or @$ for the shared location")),
+                    other => other,
+                })?;
+            nt.protected = true;
+            grammar.merges.insert(
+                name.clone(),
+                super::Merge {
+                    action,
+                    local_only: false,
+                },
+            );
         }
 
         // precedence orders
@@ -1145,175 +1192,9 @@ impl Grammar {
                 // rename all '@var_name' to '__rustylr_location_{var_name}'
                 // if reduce_action is not defined, check if it can be auto-generated
                 let reduce_action = if let Some(reduce_action) = rule.reduce_action {
-                    fn rename_tokenstream_recursive(
-                        ts: TokenStream,
-                        num_tokens: usize,
-                        span_manager: &mut SpanManager,
-                    ) -> Result<TokenStream, ParseError> {
-                        let mut new_ts = TokenStream::new();
-                        let mut it = ts.into_iter().peekable();
-                        while let Some(token) = it.next() {
-                            match token {
-                                proc_macro2::TokenTree::Punct(punct) => {
-                                    if punct.as_char() == '@' {
-                                        // found '@', check next token
-                                        match it.peek() {
-                                            Some(proc_macro2::TokenTree::Ident(ident)) => {
-                                                // rename to '__rustylr_location_{varname}'
-                                                let new_ident =
-                                                    format_ident!("__rustylr_location_{}", ident);
-                                                new_ts.extend([proc_macro2::TokenTree::Ident(
-                                                    new_ident,
-                                                )]);
-                                                it.next(); // consume the ident
-                                            }
-                                            Some(proc_macro2::TokenTree::Punct(next_punct)) => {
-                                                if next_punct.as_char() == '$' {
-                                                    // found '@$', rename to '__rustylr_location0'
-                                                    new_ts.extend([proc_macro2::TokenTree::Ident(
-                                                        format_ident!("__rustylr_location0"),
-                                                    )]);
-                                                    it.next(); // consume the next punct
-                                                } else {
-                                                    // just a punct
-                                                    new_ts.extend([proc_macro2::TokenTree::Punct(
-                                                        punct,
-                                                    )]);
-                                                }
-                                            }
-                                            Some(proc_macro2::TokenTree::Literal(lit)) => {
-                                                let lit_str = lit.to_string();
-                                                if let Ok(n) = lit_str.parse::<usize>() {
-                                                    if n == 0 {
-                                                        // '@0' -> rename to '__rustylr_location0' (self location)
-                                                        new_ts.extend([
-                                                            proc_macro2::TokenTree::Ident(
-                                                                format_ident!(
-                                                                    "__rustylr_location0"
-                                                                ),
-                                                            ),
-                                                        ]);
-                                                        it.next(); // consume the literal
-                                                    } else {
-                                                        // '@n' where n > 0
-                                                        if n <= num_tokens {
-                                                            let new_ident = format_ident!(
-                                                                "__rustylr_location_{}",
-                                                                n - 1
-                                                            );
-                                                            new_ts.extend([
-                                                                proc_macro2::TokenTree::Ident(
-                                                                    new_ident,
-                                                                ),
-                                                            ]);
-                                                            it.next(); // consume the literal
-                                                        } else {
-                                                            let span_idx =
-                                                                span_manager.add_span(punct.span());
-                                                            span_manager.add_span(lit.span());
-                                                            let loc = Location::Range(
-                                                                span_idx,
-                                                                span_idx + 2,
-                                                            );
-                                                            return Err(ParseError::BisonVariableOutOfRange {
-                                                                location: loc,
-                                                                name: format!("@{}", n),
-                                                                max: num_tokens,
-                                                            });
-                                                        }
-                                                    }
-                                                } else {
-                                                    new_ts.extend([proc_macro2::TokenTree::Punct(
-                                                        punct,
-                                                    )]);
-                                                }
-                                            }
-                                            _ => {
-                                                // just a punct, no ident after it
-                                                new_ts
-                                                    .extend([proc_macro2::TokenTree::Punct(punct)]);
-                                            }
-                                        }
-                                    } else if punct.as_char() == '$' {
-                                        // found '$', check next token
-                                        match it.peek() {
-                                            Some(proc_macro2::TokenTree::Literal(lit)) => {
-                                                let lit_str = lit.to_string();
-                                                if let Ok(n) = lit_str.parse::<usize>() {
-                                                    if n == 0 {
-                                                        let span_idx =
-                                                            span_manager.add_span(punct.span());
-                                                        span_manager.add_span(lit.span());
-                                                        let loc =
-                                                            Location::Range(span_idx, span_idx + 2);
-                                                        return Err(ParseError::BisonVariableZero(
-                                                            loc,
-                                                        ));
-                                                    } else {
-                                                        if n <= num_tokens {
-                                                            let new_ident = format_ident!(
-                                                                "__rustylr_data_{}",
-                                                                n - 1
-                                                            );
-                                                            new_ts.extend([
-                                                                proc_macro2::TokenTree::Ident(
-                                                                    new_ident,
-                                                                ),
-                                                            ]);
-                                                            it.next(); // consume the literal
-                                                        } else {
-                                                            let span_idx =
-                                                                span_manager.add_span(punct.span());
-                                                            span_manager.add_span(lit.span());
-                                                            let loc = Location::Range(
-                                                                span_idx,
-                                                                span_idx + 2,
-                                                            );
-                                                            return Err(ParseError::BisonVariableOutOfRange {
-                                                                location: loc,
-                                                                name: format!("${}", n),
-                                                                max: num_tokens,
-                                                            });
-                                                        }
-                                                    }
-                                                } else {
-                                                    new_ts.extend([proc_macro2::TokenTree::Punct(
-                                                        punct,
-                                                    )]);
-                                                }
-                                            }
-                                            _ => {
-                                                new_ts
-                                                    .extend([proc_macro2::TokenTree::Punct(punct)]);
-                                            }
-                                        }
-                                    } else {
-                                        new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
-                                    }
-                                }
-                                proc_macro2::TokenTree::Group(group) => {
-                                    let new_group = proc_macro2::Group::new(
-                                        group.delimiter(),
-                                        rename_tokenstream_recursive(
-                                            group.stream(),
-                                            num_tokens,
-                                            span_manager,
-                                        )?,
-                                    );
-                                    let new_group = proc_macro2::TokenTree::Group(new_group);
-                                    new_ts.extend([new_group]);
-                                }
-                                token => {
-                                    new_ts.extend([token]);
-                                }
-                            }
-                        }
-                        Ok(new_ts)
-                    }
-
                     let new_reduce_action = rename_tokenstream_recursive(
                         reduce_action,
-                        tokens.len(),
+                        Some(tokens.len()),
                         &mut grammar.span_manager,
                     )?;
 
@@ -1675,4 +1556,141 @@ fn is_integer_range(ty: &TokenStream) -> bool {
                     | "i128"
             )
         })
+}
+
+fn rename_tokenstream_recursive(
+    ts: TokenStream,
+    production_len: Option<usize>,
+    span_manager: &mut SpanManager,
+) -> Result<TokenStream, ParseError> {
+    let num_tokens = production_len.unwrap_or_default();
+    let mut new_ts = TokenStream::new();
+    let mut it = ts.into_iter().peekable();
+    while let Some(token) = it.next() {
+        match token {
+            proc_macro2::TokenTree::Punct(punct) => {
+                if punct.as_char() == '@' {
+                    // found '@', check next token
+                    match it.peek() {
+                        Some(proc_macro2::TokenTree::Ident(ident)) => {
+                            // rename to '__rustylr_location_{varname}'
+                            let new_ident = format_ident!("__rustylr_location_{}", ident);
+                            new_ts.extend([proc_macro2::TokenTree::Ident(new_ident)]);
+                            it.next(); // consume the ident
+                        }
+                        Some(proc_macro2::TokenTree::Punct(next_punct)) => {
+                            if next_punct.as_char() == '$' {
+                                // found '@$', rename to '__rustylr_location0'
+                                new_ts.extend([proc_macro2::TokenTree::Ident(format_ident!(
+                                    "__rustylr_location0"
+                                ))]);
+                                it.next(); // consume the next punct
+                            } else {
+                                // just a punct
+                                new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                            }
+                        }
+                        Some(proc_macro2::TokenTree::Literal(lit)) => {
+                            let lit_str = lit.to_string();
+                            if let Ok(n) = lit_str.parse::<usize>() {
+                                if n == 0 {
+                                    // '@0' -> rename to '__rustylr_location0' (self location)
+                                    new_ts.extend([proc_macro2::TokenTree::Ident(format_ident!(
+                                        "__rustylr_location0"
+                                    ))]);
+                                    it.next(); // consume the literal
+                                } else {
+                                    // '@n' where n > 0
+                                    if n <= num_tokens {
+                                        let new_ident =
+                                            format_ident!("__rustylr_location_{}", n - 1);
+                                        new_ts.extend([proc_macro2::TokenTree::Ident(new_ident)]);
+                                        it.next(); // consume the literal
+                                    } else {
+                                        let span_idx = span_manager.add_span(punct.span());
+                                        span_manager.add_span(lit.span());
+                                        let loc = Location::Range(span_idx, span_idx + 2);
+                                        return Err(ParseError::BisonVariableOutOfRange {
+                                            location: loc,
+                                            name: format!("@{}", n),
+                                            max: num_tokens,
+                                        });
+                                    }
+                                }
+                            } else {
+                                new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                            }
+                        }
+                        _ => {
+                            // just a punct, no ident after it
+                            new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                        }
+                    }
+                } else if punct.as_char() == '$' {
+                    // found '$', check next token
+                    match it.peek() {
+                        Some(proc_macro2::TokenTree::Literal(lit)) => {
+                            let lit_str = lit.to_string();
+                            if let Ok(n) = lit_str.parse::<usize>() {
+                                if n == 0 {
+                                    let span_idx = span_manager.add_span(punct.span());
+                                    span_manager.add_span(lit.span());
+                                    let loc = Location::Range(span_idx, span_idx + 2);
+                                    return Err(ParseError::BisonVariableZero(loc));
+                                } else {
+                                    if n <= num_tokens {
+                                        let new_ident = format_ident!("__rustylr_data_{}", n - 1);
+                                        new_ts.extend([proc_macro2::TokenTree::Ident(new_ident)]);
+                                        it.next(); // consume the literal
+                                    } else {
+                                        let span_idx = span_manager.add_span(punct.span());
+                                        span_manager.add_span(lit.span());
+                                        let loc = Location::Range(span_idx, span_idx + 2);
+                                        return Err(ParseError::BisonVariableOutOfRange {
+                                            location: loc,
+                                            name: format!("${}", n),
+                                            max: num_tokens,
+                                        });
+                                    }
+                                }
+                            } else {
+                                new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                            }
+                        }
+                        _ => {
+                            new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                        }
+                    }
+                } else {
+                    new_ts.extend([proc_macro2::TokenTree::Punct(punct)]);
+                }
+            }
+            proc_macro2::TokenTree::Group(group) => {
+                let new_group = proc_macro2::Group::new(
+                    group.delimiter(),
+                    rename_tokenstream_recursive(group.stream(), production_len, span_manager)?,
+                );
+                let new_group = proc_macro2::TokenTree::Group(new_group);
+                new_ts.extend([new_group]);
+            }
+            // A macro_rules wrapper may forward the action from a
+            // different hygiene context than the lr1! invocation. Resolve
+            // only implicit merge bindings where their declarations are
+            // generated, preserving the user's source locations.
+            proc_macro2::TokenTree::Ident(mut ident)
+                if production_len.is_none()
+                    && matches!(
+                        ident.to_string().as_str(),
+                        "lhs" | "rhs" | "lhs_data" | "rhs_data" | "lookahead"
+                    ) =>
+            {
+                ident.set_span(ident.span().resolved_at(proc_macro2::Span::call_site()));
+                new_ts.extend([proc_macro2::TokenTree::Ident(ident)]);
+            }
+            token => {
+                new_ts.extend([token]);
+            }
+        }
+    }
+    Ok(new_ts)
 }

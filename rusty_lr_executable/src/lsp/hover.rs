@@ -22,6 +22,23 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
         .unwrap_or_default();
 
     if let Some(args) = &parsed {
+        if let Some(name) = completion::merge_at(args, offset) {
+            let word = hover_word(content, offset).unwrap_or_default();
+            let doc = completion::keyword_documentation("%merge")?;
+            if let Some((label, ty)) = merge_bindings(args, name)
+                .into_iter()
+                .find(|(label, _)| *label == word)
+            {
+                return Some(markdown_hover(
+                    content,
+                    format!("### `{label}: {ty}`\n\n{doc}"),
+                    None,
+                ));
+            }
+            if matches!(content.as_bytes().get(offset), Some(b'{' | b'}')) {
+                return Some(markdown_hover(content, doc, None));
+            }
+        }
         for (name, target) in &args.allowed_diagnostics {
             let Some(target) = target else { continue };
             let Some(range) = args.span_manager.get_byterange(&target.location()) else {
@@ -518,6 +535,51 @@ fn grammar_type_name(items: &[(Location, TokenStream)], default: &str) -> String
 
 fn normalize_path_spacing(name: &str) -> String {
     name.replace(":: ", "::").replace(" ::", "::")
+}
+
+pub(super) fn merge_bindings(args: &GrammarArgs, name: &str) -> Vec<(&'static str, String)> {
+    let mut bindings = Vec::new();
+    // Resolve explicit declarations directly, even if an unrelated
+    // production is incomplete. Only an inferred type needs the grammar.
+    if let Some(stream) = args
+        .rules
+        .iter()
+        .find(|rule| rule.name.value() == name)
+        .and_then(|rule| rule.typename.as_ref())
+    {
+        let declared =
+            type_stream_name(&resolve_type_stream(args, stream.clone(), &mut Vec::new()));
+        let declared = declared.strip_prefix("box ").unwrap_or(&declared);
+        let ty = if declared == "_" {
+            Grammar::from_grammar_args(args.clone())
+                .ok()
+                .and_then(|g| {
+                    g.nonterminals
+                        .iter()
+                        .find(|nt| nt.name.value() == name)
+                        .and_then(|nt| nt.ruletype.as_ref())
+                        .map(type_stream_name)
+                })
+                .unwrap_or_else(|| declared.to_owned())
+        } else {
+            declared.to_owned()
+        };
+        bindings.extend([("lhs", ty.clone()), ("rhs", ty)]);
+    }
+    if !args.userdata_typename.is_empty() {
+        let ty = resolved_userdata_type_name(args);
+        bindings.extend([("lhs_data", ty.clone()), ("rhs_data", ty)]);
+    }
+    let token = resolve_provider_type_name(args, "tokentype").unwrap_or_else(|| "_".into());
+    let token = token.strip_prefix("box ").unwrap_or(&token);
+    bindings.push((
+        "lookahead",
+        format!("&{}<{token}>", default_module_type(args, "TerminalSymbol")),
+    ));
+    for label in ["@$", "@0"] {
+        bindings.push((label, format!("&{}", resolved_location_type_name(args))));
+    }
+    bindings
 }
 
 fn token_type_name(args: &GrammarArgs) -> String {

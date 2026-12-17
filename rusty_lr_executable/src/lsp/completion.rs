@@ -14,6 +14,7 @@ use crate::lsp::position::{offset_to_position, position_to_offset};
 
 pub(crate) const DIRECTIVES: &[&str] = &[
     "%token",
+    "%merge",
     "%start",
     "%tokentype",
     "%userdata",
@@ -79,6 +80,26 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
         .unwrap_or_default();
 
     let mut builder = CompletionBuilder::new(replace_range);
+
+    if let Some((args, name)) = parsed
+        .as_ref()
+        .and_then(|args| merge_at(args, offset).map(|name| (args, name)))
+    {
+        if matches!(mode, CompletionMode::Dollar) {
+            add_substitution_items(&mut builder, &names);
+        } else {
+            for (label, ty) in hover::merge_bindings(args, name) {
+                if label.starts_with('@') == matches!(mode, CompletionMode::Location) {
+                    builder.variable(
+                        label,
+                        &format!("{label}: {ty}"),
+                        keyword_documentation("%merge"),
+                    );
+                }
+            }
+        }
+        return CompletionResponse::Array(builder.finish());
+    }
 
     match mode {
         CompletionMode::None => {}
@@ -463,7 +484,9 @@ fn completion_mode(content: &str, offset: usize) -> CompletionMode {
     if is_directive_operand_context(trimmed, "%allow") {
         return CompletionMode::AllowDiagnostic;
     }
-    if is_directive_operand_context(trimmed, "%start") {
+    if is_directive_operand_context(trimmed, "%start")
+        || is_directive_operand_context(trimmed, "%merge")
+    {
         return CompletionMode::StartNonTerminal;
     }
     if previous_char(content, offset).is_some_and(char::is_whitespace) && trimmed.starts_with('%') {
@@ -1179,6 +1202,13 @@ fn token_stream_end(stream: &TokenStream) -> usize {
         .unwrap_or(0)
 }
 
+pub(super) fn merge_at(args: &GrammarArgs, offset: usize) -> Option<&str> {
+    args.merges.iter().find_map(|(name, action)| {
+        let range = token_stream_range(action.as_ref()?)?;
+        range.contains(&offset).then_some(name.value().as_str())
+    })
+}
+
 fn token_stream_range(stream: &TokenStream) -> Option<std::ops::Range<usize>> {
     let mut ranges = stream.clone().into_iter().filter_map(token_tree_range);
     let first = ranges.next()?;
@@ -1353,6 +1383,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "%tokentype" => format!(
             "Sets the Rust type used as the parser's input terminal token type.\n\nExample:\n\n```rustylr\n%tokentype Token;\n```\n\n[Token type]({SYNTAX_URL}#token-type-must-defined)"
         ),
+        "%merge" => format!("Combine reductions of one nonterminal at the same span and stack prefix.\n\n```rustylr\n%merge Expr {{ lhs.combine(rhs) }};\n```\n\n[Merge actions]({SYNTAX_URL}#merge)"),
         "%userdata" => format!(
             "Sets the mutable user-data type threaded through parser contexts and reduce actions.\n\nExamples:\n\n```rustylr\n%userdata ParserState;\nExpr : num {{ data.seen_numbers += 1; num }};\n```\n\n[Userdata type]({SYNTAX_URL}#userdata-type-optional)"
         ),
