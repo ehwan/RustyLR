@@ -393,3 +393,177 @@ mod forwarded_action {
         assert_eq!(ctx.accept().unwrap(), (3, 2));
     }
 }
+
+// A value kept only for merge must be gone before its parent action runs,
+// even when the entire prefix executes without visiting the general planner.
+mod singleton_release {
+    use std::{cell::Cell, rc::Rc};
+
+    #[derive(Clone, Debug)]
+    pub struct Held(Rc<Cell<usize>>);
+    impl Drop for Held {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    fn unexpected_replay() {
+        panic!("unrelated branch was replayed")
+    }
+
+    fn unexpected_merge() -> (Held, (Rc<Cell<usize>>, usize)) {
+        panic!("a singleton cannot invoke merge")
+    }
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        // Keep P and Q distinct so an unrelated checkpoint stays live.
+        %nooptim;
+        %userdata (Rc<Cell<usize>>, usize);
+        %start S;
+        %error &'static str;
+        %allow reduce_reduce_conflict('n');
+        %allow reduce_reduce_conflict('e');
+        %merge Name { unexpected_merge() };
+        S: Outer+ | P Outer+ ';' | Q Outer+ '.';
+        P: 'p' { assert_eq!(data.1, 0); };
+        Q: 'p' { unexpected_replay(); };
+        Outer: Middle { assert_eq!(data.0.get(), data.1); };
+        Middle: Name! { assert_eq!(data.0.get(), data.1); };
+        Name(Held): 'n' { data.1 += 1; Held(data.0.clone()) }
+                  | 'e' { Err("forced")? };
+    }
+
+    #[test]
+    fn singleton_releases_each_value_before_parent() {
+        let dropped = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new((dropped.clone(), 0));
+        for n in 0..32 {
+            ctx.feed('n').unwrap();
+            assert_eq!(ctx.checkpoint_count(), 0);
+            assert_eq!(dropped.get(), n);
+            ctx.debug_check();
+        }
+        ctx.accept().unwrap();
+        assert_eq!(dropped.get(), 32);
+    }
+
+    #[test]
+    fn unrelated_checkpoint_does_not_delay_singleton_release() {
+        let dropped = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new((dropped.clone(), 0));
+        for c in "pnn;".chars() {
+            ctx.feed(c).unwrap();
+            ctx.debug_check();
+            if c != 'p' {
+                assert_eq!(ctx.checkpoint_count(), 1, "after {c}");
+            }
+        }
+        assert_eq!(dropped.get(), 2);
+        ctx.accept().unwrap();
+    }
+
+    #[test]
+    fn rejected_forced_reduction_consumes_the_branch() {
+        let dropped = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new((dropped.clone(), 0));
+        ctx.feed('n').unwrap();
+        ctx.feed('e').unwrap();
+        let err = ctx.feed('n').unwrap_err();
+        assert!(ctx.is_empty());
+        assert_eq!(err.branch_errors.len(), 1);
+        assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"forced"));
+        assert_eq!(dropped.get(), 1);
+    }
+}
+
+mod forced_suffix {
+    use std::{cell::Cell, rc::Rc};
+
+    rusty_lr::lr1! {
+        %nooptim;
+        %tokentype char;
+        %start S;
+        %allow reduce_reduce_conflict('u');
+        %allow reduce_reduce_conflict('x');
+        %userdata Rc<Cell<usize>>;
+        %merge Choice { (lhs+rhs, lhs_data) };
+        S(usize): Choice ';' {Choice};
+        Choice(usize): P Tail {Tail} | Q Tail {2*Tail};
+        P: 'a' {()};
+        Q: 'a' {()};
+        Tail(usize): 'u' Tail { data.set(data.get()+1); 1+Tail }
+                   | 'x' { data.set(data.get()+1); 1 };
+    }
+
+    #[test]
+    fn shared_prefix_replays_long_forced_suffix_exactly_once() {
+        for n in [0, 1, 16, 256, 1024] {
+            let reductions = Rc::new(Cell::new(0));
+            let mut ctx = SContext::new(reductions.clone());
+            ctx.feed('a').unwrap();
+            for _ in 0..n {
+                ctx.feed('u').unwrap();
+            }
+            ctx.feed('x').unwrap();
+            assert_eq!(ctx.checkpoint_count(), 1);
+            assert!(ctx.can_feed(&';'));
+            ctx.feed(';').unwrap();
+            ctx.debug_check();
+            assert_eq!(ctx.checkpoint_count(), 0);
+            assert_eq!(
+                ctx.accept_all()
+                    .unwrap()
+                    .map(|(v, _)| v)
+                    .collect::<Vec<_>>(),
+                [3 * (n + 1)]
+            );
+            assert_eq!(reductions.get(), 2 * (n + 1));
+        }
+    }
+}
+
+// A multi-step forced prefix ends at a merge while a sibling is live.
+// Its value is discarded by S, so both sides must be present until the fold.
+mod live_merge_only {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %nooptim;
+        %start S;
+        %allow reduce_reduce_conflict('x');
+        %userdata Vec<u8>;
+        %merge Choice {
+            let mut trace=lhs_data;
+            trace.extend(rhs_data);
+            trace.push(lhs+rhs);
+            (lhs,trace)
+        };
+        S: Choice! ';';
+        Choice(u8): A Tail {Tail} | B Tail {2*Tail};
+        Tail(u8): Leaf { Leaf+1 };
+        Leaf(u8): 'x' { 1 };
+        A:'a' {data.push(1);};
+        B:'a' {data.push(2);};
+    }
+    #[test]
+    fn preserve_merge_only_value_after_several_forced_steps() {
+        for retry in [false, true] {
+            let mut ctx = SContext::new(vec![]);
+            ctx.feed('a').unwrap();
+            ctx.feed('x').unwrap();
+            assert_eq!(ctx.checkpoint_count(), 1);
+            assert!(ctx.can_feed(&';'));
+            assert_eq!(ctx.userdata(), &[1]);
+            if retry {
+                assert!(ctx.feed('!').is_err());
+                ctx.debug_check();
+            }
+            ctx.feed(';').unwrap();
+            ctx.debug_check();
+            assert_eq!(
+                ctx.accept_all().unwrap().collect::<Vec<_>>(),
+                [((), vec![1, 2, 6])]
+            );
+        }
+    }
+}

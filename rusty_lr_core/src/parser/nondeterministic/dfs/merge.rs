@@ -13,14 +13,31 @@ enum Action<I> {
     Absorb,
 }
 
+// Keep the common forced action inline instead of allocating an option
+// vector and cloning that allocation into every replay step.
 #[derive(Clone)]
+enum Choices<I> {
+    One(Action<I>),
+    Many(Vec<Action<I>>),
+}
+
+impl<I> std::ops::Deref for Choices<I> {
+    type Target = [Action<I>];
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::One(a) => std::slice::from_ref(a),
+            Self::Many(v) => v,
+        }
+    }
+}
+
 struct Step<I> {
-    options: Vec<Action<I>>,
+    options: Choices<I>,
     selected: usize,
 }
 
 enum Cursor<I> {
-    Pending(Vec<Action<I>>),
+    Pending(Choices<I>),
     Plan(usize),
     Fresh,
     Hit,
@@ -54,8 +71,16 @@ where
     Data::Term: Clone,
     Data::UserData: Clone,
 {
-    fn options(plans: &FeedPlanContainer<P::NonTerm, I>, id: usize) -> Vec<Action<I>> {
+    fn options(plans: &FeedPlanContainer<P::NonTerm, I>, id: usize) -> Choices<I> {
         let plan = plans.plans[id];
+        if let Some(r) = plan.first_reduction() {
+            let red = plans.reductions[r];
+            if red.next_sibling.is_none() && plan.shift.is_none() {
+                return Choices::One(Action::Reduce(red.rule_index, Some(red.next_plan)));
+            }
+        } else if let Some(target) = plan.shift {
+            return Choices::One(Action::Shift(target, plan.next_sub_offset, plan.fold()));
+        }
         let mut options = Vec::new();
         let mut cursor = plan.first_reduction();
         while let Some(i) = cursor {
@@ -70,7 +95,7 @@ where
                 ShiftReduceOrder::ReduceFirst => options.push(shift),
             }
         }
-        options
+        Choices::Many(options)
     }
 
     // Save a contiguous run of choices under one pin. A leading shift
@@ -141,6 +166,23 @@ where
         self.park_choices(&branch, pos, Some(&loc), 0, &choices);
     }
 
+    // A freshly reduced leader owns its top slot exclusively. If its
+    // predecessor is in that same segment, no checkpoint can contain it.
+    // A direct parent can be shared only through a pin or another child.
+    fn shared_merge_prefix(&self, leader: NodeId) -> Option<(NodeId, usize)> {
+        let top = self.pool.node(leader);
+        debug_assert!(top.is_exclusive());
+        let slot = self.pool.skip_last_n(leader, 1)?;
+        if slot.0 == leader {
+            return None;
+        }
+        let base = self.pool.node(slot.0);
+        if top.parent == Some(slot.0) && base.checkpoint_refs == 0 && base.child_count == 1 {
+            return None;
+        }
+        Some(slot)
+    }
+
     // A successful probe is also the execution plan. Reuse every forced
     // continuation and record the siblings to preserve at each real fork.
     // Only the boolean search may deduplicate equal simulated configurations.
@@ -148,6 +190,7 @@ where
         &self,
         cp: &Checkpoint<Data::UserData, I, Data::Location, N>,
         frame: &Frame<Data::UserData, I, Data::Location, P::NonTerm>,
+        (base, index): (NodeId, usize),
         end_class: P::TermClass,
         plans: &mut FeedPlanContainer<P::NonTerm, I>,
     ) -> Option<VecDeque<Step<I>>> {
@@ -155,7 +198,7 @@ where
         if cp.input_index > end {
             return None;
         }
-        let (base, index) = self.pool.skip_last_n(frame.leader.branch.node, 1)?;
+
         let mut above = 0;
         let mut node = cp.node;
         while node != base {
@@ -178,18 +221,41 @@ where
                 remaining_reduces,
                 pending_shift,
                 ..
-            } => Cursor::Pending(
-                remaining_reduces
-                    .iter()
-                    .rev()
-                    .map(|&rule| Action::Reduce(rule, None))
-                    .chain(
-                        pending_shift
+            } => {
+                // Pending shifts compete only before the end or during recovery.
+                let choices = match (remaining_reduces.as_slice(), pending_shift) {
+                    ([], Some(shift)) if error || cp.input_index < end => {
+                        Choices::One(Action::Shift(*shift, 0, FoldAction::None))
+                    }
+                    ([], Some(_)) => return None,
+                    ([only], None) => Choices::One(Action::Reduce(*only, None)),
+                    _ => Choices::Many(
+                        remaining_reduces
                             .iter()
-                            .map(|&t| Action::Shift(t, 0, FoldAction::None)),
-                    )
-                    .collect::<Vec<_>>(),
-            ),
+                            .rev()
+                            .map(|&rule| Action::Reduce(rule, None))
+                            .chain(
+                                pending_shift
+                                    .iter()
+                                    .map(|&t| Action::Shift(t, 0, FoldAction::None)),
+                            )
+                            .collect::<Vec<_>>(),
+                    ),
+                };
+                // A direct first hit needs no simulated stack or DFS work list.
+                if cp.input_index == end && error == frame.leader.error.is_some() {
+                    if let Some(Action::Reduce(rule, _)) = choices.first() {
+                        let info = self.tables.rule(*rule);
+                        if above == info.len && info.lhs.to_usize() == frame.symbol.to_usize() {
+                            return Some(VecDeque::from([Step {
+                                options: choices,
+                                selected: 0,
+                            }]));
+                        }
+                    }
+                }
+                Cursor::Pending(choices)
+            }
             CheckpointKind::PanicRecovery => unreachable!(),
         };
         let sim = SimStack {
@@ -199,22 +265,27 @@ where
         };
         plans.clear_plans();
         let mut seen = FxHashSet::default();
-        let mut work = vec![(
-            cp.input_index,
-            sim,
-            above,
-            error,
-            false,
-            initial,
-            VecDeque::new(),
-        )];
-        while let Some((pos, mut stack, depth, error, retry, cursor, mut path)) = work.pop() {
-            let options = match cursor {
+        let mut forked = false;
+        let mut scratch = Vec::new();
+        // DFS always finishes the full subtree before visiting a sibling.
+        // Store just the length of its common prefix, never a copy of the path.
+        let mut path = VecDeque::new();
+        let mut work = vec![(cp.input_index, sim, above, error, false, initial, 0, None)];
+        while let Some((pos, mut stack, depth, error, retry, cursor, prefix, last)) = work.pop() {
+            debug_assert!(prefix <= path.len());
+            path.truncate(prefix);
+            if let Some(step) = last {
+                path.push_back(step);
+            }
+            let mut options = match cursor {
                 Cursor::Hit => return Some(path),
                 Cursor::Pending(options) => options,
                 Cursor::Plan(id) => Self::options(plans, id),
                 Cursor::Fresh => {
-                    if !seen.insert((pos, error, retry, stack.clone())) {
+                    // A forced reduction follows a finite plan. Returning to
+                    // Fresh consumes input or finishes one synthetic shift,
+                    // so the same configuration cannot recur before a fork.
+                    if forked && !seen.insert((pos, error, retry, stack.clone())) {
                         continue;
                     }
                     let class = if error {
@@ -224,20 +295,22 @@ where
                     } else {
                         self.input_buffer[pos - self.buffer_start_index].class
                     };
+                    scratch.clone_from(&stack.extra);
                     match plans.plan_feed_impl::<true, _, _>(
                         &self.pool,
                         self.tables,
-                        &mut stack.extra.clone(),
+                        &mut scratch,
                         stack.node_range,
                         stack.sub_offset,
                         class,
                     ) {
                         Some(id) => Self::options(plans, id),
-                        None if retry && pos < end => vec![Action::Absorb],
+                        None if retry && pos < end => Choices::One(Action::Absorb),
                         None => continue,
                     }
                 }
             };
+            forked |= options.len() > 1;
             for selected in (0..options.len()).rev() {
                 let action = options[selected];
                 let (next, delta, synthetic, after_error, cont) = match action {
@@ -264,24 +337,25 @@ where
                     Action::Shift(..) => continue,
                     Action::Absorb => (pos + 1, depth, false, false, None),
                 };
-                // Move the forced path and stack instead of cloning the
-                // entire reduction history at every step.
-                let (mut s, mut route) = if selected == 0 {
-                    (
-                        SimStack {
-                            node_range: stack.node_range,
-                            extra: std::mem::take(&mut stack.extra),
-                            sub_offset: stack.sub_offset,
-                        },
-                        std::mem::take(&mut path),
-                    )
+                let mut s = if selected == 0 {
+                    SimStack {
+                        node_range: stack.node_range,
+                        extra: std::mem::take(&mut stack.extra),
+                        sub_offset: stack.sub_offset,
+                    }
                 } else {
-                    (stack.clone(), path.clone())
+                    stack.clone()
                 };
-                route.push_back(Step {
-                    options: options.clone(),
+                // Siblings are queued in reverse priority. The last one
+                // queued can take ownership of both the stack and the choices.
+                let step = Step {
+                    options: if selected == 0 {
+                        std::mem::replace(&mut options, Choices::One(action))
+                    } else {
+                        options.clone()
+                    },
                     selected,
-                });
+                };
                 match action {
                     Action::Reduce(rule, _) => {
                         let info = self.tables.rule(rule);
@@ -292,9 +366,19 @@ where
                         {
                             // Explore higher priority siblings first.
                             if selected == 0 {
-                                return Some(route);
+                                path.push_back(step);
+                                return Some(path);
                             }
-                            work.push((pos, s, depth, error, false, Cursor::Hit, route));
+                            work.push((
+                                pos,
+                                s,
+                                depth,
+                                error,
+                                false,
+                                Cursor::Hit,
+                                path.len(),
+                                Some(step),
+                            ));
                             continue;
                         }
                         (s.node_range, _, _, _) = FeedPlanContainer::simulate_planned_reduction(
@@ -327,7 +411,8 @@ where
                     synthetic,
                     after_error,
                     cont.map_or(Cursor::Fresh, Cursor::Plan),
-                    route,
+                    path.len(),
+                    Some(step),
                 ));
             }
         }
@@ -395,7 +480,11 @@ where
         error: Option<&Data::Location>,
         errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
     ) -> Data::UserData {
-        if self.checkpoints.is_empty() {
+        // Avoid allocating the first frame if the predecessor is local
+        // to this exclusive node and no checkpoint can share it.
+        if self.checkpoints.is_empty()
+            || (self.pool.node(node).len() > 1 && self.pool.node(node).is_exclusive())
+        {
             Data::finish_merge(
                 symbol,
                 self.pool.node_mut(node).data_stack.last_mut().unwrap(),
@@ -422,15 +511,20 @@ where
             } else {
                 self.input_buffer[frame.leader.pos - self.buffer_start_index].class
             };
+            // All candidates in this scan see the same immutable stack.
+            // A replay can split a segment, so compute the slot again next time.
             let candidate = self
-                .checkpoints
-                .iter()
-                .rev()
-                .enumerate()
-                .skip(frame.scan)
-                .find_map(|(gap, cp)| {
-                    self.route(cp, frame, end_class, &mut plans)
-                        .map(|route| (gap, route))
+                .shared_merge_prefix(frame.leader.branch.node)
+                .and_then(|slot| {
+                    self.checkpoints
+                        .iter()
+                        .rev()
+                        .enumerate()
+                        .skip(frame.scan)
+                        .find_map(|(gap, cp)| {
+                            self.route(cp, frame, slot, end_class, &mut plans)
+                                .map(|route| (gap, route))
+                        })
                 });
             let mut job = if let Some((gap, route)) = candidate {
                 frame.scan = gap;
