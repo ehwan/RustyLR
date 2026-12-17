@@ -506,15 +506,8 @@ impl<
     ) where
         P::Term: Clone,
     {
-        let shift_node = if self.pool.node(node).is_exclusive() {
-            node
-        } else {
-            let new_node_idx = self.pool.new_node_with_capacity(1);
-            self.pool.add_child(node, new_node_idx);
-            new_node_idx
-        };
-
-        self.pool.node_mut(shift_node).shift_terminal::<P>(
+        let shift_node = self.pool.shift_terminal::<P>(
+            node,
             self.tables,
             ShiftFold::Planned(class),
             shift,
@@ -1002,7 +995,7 @@ impl<
 
                     self.pool.node_mut(branch_node).shift_terminal::<P>(
                         self.tables,
-                        ShiftFold::Direct(fold),
+                        fold,
                         shift,
                         next_sub_offset,
                         Some(TerminalSymbol::Terminal(term)),

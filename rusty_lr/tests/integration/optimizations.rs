@@ -1709,7 +1709,13 @@ mod glr_valueless_overlap {
         %tokentype char;
         %start Root;
         Root(usize): 'g' 'a'!+ tail='a'+ { tail.len() }
-                   | 'l' 'a'!+? tail='a'+ { tail.len() };
+                   | 'l' 'a'!+? tail='a'+ { tail.len() }
+                   | Left 'x' { Left }
+                   | Right 'y' { Right };
+        Left(usize): First 'b'!+ { First };
+        Right(usize): Second 'b'!+ { Second };
+        First(usize): 'p' 'q' { 1 };
+        Second(usize): 'p' 'q' { 2 };
     }
 
     #[test]
@@ -1725,6 +1731,45 @@ mod glr_valueless_overlap {
             let mut splits: Vec<_> = bfs.accept_all().unwrap().map(|(n, _)| n).collect();
             splits.sort_unstable();
             assert_eq!(splits, [1, 2, 3]);
+        }
+    }
+
+    #[test]
+    fn folded_loop_survives_checkpoints_and_shared_prefixes() {
+        let mut dfs = RootContext::with_default_userdata();
+        let mut bfs = RootBfsContext::with_default_userdata();
+        for t in "pqbbbbbbbbbbbbbbbb".chars() {
+            dfs.feed(t).unwrap();
+            bfs.feed(t).unwrap();
+        }
+        assert_eq!(dfs.checkpoint_count(), 1);
+        assert_eq!(bfs.state_stacks().count(), 2);
+        assert!(dfs.state_stack().count() <= 4);
+        assert!(bfs.state_stacks().all(|s| s.count() <= 4));
+        assert_eq!(dfs.expected_token(), bfs.expected_token());
+        #[cfg(feature = "tree")]
+        for trees in bfs
+            .to_tree_lists()
+            .chain(std::iter::once(dfs.to_tree_list()))
+        {
+            assert_eq!(
+                trees
+                    .to_string()
+                    .lines()
+                    .filter(|line| line.ends_with(" b"))
+                    .count(),
+                16
+            );
+        }
+        for (suffix, value) in [('x', 1), ('y', 2)] {
+            let mut d = dfs.clone();
+            let mut b = bfs.clone();
+            assert!(d.can_feed(&suffix));
+            assert!(b.can_feed(&suffix));
+            d.feed(suffix).unwrap();
+            b.feed(suffix).unwrap();
+            assert_eq!(d.accept().unwrap().0, value);
+            assert_eq!(b.accept().unwrap().0, value);
         }
     }
 }
