@@ -506,7 +506,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         Term: Ord + Copy + Hash,
         NonTerm: Copy + Ord + Hash,
     {
-        if !diags.enabled || resolved_sites.is_empty() {
+        if !diags.enabled || !diags.collect_counterexamples || resolved_sites.is_empty() {
             return;
         }
         let prefixes = StatePrefixes::compute(states);
@@ -639,6 +639,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 from[next_state] = from[next_state].min(state_id);
             }
         }
+        let mut analysis = super::lookahead::Analysis::new(self, states);
         let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
 
         for (state_id, state) in states.iter().enumerate() {
@@ -674,15 +675,17 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     diags.record_shift_reduce_order(term, shift_rules.clone(), order);
 
                     let ce_key = (term, shift_rules.clone());
-                    if !diags
-                        .shift_reduce_counterexamples
-                        .get(&ce_key)
-                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    if diags.collect_counterexamples
+                        && !diags
+                            .shift_reduce_counterexamples
+                            .get(&ce_key)
+                            .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
                     {
                         let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
                         let shift_rule_ids: Vec<usize> =
                             shift_rules.iter().map(|r| r.production_idx).collect();
                         let mut ces = analyze_unresolved_shift_reduce(
+                            &mut analysis,
                             self,
                             states,
                             pfx,
@@ -696,6 +699,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         if reduce_rule_ids.len() > 1 && ces.len() < MAX_COUNTEREXAMPLES_PER_CONFLICT
                         {
                             let rr_ces = analyze_unresolved_reduce_reduce(
+                                &mut analysis,
                                 self,
                                 states,
                                 pfx,
@@ -724,13 +728,15 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     );
                 } else if reduce_rules.len() > 1 {
                     let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
-                    if !diags
-                        .reduce_reduce_counterexamples
-                        .get(&reduce_rule_ids)
-                        .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
+                    if diags.collect_counterexamples
+                        && !diags
+                            .reduce_reduce_counterexamples
+                            .get(&reduce_rule_ids)
+                            .is_some_and(|v| v.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT)
                     {
                         let pfx = prefixes.get_or_insert_with(|| StatePrefixes::compute(states));
                         let ces = analyze_unresolved_reduce_reduce(
+                            &mut analysis,
                             self,
                             states,
                             pfx,

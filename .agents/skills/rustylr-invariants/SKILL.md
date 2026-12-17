@@ -47,6 +47,7 @@ Keep the following design constraints and runtime behaviors consistent across co
 
 ## Grammar Normalization & Debugging
 
+- Report lookahead bounds only for a specific state, terminal and pair of actions. Cover all incoming stacks with shared histories and count the current terminal. Treat incomplete proof searches as unknown. Keep representative counterexamples separate from proofs and skip example generation on normalization trial tables.
 - Validate productivity for every start before optimization, including under `%nooptim;`. Preserve unit productions on paths to zero-consuming cycles. Check for cyclic reductions on the same lookahead after precedence resolution, including cells with a single action. Keep optional expansion ahead of GLR cycle validation and recheck trial tables.
 - In GLR grammars, safe unobserved auto-generated `P?` occurrences may be expanded to avoid zero-consuming reduce cycles; unexpandable nullable cycles must report generation errors with rewrite guidance.
 - `%nooptim;` disables grammar and parser-table optimization passes (including equivalent-state minimization, linear terminal-shift chain compression, and auto-generated pure pattern reduce-state folding via `FoldAction`) for debugging while mandatory GLR correctness normalizations may still run.

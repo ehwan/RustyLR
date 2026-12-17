@@ -6,6 +6,7 @@ use crate::hash::HashSet;
 use crate::production::{LR0ItemRef, ShiftReduceOrder};
 use crate::symbol::Symbol;
 
+use super::lookahead::Analysis;
 use super::{Grammar, State};
 
 /// Maximum number of counterexamples collected per conflict group.
@@ -185,6 +186,15 @@ where
     }
 }
 
+/// Sufficient lookahead for the reported pair in one LR table cell.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LookaheadBound {
+    /// State in the analyzed automaton, before runtime table compression.
+    pub state: usize,
+    /// Includes the token on which the actions conflict.
+    pub tokens: usize,
+}
+
 /// Result of static counterexample analysis for a pair of conflicting parser actions.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConflictCounterexample<Term, NonTerm> {
@@ -203,8 +213,8 @@ pub enum ConflictCounterexample<Term, NonTerm> {
         /// True when the two branches merged immediately without consuming any additional symbol.
         zero_token_merge: bool,
     },
-    /// Exhaustive bounded search proved the two branches accept disjoint continuations after `lookahead`
-    /// (unambiguous grammar that merely requires more than 1 token of lookahead).
+    /// A lookahead example for this stack. The search did not find a shared parse.
+    /// This does not establish a grammar-wide lookahead bound or unambiguity.
     LookaheadConflict {
         /// Visible symbols already on the parser stack before the conflict.
         prefix: Vec<Symbol<Term, NonTerm>>,
@@ -212,10 +222,14 @@ pub enum ConflictCounterexample<Term, NonTerm> {
         lookahead: Term,
         branch1_action: ConflictAction,
         branch2_action: ConflictAction,
-        /// Representative next terminals accepted by branch 1 after `lookahead`.
+        /// Shared terminals after the conflict token in this example.
+        continuation: Vec<Term>,
+        /// Representative next terminals for branch 1 after the continuation.
         branch1_next: Vec<Term>,
-        /// Representative next terminals accepted by branch 2 after `lookahead`.
+        /// Representative next terminals for branch 2 after the continuation.
         branch2_next: Vec<Term>,
+        /// Covers all incoming stacks. None means the bound is unknown.
+        bound: Option<LookaheadBound>,
     },
 }
 
@@ -958,7 +972,7 @@ fn search_pair<Term, NonTerm, V>(
     lookahead: TerminalSymbol<Term>,
     action1: ConflictAction,
     action2: ConflictAction,
-    allow_lookahead_report: bool,
+    analysis: Option<&mut Analysis<Term, NonTerm>>,
 ) -> Option<ConflictCounterexample<TerminalSymbol<Term>, NonTerm>>
 where
     Term: Copy + Ord + Hash,
@@ -1072,11 +1086,9 @@ where
     }
 
     let mut expanded = 0usize;
-    let mut hit_budget = false;
 
     while let Some((s1, s2, depth)) = queue.pop_front() {
         if expanded >= MAX_EXPANDED_PAIRS {
-            hit_budget = true;
             break;
         }
         expanded += 1;
@@ -1096,7 +1108,6 @@ where
         }
 
         if depth >= MAX_SEARCH_DEPTH {
-            hit_budget = true;
             continue;
         }
 
@@ -1157,21 +1168,58 @@ where
         }
     }
 
-    if !hit_budget && allow_lookahead_report {
+    if let Some(analysis) = analysis {
+        let state = initial_stack.top_state();
+        let bound = analysis
+            .bound(state, lookahead, [&action1, &action2])
+            .map(|tokens| LookaheadBound { state, tokens });
         let mut prefix = Vec::new();
         for tree in initial_stack.visible_trees() {
             tree.collect_leaves(&mut prefix);
         }
-        let branch1_next = collect_expected_terms(grammar, view, augmented_name, &initial_s1s);
-        let branch2_next = collect_expected_terms(grammar, view, augmented_name, &initial_s2s);
-        if !branch1_next.is_empty() || !branch2_next.is_empty() {
+        // Illustrate a longer common run of direct shifts on the representative
+        // stack. This path is only for display and never feeds into the proof.
+        let mut continuation = Vec::new();
+        let mut left = &initial_s1s[..];
+        let mut right = &initial_s2s[..];
+        let example;
+        if let Some(k) = bound.as_ref().filter(|k| k.tokens > 2) {
+            let mut a = left[0].clone();
+            let mut b = right[0].clone();
+            for _ in 2..k.tokens {
+                let Some(t) = view
+                    .shift_terms(a.top_state())
+                    .into_iter()
+                    .find(|&t| t.is_term() && view.shift_term(b.top_state(), t).is_some())
+                else {
+                    break;
+                };
+                let (Some(next_a), Some(next_b)) =
+                    (apply_shift_term(view, &a, t), apply_shift_term(view, &b, t))
+                else {
+                    break;
+                };
+                continuation.push(t);
+                a = next_a;
+                b = next_b;
+            }
+            if !continuation.is_empty() {
+                example = [a, b];
+                (left, right) = example.split_at(1);
+            }
+        }
+        let branch1_next = collect_expected_terms(grammar, view, augmented_name, left);
+        let branch2_next = collect_expected_terms(grammar, view, augmented_name, right);
+        if bound.is_some() || !branch1_next.is_empty() || !branch2_next.is_empty() {
             return Some(ConflictCounterexample::LookaheadConflict {
                 prefix,
                 lookahead,
                 branch1_action: action1,
                 branch2_action: action2,
+                continuation,
                 branch1_next,
                 branch2_next,
+                bound,
             });
         }
     }
@@ -1182,6 +1230,7 @@ where
 /// Analyze an unresolved Shift/Reduce conflict on exact LR(1) states, supporting N reduce rules and M shift items.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn analyze_unresolved_shift_reduce<Term, NonTerm>(
+    analysis: &mut Analysis<Term, NonTerm>,
     grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
     states: &[State<TerminalSymbol<Term>, NonTerm>],
     prefixes: &StatePrefixes<TerminalSymbol<Term>, NonTerm>,
@@ -1224,7 +1273,7 @@ where
             term,
             action1,
             action2,
-            true,
+            Some(analysis),
         ) {
             if !results.contains(&ce) {
                 results.push(ce);
@@ -1237,6 +1286,7 @@ where
 /// Analyze an unresolved Reduce/Reduce conflict on exact LR(1) states, supporting N reduce rules.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn analyze_unresolved_reduce_reduce<Term, NonTerm>(
+    analysis: &mut Analysis<Term, NonTerm>,
     grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
     states: &[State<TerminalSymbol<Term>, NonTerm>],
     prefixes: &StatePrefixes<TerminalSymbol<Term>, NonTerm>,
@@ -1274,7 +1324,7 @@ where
                 term,
                 action1,
                 action2,
-                true,
+                Some(analysis),
             ) {
                 if !results.contains(&ce) {
                     results.push(ce);
@@ -1334,7 +1384,7 @@ where
             term,
             action1,
             action2,
-            false,
+            None,
         ) {
             if !results.contains(&ce) {
                 results.push(ce);
@@ -1387,7 +1437,7 @@ where
                 term,
                 action1,
                 action2,
-                false,
+                None,
             ) {
                 if !results.contains(&ce) {
                     results.push(ce);
@@ -1808,6 +1858,7 @@ mod tests {
             .expect("expected lookahead conflict report");
         match &rr_ces[0] {
             ConflictCounterexample::LookaheadConflict {
+                bound: Some(LookaheadBound { tokens: 2, .. }),
                 lookahead,
                 branch1_next,
                 branch2_next,

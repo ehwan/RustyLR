@@ -422,7 +422,7 @@ impl Grammar {
         for _ in 0..self.nonterminals.len() {
             let mut builder = self.create_builder_from_current_rules();
             let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-            let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+            let mut collector = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
             let states = if self.lalr {
                 builder.build_lalr(augmented_idx, &mut collector)
             } else {
@@ -468,7 +468,7 @@ impl Grammar {
 
         let mut builder = self.create_builder_from_current_rules();
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-        let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
+        let mut collector = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
         let states = if self.lalr {
             builder.build_lalr(augmented_idx, &mut collector)
         } else {
@@ -609,7 +609,7 @@ impl Grammar {
                 return;
             }
             let mut builder = self.create_builder_from_current_rules();
-            let mut trial = DiagnosticCollector::new(true);
+            let mut trial = DiagnosticCollector::metadata_only();
             let result = if self.lalr {
                 builder.build_lalr(augmented_idx, &mut trial)
             } else {

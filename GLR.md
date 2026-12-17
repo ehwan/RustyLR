@@ -15,11 +15,30 @@ To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar d
 Once the `%glr;` directive is active, grammar conflicts will not be reported as compiler errors. However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
-> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the `chosen` vs `shadowed` DFS parse trees) from unambiguous non-LR(1) lookahead backtracking points (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
+> The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the `chosen` vs `shadowed` DFS parse trees) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
 
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
 ---
+
+## Reading conflict diagnostics
+
+Consider this grammar.
+
+```
+%glr;
+%tokentype char;
+%start S;
+S: A ',' ':' ';' | B ',' ':' '.';
+A: 'x' 'y';
+B: 'x' 'y';
+```
+
+After `xy`, the comma permits either reduction. DFS tries `A` before `B`. Both branches can shift the colon. A semicolon keeps the first branch viable. A period forces DFS to try the second branch. Here the diagnostic reports **`k <= 3`**, counting the comma, the colon and the distinguishing terminal.
+
+The bound covers the displayed pair of actions on this terminal in one state before table compression, across all incoming stacks. State numbers can change during compression. The example shows one stack and a sample of its continuations. Other stacks can require different tokens. The bound does not establish a minimum, classify the whole grammar as LR(k), or predict checkpoint lifetime. The analysis considers syntactic actions before semantic rejection and panic-mode recovery. It leaves the generated parser and DFS exploration order unchanged.
+
+The generator explores shared terminal prefixes up to 64 tokens with separate work limits per pair and table. Shared end-of-input, incomplete stack histories, or exhausted limits can leave the bound unknown. An unknown result alone establishes neither ambiguity nor unbounded lookahead. The separate ambiguity search can still show two derivations.
 
 ## How Lazy-Backtracking GLR Works
 

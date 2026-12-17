@@ -183,7 +183,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
         .unwrap();
     assert!(
         lr2.message
-            .contains("non-LR(1) lookahead (grammar is unambiguous)")
+            .contains("the current token does not distinguish the alternatives")
     );
     assert!(lr2.message.contains("expects ';'") && lr2.message.contains("expects '.'"));
 
@@ -302,5 +302,77 @@ fn grammar_safety_diagnostics() {
                     && d.message.contains(message)),
             "{diagnostics:?}"
         );
+    }
+}
+
+#[test]
+fn dfs_order_diagnostics() {
+    let ds = compile_and_get_diagnostics(
+        "%%\n%glr; %tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
+    );
+    let note = ds
+        .iter()
+        .find(|d| d.message.contains("Reduce/Reduce conflict"))
+        .unwrap();
+    assert!(note.message.contains("DFS tries earlier rule first"));
+    assert!(note.message.contains("k <= 2"), "{}", note.message);
+    assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
+    assert!(!note.message.contains("unambiguous"));
+}
+
+fn conflict_message(grammar: &str) -> String {
+    let diagnostics = compile_and_get_diagnostics(&format!(
+        "%%\n%glr; %nooptim; %tokentype char; %start S; {grammar}"
+    ));
+    diagnostics
+        .iter()
+        .find(|d| d.message.contains("conflict on"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"))
+        .message
+        .clone()
+}
+
+#[test]
+fn lookahead_refines_incoming_stacks_together() {
+    // Both prefixes reach the same conflict. Mixing the two histories would
+    // make both branches appear to accept either 'x' or 'y'.
+    let swapped = conflict_message(
+        "S: 'a' C 'b' 'x' | 'a' D 'b' 'y' | 'c' C 'b' 'y' | 'c' D 'b' 'x'; C: 'z' A; D: 'z' B; A: 'p'; B: 'p';",
+    );
+    assert!(swapped.contains("k <= 2"), "{swapped}");
+
+    // The shortest representative alone would underestimate the upper bound.
+    let longer = conflict_message(
+        "S: 'a' C 'b' 'x' | 'a' D 'b' 'y' | 'c' C 'b' 'u' 'x' | 'c' D 'b' 'u' 'y'; C: 'z' A; D: 'z' B; A: 'p'; B: 'p';",
+    );
+    assert!(longer.contains("k <= 3"), "{longer}");
+    assert!(!longer.contains("next token distinguishes"));
+}
+
+#[test]
+fn lookahead_counts_terminals_beyond_example_search_depth() {
+    let run = "'b' ".repeat(11);
+    let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
+    assert!(message.contains("k <= 12"), "{message}");
+    assert!(message.contains("expects 'x'") && message.contains("expects 'y'"));
+    let sr = conflict_message("S: 'p' 'b' 'x' | A 'b' 'y'; A: 'p';");
+    assert!(
+        sr.contains("k <= 2") && sr.contains("Reduce -> Shift"),
+        "{sr}"
+    );
+    let nullable = conflict_message("S: A X 'b' 'x' | B Y 'b' 'y'; A: 'p'; B: 'p'; X: ; Y: ;");
+    assert!(nullable.contains("k <= 2"), "{nullable}");
+}
+
+#[test]
+fn no_bound_for_repeated_common_input_or_incomplete_search() {
+    let run = "'b' ".repeat(65);
+    for grammar in [
+        "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: X 't' | ;".to_owned(),
+        format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"),
+    ] {
+        let message = conflict_message(&grammar);
+        assert!(message.contains("No lookahead bound"), "{message}");
+        assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
 }

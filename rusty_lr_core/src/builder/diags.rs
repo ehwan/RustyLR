@@ -7,6 +7,8 @@ use super::counterexample::{ConflictCounterexample, MAX_COUNTEREXAMPLES_PER_CONF
 
 pub struct DiagnosticCollector<Term, NonTerm = usize> {
     pub enabled: bool,
+    /// Run example search and lookahead analysis for reported conflicts.
+    pub collect_counterexamples: bool,
     pub reduce_reduce_resolved: BTreeSet<(usize, BTreeSet<usize>, BTreeSet<usize>)>,
     pub reduce_reduce_resolved_terms: BTreeMap<(BTreeSet<usize>, BTreeSet<usize>), BTreeSet<Term>>,
     pub shift_reduce_resolved_shift: BTreeMap<
@@ -66,6 +68,7 @@ impl<Term, NonTerm> DiagnosticCollector<Term, NonTerm> {
     pub fn new(collect: bool) -> Self {
         DiagnosticCollector {
             enabled: collect,
+            collect_counterexamples: collect,
             reduce_reduce_resolved: BTreeSet::new(),
             reduce_reduce_resolved_terms: BTreeMap::new(),
             shift_reduce_resolved_shift: BTreeMap::new(),
@@ -78,6 +81,14 @@ impl<Term, NonTerm> DiagnosticCollector<Term, NonTerm> {
             shift_reduce_resolved_shift_counterexamples: BTreeMap::new(),
             shift_reduce_resolved_reduce_counterexamples: BTreeMap::new(),
             reduce_reduce_resolved_counterexamples: BTreeMap::new(),
+        }
+    }
+
+    /// Collect conflict metadata for trial tables without producing user diagnostics.
+    pub fn metadata_only() -> Self {
+        Self {
+            collect_counterexamples: false,
+            ..Self::new(true)
         }
     }
 
