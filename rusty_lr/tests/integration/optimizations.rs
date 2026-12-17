@@ -1916,6 +1916,51 @@ mod glr_nonterminal_append {
 }
 
 mod planned_list_folds {
+    mod prefix {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start Root;
+            %userdata Vec<char>;
+            %error &'static str;
+            Root(Vec<char>): '[' xs=Item+ End ']' { xs };
+            Item(char): '(' v=Middle {
+                data.push('i');
+                if v == 'x' { return Err("item"); }
+                v
+            };
+            Middle(char): '<' v=Inner { data.push('m'); v };
+            Inner(char): ':' c=['a'-'z'] { data.push(c); c };
+            End: { data.push('e'); };
+        }
+    }
+
+    #[test]
+    fn forced_prefix_reaches_a_list_fold_and_an_empty_rule() {
+        let mut ctx = prefix::RootContext::with_default_userdata();
+        for c in "[(<:a(<:b]".chars() {
+            assert!(ctx.can_feed(&c));
+            ctx.feed(c).unwrap();
+        }
+        assert_eq!(
+            ctx.accept().unwrap(),
+            (vec!['a', 'b'], "amibmie".chars().collect())
+        );
+    }
+
+    #[test]
+    fn rejected_prefix_reports_state_below_the_whole_item() {
+        let mut ctx = prefix::RootContext::with_default_userdata();
+        ctx.feed('[').unwrap();
+        let before_item = ctx.state();
+        for c in "(<:x".chars() {
+            ctx.feed(c).unwrap();
+        }
+        let err = ctx.feed(']').unwrap_err();
+        assert_eq!(err.branch_errors[0].state(), before_item);
+        assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"item"));
+        assert_eq!(err.branch_errors[0].userdata(), &['x', 'm', 'i']);
+    }
+
     mod shared {
         rusty_lr::lr1! {
             %tokentype char;

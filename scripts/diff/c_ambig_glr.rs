@@ -992,6 +992,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    const HAS_LIST_FOLDS: bool = true;
     #[inline(always)]
     fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
         match rule_index {

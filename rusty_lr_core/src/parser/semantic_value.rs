@@ -45,6 +45,9 @@ pub trait SemanticValue: Sized {
         location0: &mut Self::Location,
     ) -> Result<(), Self::ReduceActionError>;
 
+    /// Whether forced DFS plans can contain list folds.
+    const HAS_LIST_FOLDS: bool = false;
+
     /// Pure list reduction eligible immediately after a successful nonterminal
     /// reduction in the same forced DFS plan. No lookup remains for grammars
     /// without eligible lists.

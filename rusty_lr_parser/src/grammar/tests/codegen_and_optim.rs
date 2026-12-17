@@ -1457,6 +1457,7 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             }));
             let code = g.emit_compiletime().to_string();
             assert!(code.contains("fn planned_list_fold"));
+            assert!(code.contains("const HAS_LIST_FOLDS"));
             assert_eq!(code.contains("fn fold_append"), valued);
             assert!(collect_folds(&g).is_empty());
         }
@@ -1470,12 +1471,9 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             quote! { %userdata usize; Item(usize): Inner { *data+=1; *data }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
         ] {
             let g = build(body.clone());
-            assert!(
-                !g.emit_compiletime()
-                    .to_string()
-                    .contains("fn planned_list_fold"),
-                "{body}"
-            );
+            let code = g.emit_compiletime().to_string();
+            assert!(!code.contains("fn planned_list_fold"), "{body}");
+            assert!(!code.contains("const HAS_LIST_FOLDS"), "{body}");
         }
     }
 }

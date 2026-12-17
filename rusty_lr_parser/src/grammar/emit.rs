@@ -1918,6 +1918,8 @@ impl Grammar {
                 quote! { #index => #module_prefix::parser::table::FoldAction::from_packed(#packed), }
             });
             quote! {
+                const HAS_LIST_FOLDS: bool = true;
+
                 #[inline(always)]
                 fn planned_list_fold(rule_index: usize) -> #module_prefix::parser::table::FoldAction {
                     match rule_index {
