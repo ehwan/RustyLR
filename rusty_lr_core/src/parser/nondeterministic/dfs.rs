@@ -507,7 +507,7 @@ impl<
 
     /// Validate the whole lookahead before executing any semantic action. Only a
     /// genuine choice needs the sibling links of the general GLR plan.
-    #[inline]
+    #[inline(always)]
     fn plan_feed_for_node(
         &mut self,
         node: NodeId,
@@ -608,7 +608,7 @@ impl<
         Ok((branch, path))
     }
 
-    #[inline]
+    #[inline(always)]
     fn execute_reduce(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,

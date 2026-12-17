@@ -245,6 +245,7 @@ impl<
             .map(move |branch| self.pool.state_iter(branch.node))
     }
 
+    #[inline(always)]
     fn reduce_planned(
         &mut self,
         reduction: PlannedGlrReduction<P::NonTerm, StateIndex>,
