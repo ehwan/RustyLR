@@ -13,6 +13,36 @@ use crate::parser::table::ShiftTarget;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
+/// A shift with no competing reduction needs no speculative CFG simulation.
+#[inline]
+pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
+    pool: &NodePool<Data, P::StateIndex>,
+    tables: &P::Tables,
+    node: NodeId,
+    class: P::TermClass,
+) -> Option<(ShiftTarget<P::StateIndex>, u16)> {
+    let top = pool.node(node);
+    let state = top
+        .state_stack
+        .last()
+        .map(|s| s.into_usize())
+        .unwrap_or_else(|| pool.state(node));
+    match tables.term_action(state, class) {
+        Some(action) if action.reduce().is_none() => action.shift().map(|target| (target, 0)),
+        None if P::HAS_CHAINS => {
+            let offset = if top.state_stack.is_empty() {
+                pool.sub_offset(node)
+            } else {
+                top.sub_offset
+            };
+            let step = tables.chain_step(state, offset as usize)?;
+            (class.to_usize() == step.expected.to_usize())
+                .then_some((step.target, step.next_offset))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct GlrFeedPlan<StateIndex> {
     pub(super) shift: Option<ShiftTarget<StateIndex>>,
