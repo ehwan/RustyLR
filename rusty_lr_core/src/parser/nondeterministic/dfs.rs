@@ -2021,6 +2021,7 @@ impl<
     }
 
     /// Feed one terminal using `Default::default()` as its location.
+    #[inline(always)]
     pub fn feed(
         &mut self,
         term: Data::Term,
