@@ -291,10 +291,10 @@ fn completion_items_include_markdown_and_action_docs() {
         subst,
         offset_to_position(subst, subst.find("let _ = ;").unwrap() + 8),
     ));
+    assert!(!act_items.iter().any(|i| i.label == "shift"));
     for (label, detail) in [
         ("data", "data: &mut ::my_prefix::UserData"),
         ("lookahead", "lookahead: &::my_prefix::Token"),
-        ("shift", "shift: &mut bool"),
         ("Err", "Result::Err(::my_prefix::UserData)"),
     ] {
         let item = act_items.iter().find(|i| i.label == label).unwrap();
@@ -355,5 +355,15 @@ fn completion_items_include_markdown_and_action_docs() {
     ));
     assert!(
         markdown_value(l_items.iter().find(|i| i.label == "@1").unwrap()).contains("^^^^^^^^^")
+    );
+}
+
+#[test]
+fn deny_offers_only_conflict_policies() {
+    let src = "%%\n%glr;\n%deny ";
+    let choices = labels(completions(src, offset_to_position(src, src.len())));
+    assert_eq!(
+        choices,
+        BTreeSet::from(["conflicts".into(), "ambiguity".into()])
     );
 }

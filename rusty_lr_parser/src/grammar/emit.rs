@@ -1652,7 +1652,7 @@ impl Grammar {
                     }
 
                     reduce_action_case_streams.extend(quote! {
-                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, shift, lookahead, user_data, location0 ),
+                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, lookahead, user_data, location0 ),
                     });
 
                     let reduce_action_body = match &rule.reduce_action {
@@ -1734,7 +1734,6 @@ impl Grammar {
                                 __data_stack: &mut Vec<Self>,
                                 __location_stack: &mut Vec<#location_typename>,
                                 __push_data: bool,
-                                shift: &mut bool,
                                 lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &mut #location_typename,
@@ -1765,7 +1764,6 @@ impl Grammar {
                                 __data_stack: &mut Vec<Self>,
                                 __location_stack: &mut Vec<#location_typename>,
                                 __push_data: bool,
-                                shift: &mut bool,
                                 lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &mut #location_typename,
@@ -2136,7 +2134,6 @@ impl Grammar {
                 location_stack: &mut Vec<#location_typename>,
                 push_data: bool,
                 rule_index: usize,
-                shift: &mut bool,
                 lookahead: &#module_prefix::TerminalSymbol<Self::Term>,
                 user_data: &mut Self::UserData,
                 location0: &mut Self::Location,

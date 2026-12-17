@@ -12,7 +12,7 @@ When a GLR parser encounters a conflict (such as a shift/reduce or reduce/reduce
 
 To generate a GLR parser in RustyLR, add the `%glr;` directive to your grammar definition. This directive instructs the parser generator to construct a non-deterministic parsing table and runtime context capable of exploring alternative parse branches.
 
-Once the `%glr;` directive is active, grammar conflicts will not be reported as compiler errors. However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
+With `%glr;`, conflicts are nonfatal by default. You can [reject conflicts during generation](SYNTAX.md#diagnostic-suppression). However, you should still be mindful of conflict points in your grammar, as long ambiguous spans increase checkpointing and potential backtracking replay work at runtime.
 
 > [!TIP]
 > The `rustylr` CLI reports GLR conflicts by default, distinguishing ambiguous parses (showing the earlier and later action in each DFS pair) from examples where later input helps distinguish branches (pass `-c` / `--no-conflict` to hide conflict notes, or `-b` / `--no-backtrace` to omit LR(0) backtraces).
@@ -22,6 +22,9 @@ Once the `%glr;` directive is active, grammar conflicts will not be reported as 
 ---
 
 ## Reading conflict diagnostics
+
+A **lookahead bound** is an upper limit on the number of input tokens needed to distinguish two competing actions. It includes the current token. RustyLR reports a bound for one action pair on one terminal in one state.
+
 
 Consider this grammar.
 
@@ -53,7 +56,7 @@ B: 'a' B 'b' | 'p';
 
 After reading `aaap`, the parser can reduce `p` to either `A` or `B` on the first `b`. Both choices allow three copies of `b`. One can finish with `x`, the other with `y`. Each additional `a` before `p` permits one more shared `b`. The diagnostic reports **no fixed lookahead** because no single token count works across all such entries. The notation `('a')^n` repeats the marked input before the conflict, with `n >= 1`. A pattern like `'b' ('b')…` describes arbitrarily long common prefixes starting at the conflict. Each branch has a successful extension, and the two extensions may differ. This result alone does not establish ambiguity.
 
-A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. If neither proof succeeds, **Lookahead: unknown** explains where the initial prefix search stopped. A later successful proof replaces that reason. The diagnostic reports one reason for the displayed pair, omitting the internal limits of individual follow-up searches.
+A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. If neither proof succeeds, **The analysis could not determine a lookahead bound** explains where the initial prefix search stopped. A later successful proof replaces that reason. The diagnostic reports one reason for the displayed pair, omitting the internal limits of individual follow-up searches.
 
 For example, suppose both branches read 64 copies of `'b'` before one expects `'x'` and the other expects `'y'`. The prefix search reaches its 64-token limit. Here the 65th token would distinguish the branches. DFS can keep parsing beyond the analysis limit.
 
@@ -69,7 +72,7 @@ For example, suppose both branches read 64 copies of `'b'` before one expects `'
 
 An unknown result alone establishes neither ambiguity nor unbounded lookahead. The ambiguity search checks two derivations by replaying them on the same input after precedence and priority resolution. Before reporting a warning, it checks that the merged stack has an accepting continuation. A shared nonterminal alone is insufficient. In [precedence](example/diagnostics/precedence.rustylr), for instance, the reductions before `T` require different tokens. The check is bounded and can miss an ambiguity if a representative expansion fails.
 
-The labels `DFS earlier` and `DFS later` compare two actions. In [three](example/diagnostics/three.rustylr), A, B and C all accept `pqb`. B precedes C in the third comparison, while DFS returns A.
+The numbered actions under **Current exploration order** compare a single pair. For ordinary unresolved conflicts, this order can change across versions or optimization settings. Use explicit precedence or greedy and lazy quantifiers to express a preference. In [three](example/diagnostics/three.rustylr), A, B and C all accept `pqb`. B precedes C in the third comparison, while DFS returns A.
 
 ### Conflicts introduced by LALR state merging
 
@@ -105,7 +108,7 @@ When `%glr;` is enabled, `<Start>Context` is generated as an alias of `<Start>Df
 - **Automatic backtracking & replay:** If the active branch fails on a later token, the context automatically backtracks to the most recent checkpoint and replays buffered tokens until a valid branch succeeds (trade-off: failing after a long ambiguous span requires replaying buffered tokens since that checkpoint).
 - **Valueless terminal repetitions** use constant parser stack space for eligible runs such as `item+!` and `item*!`. The generator excludes a repetition if one of its productions occurs in an LR state with competing actions or participates in a conflict resolved by precedence. It repeats this check after changing to left recursion. If the change introduces a conflict, it restores the affected helpers and rechecks the remaining candidates once. If that check fails, the entire batch keeps its original right recursion. Unrelated conflicts can still create DFS checkpoints or shared BFS prefixes before a folded run. The rewrite preserves intermediate states where recovery can shift or reduce on `error`. For example, in `S: 'a'!+ ';' | 'a' error ';';` the first `'a'` must remain available when unwinding from `aax;`. An `error` alternative at the entry to the whole run can still recover by popping that run. The generator accepts default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds. Such ranges keep the first start and last end. Other location spellings, including aliases, retain the original merge order. `%nooptim;` disables the rewrite. It covers generated action-free repetitions of one terminal, including lists with a single terminal separator.
 - **Folded terminal shifts** can also build a vector in input order or wrap a present optional terminal in `Some` when the generated helper passes the same checks. A separated list consumes the separator on append. The vector still uses space proportional to the number of items. With `tree` enabled, the tree still stores every terminal, and its internal nesting can change.
-- **Exploration order (`ShiftReduceOrder`):** By default, reductions run before shifting (in rule order), preserving `*shift = false` semantics. Greedy quantifiers (`*`, `+`, `?`, `$sep(..., *)`, `$sep(..., +)`) prefer shift-first while lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?)`, `$sep(..., +?)`) prefer reduce-first. When multiple reductions coexist with a shift on the same `(state, terminal)`, any explicit reduce-first rule conservatively takes precedence over shift-first.
+- **Exploration order (`ShiftReduceOrder`):** The current implementation normally tries reductions in rule order before shifting. Greedy quantifiers (`*`, `+`, `?`, `$sep(..., *)`, `$sep(..., +)`) prefer shift-first while lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?)`, `$sep(..., +?)`) prefer reduce-first. When multiple reductions coexist with a shift on the same `(state, terminal)`, any explicit reduce-first rule conservatively takes precedence over shift-first.
 
 ---
 
@@ -142,46 +145,27 @@ For the input string `1 + 2 * 3 + 4`, this grammar admits multiple valid parse t
 
 RustyLR allows you to resolve grammar conflicts and prune parsing branches dynamically within your reduce actions. This is an advanced GLR escape hatch; for ordinary operator precedence, prefer `%left`, `%right`, `%precedence`, and `%prec`. The reserved `error` terminal can participate in precedence declarations when recovery productions need deterministic conflict resolution.
 
-### 1. Pruning Paths via `Err`
-If a reduce action evaluates to a semantic error and returns `Err`, the parser immediately discards that active branch and backtracks to the next checkpoint. By checking the lookahead token or parsing context, you can selectively fail unwanted paths.
+### Rejecting a branch with `Err`
 
-### 2. Disabling Shift Actions (`*shift = false;`)
-You can control lookahead behavior directly by modifying the mutable `shift` flag (exposed in reduce actions as `shift: &mut bool`). Setting `*shift = false;` instructs the parser not to perform a pending shift action on the current lookahead token, effectively forcing a reduction and pruning the shift alternative (note: `*shift = false` only suppresses a pending shift when reductions run before shifting, i.e., `ReduceFirst`).
-
-### Example: Enforcing Precedence via Actions
-Keep the `Digit` production from the [expression grammar](#example-ambiguous-expression-grammar) and replace its `E` productions with the following. The `%error` directive sets the error type returned by the addition action.
+A reduce action can reject the current interpretation based on `lookahead` or branch-local data. Other alternatives remain available. For example, the following grammar rejects a declaration when its first token does not denote a type.
 
 ```rust
-%error String;
+%glr;
+%tokentype char;
+%userdata bool;
+%error &'static str;
+%start S;
 
-E(i32)
-    : E '+' e2=E {
-        match lookahead.to_term() {
-            Some('*') => {
-                // If the next token is '*', return an error to prevent reducing
-                // this addition first. This prunes the '+' reduction branch and
-                // allows '*' to shift first (multiplying 2 * 3 before adding 1).
-                return Err("defer addition for multiplication".to_string());
-            }
-            _ => {
-                // Otherwise, prevent shifting further tokens and force the reduction
-                *shift = false;
-                E + e2
-            }
-        }
-    }
-    | E '*' e2=E {
-        // Enforce left-associative reduction for multiplication
-        *shift = false;
-        E * e2
-    }
-    | Digit { Digit.to_digit(10).unwrap() as i32 }
+S(&'static str)
+    : Declaration { "declaration" }
+    | 'T' '*' 'x' { "expression" }
+    ;
+Declaration(())
+    : 'T' '*' 'x' { if !*data { return Err("T is not a type"); } }
     ;
 ```
 
-### Predefined Variables in Reduce Actions
-- **`lookahead`**: A reference of type `&TerminalSymbol<TokenType>` pointing to the next token in the input stream (either a user-supplied terminal or a special symbol like `error`).
-- **`shift`**: A mutable reference of type `&mut bool` that controls whether the parser is allowed to shift the next token.
+With `false` as user data, only the expression succeeds. With `true`, both interpretations can succeed. The generator analyzes the grammar without executing Rust actions, so it can still report ambiguity.
 
 ---
 
@@ -248,7 +232,7 @@ fn main() {
 - **`ParseError::branch_errors`**: Branch-grouped diagnostics for all branches that reached the failing token. Each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`.
 
 > [!NOTE]
-> `can_feed(&self, term)`, `can_accept(&self)`, `can_panic(&self)`, and `expected_token(&self)` inspect the active branch first and then simulate unvisited checkpoints across buffered tokens using **pure CFG transitions** (without replaying `reduce_action`s). For pure-CFG grammars this is exact; for grammars using semantic pruning (`Err` or `*shift = false`), an unvisited checkpoint that would fail semantically on an earlier buffered token has not been replayed yet and may temporarily still contribute to `can_feed` / `can_accept` / `can_panic` / `expected_token` until replay occurs during `feed()`/`accept()`.
+> `can_feed(&self, term)`, `can_accept(&self)`, `can_panic(&self)`, and `expected_token(&self)` inspect the active branch first and then simulate unvisited checkpoints across buffered tokens using **pure CFG transitions** (without replaying `reduce_action`s). For pure-CFG grammars this is exact; for grammars using semantic pruning (`Err`), an unvisited checkpoint that would fail semantically on an earlier buffered token has not been replayed yet and may temporarily still contribute to `can_feed` / `can_accept` / `can_panic` / `expected_token` until replay occurs during `feed()`/`accept()`.
 
 ---
 

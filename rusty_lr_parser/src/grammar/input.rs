@@ -772,6 +772,8 @@ impl Grammar {
 
             lalr: grammar_args.lalr,
             glr: grammar_args.glr,
+            deny_conflicts: grammar_args.deny_conflicts,
+            deny_ambiguity: grammar_args.deny_ambiguity,
 
             is_char: false,
             is_u8: false,
@@ -1679,11 +1681,15 @@ impl Grammar {
         .collect();
 
         for (allowed_loc, target) in grammar_args.allowed_diagnostics {
-            let name = allowed_loc.value();
-            if !valid_diagnostics.contains(name.as_str()) {
+            let name = match allowed_loc.value().as_str() {
+                "shift_reduce_conflict" => "shift_reduce_conflict_glr",
+                "reduce_reduce_conflict" => "reduce_reduce_conflict_glr",
+                other => other,
+            };
+            if !valid_diagnostics.contains(name) {
                 return Err(ParseError::InvalidAllowDiagnostic {
                     location: allowed_loc.location(),
-                    name: name.clone(),
+                    name: name.to_owned(),
                 });
             }
             let resolved_target = match target {
@@ -1691,7 +1697,7 @@ impl Grammar {
                 Some(t) => Some(t.resolve(&mut grammar)?),
             };
             allowed_diagnostics
-                .entry(name.clone())
+                .entry(name.to_owned())
                 .or_default()
                 .push(resolved_target);
         }

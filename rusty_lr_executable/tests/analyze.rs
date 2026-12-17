@@ -66,10 +66,110 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
         let text = String::from_utf8_lossy(&result.stdout).to_string()
             + &String::from_utf8_lossy(&result.stderr);
         assert!(result.status.success(), "{text}");
-        for phrase in ["Lookahead: unknown", "64-token limit", "DFS tries reduce"] {
+        for phrase in [
+            "The analysis could not determine a lookahead bound",
+            "64-token limit",
+            "Current exploration order: reduce",
+        ] {
             assert_eq!(text.contains(phrase), allow.is_empty(), "{text}");
         }
         assert!(!text.contains("no fixed lookahead"), "{text}");
+    }
+    fs::remove_file(input).unwrap();
+}
+
+#[test]
+fn conflict_policy_is_independent_of_note_visibility() {
+    let input = std::env::temp_dir().join(format!("rustylr-deny-{}.rustylr", std::process::id()));
+    let bounded = "S: A 'b' 'x' | B 'b' 'y'; A:'p' 'q'; B:'p' 'q';";
+    let ambiguous = "S: S '+' S | 'n';";
+    for (policy, rules, success, expected) in [
+        ("%deny conflicts;", bounded, false, "at most 2 tokens"),
+        (
+            "%deny ambiguity; %deny conflicts;",
+            ambiguous,
+            false,
+            "because of `%deny conflicts;`",
+        ),
+        (
+            "%deny conflicts; %deny ambiguity;",
+            bounded,
+            false,
+            "because of `%deny conflicts;`",
+        ),
+        (
+            "%deny conflicts;",
+            "S: 'a'* 'a'*;",
+            false,
+            "DFS tries Shift first",
+        ),
+        (
+            "%deny ambiguity;",
+            "S: 'a'*? 'a'*;",
+            false,
+            "DFS tries Reduce first",
+        ),
+        ("%deny ambiguity;", bounded, true, ""),
+        (
+            "%deny ambiguity;",
+            ambiguous,
+            false,
+            "Multiple parses found",
+        ),
+        (
+            "%deny conflicts; %allow shift_reduce_conflict('+');",
+            ambiguous,
+            true,
+            "",
+        ),
+        ("%deny conflicts; %left '+';", ambiguous, true, ""),
+        (
+            "%deny typo;",
+            bounded,
+            false,
+            "Expected conflicts or ambiguity",
+        ),
+    ] {
+        fs::write(
+            &input,
+            format!("%%\n%glr; %tokentype char; %start S; {policy} {rules}"),
+        )
+        .unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-conflict"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.success(), success, "{policy} {text}");
+        assert!(text.contains(expected), "{policy} {text}");
+    }
+    fs::remove_file(input).unwrap();
+}
+
+#[test]
+fn deny_distinguishes_lalr_merging_from_ambiguity() {
+    let input =
+        std::env::temp_dir().join(format!("rustylr-lalr-deny-{}.rustylr", std::process::id()));
+    let grammar = include_str!("../../example/diagnostics/lalr.rustylr");
+    for (policy, success) in [("conflicts", false), ("ambiguity", true)] {
+        fs::write(
+            &input,
+            grammar.replace("%glr;", &format!("%glr; %deny {policy};")),
+        )
+        .unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-conflict"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.success(), success, "{policy} {text}");
+        if !success {
+            assert!(text.contains("LALR state merging"), "{text}");
+        }
     }
     fs::remove_file(input).unwrap();
 }

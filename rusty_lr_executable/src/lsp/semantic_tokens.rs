@@ -232,7 +232,26 @@ fn traverse_tokens(
                                 length: end_pos.character - start_pos.character,
                                 token_type: 2, // directive
                             });
+                            let policy = next_ident == "deny";
                             iter.next();
+                            if policy {
+                                if let Some(TokenTree::Ident(name)) = iter.peek() {
+                                    if name == "conflicts" || name == "ambiguity" {
+                                        let range = name.span().byte_range();
+                                        let pos = offset_to_position(
+                                            full_content,
+                                            section_offset + range.start,
+                                        );
+                                        raw_tokens.push(RawSemanticToken {
+                                            line: pos.line,
+                                            start: pos.character,
+                                            length: range.len() as u32,
+                                            token_type: 2,
+                                        });
+                                        iter.next();
+                                    }
+                                }
+                            }
                             continue;
                         }
                     }
@@ -367,7 +386,7 @@ fn traverse_tokens(
             TokenTree::Ident(ident) => {
                 let name = ident.to_string();
                 if in_action {
-                    if name == "data" || name == "lookahead" || name == "shift" {
+                    if name == "data" || name == "lookahead" {
                         let span = ident.span();
                         let range = span.byte_range();
                         let absolute_start = section_offset + range.start;

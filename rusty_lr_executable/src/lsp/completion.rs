@@ -26,6 +26,7 @@ pub(crate) const DIRECTIVES: &[&str] = &[
     "%lalr",
     "%nooptim",
     "%allow",
+    "%deny",
     "%moduleprefix",
 ];
 
@@ -51,12 +52,14 @@ pub(crate) const ALLOW_DIAGNOSTICS: &[&str] = &[
     "unit_production_eliminated",
     "reduce_reduce_conflict_resolved",
     "shift_reduce_conflict_resolved",
+    "shift_reduce_conflict",
+    "reduce_reduce_conflict",
     "shift_reduce_conflict_glr",
     "reduce_reduce_conflict_glr",
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
-const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "lookahead", "shift", "Err"];
+const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "lookahead", "Err"];
 
 /// Keywords that are only valid outside a ReduceAction (production pattern / symbol list).
 const PATTERN_KEYWORDS: &[&str] = &["error", "$sep"];
@@ -70,6 +73,7 @@ enum CompletionMode {
     Dollar,
     Location,
     AllowDiagnostic,
+    DenyDiagnostic,
     AllowTarget,
     StartNonTerminal,
     Symbol,
@@ -178,6 +182,13 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
             | LocationType::NonTerminalDefinition
             | LocationType::ProductionLine => {}
         },
+        CompletionMode::DenyDiagnostic => {
+            if matches!(line_variables.location_type, LocationType::Outside) {
+                for name in ["conflicts", "ambiguity"] {
+                    builder.keyword(name, "conflict policy", keyword_documentation(name));
+                }
+            }
+        }
         CompletionMode::AllowDiagnostic => match line_variables.location_type {
             LocationType::Outside => {
                 // Only diagnostic names are valid after a top-level %allow directive.
@@ -417,6 +428,8 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "unused_terminals" | "terminals_merged" => AllowTargetKind::Terminal,
         "shift_reduce_conflict_resolved"
         | "shift_reduce_conflict_glr"
+        | "shift_reduce_conflict"
+        | "reduce_reduce_conflict"
         | "reduce_reduce_conflict_glr" => AllowTargetKind::Symbol,
         _ => AllowTargetKind::Any,
     }
@@ -463,6 +476,9 @@ fn completion_mode(content: &str, offset: usize) -> CompletionMode {
     }
 
     let trimmed = line_prefix.trim_start();
+    if is_directive_operand_context(trimmed, "%deny") {
+        return CompletionMode::DenyDiagnostic;
+    }
     if is_directive_operand_context(trimmed, "%allow") {
         return CompletionMode::AllowDiagnostic;
     }
@@ -1389,6 +1405,9 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "%nooptim" => format!(
             "Disables parser table optimization.\n\nExample:\n\n```rustylr\n%nooptim;\n```\n\n[No optimization]({SYNTAX_URL}#no-optimization)"
         ),
+        "%deny" | "conflicts" | "ambiguity" => format!(
+            "Use `%deny conflicts;` to reject unresolved conflicts or `%deny ambiguity;` to reject only confirmed ambiguity. Apply `%allow` to exempt specific conflicts.\n\n[Conflict diagnostics]({SYNTAX_URL}#diagnostic-suppression)"
+        ),
         "%allow" => format!(
             "Suppresses a RustyLR diagnostic globally or for a specific target.\n\nExample:\n\n```rustylr\n%allow unused_terminals(plus);\n```\n\n[Diagnostic suppression]({SYNTAX_URL}#diagnostic-suppression)"
         ),
@@ -1406,9 +1425,6 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         ),
         "lookahead" => format!(
             "GLR reduce-action control binding for inspecting the next terminal.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
-        ),
-        "shift" => format!(
-            "GLR reduce-action control binding used to allow or prune a shift branch.\n\nExample:\n\n```rustylr\n*shift = false;\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
         ),
         // `Err` is a Rust stdlib variant, but the LSP provides grammar-aware context by
         // reflecting the `%error` type as `Result::Err(%error type)` in the detail string.
