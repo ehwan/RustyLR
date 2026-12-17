@@ -22,7 +22,7 @@ mod utils;
 
 use codespan_reporting::diagnostic::Diagnostic;
 use codespan_reporting::diagnostic::Label;
-use codespan_reporting::files::SimpleFiles;
+use codespan_reporting::files::{Files, SimpleFiles};
 use codespan_reporting::term;
 use codespan_reporting::term::termcolor::ColorChoice;
 use codespan_reporting::term::termcolor::StandardStream;
@@ -1033,8 +1033,19 @@ impl Builder {
                     if self.cargo_conflict_warnings && info_variant.is_glr_conflict() {
                         // Prefix every line so grammar text cannot become a Cargo instruction.
                         let rendered = grammar.render_info(info_variant);
+                        let location = diag
+                            .labels
+                            .iter()
+                            .find(|l| {
+                                !l.range.is_empty()
+                                    && l.style
+                                        == codespan_reporting::diagnostic::LabelStyle::Primary
+                            })
+                            .and_then(|l| files.location(file_id, l.range.start).ok())
+                            .map(|loc| format!(":{}:{}", loc.line_number, loc.column_number))
+                            .unwrap_or_default();
                         let message = format!(
-                            "{input_file}: {}\nTo suppress, add `{}`.",
+                            "{input_file}{location}: {}\nTo suppress, add `{}`.",
                             rendered.format_plain(false),
                             info_variant.suggestion(&grammar)
                         );
@@ -1045,10 +1056,7 @@ impl Builder {
                     }
                     let diag = Self::with_extra_note(
                         diag.clone(),
-                        format!(
-                            "to ignore this info, add `{}` to the grammar",
-                            info_variant.suggestion(&grammar)
-                        ),
+                        format!("To suppress, add `{}`.", info_variant.suggestion(&grammar)),
                     );
                     let writer = self.stream();
                     let config = codespan_reporting::term::Config::default();
@@ -1072,10 +1080,7 @@ impl Builder {
                 if should_print {
                     let diag = Self::with_extra_note(
                         diag.clone(),
-                        format!(
-                            "to ignore this info, add `{}` to the grammar",
-                            info_variant.suggestion(&grammar)
-                        ),
+                        format!("To suppress, add `{}`.", info_variant.suggestion(&grammar)),
                     );
                     let writer = self.stream();
                     let config = codespan_reporting::term::Config::default();

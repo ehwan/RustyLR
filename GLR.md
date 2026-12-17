@@ -53,10 +53,24 @@ B: 'a' B 'b' | 'p';
 
 After reading `aaap`, the parser can reduce `p` to either `A` or `B` on the first `b`. Both choices allow three copies of `b`. One can finish with `x`, the other with `y`. Each additional `a` before `p` permits one more shared `b`. The diagnostic reports **no fixed lookahead** because no single token count works across all such entries. The notation `('a')^n` repeats the marked input before the conflict, with `n >= 1`. A pattern like `'b' ('b')…` describes arbitrarily long common prefixes starting at the conflict. Each branch has a successful extension, and the two extensions may differ. This result alone does not establish ambiguity.
 
-A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. Both searches have work limits per pair and per table. If neither proof succeeds, the diagnostic says **No lookahead bound was established**. This includes inconclusive searches stopped by resource limits. A separate ambiguity search can still show two derivations.
+A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. If neither proof succeeds, **Lookahead: unknown** explains where the initial prefix search stopped. A later successful proof replaces that reason. The diagnostic reports one reason for the displayed pair, omitting the internal limits of individual follow-up searches.
+
+For example, suppose both branches read 64 copies of `'b'` before one expects `'x'` and the other expects `'y'`. The prefix search reaches its 64-token limit. Here the 65th token would distinguish the branches. DFS can keep parsing beyond the analysis limit.
+
+| Reason shown for an unknown result | How to interpret it |
+| --- | --- |
+| Token limit | Check whether the alternatives share a long sequence before their first difference. |
+| Parser stack limit | A decision can depend on earlier input or nested rules. The example shows just one path to the conflict. |
+| Work limit for this pair | The search stopped before it could check all combinations of the two branches. |
+| Work limit shared by the table | Earlier conflicts can use up this budget. A smaller grammar can help isolate the pair. |
+| End of input | Both branches have a possible action at EOF. Look for two complete parses of the same input. |
+| Parser-only token | The search cannot use a special token such as `error` as ordinary input. |
+| Incomplete stack history | The search could not check all incoming stacks. Inspect the rules leading to the conflict. |
+
+An unknown result alone establishes neither ambiguity nor unbounded lookahead. A separate ambiguity search can still show two derivations.
 
 - **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints conflict notes too.
-- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards GLR conflict notes as Cargo warnings. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
+- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards GLR conflict notes as Cargo warnings with the primary file, line and column when available. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
 - **Macros** — `rusty_lr::lr1_with_diagnostics!` accepts the same input as `lr1!` and emits GLR conflict warnings through Rust's `deprecated` lint. Projects that deny this lint or all warnings will treat them as errors. The ordinary `lr1!` macro keeps GLR notes silent.
 - **Editors** — the language server includes these details in diagnostics. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies across all four paths.
 

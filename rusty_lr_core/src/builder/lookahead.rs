@@ -23,7 +23,27 @@ const REFINEMENT_WORK: usize = 150_000;
 const PROBE_WORK: usize = 2048;
 const WITNESS_WORK: usize = 96_000;
 
+/// Why the common-prefix pass stopped, reported only if the independent
+/// stack and repetition searches did not settle the pair either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LookaheadReason {
+    TokenLimit(usize),
+    StackLimit(usize),
+    PairBudget,
+    TableBudget,
+    SharedEof,
+    SpecialToken,
+    IncompleteHistory,
+}
+
+pub(super) enum Diagnosis<T> {
+    Bounded(usize),
+    Unbounded(LookaheadWitness<T>),
+    Unknown(LookaheadReason),
+}
+
 enum Stop {
+    Prefix(LookaheadReason),
     NeedPredecessor,
     Unknown,
 }
@@ -91,23 +111,24 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
         term: TerminalSymbol<T>,
         actions: [&ConflictAction; 2],
         augmented: N,
-    ) -> (Option<usize>, Option<LookaheadWitness<TerminalSymbol<T>>>) {
-        if let Some(k) = self.bound(state, term, actions) {
-            return (Some(k), None);
-        }
+    ) -> Diagnosis<TerminalSymbol<T>> {
+        let reason = match self.bound(state, term, actions) {
+            Ok(k) => return Diagnosis::Bounded(k),
+            Err(reason) => reason,
+        };
         if !term.is_term() || self.extra.0 == 0 {
-            return (None, None);
+            return Diagnosis::Unknown(reason);
         }
         if self.machine.is_none() {
             let mut setup = Budget(SETUP_WORK);
             if self.index_predecessors().is_none() {
                 self.extra.0 = 0;
-                return (None, None);
+                return Diagnosis::Unknown(reason);
             }
             self.machine = Automaton::build(self, augmented, &mut setup).ok();
             if self.machine.is_none() {
                 self.extra.0 = 0;
-                return (None, None);
+                return Diagnosis::Unknown(reason);
             }
         }
         let site = Site {
@@ -120,24 +141,24 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
         // A concrete loop often needs only a few shifts. Try it before
         // saturating a separate automaton for each longer prefix.
         let probe = budget.run(PROBE_WORK, |b| self.witness(&site, &machine, b));
-        let mut bound = None;
-        let mut witness = None;
-        if let Some(Some(proof)) = probe {
-            witness = Some(proof);
-        } else {
-            bound = budget
-                .run(REFINEMENT_WORK, |b| machine.refine(self, &site, b))
-                .flatten();
+        let result = if let Some(Some(proof)) = probe {
+            Diagnosis::Unbounded(proof)
+        } else if let Some(Some(k)) =
+            budget.run(REFINEMENT_WORK, |b| machine.refine(self, &site, b))
+        {
+            Diagnosis::Bounded(k)
+        } else if probe.is_none() {
             // Only retry if the small probe ran out of work.
-            if bound.is_none() && probe.is_none() {
-                witness = budget
-                    .run(WITNESS_WORK, |b| self.witness(&site, &machine, b))
-                    .flatten();
-            }
-        }
+            budget
+                .run(WITNESS_WORK, |b| self.witness(&site, &machine, b))
+                .flatten()
+                .map_or(Diagnosis::Unknown(reason), Diagnosis::Unbounded)
+        } else {
+            Diagnosis::Unknown(reason)
+        };
         self.extra = budget;
         self.machine = Some(machine);
-        (bound, witness)
+        result
     }
 
     // A next token may be shiftable but unable to reach EOF after
@@ -190,14 +211,18 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
         Some(())
     }
 
-    pub(super) fn bound(
+    fn bound(
         &mut self,
         state: usize,
         term: TerminalSymbol<T>,
         actions: [&ConflictAction; 2],
-    ) -> Option<usize> {
-        if !term.is_term() || self.remaining == 0 {
-            return None;
+    ) -> Result<usize, LookaheadReason> {
+        use LookaheadReason::*;
+        if !term.is_term() {
+            return Err(SpecialToken);
+        }
+        if self.remaining == 0 {
+            return Err(TableBudget);
         }
         let mut work = PAIR_WORK.min(self.remaining);
         let mut pending = vec![vec![state]];
@@ -208,20 +233,31 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
             self.remaining -= before - work;
             match result {
                 Ok(k) => bound = bound.max(k),
-                Err(Stop::Unknown) => return None,
+                Err(Stop::Unknown) => return Err(IncompleteHistory),
+                Err(Stop::Prefix(PairBudget)) if self.remaining == 0 => return Err(TableBudget),
+                Err(Stop::Prefix(reason)) => return Err(reason),
                 Err(Stop::NeedPredecessor) => {
                     // Any real stack is a path in the goto graph. Extend the *same*
                     // suffix on both sides, then replay, retaining even spurious paths.
-                    if stack.len() >= MAX_STACK || stack[0] == 0 {
-                        return None;
+                    if stack.len() >= MAX_STACK {
+                        return Err(StackLimit(MAX_STACK));
                     }
-                    self.index_predecessors()?;
+                    if stack[0] == 0 {
+                        return Err(IncompleteHistory);
+                    }
+                    self.index_predecessors().ok_or(TableBudget)?;
                     work = work.min(self.remaining);
-                    let parents = &self.predecessors.as_ref()?[stack[0]];
+                    let parents = &self.predecessors.as_ref().ok_or(IncompleteHistory)?[stack[0]];
                     if parents.is_empty() {
-                        return None;
+                        return Err(IncompleteHistory);
                     }
-                    work = work.checked_sub(parents.len())?;
+                    work = work.checked_sub(parents.len()).ok_or(
+                        if self.remaining < parents.len() {
+                            TableBudget
+                        } else {
+                            PairBudget
+                        },
+                    )?;
                     self.remaining -= parents.len();
                     for &parent in parents {
                         let mut longer = Vec::with_capacity(stack.len() + 1);
@@ -232,7 +268,7 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
                 }
             }
         }
-        (bound > 1).then_some(bound)
+        (bound > 1).then_some(bound).ok_or(IncompleteHistory)
     }
 
     fn common_prefix(
@@ -265,7 +301,11 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
                     }
                     // Shared EOF could accept on both sides. Recovery is outside this analysis.
                     if !t.is_term() {
-                        return Err(Stop::Unknown);
+                        return Err(Stop::Prefix(if t.is_eof() {
+                            LookaheadReason::SharedEof
+                        } else {
+                            LookaheadReason::SpecialToken
+                        }));
                     }
                     let left = self.advance(&a, t, None, work)?;
                     let right = self.advance(&b, t, None, work)?;
@@ -274,7 +314,7 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
             }
             frontier = next;
         }
-        Err(Stop::Unknown)
+        Err(Stop::Prefix(LookaheadReason::TokenLimit(MAX_TOKENS)))
     }
 
     // Hold the terminal fixed through all reductions. Only the very first
@@ -292,7 +332,7 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
         while let Some((stack, forced)) = pending.pop() {
             spend(work)?;
             if stack.len() >= MAX_STACK {
-                return Err(Stop::Unknown);
+                return Err(Stop::Prefix(LookaheadReason::StackLimit(MAX_STACK)));
             }
             if forced.is_none() && !visited.insert(stack.clone()) {
                 continue;
@@ -333,7 +373,9 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
 }
 
 fn spend(work: &mut usize) -> Search<()> {
-    *work = work.checked_sub(1).ok_or(Stop::Unknown)?;
+    *work = work
+        .checked_sub(1)
+        .ok_or(Stop::Prefix(LookaheadReason::PairBudget))?;
     Ok(())
 }
 
@@ -370,6 +412,29 @@ mod tests {
     }
 
     #[test]
+    fn prefix_limits_are_distinct_from_non_input_tokens() {
+        let grammar = Grammar::<TerminalSymbol<char>, char>::new();
+        let states = [State::new()];
+        let analysis = Analysis::new(&grammar, &states);
+        let t = TerminalSymbol::Terminal('b');
+        let shift = ConflictAction::Shift {
+            shift_rules: vec![],
+        };
+        assert!(matches!(
+            analysis.advance(&vec![0; MAX_STACK], t, None, &mut 1),
+            Err(Stop::Prefix(LookaheadReason::StackLimit(MAX_STACK)))
+        ));
+        assert!(matches!(
+            analysis.advance(&vec![0], t, Some(&shift), &mut 0),
+            Err(Stop::Prefix(LookaheadReason::PairBudget))
+        ));
+        assert_eq!(
+            Analysis::new(&grammar, &states).bound(0, TerminalSymbol::Error, [&shift, &shift]),
+            Err(LookaheadReason::SpecialToken)
+        );
+    }
+
+    #[test]
     fn exhausting_budget_or_sharing_eof_cannot_prove_separation() {
         let mut grammar = Grammar::new();
         grammar.add_rule('A', vec![], Precedence::None, 0);
@@ -388,14 +453,17 @@ mod tests {
         };
         let reduce = ConflictAction::Reduce { production_idx: 0 };
         let mut analysis = Analysis::new(&grammar, &states);
-        assert_eq!(analysis.bound(0, t, [&shift, &reduce]), Some(2));
+        assert_eq!(analysis.bound(0, t, [&shift, &reduce]), Ok(2));
         analysis.remaining = 2;
-        assert_eq!(analysis.bound(0, t, [&shift, &reduce]), None);
+        assert_eq!(
+            analysis.bound(0, t, [&shift, &reduce]),
+            Err(LookaheadReason::TableBudget)
+        );
         assert_eq!(analysis.remaining, 0);
         states[3].shift_goto_map_term.insert(TerminalSymbol::Eof, 4);
         assert_eq!(
             Analysis::new(&grammar, &states).bound(0, t, [&shift, &reduce]),
-            None
+            Err(LookaheadReason::SharedEof)
         );
     }
 }

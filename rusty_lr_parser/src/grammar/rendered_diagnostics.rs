@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::builder::{
-    ConflictAction, ConflictCounterexample, DiagnosticCollector, format_derivation_pair,
+    ConflictAction, ConflictCounterexample, DiagnosticCollector, LookaheadReason,
+    format_derivation_pair,
 };
 use rusty_lr_core::production::{LR0ItemRef, ShiftReduceOrder};
 
@@ -106,6 +107,30 @@ enum CounterexampleDisplayMode {
     GlrConflict,
     /// Resolved conflict (`%left`/`%right`/`%prec`/`%dprec`): show `parsed as` vs `instead of`.
     ResolvedConflict,
+}
+
+// Report an observed stop in the prefix search. Reaching a limit says
+// nothing about how many tokens an actual parse will need.
+fn prefix_stop(reason: LookaheadReason) -> String {
+    match reason {
+        LookaheadReason::TokenLimit(n) => format!("The prefix search reached its {n}-token limit."),
+        LookaheadReason::StackLimit(n) => {
+            format!("The prefix search reached its limit of {n} parser stack entries.")
+        }
+        LookaheadReason::PairBudget => {
+            "The prefix search reached its work limit for this pair of actions.".into()
+        }
+        LookaheadReason::TableBudget => {
+            "The prefix search reached the work limit shared by all conflicts in this table.".into()
+        }
+        LookaheadReason::SharedEof => "Both branches may still accept at end of input.".into(),
+        LookaheadReason::SpecialToken => {
+            "The prefix search cannot follow a parser-only token such as `error`.".into()
+        }
+        LookaheadReason::IncompleteHistory => {
+            "The prefix search could not verify every stack leading to this conflict.".into()
+        }
+    }
 }
 
 /// Wrap bare identifier tokens (e.g. `plus`, `eof`) in backticks for prose diagnostics,
@@ -346,8 +371,8 @@ impl Grammar {
         let fmt_nonterm = |nt: usize| self.nonterm_pretty_name(nt);
 
         let mut saw_any_ambiguous = false;
+        let mut saw_unknown = false;
         let mut saw_zero_token_merge = false;
-        let mut saw_only_lookahead = !counterexamples.is_empty();
 
         for (idx, ce) in counterexamples.iter().enumerate() {
             let prefix_tag = if multiple {
@@ -366,7 +391,6 @@ impl Grammar {
                     zero_token_merge,
                 } => {
                     saw_any_ambiguous = true;
-                    saw_only_lookahead = false;
                     if *zero_token_merge {
                         saw_zero_token_merge = true;
                     }
@@ -402,12 +426,17 @@ impl Grammar {
                     branch2_next,
                     bound,
                     witness,
+                    unknown,
                 } => {
-                    let prefix_str = self.format_symbol_sequence(prefix);
                     let la_prose = self.format_terminal_prose(*la);
                     let a1 = self.format_action_summary(branch1_action, Some(*la));
                     let a2 = self.format_action_summary(branch2_action, Some(*la));
 
+                    let actions = if mode == CounterexampleDisplayMode::GlrConflict {
+                        format!("DFS tries {a1} before {a2}.")
+                    } else {
+                        format!("Competing actions: {a1} vs {a2}.")
+                    };
                     if let Some(proof) = witness {
                         let word = |ts: &[TerminalSymbol<TerminalClass>]| {
                             let render = |slice: &[TerminalSymbol<TerminalClass>]| {
@@ -441,110 +470,117 @@ impl Grammar {
                             word(&proof.entry)
                         };
                         lines.push(format!(
-                            "lookahead{prefix_tag}: no fixed lookahead distinguishes this pair in pre-compression state {}.",
+                            "Lookahead{prefix_tag}: no fixed lookahead separates this pair (state {} before compression).",
                             proof.state
                         ));
                         if !entry.is_empty() {
-                            lines.push(format!("  Input before the conflict: {entry}"));
-                        }
-                        if proof.repeat_entry.is_some() {
-                            lines.push("  For n >= 1, increasing n allows longer common prefixes after the conflict.".into());
+                            let repeat = if proof.repeat_entry.is_some() {
+                                " (n >= 1)"
+                            } else {
+                                ""
+                            };
+                            lines.push(format!("  Input before the conflict: {entry}{repeat}"));
                         }
                         let pattern = |i: usize| {
                             format!("{} ({})…", word(&proof.head[i]), word(&proof.cycle[i]))
                         };
                         lines.push(format!(
-                            "  Both branches have successful continuations sharing arbitrarily long prefixes of {}.",
+                            "  Both branches can read arbitrarily long prefixes of {} and still finish.",
                             pattern(0)
                         ));
                         if proof.cycle[0] != proof.cycle[1] || proof.head[0] != proof.head[1] {
                             lines.push(format!(
-                                "  The second branch groups the same tokens as {}.",
+                                "  The second branch reads the same tokens in groups of {}.",
                                 pattern(1)
                             ));
                         }
-                        if mode == CounterexampleDisplayMode::GlrConflict {
-                            lines.push(format!("  DFS tries {a1} before {a2}."));
-                        } else {
-                            lines.push(format!("  competing actions: {a1} vs {a2}"));
-                        }
+                        lines.push(format!("  {actions}"));
                         continue;
                     }
-                    if prefix_str.is_empty() {
-                        lines.push(format!(
-                            "lookahead{prefix_tag}: seeing {la_prose} at start of input"
-                        ));
-                    } else {
-                        lines.push(format!(
-                            "lookahead{prefix_tag}: after `{prefix_str}`, seeing {la_prose}"
-                        ));
-                    }
-
                     if let Some(bound) = bound {
                         lines.push(format!(
-                            "  Lookahead upper bound for this pair in pre-compression state {}: k <= {} (including the current token).",
-                            bound.state, bound.tokens
+                            "Lookahead{prefix_tag}: k <= {} for this pair, counting {la_prose} (state {} before compression).",
+                            bound.tokens, bound.state
                         ));
-                        if bound.tokens == 2 {
-                            lines.push("  The next token distinguishes successful continuations of these branches.".into());
-                        }
-                    } else {
-                        lines.push("  No lookahead bound was established for this pair.".into());
+                    } else if let Some((state, reason)) = unknown {
+                        saw_unknown = true;
+                        lines.push(format!(
+                            "Lookahead{prefix_tag}: unknown for this pair (state {state} before compression)."
+                        ));
+                        lines.push(format!("  {}", prefix_stop(*reason)));
                     }
+                    let prefix_str = if prefix.len() > 16 {
+                        format!(
+                            "… {}",
+                            self.format_symbol_sequence(&prefix[prefix.len() - 16..])
+                        )
+                    } else {
+                        self.format_symbol_sequence(prefix)
+                    };
+                    let at = if prefix_str.is_empty() {
+                        "At the start".to_string()
+                    } else {
+                        format!("After {prefix_str}")
+                    };
+                    let example = format!("{at}, the parser sees {la_prose}.");
                     if !continuation.is_empty() {
                         let tokens = continuation
                             .iter()
                             .map(|&t| self.format_terminal_prose(t))
                             .collect::<Vec<_>>()
                             .join(" ");
-                        lines.push(format!("  Both branches can then shift {tokens}."));
+                        lines.push(format!(
+                            "  {example} Both branches can then shift {tokens}."
+                        ));
                     }
                     if branch1_next != branch2_next
                         && !branch1_next.is_empty()
                         && !branch2_next.is_empty()
                     {
+                        if continuation.is_empty() {
+                            lines.push(format!("  {example}"));
+                        }
                         let n1 = self.format_terminal_list(branch1_next, 5);
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
                             CounterexampleDisplayMode::GlrConflict => {
-                                lines.push(format!("  tried earlier ({a1}): expects {n1}"));
-                                lines.push(format!("  tried later ({a2}): expects {n2}"));
+                                lines.push(format!("  DFS earlier ({a1}): expects {n1}"));
+                                lines.push(format!("  DFS later ({a2}): expects {n2}"));
                             }
                             _ => {
                                 lines.push(format!("  branch 1 ({a1}): expects {n1}"));
                                 lines.push(format!("  branch 2 ({a2}): expects {n2}"));
                             }
                         }
-                    } else if mode == CounterexampleDisplayMode::GlrConflict {
-                        lines.push(format!("  DFS tries {a1} before {a2}."));
+                    } else if continuation.is_empty() {
+                        lines.push(format!("  {example} {actions}"));
                     } else {
-                        lines.push(format!("  competing actions: {a1} vs {a2}"));
+                        lines.push(format!("  {actions}"));
                     }
                 }
             }
         }
 
-        if mode == CounterexampleDisplayMode::GlrConflict {
-            if saw_any_ambiguous {
-                if saw_zero_token_merge {
-                    lines.push(
-                        "DFS returns the first valid parse: the shadowed rule will not be reduced unless the earlier rule fails semantically (`Err`) or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                    );
-                } else {
-                    lines.push(
-                        "DFS returns the first valid parse: the shadowed parse shape is not produced in pure-CFG DFS unless the first branch fails later, returns `Err`, sets `*shift = false`, or you use `BfsContext::accept_all()`."
-                            .to_string(),
-                    );
-                }
-            } else if saw_only_lookahead {
+        if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
+            if saw_zero_token_merge {
                 lines.push(
-                    "DFS tries the first alternative and backtracks if it fails on later input. The analysis applies only to the displayed pairs."
-                        .to_string(),
+                    "DFS returns the first valid parse: the shadowed rule will not be reduced unless the earlier rule fails semantically (`Err`) or you use `BfsContext::accept_all()`."
+                            .to_string(),
+                );
+            } else {
+                lines.push(
+                    "DFS returns the first valid parse: the shadowed parse shape is not produced in pure-CFG DFS unless the first branch fails later, returns `Err`, sets `*shift = false`, or you use `BfsContext::accept_all()`."
+                            .to_string(),
                 );
             }
         }
 
+        if saw_unknown {
+            lines.push(
+                "An unknown result alone does not imply ambiguity or rule out a finite bound."
+                    .into(),
+            );
+        }
         lines
     }
 
@@ -1099,10 +1135,6 @@ impl Grammar {
                     format!(
                         "GLR Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
                     )
-                } else if only_lookahead {
-                    format!(
-                        "GLR Shift/Reduce conflict on {term_prose}: the current token does not distinguish the alternatives (DFS: {order_str})"
-                    )
                 } else {
                     format!("GLR Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
                 };
@@ -1159,6 +1191,8 @@ impl Grammar {
                         "Declare `%left` / `%right` / `%precedence` (or `%prec`) to resolve this statically, or use dynamic pruning (`Err` / `*shift = false`) / `BfsContext`"
                             .to_string(),
                     ]
+                } else if only_lookahead {
+                    Vec::new()
                 } else {
                     vec![
                         "Factor out the shared prefix to avoid checkpointing at this conflict."
@@ -1205,9 +1239,7 @@ impl Grammar {
                         "GLR Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
                     )
                 } else if only_lookahead {
-                    format!(
-                        "GLR Reduce/Reduce conflict on {terms_str}: the current token does not distinguish the alternatives (DFS tries earlier rule first)"
-                    )
+                    format!("GLR Reduce/Reduce conflict on {terms_str}")
                 } else {
                     format!(
                         "GLR Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)"
@@ -1245,6 +1277,8 @@ impl Grammar {
                         "Assign rule priority with `%dprec` to pick a static winner, or keep GLR if disambiguated dynamically (`Err`) / via `BfsContext`"
                             .to_string(),
                     ]
+                } else if only_lookahead {
+                    Vec::new()
                 } else {
                     vec![
                         "Factor out the shared prefix to avoid checkpointing at this conflict."

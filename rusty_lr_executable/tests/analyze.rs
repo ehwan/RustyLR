@@ -42,3 +42,34 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
     fs::remove_file(output).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn unknown_reports_the_prefix_limit_and_respects_suppression() {
+    let input =
+        std::env::temp_dir().join(format!("rustylr-lookahead-{}.rustylr", std::process::id()));
+    for allow in ["", "%allow reduce_reduce_conflict_glr('b');"] {
+        fs::write(
+            &input,
+            format!(
+                "%%\n%glr; %nooptim; %tokentype char; %start S; {allow}
+            S: A Run 'x' | B Run 'y'; A: 'p'; B: 'p';
+            Run: Block Block Block Block Block Block Block Block;
+            Block: 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b';"
+            ),
+        )
+        .unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-backtrace"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{text}");
+        for phrase in ["Lookahead: unknown", "64-token limit", "DFS tries reduce"] {
+            assert_eq!(text.contains(phrase), allow.is_empty(), "{text}");
+        }
+        assert!(!text.contains("no fixed lookahead"), "{text}");
+    }
+    fs::remove_file(input).unwrap();
+}

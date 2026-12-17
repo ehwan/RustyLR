@@ -314,7 +314,8 @@ fn dfs_order_diagnostics() {
         .iter()
         .find(|d| d.message.contains("Reduce/Reduce conflict"))
         .unwrap();
-    assert!(note.message.contains("DFS tries earlier rule first"));
+    assert!(note.message.contains("DFS earlier (reduce `A ->"));
+    assert!(note.message.contains("DFS later (reduce `B ->"));
     assert!(note.message.contains("k <= 2"), "{}", note.message);
     assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
     assert!(!note.message.contains("unambiguous"));
@@ -382,7 +383,12 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
 
     let run = "'b' ".repeat(65);
     let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
-    assert!(message.contains("No lookahead bound"), "{message}");
+    assert!(
+        message.contains("Lookahead: unknown for this pair"),
+        "{message}"
+    );
+    assert!(message.contains("64-token limit"), "{message}");
+    assert!(message.contains("does not imply ambiguity"), "{message}");
     assert!(!message.contains("no fixed lookahead"));
 }
 
@@ -409,7 +415,9 @@ fn lookahead_keeps_deep_histories_correlated() {
     };
     let fake = conflict_message(&grammar("'y'"));
     assert!(fake.contains("k <= 2"), "{fake}");
+    assert!(!fake.contains("unknown") && !fake.contains("stack entries"));
     let real = conflict_message(&grammar("'x'"));
+    assert!(!real.contains("unknown") && !real.contains("stack entries"));
     assert!(
         real.contains("no fixed lookahead") && real.contains("tokens omitted"),
         "{real}"

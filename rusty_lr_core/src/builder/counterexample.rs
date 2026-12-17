@@ -6,7 +6,7 @@ use crate::hash::HashSet;
 use crate::production::{LR0ItemRef, ShiftReduceOrder};
 use crate::symbol::Symbol;
 
-use super::lookahead::Analysis;
+use super::lookahead::{Analysis, Diagnosis};
 use super::{Grammar, State};
 
 /// Maximum number of counterexamples collected per conflict group.
@@ -231,10 +231,12 @@ pub enum ConflictCounterexample<Term, NonTerm> {
         branch1_next: Vec<Term>,
         /// Representative next terminals for branch 2 after the continuation.
         branch2_next: Vec<Term>,
-        /// Covers all incoming stacks. If both fields are absent the result is unknown.
+        /// Covers all incoming stacks. Exactly one of bound, witness and unknown is present.
         bound: Option<LookaheadBound>,
         /// A constructive proof of unbounded common prefixes, if found.
         witness: Option<Box<super::LookaheadWitness<Term>>>,
+        /// Pre-compression state and the reason the prefix pass stopped.
+        unknown: Option<(usize, super::LookaheadReason)>,
     },
 }
 
@@ -1176,9 +1178,12 @@ where
 
     if let Some(analysis) = analysis {
         let state = initial_stack.top_state();
-        let (tokens, witness) =
-            analysis.diagnose(state, lookahead, [&action1, &action2], augmented_name);
-        let bound = tokens.map(|tokens| LookaheadBound { state, tokens });
+        let (bound, witness, unknown) =
+            match analysis.diagnose(state, lookahead, [&action1, &action2], augmented_name) {
+                Diagnosis::Bounded(tokens) => (Some(LookaheadBound { state, tokens }), None, None),
+                Diagnosis::Unbounded(proof) => (None, Some(Box::new(proof)), None),
+                Diagnosis::Unknown(reason) => (None, None, Some((state, reason))),
+            };
         let mut prefix = Vec::new();
         for tree in initial_stack.visible_trees() {
             tree.collect_leaves(&mut prefix);
@@ -1216,7 +1221,9 @@ where
         }
         let mut branch1_next = collect_expected_terms(grammar, view, augmented_name, left);
         let mut branch2_next = collect_expected_terms(grammar, view, augmented_name, right);
-        if tokens == Some(2) && branch1_next.iter().any(|t| branch2_next.contains(t)) {
+        if bound.as_ref().is_some_and(|k| k.tokens == 2)
+            && branch1_next.iter().any(|t| branch2_next.contains(t))
+        {
             analysis.productive_terms(
                 &mut branch1_next,
                 &left.iter().map(SimStack::state_key).collect::<Vec<_>>(),
@@ -1240,7 +1247,8 @@ where
                 branch1_next,
                 branch2_next,
                 bound,
-                witness: witness.map(Box::new),
+                witness,
+                unknown,
             });
         }
     }
