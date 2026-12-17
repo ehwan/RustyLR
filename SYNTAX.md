@@ -720,15 +720,11 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 
 For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict_glr([^num]);` targets all other token values.
 
-For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce conflicts at EOF. If a group also includes other terminals, those conflicts remain visible and determine the new severity. Use `'$'` to target a literal dollar character instead.
+For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce conflicts at EOF. Use `'$'` to target a literal dollar character instead.
 
-The default GLR build summary suggests a directive for its highest priority conflict. For example, after checking that the DFS choice on `'+'` is intentional, add `%allow shift_reduce_conflict_glr('+');` to the grammar. This hides all shift/reduce groups on that terminal. The next build summarizes the remaining groups. Greedy and lazy quantifiers still report conflicts until you explicitly suppress them.
+The default build summary suggests a directive for the highest-priority group. For example, `%allow shift_reduce_conflict_glr('+');` hides every GLR shift/reduce conflict on `'+'`. Check the DFS order with `rustylr --analyze src/grammar.rustylr` before applying the suggestion or the equivalent editor quick fix. Greedy and lazy quantifiers affect exploration order and leave diagnostics enabled.
 
-Use `rustylr --analyze` on a grammar file to see full examples and suppression directives. The language server also offers a quick fix.
-
-An ambiguity warning requires two successful syntactic paths on the same input after precedence resolution. The DFS labels compare the actions within each reported pair.
-
-The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1!`, `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an `unknown` result with the reason the prefix search stopped. Analysis limits do not restrict the number of tokens a running parser can read. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
+Macros, build scripts, the CLI and the language server apply suppression before grouping conflicts. The remaining terminals determine each group's [diagnostic level](GLR.md#conflict-severity-and-suppression) and examples. Suppression leaves parser actions and DFS order unchanged. Unresolved deterministic conflicts remain errors.
 
 #### Valid Diagnostic Names
 
@@ -745,8 +741,9 @@ The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#readi
   - `glr_optional_expanded`: Info about an auto-generated optional pattern being expanded to avoid a zero-consuming GLR reduce cycle.
   - `reduce_reduce_conflict_resolved`: Info about a reduce/reduce conflict resolved via precedence.
   - `shift_reduce_conflict_resolved`: Info about a shift/reduce conflict resolved via precedence.
-  - `shift_reduce_conflict_glr`: Info about a shift/reduce conflict that splits branches in GLR mode.
-  - `reduce_reduce_conflict_glr`: Info about a reduce/reduce conflict that splits branches in GLR mode.
+- **GLR conflicts** (warning, note or hint depending on the evidence in each group)
+  - `shift_reduce_conflict_glr`: A shift and a reduction compete on the same lookahead terminal.
+  - `reduce_reduce_conflict_glr`: Two or more reductions compete on the same lookahead terminal.
 
 #### Example
 
