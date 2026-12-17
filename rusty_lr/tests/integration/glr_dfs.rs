@@ -209,7 +209,7 @@ mod clone_counting {
 
     lr1! {
         %glr;
-        %allow shift_reduce_conflict_glr(tok_p);
+        %left tok_p;
         %nooptim;
         %tokentype TrackedToken;
         %userdata TrackedUserData;
@@ -222,7 +222,7 @@ mod clone_counting {
         %token tok_y TrackedToken { kind: 'y', .. };
         %token tok_p TrackedToken { kind: '+', .. };
 
-        S(TrackedValue): Det | Amb | Suppress;
+        S(TrackedValue): Det | Amb | LeftAssoc;
 
         Det(TrackedValue)
             : tok_d Det { data.log.push("det_step"); Det }
@@ -245,11 +245,10 @@ mod clone_counting {
             TrackedValue { tag: "right", clones: Rc::clone(&data.value_clones) }
         };
 
-        Suppress(TrackedValue)
-            : Suppress tok_p Suppress {
-                *shift = false;
-                data.log.push("suppress_reduce");
-                TrackedValue { tag: "sup", clones: Rc::clone(&data.value_clones) }
+        LeftAssoc(TrackedValue)
+            : LeftAssoc tok_p LeftAssoc {
+                data.log.push("left_reduce");
+                TrackedValue { tag: "left_assoc", clones: Rc::clone(&data.value_clones) }
             }
             | tok_x {
                 TrackedValue { tag: "x", clones: Rc::clone(&data.value_clones) }
@@ -265,7 +264,7 @@ mod clone_counting {
     }
 
     #[test]
-    fn deterministic_path_and_shift_suppression_perform_zero_clones() {
+    fn deterministic_path_and_static_precedence_perform_zero_clones() {
         let term_clones = Rc::new(Cell::new(0));
         let value_clones = Rc::new(Cell::new(0));
         let ud_clones = Rc::new(Cell::new(0));
@@ -288,21 +287,21 @@ mod clone_counting {
         #[cfg(not(feature = "tree"))]
         assert_eq!(term_clones.get(), 0);
 
-        let mut sup = SDfsContext::new(TrackedUserData {
+        let mut assoc = SDfsContext::new(TrackedUserData {
             value_clones: Rc::clone(&value_clones),
             ud_clones: Rc::clone(&ud_clones),
             log: Vec::new(),
         });
         for ch in ['x', '+', 'x', '+', 'x'] {
-            sup.feed(tok(ch, &term_clones)).unwrap();
-            assert_eq!(sup.checkpoint_count(), 0);
-            sup.debug_check();
+            assoc.feed(tok(ch, &term_clones)).unwrap();
+            assert_eq!(assoc.checkpoint_count(), 0);
+            assoc.debug_check();
         }
         let term_before = term_clones.get();
         let ud_before = ud_clones.get();
-        let (val, ud) = sup.accept().unwrap();
-        assert_eq!(val.tag, "sup");
-        assert_eq!(ud.log, vec!["suppress_reduce", "suppress_reduce"]);
+        let (val, ud) = assoc.accept().unwrap();
+        assert_eq!(val.tag, "left_assoc");
+        assert_eq!(ud.log, vec!["left_reduce", "left_reduce"]);
         assert_eq!(term_clones.get(), term_before);
         assert_eq!(ud_clones.get(), ud_before);
     }
@@ -347,13 +346,13 @@ mod clone_counting {
     }
 }
 
-mod dynamic_precedence {
+mod static_precedence {
     use super::*;
 
     lr1! {
         %glr;
-        %allow shift_reduce_conflict_glr('*');
-        %allow shift_reduce_conflict_glr('+');
+        %left '+';
+        %left '*';
         %tokentype char;
         %userdata Vec<&'static str>;
         %error String;
@@ -361,19 +360,14 @@ mod dynamic_precedence {
 
         Digit(i32): d=['0'-'9'] { d.to_digit(10).unwrap() as i32 };
         E(i32)
-            : left=E '+' right=E {
-                match lookahead.to_term() {
-                    Some('*') => return Err("defer add for mul".to_string()),
-                    _ => { *shift = false; data.push("add"); left + right }
-                }
-            }
-            | left=E '*' right=E { *shift = false; data.push("mul"); left * right }
+            : left=E '+' right=E { data.push("add"); left + right }
+            | left=E '*' right=E { data.push("mul"); left * right }
             | Digit
             ;
     }
 
     #[test]
-    fn dynamic_precedence_matches_bfs_exactly() {
+    fn static_precedence_matches_bfs_exactly() {
         for input in ["1+2*3+4", "2*3+4*5", "1+2+3*4*5+6"] {
             let mut bfs = EBfsContext::new(Vec::new());
             let mut dfs = EContext::new(Vec::new());
@@ -485,7 +479,7 @@ mod error_and_recovery_bfs_parity {
         }
     }
 
-    mod partial_shift_suppress {
+    mod rejected_reductions {
         use super::*;
 
         lr1! {
@@ -497,7 +491,7 @@ mod error_and_recovery_bfs_parity {
             %start S;
 
             S(&'static str): R1 'b' 'x' { "R1" } | R2 'b' 'y' { "R2" } | 'a' 'b' 'z' { "SHIFT" };
-            R1(()): 'a' { *shift = false; data.push("R1"); if true { return Err("r1_err"); } };
+            R1(()): 'a' { data.push("R1"); if true { return Err("r1_err"); } };
             R2(()): 'a' { data.push("R2"); if true { return Err("r2_err"); } };
         }
     }
@@ -588,7 +582,7 @@ mod error_and_recovery_bfs_parity {
     }
 
     #[test]
-    fn lazy_panic_recovery_semantic_no_panic_and_shift_or_match_bfs() {
+    fn lazy_panic_recovery_semantic_no_panic_and_shift_fallback_match_bfs() {
         let mut p_bfs = multi_candidate_panic::SBfsContext::new(Vec::new());
         let mut p_dfs = multi_candidate_panic::SDfsContext::new(Vec::new());
         for (ch, loc) in [
@@ -626,8 +620,8 @@ mod error_and_recovery_bfs_parity {
         );
         assert!(s_dfs.is_empty());
 
-        let mut sh_bfs = partial_shift_suppress::SBfsContext::new(Vec::new());
-        let mut sh_dfs = partial_shift_suppress::SDfsContext::new(Vec::new());
+        let mut sh_bfs = rejected_reductions::SBfsContext::new(Vec::new());
+        let mut sh_dfs = rejected_reductions::SDfsContext::new(Vec::new());
         for ch in ['a', 'b', 'z'] {
             sh_bfs.feed(ch).unwrap();
             sh_dfs.feed(ch).unwrap();
@@ -1304,5 +1298,37 @@ mod acknowledged_ambiguity {
         %start E;
         %allow shift_reduce_conflict_glr('+');
         E: E '+' E | 'n';
+    }
+}
+
+mod independent_shift {
+    use super::*;
+    lr1! {
+        %glr;
+        %deny ambiguity;
+        %tokentype char;
+        %userdata bool;
+        %error &'static str;
+        %start S;
+        S(char): A 'b' 'x' { 'x' } | 'q' 'a' 'b' 'y' { 'y' };
+        A(()): 'q' 'a' { if *data { return Err("rejected"); } };
+    }
+
+    #[test]
+    fn pending_shift_survives_successful_and_rejected_reductions() {
+        for reject in [false, true] {
+            let mut dfs = SContext::new(reject);
+            let mut bfs = SBfsContext::new(reject);
+            for ch in "qab".chars() {
+                dfs.feed(ch).unwrap();
+                bfs.feed(ch).unwrap();
+            }
+            assert_eq!(dfs.checkpoint_count(), usize::from(!reject));
+            assert!(dfs.can_feed(&'y'));
+            dfs.feed('y').unwrap();
+            bfs.feed('y').unwrap();
+            assert_eq!(dfs.accept().unwrap(), ('y', reject));
+            assert_eq!(bfs.accept().unwrap(), ('y', reject));
+        }
     }
 }

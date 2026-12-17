@@ -251,7 +251,6 @@ impl<
         reduction: PlannedGlrReduction<P::NonTerm, StateIndex>,
         node: NodeId,
         term: &crate::TerminalSymbol<P::Term>,
-        shift: &mut bool,
         can_reuse_node_for_reduce: bool,
         userdata: &mut Data::UserData,
     ) -> Result<NodeId, ReduceFailure<Data::ReduceActionError>>
@@ -280,7 +279,6 @@ impl<
             &mut node.location_stack,
             reduction.next_nonterm_shift.push,
             reduction.rule_index,
-            shift,
             term,
             userdata,
             &mut new_location,
@@ -560,15 +558,7 @@ impl<
             // recursion frames.
             let first_reduction = container.reductions[reduction_id];
             if first_reduction.next_sibling.is_none() && plan.shift.is_none() {
-                let mut pass = false;
-                match self.reduce_planned(
-                    first_reduction,
-                    node,
-                    &term,
-                    &mut pass,
-                    true,
-                    &mut userdata,
-                ) {
+                match self.reduce_planned(first_reduction, node, &term, true, &mut userdata) {
                     Ok(next_node) => {
                         plan_id = first_reduction.next_plan;
                         node = next_node;
@@ -590,7 +580,6 @@ impl<
 
             let mut shifted = false;
             let mut failed_branch = None;
-            let mut shift_allowed = false;
             let mut node_removed = false;
             let mut reused_node_kept = false;
 
@@ -600,7 +589,6 @@ impl<
 
             loop {
                 let reduction = container.reductions[reduction_id];
-                let mut pass = plan.shift.is_some();
                 let can_reuse_node_for_reduce =
                     reduction.next_sibling.is_none() && plan.shift.is_none();
 
@@ -614,12 +602,10 @@ impl<
                         reduction,
                         node,
                         &branch_term,
-                        &mut pass,
                         true,
                         &mut branch_userdata,
                     ) {
                         Ok(next_node) => {
-                            shift_allowed |= pass;
                             let mut branch_accepted = false;
                             match self.apply_feed_plan(
                                 container,
@@ -647,7 +633,6 @@ impl<
                             reused_node_kept = branch_accepted;
                         }
                         Err(err) => {
-                            shift_allowed |= pass;
                             node_removed = true;
                             self.branch_errors.push(ParseErrorBranch::reduce_action(
                                 err.state,
@@ -668,12 +653,10 @@ impl<
                         reduction,
                         node,
                         term.as_ref().unwrap(),
-                        &mut pass,
                         false,
                         &mut branch_userdata,
                     ) {
                         Ok(next_node) => {
-                            shift_allowed |= pass;
                             match self.apply_feed_plan(
                                 container,
                                 reduction.next_plan,
@@ -696,7 +679,6 @@ impl<
                             }
                         }
                         Err(err) => {
-                            shift_allowed |= pass;
                             self.branch_errors.push(ParseErrorBranch::reduce_action(
                                 err.state,
                                 err.source,
@@ -721,14 +703,7 @@ impl<
                 }
             }
 
-            let mut shift = plan.shift;
-            if !shift_allowed && shift.is_some() {
-                self.pool.try_remove_node_recursive(node);
-                node_removed = true;
-                shift = None;
-            }
-
-            if let Some(shift) = shift {
+            if let Some(shift) = plan.shift {
                 if let Some(branch_to_remove) = failed_branch {
                     self.pool
                         .try_remove_node_subtree_recursive(branch_to_remove.node);
@@ -1677,7 +1652,6 @@ mod tests {
     #[derive(Debug, PartialEq, Eq)]
     struct CountedUserData {
         fail_rule: Option<usize>,
-        suppress_shift: bool,
         steps: Vec<usize>,
     }
 
@@ -1686,7 +1660,6 @@ mod tests {
             USERDATA_CLONES.with(|c| c.set(c.get() + 1));
             CountedUserData {
                 fail_rule: self.fail_rule,
-                suppress_shift: self.suppress_shift,
                 steps: self.steps.clone(),
             }
         }
@@ -1814,15 +1787,11 @@ mod tests {
             location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             rule_index: usize,
-            shift: &mut bool,
             _lookahead: &TerminalSymbol<Self::Term>,
             user_data: &mut Self::UserData,
             _location0: &mut Self::Location,
         ) -> Result<(), Self::ReduceActionError> {
             user_data.steps.push(rule_index);
-            if user_data.suppress_shift {
-                *shift = false;
-            }
             if user_data.fail_rule == Some(rule_index) {
                 return Err("forced_reduce_failure");
             }
@@ -2009,7 +1978,6 @@ mod tests {
     fn single_branch_direct_shift_and_linear_reduce_perform_zero_clones() {
         let mut ctx = Context::<LinearParser, TestData, StartS, usize, 4>::new(CountedUserData {
             fail_rule: None,
-            suppress_shift: false,
             steps: Vec::new(),
         });
 
@@ -2054,7 +2022,6 @@ mod tests {
     fn single_branch_move_recovers_error_input_on_linear_reduce_failure_and_no_action() {
         let mut ctx = Context::<LinearParser, TestData, StartS, usize, 4>::new(CountedUserData {
             fail_rule: Some(2),
-            suppress_shift: false,
             steps: Vec::new(),
         });
 
@@ -2087,12 +2054,11 @@ mod tests {
     }
 
     #[test]
-    fn single_branch_move_recovers_error_input_on_fork_partial_error_and_shift_suppress() {
-        // 1. Shift/reduce conflict where reduction fails on rule 3 (A -> 'a'), shift survives:
+    fn single_branch_move_recovers_error_input_on_fork_partial_error() {
+        // Shift/reduce conflict where reduction fails on rule 3 (A -> 'a'), shift survives:
         //    must return Ok(FeedSuccess { errors: Some(ParseError) }) with exact term/location.
         let mut ctx = Context::<ConflictParser, TestData, StartS, usize, 4>::new(CountedUserData {
             fail_rule: Some(3),
-            suppress_shift: false,
             steps: Vec::new(),
         });
         ctx.feed_location(CountedTerm('a'), CountedLocation(1))
@@ -2112,27 +2078,5 @@ mod tests {
             .unwrap();
         let (val, _) = ctx.accept().unwrap();
         assert_eq!(val, "shift_branch");
-
-        // 2. Shift/reduce conflict where reduction sets `*shift = false` and fails on rule 3:
-        //    both reduction and suppressed shift fail, returning Err(ParseError) with exact term/location.
-        let mut ctx = Context::<ConflictParser, TestData, StartS, usize, 4>::new(CountedUserData {
-            fail_rule: Some(3),
-            suppress_shift: true,
-            steps: Vec::new(),
-        });
-        ctx.feed_location(CountedTerm('a'), CountedLocation(1))
-            .unwrap();
-        let err = ctx
-            .feed_location(CountedTerm('b'), CountedLocation(88))
-            .unwrap_err();
-        assert_eq!(err.term, TerminalSymbol::Terminal(CountedTerm('b')));
-        assert_eq!(err.location, CountedLocation(88));
-        assert!(!err.context_consumed);
-        assert_eq!(err.branch_errors.len(), 1);
-        assert!(
-            ctx.feed_location(CountedTerm('c'), CountedLocation(89))
-                .unwrap_err()
-                .context_consumed
-        );
     }
 }

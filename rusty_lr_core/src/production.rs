@@ -12,7 +12,7 @@ use crate::symbol::Symbol;
 /// table; it only chooses whether shifting or reducing is attempted first.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ShiftReduceOrder {
-    /// Attempt reductions before shifting (default; also preserves `*shift = false` suppression).
+    /// Attempt reductions before shifting (default).
     #[default]
     ReduceFirst,
     /// Attempt shifting before reductions.

@@ -50,13 +50,12 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     /// Choice point created mid-feed for a lookahead terminal at `input_index`.
     ///
     /// For `ReduceFirst` conflicts, untried reductions (`remaining_reduces`) are attempted before
-    /// `pending_shift` so reduce actions can dynamically suppress shifts via `*shift = false`.
+    /// the pending shift. Rejecting a reduction leaves its siblings intact.
     /// For `ShiftFirst` conflicts, the shift is executed immediately and `pending_shift` is `None`
     /// while all reductions are saved in `remaining_reduces`.
     PendingActions {
         remaining_reduces: ArrayVec<usize, MAX_REDUCE_RULES>,
         pending_shift: Option<ShiftTarget<StateIndex>>,
-        shift_allowed: bool,
     },
     /// Branch already materialized at `input_index` before consuming that lookahead.
     ///
@@ -71,7 +70,6 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     PendingErrorActions {
         remaining_reduces: ArrayVec<usize, MAX_REDUCE_RULES>,
         pending_shift: Option<ShiftTarget<StateIndex>>,
-        shift_allowed: bool,
         error_location: Location,
     },
 }
@@ -126,11 +124,9 @@ enum StepEntry<StateIndex> {
     Fresh,
     /// Continuation within the same token. Plans never survive a checkpoint restore.
     Planned(usize),
-    ResumeReduction(usize),
-    BranchReduction {
+    Reduce {
         rule_index: usize,
-        checkpoint_idx: usize,
-        has_shift: bool,
+        can_reuse_node: bool,
         /// Continuation plan index in `self.feed_plan_container` within the same token step, or
         /// `None` when resuming from a checkpoint.
         next_plan: Option<usize>,
@@ -218,7 +214,7 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 /// `&self` query methods ([`Context::can_feed`], [`Context::can_accept`], [`Context::can_panic`],
 /// and [`Context::expected_token`]) simulate unvisited checkpoints across buffered tokens using
 /// **pure CFG transitions only** without replaying `reduce_action`s. Consequently, an unvisited
-/// checkpoint that would be pruned by a semantic error (`Err` or `*shift = false`) on an earlier
+/// checkpoint that would be pruned by a semantic error (`Err`) on an earlier
 /// buffered token may temporarily still contribute to those query results until replay occurs
 /// during `feed()`/`accept()`.
 pub struct Context<
@@ -584,14 +580,12 @@ impl<
         *feedable = true;
         let term = lookahead.term(&self.input_buffer);
         for &(rule, goto) in &self.linear {
-            let mut pass = false;
             match Self::execute_reduce(
                 &mut self.pool,
                 self.tables,
                 branch.node,
                 Reduction::Linear(rule, goto),
                 term,
-                &mut pass,
                 true,
                 &mut branch.userdata,
             ) {
@@ -615,7 +609,6 @@ impl<
         node: NodeId,
         reduction: Reduction<P::NonTerm, StateIndex>,
         term: &TerminalSymbol<P::Term>,
-        shift: &mut bool,
         can_reuse_node_for_reduce: bool,
         userdata: &mut Data::UserData,
     ) -> Result<NodeId, ReduceFailure<Data::ReduceActionError>>
@@ -666,7 +659,6 @@ impl<
             &mut node_mut.location_stack,
             next_nonterm_shift.push,
             rule_index,
-            shift,
             term,
             userdata,
             &mut new_location,
@@ -722,45 +714,18 @@ impl<
             if plan.shift.is_some() || red.next_sibling.is_some() {
                 break;
             }
-            let mut pass = false;
             *node = Self::execute_reduce(
                 pool,
                 tables,
                 *node,
                 Reduction::Planned(red),
                 term,
-                &mut pass,
                 true,
                 userdata,
             )?;
             id = red.next_plan;
         }
         Ok(PlanEnd::Conflict(id))
-    }
-
-    fn update_checkpoint_after_reduce(&mut self, checkpoint_idx: usize, pass: bool) {
-        debug_assert_eq!(checkpoint_idx, self.checkpoints.len() - 1);
-        let should_pop = match &mut self.checkpoints[checkpoint_idx].kind {
-            CheckpointKind::PendingActions {
-                remaining_reduces,
-                pending_shift,
-                shift_allowed,
-            }
-            | CheckpointKind::PendingErrorActions {
-                remaining_reduces,
-                pending_shift,
-                shift_allowed,
-                ..
-            } => {
-                *shift_allowed |= pass;
-                remaining_reduces.is_empty() && (pending_shift.is_none() || !*shift_allowed)
-            }
-            _ => unreachable!("expected PendingActions or PendingErrorActions checkpoint"),
-        };
-        if should_pop {
-            let cp = self.checkpoints.pop().unwrap();
-            self.pool.unpin_and_release(cp.node);
-        }
     }
 
     #[inline(always)]
@@ -806,82 +771,51 @@ impl<
         let first_red = self.feed_plan_container.reductions[first_rid];
         debug_assert!(first_red.next_sibling.is_some() || shift.is_some());
 
-        if let (Some(shift_target), ShiftReduceOrder::ShiftFirst) = (shift, plan.shift_reduce_order)
-        {
-            debug_assert_eq!(plan.next_sub_offset, 0);
-            let mut reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-            let mut cur_red = Some(first_rid);
-            while let Some(rid) = cur_red {
-                let r = self.feed_plan_container.reductions[rid];
-                reduces.push(r.rule_index);
-                cur_red = r.next_sibling;
-            }
-            let branch_userdata = userdata.clone();
-            self.pool.pin_node(node);
-            let kind = match error_location {
-                Some(loc) => CheckpointKind::PendingErrorActions {
-                    remaining_reduces: reduces,
-                    pending_shift: None,
-                    shift_allowed: false,
-                    error_location: loc.clone(),
-                },
-                None => CheckpointKind::PendingActions {
-                    remaining_reduces: reduces,
-                    pending_shift: None,
-                    shift_allowed: false,
-                },
-            };
-            self.checkpoints.push(Checkpoint {
-                node,
-                userdata,
-                input_index,
-                kind,
-            });
-            (
-                branch_userdata,
-                StepEntry::ResumeShift(shift_target, plan.next_sub_offset, plan.fold()),
-            )
-        } else {
-            debug_assert_eq!(plan.next_sub_offset, 0);
-            let mut remaining_reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
-            let mut cur_red = first_red.next_sibling;
-            while let Some(rid) = cur_red {
-                let r = self.feed_plan_container.reductions[rid];
-                remaining_reduces.push(r.rule_index);
-                cur_red = r.next_sibling;
-            }
-            let branch_userdata = userdata.clone();
-            self.pool.pin_node(node);
-            let cp_idx = self.checkpoints.len();
-            let kind = match error_location {
-                Some(loc) => CheckpointKind::PendingErrorActions {
-                    remaining_reduces,
-                    pending_shift: shift,
-                    shift_allowed: false,
-                    error_location: loc.clone(),
-                },
-                None => CheckpointKind::PendingActions {
-                    remaining_reduces,
-                    pending_shift: shift,
-                    shift_allowed: false,
-                },
-            };
-            self.checkpoints.push(Checkpoint {
-                node,
-                userdata,
-                input_index,
-                kind,
-            });
-            (
-                branch_userdata,
-                StepEntry::BranchReduction {
+        debug_assert_eq!(plan.next_sub_offset, 0);
+        let (entry, mut next, pending_shift) = match (shift, plan.shift_reduce_order) {
+            (Some(target), ShiftReduceOrder::ShiftFirst) => (
+                StepEntry::ResumeShift(target, plan.next_sub_offset, plan.fold()),
+                Some(first_rid),
+                None,
+            ),
+            _ => (
+                StepEntry::Reduce {
                     rule_index: first_red.rule_index,
-                    checkpoint_idx: cp_idx,
-                    has_shift: shift.is_some(),
+                    can_reuse_node: false,
                     next_plan: Some(first_red.next_plan),
                 },
-            )
+                first_red.next_sibling,
+                shift,
+            ),
+        };
+        let mut remaining_reduces = ArrayVec::<usize, MAX_REDUCE_RULES>::new();
+        while let Some(rid) = next {
+            let reduction = self.feed_plan_container.reductions[rid];
+            remaining_reduces.push(reduction.rule_index);
+            next = reduction.next_sibling;
         }
+        // Resume in plan order with O(1) pops, including multi-reduce conflicts.
+        remaining_reduces.reverse();
+        let kind = match error_location {
+            Some(loc) => CheckpointKind::PendingErrorActions {
+                remaining_reduces,
+                pending_shift,
+                error_location: loc.clone(),
+            },
+            None => CheckpointKind::PendingActions {
+                remaining_reduces,
+                pending_shift,
+            },
+        };
+        let branch_userdata = userdata.clone();
+        self.pool.pin_node(node);
+        self.checkpoints.push(Checkpoint {
+            node,
+            userdata,
+            input_index,
+            kind,
+        });
+        (branch_userdata, entry)
     }
 
     /// The input buffer stays fixed until shift. Resolve replay tokens by index so
@@ -957,57 +891,26 @@ impl<
                     (userdata, entry) =
                         self.enter_conflict(plan_id, node, userdata, input_index, error_location);
                 }
-                StepEntry::ResumeReduction(rule_index) => {
-                    let term_ref = lookahead.term(&self.input_buffer);
-                    let mut pass = false;
-                    match Self::execute_reduce(
-                        &mut self.pool,
-                        self.tables,
-                        node,
-                        Reduction::Rule(rule_index),
-                        term_ref,
-                        &mut pass,
-                        true,
-                        &mut userdata,
-                    ) {
-                        Ok(next_node) => {
-                            node = next_node;
-                            entry = StepEntry::Fresh;
-                        }
-                        Err(err) => {
-                            return Err(StepOutcome::ReduceError {
-                                state: err.state,
-                                source: err.source,
-                                userdata,
-                            });
-                        }
-                    }
-                }
-                StepEntry::BranchReduction {
+                StepEntry::Reduce {
                     rule_index,
-                    checkpoint_idx,
-                    has_shift,
+                    can_reuse_node,
                     next_plan,
                 } => {
                     let term_ref = lookahead.term(&self.input_buffer);
-                    let mut pass = has_shift;
                     match Self::execute_reduce(
                         &mut self.pool,
                         self.tables,
                         node,
                         Reduction::Rule(rule_index),
                         term_ref,
-                        &mut pass,
-                        false,
+                        can_reuse_node,
                         &mut userdata,
                     ) {
                         Ok(next_node) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             node = next_node;
                             entry = next_plan.map_or(StepEntry::Fresh, StepEntry::Planned);
                         }
                         Err(err) => {
-                            self.update_checkpoint_after_reduce(checkpoint_idx, pass);
                             return Err(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
@@ -1666,7 +1569,6 @@ impl<
             let cp_input_index = self.checkpoints[cp_idx].input_index;
 
             enum ResumePlan<UserData, StateIndex, Location> {
-                Skip,
                 Fresh(ActiveBranch<UserData>),
                 Action {
                     branch: ActiveBranch<UserData>,
@@ -1700,130 +1602,72 @@ impl<
                 CheckpointKind::PendingActions {
                     remaining_reduces,
                     pending_shift,
-                    shift_allowed,
-                } => {
-                    if !remaining_reduces.is_empty() {
-                        let rule_index = remaining_reduces.remove(0);
-                        let is_last = remaining_reduces.is_empty() && pending_shift.is_none();
-                        if is_last {
-                            let cp = self.checkpoints.pop().unwrap();
-                            self.pool.unpin_node(cp.node);
-                            ResumePlan::Action {
-                                branch: ActiveBranch {
-                                    node: cp.node,
-                                    userdata: cp.userdata,
-                                },
-                                entry: StepEntry::ResumeReduction(rule_index),
-                            }
-                        } else {
-                            let has_shift = pending_shift.is_some();
-                            let node = self.checkpoints[cp_idx].node;
-                            let userdata = self.checkpoints[cp_idx].userdata.clone();
-                            ResumePlan::Action {
-                                branch: ActiveBranch { node, userdata },
-                                entry: StepEntry::BranchReduction {
-                                    rule_index,
-                                    checkpoint_idx: cp_idx,
-                                    has_shift,
-                                    next_plan: None,
-                                },
-                            }
-                        }
-                    } else if let Some(shift) = *pending_shift {
-                        let allowed = *shift_allowed;
-                        let cp = self.checkpoints.pop().unwrap();
-                        if allowed {
-                            self.pool.unpin_node(cp.node);
-                            ResumePlan::Action {
-                                branch: ActiveBranch {
-                                    node: cp.node,
-                                    userdata: cp.userdata,
-                                },
-                                entry: StepEntry::ResumeShift(shift, 0, FoldAction::None),
-                            }
-                        } else {
-                            self.pool.unpin_and_release(cp.node);
-                            ResumePlan::Skip
-                        }
-                    } else {
-                        let cp = self.checkpoints.pop().unwrap();
-                        self.pool.unpin_and_release(cp.node);
-                        ResumePlan::Skip
-                    }
                 }
-                CheckpointKind::PendingErrorActions {
+                | CheckpointKind::PendingErrorActions {
                     remaining_reduces,
                     pending_shift,
-                    shift_allowed,
-                    error_location,
+                    ..
                 } => {
-                    if !remaining_reduces.is_empty() {
-                        let rule_index = remaining_reduces.remove(0);
-                        let is_last = remaining_reduces.is_empty() && pending_shift.is_none();
-                        if is_last {
-                            let cp = self.checkpoints.pop().unwrap();
-                            self.pool.unpin_node(cp.node);
-                            let CheckpointKind::PendingErrorActions { error_location, .. } =
-                                cp.kind
-                            else {
-                                unreachable!()
-                            };
-                            ResumePlan::ErrorAction {
-                                branch: ActiveBranch {
-                                    node: cp.node,
-                                    userdata: cp.userdata,
-                                },
-                                entry: StepEntry::ResumeReduction(rule_index),
-                                error_location,
-                            }
-                        } else {
-                            let has_shift = pending_shift.is_some();
-                            let error_location = error_location.clone();
-                            let node = self.checkpoints[cp_idx].node;
-                            let userdata = self.checkpoints[cp_idx].userdata.clone();
-                            ResumePlan::ErrorAction {
-                                branch: ActiveBranch { node, userdata },
-                                entry: StepEntry::BranchReduction {
-                                    rule_index,
-                                    checkpoint_idx: cp_idx,
-                                    has_shift,
-                                    next_plan: None,
-                                },
-                                error_location,
-                            }
-                        }
-                    } else if let Some(shift) = *pending_shift {
-                        let allowed = *shift_allowed;
-                        let cp = self.checkpoints.pop().unwrap();
-                        if allowed {
-                            self.pool.unpin_node(cp.node);
-                            let CheckpointKind::PendingErrorActions { error_location, .. } =
-                                cp.kind
-                            else {
-                                unreachable!()
-                            };
-                            ResumePlan::ErrorAction {
-                                branch: ActiveBranch {
-                                    node: cp.node,
-                                    userdata: cp.userdata,
-                                },
-                                entry: StepEntry::ResumeShift(shift, 0, FoldAction::None),
-                                error_location,
-                            }
-                        } else {
-                            self.pool.unpin_and_release(cp.node);
-                            ResumePlan::Skip
-                        }
+                    let (entry, last) = if let Some(rule_index) = remaining_reduces.pop() {
+                        let last = remaining_reduces.is_empty() && pending_shift.is_none();
+                        (
+                            StepEntry::Reduce {
+                                rule_index,
+                                can_reuse_node: last,
+                                next_plan: None,
+                            },
+                            last,
+                        )
                     } else {
+                        let shift =
+                            pending_shift.expect("a checkpoint must have a remaining action");
+                        (StepEntry::ResumeShift(shift, 0, FoldAction::None), true)
+                    };
+                    // The last alternative owns the saved branch and can reuse its node.
+                    let (branch, location) = if last {
                         let cp = self.checkpoints.pop().unwrap();
-                        self.pool.unpin_and_release(cp.node);
-                        ResumePlan::Skip
+                        self.pool.unpin_node(cp.node);
+                        let location = match cp.kind {
+                            CheckpointKind::PendingErrorActions { error_location, .. } => {
+                                Some(error_location)
+                            }
+                            _ => None,
+                        };
+                        (
+                            ActiveBranch {
+                                node: cp.node,
+                                userdata: cp.userdata,
+                            },
+                            location,
+                        )
+                    } else {
+                        let cp = &self.checkpoints[cp_idx];
+                        let location = match &cp.kind {
+                            CheckpointKind::PendingErrorActions { error_location, .. } => {
+                                Some(error_location.clone())
+                            }
+                            _ => None,
+                        };
+                        (
+                            ActiveBranch {
+                                node: cp.node,
+                                userdata: cp.userdata.clone(),
+                            },
+                            location,
+                        )
+                    };
+                    match location {
+                        Some(error_location) => ResumePlan::ErrorAction {
+                            branch,
+                            entry,
+                            error_location,
+                        },
+                        None => ResumePlan::Action { branch, entry },
                     }
                 }
             };
 
             let maybe_shifted_at_cp = match plan {
-                ResumePlan::Skip => continue,
                 ResumePlan::Fresh(branch) => {
                     if let Some(done) = self.replay_from_branch(
                         branch,
@@ -2602,10 +2446,9 @@ impl<
             CheckpointKind::PendingActions {
                 remaining_reduces,
                 pending_shift,
-                shift_allowed,
             } => {
                 let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
-                for &rule_index in remaining_reduces {
+                for &rule_index in remaining_reduces.iter().rev() {
                     let mut extra = Vec::new();
                     let (next_range, _, _, _) =
                         FeedPlanContainer::<P::NonTerm, StateIndex>::simulate_planned_reduction(
@@ -2634,13 +2477,11 @@ impl<
                     }
                 }
                 if let Some(shift) = *pending_shift {
-                    if *shift_allowed || !remaining_reduces.is_empty() {
-                        frontier.insert(SimStack {
-                            node_range: base_range,
-                            extra: vec![shift.state],
-                            sub_offset: 0,
-                        });
-                    }
+                    frontier.insert(SimStack {
+                        node_range: base_range,
+                        extra: vec![shift.state],
+                        sub_offset: 0,
+                    });
                 }
                 start_replay_idx = cp.input_index + 1;
             }
@@ -2717,12 +2558,11 @@ impl<
             CheckpointKind::PendingErrorActions {
                 remaining_reduces,
                 pending_shift,
-                shift_allowed,
                 ..
             } => {
                 let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
                 let mut error_frontier = FxHashSet::default();
-                for &rule_index in remaining_reduces {
+                for &rule_index in remaining_reduces.iter().rev() {
                     let mut extra = Vec::new();
                     let (next_range, _, _, _) =
                         FeedPlanContainer::<P::NonTerm, StateIndex>::simulate_planned_reduction(
@@ -2751,13 +2591,11 @@ impl<
                     }
                 }
                 if let Some(shift) = *pending_shift {
-                    if *shift_allowed || !remaining_reduces.is_empty() {
-                        error_frontier.insert(SimStack {
-                            node_range: base_range,
-                            extra: vec![shift.state],
-                            sub_offset: 0,
-                        });
-                    }
+                    error_frontier.insert(SimStack {
+                        node_range: base_range,
+                        extra: vec![shift.state],
+                        sub_offset: 0,
+                    });
                 }
                 for mut stack in error_frontier {
                     let mut plan_extra = stack.extra.clone();
@@ -2877,8 +2715,8 @@ impl<
     /// Note: Like deterministic and BFS GLR `can_feed`, this method performs pure CFG simulation
     /// without executing reduce actions or panic-mode recovery. Because unvisited DFS checkpoints
     /// have not replayed earlier buffered tokens yet, they are simulated across buffered tokens
-    /// using pure CFG transitions only; a checkpoint that would fail semantically (`Err` or
-    /// `*shift = false`) on an earlier token may temporarily still make `can_feed` return `true`
+    /// using pure CFG transitions only. A checkpoint that would fail semantically on an
+    /// earlier token may temporarily still make `can_feed` return `true`
     /// until replay occurs during `feed()`/`accept()`.
     pub fn can_feed(&self, term: &P::Term) -> bool {
         !self.is_consumed() && self.can_feed_class(P::TermClass::from_term(term))
@@ -2986,7 +2824,7 @@ impl<
     ///
     /// Because unvisited checkpoints have not replayed earlier buffered tokens yet, they are
     /// simulated using pure CFG transitions only (see [`Context::can_feed`]). Checkpoints that
-    /// would be pruned by a semantic error (`Err` or `*shift = false`) on an earlier token may
+    /// would be pruned by a semantic error (`Err`) on an earlier token may
     /// temporarily still contribute expected symbols here until replay occurs.
     pub fn expected_token(&self) -> (BTreeSet<P::TermClass>, BTreeSet<P::NonTerm>)
     where
@@ -3259,7 +3097,6 @@ mod tests {
             location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             rule_index: usize,
-            _shift: &mut bool,
             _lookahead: &TerminalSymbol<Self::Term>,
             user_data: &mut Self::UserData,
             _location0: &mut Self::Location,
@@ -3594,7 +3431,7 @@ mod tests {
     fn shift_first_backtracks_across_multiple_reduces_and_reports_errors() {
         // DenseFlatTables + ShiftFirst + 2 reduce rules (rule 2 succeeds, rule 7 returns Err("rep_fail")).
         // Input "aa": active branch shifts both 'a's; on EOF it fails with NoAction, backtracks to
-        // checkpoint at index 1 with remaining_reduces = [2, 7], tries rule 2 first and succeeds with (1, 1).
+        // checkpoint at index 1 with pending reductions 2 and 7, tries rule 2 first and succeeds with (1, 1).
         let mut sf =
             Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
         sf.feed('a').unwrap();

@@ -847,6 +847,8 @@ pub struct GrammarArgs {
     pub rules: Vec<RuleDefArgs>,
     pub lalr: bool,
     pub glr: bool,
+    pub deny_conflicts: bool,
+    pub deny_ambiguity: bool,
     pub no_optim: bool,
     pub layout: TableLayout,
     pub dense_limit: usize,
@@ -870,6 +872,8 @@ impl Default for GrammarArgs {
             rules: Vec::new(),
             lalr: false,
             glr: false,
+            deny_conflicts: false,
+            deny_ambiguity: false,
             no_optim: false,
             layout: TableLayout::Auto,
             dense_limit: 32768, // default 32KB

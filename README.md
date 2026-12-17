@@ -30,7 +30,7 @@ RustyLR generates optimized LR(1) tables and uses deterministic parsing by defau
 - **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
 - **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
 - **Bounded repetition stacks** — DFS and BFS use constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
-- **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err`, `*shift = false` or `discard_branch()`.
+- **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err` or `discard_branch()`. Use [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) to reject selected conflicts at generation time.
 - **Location tracking** — Track token and nonterminal spans for compiler diagnostics.
 - **State inspection** — Use `rustylr --state` to inspect parser states, transitions and competing actions.
 

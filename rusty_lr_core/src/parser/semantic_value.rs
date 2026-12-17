@@ -24,6 +24,9 @@ pub trait SemanticValue: Sized {
     fn new_terminal(term: Self::Term) -> Self;
 
     /// Performs a reduce action with the given production rule index.
+    ///
+    /// In GLR parsing, returning `Err` rejects only this reduction path.
+    /// Other reductions and any competing shift remain available.
     fn reduce_action(
         // the child values for the reduction
         // the caller (usually from generated code) must pop all of the values used for this reduce_action
@@ -34,9 +37,6 @@ pub trait SemanticValue: Sized {
         // the index of the production rule to reduce
         rule_index: usize,
 
-        // for runtime-conflict-resolve.
-        // if this variable is set to false in the action, the shift action will not be performed. (GLR parser)
-        shift: &mut bool,
         // the lookahead token that caused this reduce action
         lookahead: &crate::TerminalSymbol<Self::Term>,
         // user data owned by the parsing context

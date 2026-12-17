@@ -462,8 +462,9 @@ impl Grammar {
                             lines.push(format!("  parse 2 ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::GlrConflict => {
-                            lines.push(format!("  DFS earlier ({a1}): `{tree1}`"));
-                            lines.push(format!("  DFS later ({a2}): `{tree2}`"));
+                            lines.push("  Multiple parses found for the same input. Current exploration order:".into());
+                            lines.push(format!("  1. ({a1}): `{tree1}`"));
+                            lines.push(format!("  2. ({a2}): `{tree2}`"));
                         }
                         CounterexampleDisplayMode::ResolvedConflict => {
                             lines.push(format!("  parsed as ({a1}):  `{tree1}`"));
@@ -488,7 +489,7 @@ impl Grammar {
                     let a2 = self.format_action_summary(branch2_action, Some(*la));
 
                     let actions = if mode == CounterexampleDisplayMode::GlrConflict {
-                        format!("DFS tries {a1} before {a2}.")
+                        format!("Current exploration order: {a1} before {a2}.")
                     } else {
                         format!("Competing actions: {a1} vs {a2}.")
                     };
@@ -525,7 +526,7 @@ impl Grammar {
                             word(&proof.entry)
                         };
                         lines.push(format!(
-                            "Lookahead{prefix_tag}: no fixed lookahead separates this pair (state {} before compression).",
+                            "Lookahead{prefix_tag}: no fixed lookahead is sufficient to distinguish these alternatives (state {} before compression).",
                             proof.state
                         ));
                         if !entry.is_empty() {
@@ -554,13 +555,13 @@ impl Grammar {
                     }
                     if let Some(bound) = bound {
                         lines.push(format!(
-                            "Lookahead{prefix_tag}: k <= {} for this pair, counting {la_prose} (state {} before compression).",
+                            "Lookahead{prefix_tag}: These alternatives can be distinguished with at most {0} tokens of lookahead, including {la_prose} (k <= {0}, state {1} before compression).",
                             bound.tokens, bound.state
                         ));
                     } else if let Some((state, reason)) = unknown {
                         saw_unknown = true;
                         lines.push(format!(
-                            "Lookahead{prefix_tag}: unknown for this pair (state {state} before compression)."
+                            "Lookahead{prefix_tag}: The analysis could not determine a lookahead bound for this pair (state {state} before compression)."
                         ));
                         lines.push(format!("  {}", prefix_stop(*reason)));
                     }
@@ -599,8 +600,9 @@ impl Grammar {
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
                             CounterexampleDisplayMode::GlrConflict => {
-                                lines.push(format!("  DFS earlier ({a1}): expects {n1}"));
-                                lines.push(format!("  DFS later ({a2}): expects {n2}"));
+                                lines.push("  Current exploration order:".into());
+                                lines.push(format!("  1. ({a1}): expects {n1}"));
+                                lines.push(format!("  2. ({a2}): expects {n2}"));
                             }
                             _ => {
                                 lines.push(format!("  branch 1 ({a1}): expects {n1}"));
@@ -895,12 +897,23 @@ impl Grammar {
         } else {
             ""
         };
-        format!("GLR {conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
+        format!("{conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
     }
 
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
     pub fn render_info(&self, info: &Info) -> RenderedDiagnostic {
-        self.render_info_impl(info, false)
+        let mut report = self.render_info_impl(info, false);
+        if report.level == DiagnosticLevel::Error {
+            let policy = if self.deny_conflicts {
+                "%deny conflicts;"
+            } else {
+                "%deny ambiguity;"
+            };
+            report
+                .notes
+                .push(format!("This conflict is an error because of `{policy}`."));
+        }
+        report
     }
 
     /// Keep the source labels and suppression metadata, but summarize GLR
@@ -919,7 +932,7 @@ impl Grammar {
             let Some(level) = info.glr_conflict_level() else {
                 continue;
             };
-            if self.is_info_allowed(info) {
+            if self.is_info_allowed(info) || self.denies_conflict(info) {
                 continue;
             }
             if per_group {
@@ -951,7 +964,7 @@ impl Grammar {
                     .collect::<Vec<_>>()
                     .join(", ");
                 report.notes.push(report.title);
-                report.title = format!("{total} GLR conflict groups ({breakdown})");
+                report.title = format!("{total} conflict groups ({breakdown})");
             }
             reports.push(report);
         }
@@ -962,7 +975,12 @@ impl Grammar {
         let code = Some(info.name());
         let allow_suggestion = Some(info.suggestion(self));
 
-        let level = info.glr_conflict_level().unwrap_or(DiagnosticLevel::Note);
+        let evidence = info.glr_conflict_level().unwrap_or(DiagnosticLevel::Note);
+        let level = if self.denies_conflict(info) {
+            DiagnosticLevel::Error
+        } else {
+            evidence
+        };
         let summary = |title, labels| RenderedDiagnostic {
             level,
             code,
@@ -1304,7 +1322,7 @@ impl Grammar {
                 counterexamples,
             } => {
                 let term_prose = self.format_terminal_prose(*term);
-                let has_ambiguous = level == DiagnosticLevel::Warning;
+                let has_ambiguous = evidence == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1320,10 +1338,10 @@ impl Grammar {
                         ShiftReduceOrder::ShiftFirst => "Shift",
                     };
                     format!(
-                        "GLR Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
+                        "Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
                     )
                 } else {
-                    format!("GLR Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
+                    format!("Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
                 };
 
                 let mut labels = Vec::new();
@@ -1389,8 +1407,8 @@ impl Grammar {
                     vec![LALR_HELP.into()]
                 } else if has_ambiguous {
                     vec![
-                        "Declare `%left` / `%right` / `%precedence` (or `%prec`) to resolve this statically, or use dynamic pruning (`Err` / `*shift = false`) / `BfsContext`"
-                            .to_string(),
+                        "Specify precedence or associativity with `%left`, `%right`, `%precedence`, or `%prec`.".into(),
+                        "Reject invalid interpretations by returning `Err` from a reduce action.".into(),
                     ]
                 } else if only_lookahead {
                     Vec::new()
@@ -1428,7 +1446,7 @@ impl Grammar {
                 counterexamples,
             } => {
                 let terms_str = self.format_terminal_list(terms, 5);
-                let has_ambiguous = level == DiagnosticLevel::Warning;
+                let has_ambiguous = evidence == DiagnosticLevel::Warning;
                 let only_lookahead = !counterexamples.is_empty()
                     && counterexamples
                         .iter()
@@ -1436,14 +1454,12 @@ impl Grammar {
 
                 let title = if has_ambiguous {
                     format!(
-                        "GLR Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
+                        "Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
                     )
                 } else if only_lookahead {
-                    format!("GLR Reduce/Reduce conflict on {terms_str}")
+                    format!("Reduce/Reduce conflict on {terms_str}")
                 } else {
-                    format!(
-                        "GLR Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)"
-                    )
+                    format!("Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)")
                 };
 
                 let mut labels = Vec::new();
@@ -1499,7 +1515,7 @@ impl Grammar {
                     vec![LALR_HELP.into()]
                 } else if has_ambiguous {
                     vec![
-                        "Assign rule priority with `%dprec` to pick a static winner, or keep GLR if disambiguated dynamically (`Err`) / via `BfsContext`"
+                        "Assign rule priority with `%dprec` to select a production, or return `Err` from a reduce action to reject an invalid interpretation."
                             .to_string(),
                     ]
                 } else if only_lookahead {
@@ -1530,12 +1546,29 @@ impl Grammar {
         }
     }
 
-    /// Render all unresolved deterministic conflict errors (non-GLR mode) into unified `RenderedDiagnostic`s.
+    /// Apply the grammar's conflict policy independently of diagnostic verbosity.
+    pub fn denies_conflict(&self, info: &Info) -> bool {
+        info.is_glr_conflict()
+            && (self.deny_conflicts
+                || (self.deny_ambiguity
+                    && info.glr_conflict_level() == Some(DiagnosticLevel::Warning)))
+    }
+
+    /// Errors that prevent parser generation after applying targeted allowances.
     pub fn render_conflict_errors(
         &self,
         collector: &DiagnosticCollector<TerminalSymbol<TerminalClass>, usize>,
     ) -> Vec<RenderedDiagnostic> {
         let mut diagnostics = Vec::new();
+
+        if self.glr {
+            return self
+                .infos
+                .iter()
+                .filter(|info| self.denies_conflict(info) && !self.is_info_allowed(info))
+                .map(|info| self.render_info(info))
+                .collect();
+        }
 
         // 1. Shift/Reduce conflicts
         for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in

@@ -54,7 +54,9 @@ Keep the following design constraints and runtime behaviors consistent across co
 - Keep representative counterexamples separate from proofs and skip example generation on normalization trial tables.
 - Filter suppressed GLR cells before grouping. Key severity, coverage and examples by the full diagnostic group including its backtrace.
 - Replay competing derivations on a common input with an accepting continuation before confirming ambiguity. Compare DFS order within each pair.
-- Report confirmed ambiguity as a warning, unknown or unbounded lookahead as a note and bounded examples as hints.
+- Reduce actions can reject only their own branch. Keep pending shifts independent of reduction success and preserve greedy/lazy preferences when changing DFS checkpoint storage.
+- Apply `%allow` before `%deny`. Reject visible unresolved GLR conflicts for `%deny conflicts;` and only confirmed ambiguities for `%deny ambiguity;`, even when conflict reporting is disabled.
+- By default, report confirmed ambiguity as a warning, unknown or unbounded lookahead as a note and bounded examples as hints.
 - Keep pair search budgets independent of the display cap. Preserve late ambiguities and flag incomplete coverage.
 - Attribute a conflict to LALR merging only when every source state was conflict-free on that token. Preserve native conflicts in mixed groups. Keep intentional DFS ordering visible.
 - Macros and build scripts default to one summary per grammar with the highest priority group and its suppression directive. Preserve per-group output on request.

@@ -314,7 +314,6 @@ pub(crate) fn reduce_action_variable_documentation(
     match word {
         "data" => Some(data_documentation(args)),
         "lookahead" => Some(lookahead_documentation(args)),
-        "shift" => Some(shift_documentation()),
         "Err" => Some(err_variant_documentation(args)),
         "@0" | "@$" => Some(current_location_documentation(args, word)),
         _ => None,
@@ -325,7 +324,6 @@ pub(crate) fn reduce_action_variable_detail(args: &GrammarArgs, word: &str) -> O
     match word {
         "data" => Some(format!("data: &mut {}", resolved_userdata_type_name(args))),
         "lookahead" => Some(format!("lookahead: &{}", token_type_name(args))),
-        "shift" => Some("shift: &mut bool".to_string()),
         "Err" => Some(format!("Result::Err({})", resolved_error_type_name(args))),
         "@0" | "@$" => Some(format!(
             "{word}: &mut {}",
@@ -488,12 +486,6 @@ fn lookahead_documentation(args: &GrammarArgs) -> String {
 
     format!(
         "### `lookahead: &{token_type}`{definition_info}\n\nGLR reduce-action control binding for inspecting the next terminal.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
-    )
-}
-
-fn shift_documentation() -> String {
-    format!(
-        "### `shift: &mut bool`\n\nGLR reduce-action control binding used to allow or prune a shift branch.\n\nExample:\n\n```rustylr\n*shift = false;\n```\n\n[Advanced GLR reduce controls]({SYNTAX_URL}#advanced-glr-reduce-controls)"
     )
 }
 
@@ -700,7 +692,7 @@ fn hover_word(content: &str, offset: usize) -> Option<String> {
 fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<String> {
     match location_type {
         LocationType::Outside => {
-            if DIRECTIVES.contains(&word) {
+            if DIRECTIVES.contains(&word) || matches!(word, "conflicts" | "ambiguity") {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {
@@ -721,7 +713,7 @@ fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<S
             }
         }
         LocationType::ReduceAction => {
-            if matches!(word, "data" | "lookahead" | "shift" | "Err") {
+            if matches!(word, "data" | "lookahead" | "Err") {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {

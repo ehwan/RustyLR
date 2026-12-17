@@ -183,7 +183,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/multiple.rustylr"),
             &[
-                ("ambiguous | DFS Reduce -> Shift", "DFS later ("),
+                ("ambiguous | DFS Reduce -> Shift", "2. ("),
                 ("k <= 3 | DFS A before B", "expects 'x'"),
                 ("no fixed lookahead | DFS C before D", "('a')^n"),
                 (
@@ -194,7 +194,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
         ),
         (
             include_str!("../../../../example/diagnostics/sampled.rustylr"),
-            &[("ambiguous", "DFS later (")],
+            &[("ambiguous", "2. (")],
         ),
         (
             include_str!("../../../../example/diagnostics/lalr.rustylr"),
@@ -300,7 +300,7 @@ fn build_reports_prioritize_visible_conflicts_and_offer_working_suppressions() {
             assert!(
                 report
                     .title
-                    .contains("4 GLR conflict groups (1 warning, 2 notes, 1 hint)")
+                    .contains("4 conflict groups (1 warning, 2 notes, 1 hint)")
             );
         }
         let all = g.render_build_conflicts(true);

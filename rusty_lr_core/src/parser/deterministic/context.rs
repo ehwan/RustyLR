@@ -1194,7 +1194,6 @@ impl<
                 // the stack shape that the generated action expects.
                 state_stack.truncate(state_stack.len() - reduction.tokens_len);
 
-                let mut shift = false;
                 let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
                     Data::Location::new(std::iter::empty(), 0)
                 } else {
@@ -1206,7 +1205,6 @@ impl<
                     location_stack,
                     reduction.next_nonterm_shift.push,
                     reduction.rule_index,
-                    &mut shift,
                     &term,
                     userdata,
                     &mut new_location,
@@ -1672,7 +1670,6 @@ mod tests {
             location_stack: &mut Vec<Self::Location>,
             push_data: bool,
             rule_index: usize,
-            _shift: &mut bool,
             _lookahead: &TerminalSymbol<Self::Term>,
             userdata: &mut Self::UserData,
             _location0: &mut Self::Location,
@@ -1923,7 +1920,6 @@ mod tests {
                 _location_stack: &mut Vec<Self::Location>,
                 _push_data: bool,
                 _rule_index: usize,
-                _shift: &mut bool,
                 _lookahead: &TerminalSymbol<Self::Term>,
                 _user_data: &mut Self::UserData,
                 _location0: &mut Self::Location,

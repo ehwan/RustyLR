@@ -61,27 +61,25 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
         Err(e) => return e.to_compile_error(&span_manager).into(),
     };
     let diags = grammar.build_grammar();
-    if !grammar.glr {
-        let conflict_errors = grammar.render_conflict_errors(&diags);
-        if !conflict_errors.is_empty() {
-            let mut output = proc_macro2::TokenStream::new();
-            for rendered in conflict_errors {
-                let message = rendered.format_plain(false);
-                let primary_locs = rendered.primary_locations();
-                if let Some(first_loc) = primary_locs.first() {
-                    let span = span_manager.get_span_in_location(first_loc);
-                    output.extend(quote::quote_spanned! {
-                        span=>
-                        compile_error!(#message);
-                    });
-                } else {
-                    output.extend(quote! {
-                        compile_error!(#message);
-                    });
-                }
+    let conflict_errors = grammar.render_conflict_errors(&diags);
+    if !conflict_errors.is_empty() {
+        let mut output = proc_macro2::TokenStream::new();
+        for rendered in conflict_errors {
+            let message = rendered.format_plain(false);
+            let primary_locs = rendered.primary_locations();
+            if let Some(first_loc) = primary_locs.first() {
+                let span = span_manager.get_span_in_location(first_loc);
+                output.extend(quote::quote_spanned! {
+                    span=>
+                    compile_error!(#message);
+                });
+            } else {
+                output.extend(quote! {
+                    compile_error!(#message);
+                });
             }
-            return output.into();
         }
+        return output.into();
     }
 
     // Emit the generated parser code at compile-time.

@@ -285,7 +285,7 @@ Expr(i32) : Term {
 
 In GLR mode, user data is branch-local: when the parser forks, the current user data is cloned, and each branch receives its own independently mutable `UserData` value.
 
-GLR parsers also expose advanced reduce-action controls for inspecting lookahead and pruning shift branches. See [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls).
+GLR parsers also expose advanced reduce-action controls for inspecting lookahead and rejecting the current branch. See [Advanced GLR Reduce Controls](#advanced-glr-reduce-controls).
 
 ### Variable Types for Patterns
 When matching regex patterns, the bindings yield the following Rust types:
@@ -650,7 +650,7 @@ For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unles
 %glr;
 ```
 
-Enables Generalized LR (GLR) parser generation. With `%glr;` enabled, shift/reduce and reduce/reduce conflicts are not treated as compiler errors. Instead, the parser explores alternative branches at runtime.
+Enables Generalized LR (GLR) parser generation. By default, the parser explores competing actions at runtime. [Conflict policies](#diagnostic-suppression) can reject unresolved conflicts during generation.
 
 By default, `%glr;` generates `<Start>Context` as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), which uses **Lazy-Backtracking GLR** (depth-first backtracking): it advances one active branch at a time, creates lazy checkpoints at conflict points (cloning branch-local `UserData`), replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. On deterministic spans without live checkpoints it performs zero token buffering and zero `UserData`/stack cloning (approaching deterministic parser performance), while failing after a long ambiguous span replays buffered tokens from the checkpoint. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints across buffered tokens using pure CFG transitions without running reduce actions, so unvisited checkpoints that would fail semantically on an earlier buffered token may temporarily still appear in those queries until replayed.
 
@@ -660,10 +660,7 @@ For the full GLR guide, see [GLR.md](GLR.md).
 
 ### Advanced GLR Reduce Controls
 
-GLR reduce actions expose two additional variables for advanced branch control:
-
-- **`lookahead`**: A reference of type `&TerminalSymbol<TokenType>` pointing to the next token in the input stream, either a user-supplied terminal or a special symbol like `error`.
-- **`shift`**: A mutable reference of type `&mut bool` that controls whether the parser is allowed to shift the next token.
+A reduce action receives `lookahead` as a `&TerminalSymbol<TokenType>`. It can refer to a user token or a special symbol such as `error`.
 
 You can inspect the lookahead token that triggered the current reduction:
 
@@ -676,13 +673,9 @@ Expr(i32) : Term {
 };
 ```
 
-You can also disable shifting on the current lookahead to force a reduction and prune the shift branch:
+Returning `Err` rejects only the current branch. A competing shift remains available even if all reductions fail. See [branch pruning](GLR.md#advanced-dynamic-ambiguity-resolution) for an example.
 
-```rust
-*shift = false;
-```
-
-Prefer `%left`, `%right`, `%precedence`, and `%prec` for ordinary operator precedence. These GLR controls are intended for cases where the grammar needs runtime branch pruning.
+**Migration:** The mutable `shift` binding has been removed. If you previously used `*shift = false` to enforce associativity, declare `%left` or `%right`. For a dynamic condition, check it in the production that must reject the input. Simply deleting the assignment can allow previously rejected parses. Regenerate parsers after upgrading.
 
 ### Rule Priority
 
@@ -708,6 +701,31 @@ Forces RustyLR to generate LALR(1) parsing tables. By default, RustyLR builds mi
 Use `%lalr` when you specifically need LALR behavior or want to compare generated tables with a traditional LALR parser generator. With `%lalr;`, RustyLR checks whether a conflict was introduced by merging LR(1) states. If every cell in the reported group was conflict-free before merging, the diagnostic suggests removing `%lalr;`. This works for both deterministic and GLR parsers. See the [example grammar](example/diagnostics/lalr.rustylr).
 
 ### Diagnostic Suppression
+
+In a `%glr;` grammar, use `%deny` to turn selected [conflict diagnostics](GLR.md#conflict-severity-and-suppression) into generation errors.
+
+- `%deny conflicts;` rejects every unresolved shift/reduce or reduce/reduce conflict, including cases that more lookahead could resolve.
+- `%deny ambiguity;` rejects only confirmed ambiguity. The search has limits, so a successful build cannot guarantee an unambiguous grammar.
+
+```rust
+%glr;
+%tokentype char;
+%start E;
+%deny conflicts;
+%allow shift_reduce_conflict('+');
+
+E: E '+' E | 'n';
+```
+
+Here the exception allows the conflict on `'+'`. A conflict on another terminal still fails generation. With `%deny ambiguity;` alone, a pair that requires two tokens of lookahead remains a hint. If both policies appear, `%deny conflicts;` takes precedence. Neither policy changes precedence resolution or runtime behavior.
+
+Greedy and lazy quantifiers set the exploration order. Both alternatives remain available, so `%deny conflicts;` still rejects the conflict. For example, `S: 'a'* 'a'*;` and `S: 'a'*? 'a'*;` both admit two parses of `a`. Both fail under `%deny ambiguity;` as well.
+
+These policies and the conflict aliases below apply only to GLR diagnostics. In deterministic mode, unresolved conflicts are always errors. Neither `%deny ambiguity;` nor `%allow` relaxes this requirement.
+
+`%allow` applies before `%deny` regardless of declaration order. The shorter names `shift_reduce_conflict` and `reduce_reduce_conflict` are aliases for `shift_reduce_conflict_glr` and `reduce_reduce_conflict_glr`.
+
+#### Suppressing a diagnostic
 
 ```
 %allow <diagnostic_name>;

@@ -1065,7 +1065,6 @@ mod tests {
             _location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             _rule_index: usize,
-            _shift: &mut bool,
             _lookahead: &crate::TerminalSymbol<Self::Term>,
             _userdata: &mut Self::UserData,
             _location0: &mut Self::Location,

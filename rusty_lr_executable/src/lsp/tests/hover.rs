@@ -154,7 +154,6 @@ pub enum Token { Num(i32) }
 %token num Token::Num(_);
 Expr : num {
     *data += 1;
-    *shift = false;
     let _ = lookahead.to_term();
     let _ = (@1, @0, @$);
     let _ = $errortype;
@@ -187,12 +186,6 @@ Expr : num {
 
     let data_m = hover_markup(grammar, grammar.find("*data").unwrap() + 1);
     assert!(data_m.contains("data: &mut MyCoolData") && data_m.contains("%userdata MyCoolData;"));
-
-    let shift_m = hover_markup(grammar, grammar.find("shift").unwrap());
-    assert!(
-        shift_m.contains("shift: &mut bool")
-            && shift_m.contains("GLR reduce-action control binding")
-    );
 
     let la_m = hover_markup(grammar, grammar.find("lookahead").unwrap());
     assert!(la_m.contains("lookahead: &Token") && la_m.contains("%tokentype Token;"));
@@ -330,4 +323,12 @@ fn eof_suppression_target_is_a_terminal() {
     let grammar =
         "%%\n%glr; %tokentype char; %start S; %allow reduce_reduce_conflict_glr($); S: 'a';";
     assert!(hover_markup(grammar, grammar.find('$').unwrap()).contains("End-of-input terminal"));
+}
+
+#[test]
+fn deny_explains_ambiguity_policy() {
+    let src = "%%\n%glr;\n%deny ambiguity;\n%tokentype char; %start S; S: 'a';";
+    for word in ["deny", "ambiguity"] {
+        assert!(hover_markup(src, src.find(word).unwrap()).contains("confirmed ambiguity"));
+    }
 }

@@ -135,7 +135,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     /// Resolve the shift/reduce exploration order for a set of reduce rules on the same `(state, term)`.
     ///
     /// Conservative aggregation when multiple reduce rules coexist with a shift:
-    /// - Any explicit `ReduceFirst` wins (preserving explicit lazy rules and `*shift = false` paths).
+    /// - Any explicit `ReduceFirst` wins (preserving explicit lazy rules).
     /// - Otherwise, any explicit `ShiftFirst` selects `ShiftFirst`.
     /// - Otherwise, default to `ReduceFirst`.
     fn resolve_shift_reduce_order(&self, reduce_rules: &BTreeSet<usize>) -> ShiftReduceOrder {

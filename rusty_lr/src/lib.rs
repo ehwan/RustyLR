@@ -13,6 +13,21 @@
 //!  - **Detailed Diagnostics:** Detect grammar conflicts, verbose conflict resolving stages, and optimization stages.
 //!  - **Location Tracking:** Track the location of every token in the parse tree, useful for error reporting and debugging.
 //!
+//! ## Rejecting ambiguous grammars
+//!
+//! With `%deny ambiguity;`, the macro fails when it finds two parses of the same input.
+//! Here either repetition can consume the first `a`, even though the first repetition is lazy.
+//!
+//! ```compile_fail
+//! rusty_lr::lr1! {
+//!     %glr;
+//!     %deny ambiguity;
+//!     %tokentype char;
+//!     %start S;
+//!     S: 'a'*? 'a'*;
+//! }
+//! ```
+
 // re-exports
 
 pub use rusty_lr_core::*;

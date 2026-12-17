@@ -164,10 +164,10 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
         .iter()
         .find(|d| {
             d.severity == Some(DiagnosticSeverity::WARNING)
-                && d.message.contains("GLR Shift/Reduce conflict on '*'")
+                && d.message.contains("Shift/Reduce conflict on '*'")
         })
         .unwrap();
-    assert!(glr_info.message.contains("DFS earlier (") && glr_info.message.contains("DFS later ("));
+    assert!(glr_info.message.contains("1. (") && glr_info.message.contains("2. ("));
     assert_eq!(
         glr_info.data,
         Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict_glr('*');" }))
@@ -314,8 +314,8 @@ fn dfs_order_diagnostics() {
         .iter()
         .find(|d| d.message.contains("Reduce/Reduce conflict"))
         .unwrap();
-    assert!(note.message.contains("DFS earlier (reduce `A ->"));
-    assert!(note.message.contains("DFS later (reduce `B ->"));
+    assert!(note.message.contains("1. (reduce `A ->"));
+    assert!(note.message.contains("2. (reduce `B ->"));
     assert!(note.message.contains("k <= 2"), "{}", note.message);
     assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
     assert!(!note.message.contains("unambiguous"));
@@ -372,7 +372,7 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
             "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
         ));
         assert!(message.contains("no fixed lookahead"), "{message}");
-        assert!(message.contains("('t')") && message.contains("DFS tries reduce"));
+        assert!(message.contains("('t')") && message.contains("Current exploration order: reduce"));
         assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
     let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
@@ -384,7 +384,7 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
     let run = "'b' ".repeat(65);
     let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
     assert!(
-        message.contains("Lookahead: unknown for this pair"),
+        message.contains("The analysis could not determine a lookahead bound"),
         "{message}"
     );
     assert!(message.contains("64-token limit"), "{message}");
@@ -444,7 +444,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
     let diagnostics = compile_and_get_diagnostics(source);
     assert_eq!(diagnostics.len(), 4);
     for (token, detail, severity) in [
-        ('+', "DFS later (", DiagnosticSeverity::WARNING),
+        ('+', "2. (", DiagnosticSeverity::WARNING),
         ('b', "expects 'x'", DiagnosticSeverity::HINT),
         ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
         ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
@@ -491,7 +491,7 @@ fn later_ambiguity_displaces_a_bounded_example() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
     assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
-    assert!(d[0].message.contains("DFS later ("));
+    assert!(d[0].message.contains("2. ("));
     assert!(!d[0].message.contains("case 4"));
 }
 
@@ -673,8 +673,23 @@ fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
     let d = compile_and_get_diagnostics(src);
     assert_eq!(d.len(), 1);
     let message = &d[0].message;
-    assert!(message.contains("DFS earlier (reduce `B ->"));
-    assert!(message.contains("DFS later (reduce `C ->"));
+    assert!(message.contains("1. (reduce `B ->"));
+    assert!(message.contains("2. (reduce `C ->"));
     assert!(message.contains("Another branch may succeed"));
     assert!(!message.contains("chosen"));
+}
+
+#[test]
+fn deny_preserves_suppression_and_raises_severity() {
+    let src = "%%\n%glr; %deny ambiguity; %tokentype char; %start E; E: E '+' E | 'n';";
+    let ds = compile_and_get_diagnostics(src);
+    let d = ds
+        .iter()
+        .find(|d| d.message.contains("grammar is ambiguous"))
+        .unwrap();
+    assert_eq!(d.severity, Some(DiagnosticSeverity::ERROR));
+    assert!(d.message.contains("Current exploration order"));
+    assert!(d.data.is_some());
+    let allowed = src.replace("%glr;", "%glr; %allow shift_reduce_conflict('+');");
+    assert!(compile_and_get_diagnostics(&allowed).is_empty());
 }

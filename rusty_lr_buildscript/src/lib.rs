@@ -888,7 +888,7 @@ impl Builder {
                             .with_labels(vec![Label::primary(file_id, range)
                                 .with_message("unknown diagnostic name")])
                             .with_notes(vec![
-                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, lazy_quantifier_without_glr, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
+                                "valid diagnostic names: nonterm_unreachable, unused_nonterm_data, nonterm_unproductive, unused_terminals, lazy_quantifier_without_glr, terminals_merged, redundant_rule_removed, unit_production_eliminated, glr_optional_expanded, reduce_reduce_conflict_resolved, shift_reduce_conflict_resolved, shift_reduce_conflict, reduce_reduce_conflict, shift_reduce_conflict_glr, reduce_reduce_conflict_glr".to_string(),
                             ])
                     }
 
@@ -988,16 +988,11 @@ impl Builder {
         };
         let diags_collector = grammar.build_grammar();
 
-        // Construct conflict errors for non-GLR mode using the unified consumer-friendly renderer.
-        let conflict_errors: Vec<Diagnostic<usize>> = if !grammar.glr {
-            grammar
-                .render_conflict_errors(&diags_collector)
-                .iter()
-                .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let conflict_errors: Vec<Diagnostic<usize>> = grammar
+            .render_conflict_errors(&diags_collector)
+            .iter()
+            .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
+            .collect();
 
         // Convert warning and info diagnostics from the grammar level using the unified renderer.
         let warnings: Vec<(Diagnostic<usize>, &rusty_lr_parser::error::Warning)> = grammar
@@ -1057,7 +1052,7 @@ impl Builder {
                 | Info::ShiftReduceConflictResolvedReduce { .. } => self.note_conflicts_resolving,
                 _ => true,
             };
-            if !show || grammar.is_info_allowed(info) {
+            if !show || grammar.is_info_allowed(info) || grammar.denies_conflict(info) {
                 continue;
             }
             let rendered = grammar.render_info(info);
@@ -1089,18 +1084,15 @@ impl Builder {
                 .expect("Failed to write to verbose stream");
         }
 
-        // print conflict errors if not GLR
-        if !grammar.glr {
-            let has_errors = !conflict_errors.is_empty();
+        // Errors remain visible even when conflict notes are disabled.
+        if !conflict_errors.is_empty() {
             for diag in conflict_errors {
                 let writer = self.stream();
                 let config = codespan_reporting::term::Config::default();
                 term::emit_to_write_style(&mut writer.lock(), &config, &files, &diag)
                     .expect("Failed to write to stderr");
             }
-            if has_errors {
-                return Err("Grammar building failed".to_string());
-            }
+            return Err("Grammar building failed".to_string());
         }
 
         Ok((output_stream, grammar))

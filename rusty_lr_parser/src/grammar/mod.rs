@@ -109,6 +109,8 @@ pub struct Grammar {
 
     /// whether to generate GLR parser
     pub glr: bool,
+    pub deny_conflicts: bool,
+    pub deny_ambiguity: bool,
 
     /// if %tokentype is `char` or `u8`
     pub is_char: bool,
