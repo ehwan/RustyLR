@@ -176,3 +176,82 @@ fn warnings_infos_and_diagnostic_suppression() {
             .any(|t| matches!(t.name, TerminalName::CharRange('b', 'd')))
     );
 }
+
+#[test]
+fn build_summaries_keep_source_labels_and_local_results() {
+    let cases: &[(&str, &[(&str, &str)])] = &[
+        (
+            include_str!("../../../../example/diagnostics/multiple.rustylr"),
+            &[
+                ("ambiguous | DFS Reduce -> Shift", "shadowed (DFS"),
+                ("k <= 3 | DFS A before B", "expects 'x'"),
+                ("no fixed lookahead | DFS C before D", "('a')^n"),
+                (
+                    "unknown (64-token limit) | DFS F before G",
+                    "prefix search reached its 64-token limit",
+                ),
+            ],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/order.rustylr"),
+            &[
+                (
+                    "on 'a' | ambiguous | DFS Shift -> Reduce",
+                    "DFS tries Shift first",
+                ),
+                (
+                    "on 'b' | ambiguous | DFS Reduce -> Shift",
+                    "DFS tries Reduce first",
+                ),
+            ],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/grouped.rustylr"),
+            &[("sampled pairs: k <= 3, k <= 2", "Lookahead (case 3)")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/stack.rustylr"),
+            &[("stack limit of 128", "128 parser stack entries")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/end-of-input.rustylr"),
+            &[("shared EOF", "end of input")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/recovery.rustylr"),
+            &[("special token", "parser-only token")],
+        ),
+        (
+            include_str!("../../../../example/diagnostics/work-limits.rustylr"),
+            &[
+                ("pair work limit", "work limit for this pair"),
+                ("table work limit", "shared by all conflicts"),
+            ],
+        ),
+    ];
+    for (src, expected) in cases {
+        let g = build_full(src.strip_prefix("%%").unwrap().parse().unwrap());
+        let diagnostics: Vec<_> = g
+            .infos
+            .iter()
+            .filter(|i| i.is_glr_conflict())
+            .map(|info| {
+                let brief = g.render_build_info(info);
+                let full = g.render_info(info);
+                assert_eq!(brief.labels, full.labels);
+                assert_eq!(brief.allow_suggestion, full.allow_suggestion);
+                assert_eq!(brief.code, full.code);
+                assert!(!brief.format_plain(true).contains(['\r', '\n']));
+                (brief.title, full.format_plain(false))
+            })
+            .collect();
+        for &(summary, detail) in *expected {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|(short, long)| short.contains(summary) && long.contains(detail)),
+                "{summary}: {diagnostics:?}"
+            );
+        }
+    }
+}

@@ -1,0 +1,27 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+S: '1' Expr | '2' Short | '3' Nested | '4' Long;
+
+// Two parse trees for n+n+n.
+Expr: Expr '+' Expr | 'n';
+
+// The third token including 'b' selects the reduction.
+Short: A 'b' 'c' 'x' | B 'b' 'c' 'y';
+A: 'p';
+B: 'p';
+
+// Each additional 'a' allows another shared 'd'.
+Nested: C 'x' | D 'y';
+C: 'a' C 'd' | 'p';
+D: 'a' D 'd' | 'p';
+
+// The 65th token distinguishes the branches, beyond the prefix limit.
+Long: F Run 'x' | G Run 'y';
+F: 'p';
+G: 'p';
+Run: Block Block Block Block Block Block Block Block;
+Block: 'q' 'q' 'q' 'q' 'q' 'q' 'q' 'q';

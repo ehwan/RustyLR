@@ -437,3 +437,27 @@ fn lookahead_requires_accepting_exits_after_precedence_resolution() {
     let live = conflict_message(&format!("%right 'y'; {grammar}"));
     assert!(live.contains("no fixed lookahead"), "{live}");
 }
+
+#[test]
+fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
+    let source = include_str!("../../../../example/diagnostics/multiple.rustylr");
+    let diagnostics = compile_and_get_diagnostics(source);
+    assert_eq!(diagnostics.len(), 4);
+    for (token, detail) in [
+        ('+', "shadowed (DFS"),
+        ('b', "expects 'x'"),
+        ('d', "('a')^n"),
+        ('q', "64-token limit"),
+    ] {
+        let d = diagnostics
+            .iter()
+            .find(|d| d.message.contains(&format!("conflict on '{token}'")))
+            .unwrap();
+        assert!(d.message.contains(detail), "{}", d.message);
+        let directive = d.data.as_ref().unwrap()["rustylr_allow"].as_str().unwrap();
+        let remaining =
+            compile_and_get_diagnostics(&source.replace("%glr;", &format!("%glr; {directive}")));
+        assert_eq!(remaining.len(), 3);
+        assert!(remaining.iter().all(|other| other.data != d.data));
+    }
+}

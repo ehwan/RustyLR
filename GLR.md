@@ -69,9 +69,11 @@ For example, suppose both branches read 64 copies of `'b'` before one expects `'
 
 An unknown result alone establishes neither ambiguity nor unbounded lookahead. A separate ambiguity search can still show two derivations.
 
+Macro and build script summaries show the conflict kind, terminal, analysis result and DFS order. For example, `GLR Reduce/Reduce on 'b' | k <= 3 | DFS A before B` describes the displayed pair. A group marked `sampled pairs` lists the distinct results found for selected cases. Use the CLI or language server to see which actions each result covers. The [diagnostic examples](example/diagnostics/README.md) exercise all four interfaces with the same source files.
+
 - **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints conflict notes too.
-- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards GLR conflict notes as Cargo warnings with the primary file, line and column when available. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
-- **Macros** — `rusty_lr::lr1_with_diagnostics!` accepts the same input as `lr1!` and emits GLR conflict warnings through Rust's `deprecated` lint. Projects that deny this lint or all warnings will treat them as errors. The ordinary `lr1!` macro keeps GLR notes silent.
+- **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards one Cargo warning per visible GLR conflict group with the primary file, line and column when available. A single follow-up line gives the analysis command for the file. Without forwarding, Cargo normally hides build script output on success. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.
+- **Macros** — `rusty_lr::lr1_with_diagnostics!` accepts the same input as `lr1!` and emits one summary per visible GLR conflict group through Rust's `deprecated` lint. Projects that deny this lint or all warnings will treat them as errors. The ordinary `lr1!` macro keeps GLR notes silent.
 - **Editors** — the language server includes these details in diagnostics. [Diagnostic suppression](SYNTAX.md#diagnostic-suppression) applies across all four paths.
 
 ## How Lazy-Backtracking GLR Works

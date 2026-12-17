@@ -1,0 +1,11 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// A/B need three tokens. A/C and B/C need only two.
+S: A 'b' 'c' 'x' | B 'b' 'c' 'y' | C 'b' 'z';
+A: 'p';
+B: 'p';
+C: 'p';

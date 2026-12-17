@@ -1,0 +1,49 @@
+# Reproducing GLR conflict diagnostics
+
+From the repository root, run the same grammar through the macro, Cargo build script, executable and language server.
+
+```sh
+python3 example/diagnostics/reproduce.py
+```
+
+The script uses Python 3 and the local Rust workspace. It runs Cargo checks in temporary projects, puts their build cache in `target/diagnostics`, and prints the actual LSP diagnostics as JSON. Each fixture begins with `%%` and contains only grammar declarations. For the macro, the script replaces the separator with the opening macro invocation so line numbers match the grammar.
+
+To inspect a single interface, choose the filename without its extension and a mode.
+
+```sh
+python3 example/diagnostics/reproduce.py multiple --mode macro
+python3 example/diagnostics/reproduce.py grouped --mode buildscript
+python3 example/diagnostics/reproduce.py stack --mode cli
+python3 example/diagnostics/reproduce.py recovery --mode lsp
+```
+
+To run the CLI directly and include LR backtraces, use the local generator.
+
+```sh
+cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
+```
+
+| Fixture | What to look for |
+| --- | --- |
+| [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
+| [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
+| [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
+| [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |
+| [work-limits](work-limits.rustylr) | The first groups use up their individual search budgets. Later groups reach the shared table budget. |
+| [end-of-input](end-of-input.rustylr) | Both branches reach EOF beyond the example search depth. |
+| [recovery](recovery.rustylr) | The conflict involves the special recovery symbol `error`. |
+
+The defensive case of a missing predecessor uses a synthetic LR table in `cargo test -p rusty_lr_core --features builder missing_predecessor`. The generator normally supplies the predecessor, so a hand-built table exercises the fallback directly.
+
+## Reading the summaries
+
+The ordinary `lr1!` macro stays silent for GLR conflicts. The example uses `lr1_with_diagnostics!`, which emits a stable Rust deprecation warning per visible conflict group. The Cargo example enables `.cargo_conflict_warnings(true)` and prints one analysis command after the summaries. For [multiple](multiple.rustylr), both paths report these four messages inside their respective warning formats.
+
+```text
+GLR Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
+GLR Reduce/Reduce on 'b' | k <= 3 | DFS A before B
+GLR Reduce/Reduce on 'd' | no fixed lookahead | DFS C before D
+GLR Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
+```
+
+The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict_glr('q');` after `%glr;` in `multiple.rustylr` hides the last group while the other three stay visible. See [Reading conflict diagnostics](../../GLR.md#reading-conflict-diagnostics) for the scope of each result.

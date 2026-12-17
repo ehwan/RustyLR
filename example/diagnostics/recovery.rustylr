@@ -1,0 +1,10 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// The conflict is on the recovery symbol itself.
+S: A error 'x' | B error 'y';
+A: 'p';
+B: 'p';

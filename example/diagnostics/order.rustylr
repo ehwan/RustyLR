@@ -1,0 +1,8 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// Greedy and lazy repetitions request opposite DFS orders.
+S: 'g' 'a'+ 'a'+ | 'l' 'b'+? 'b'+;

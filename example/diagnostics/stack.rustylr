@@ -1,0 +1,29 @@
+%%
+%glr;
+%nooptim;
+%tokentype char;
+%start S;
+
+// The reduction needs a predecessor under 128 stack entries.
+// The common suffix also exceeds the secondary refinement depth.
+S: C 'b' Run 'x' | D 'b' Run 'y';
+C: Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z A;
+D: Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z
+   Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z Z B;
+Z: 'z';
+A: 'p';
+B: 'p';
+Run: 't' 't' 't' 't' 't' 't' 't' 't' 't' 't' 't' 't' 't';

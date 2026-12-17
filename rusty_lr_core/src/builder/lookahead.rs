@@ -435,6 +435,26 @@ mod tests {
     }
 
     #[test]
+    fn missing_predecessor_reports_incomplete_history() {
+        // A reduction needs a parent, but the synthetic conflict state
+        // has no incoming transitions. Do not infer a vacuous bound.
+        let mut grammar = Grammar::new();
+        let t = TerminalSymbol::Terminal('b');
+        grammar.add_rule('A', vec![crate::Symbol::Terminal(t)], Precedence::None, 0);
+        let mut states = vec![State::new(); 3];
+        states[1].shift_goto_map_term.insert(t, 2);
+        states[1].reduce_map.entry(t).or_default().insert(0);
+        let shift = ConflictAction::Shift {
+            shift_rules: vec![],
+        };
+        let reduce = ConflictAction::Reduce { production_idx: 0 };
+        assert!(matches!(
+            Analysis::new(&grammar, &states).diagnose(1, t, [&shift, &reduce], 'S'),
+            Diagnosis::Unknown(LookaheadReason::IncompleteHistory)
+        ));
+    }
+
+    #[test]
     fn exhausting_budget_or_sharing_eof_cannot_prove_separation() {
         let mut grammar = Grammar::new();
         grammar.add_rule('A', vec![], Precedence::None, 0);

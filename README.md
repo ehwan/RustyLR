@@ -246,7 +246,7 @@ See [SYNTAX.md - Location Tracking](SYNTAX.md#location-tracking) for configurati
 
 Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing parser code. Unresolved deterministic conflicts still fail the check. GLR diagnostics show DFS exploration order, example continuations and, when proven, a local lookahead upper bound such as `k <= 3`. The count includes the current token. For some recursive conflicts the generator can also show [why no fixed lookahead suffices](GLR.md#reading-conflict-diagnostics). If neither proof succeeds, the diagnostic reports `unknown` and explains why the prefix search stopped.
 
-Use `rusty_lr::lr1_with_diagnostics!` to see GLR conflict warnings in a macro or `.cargo_conflict_warnings(true)` on the build script's `Builder` to surface them in Cargo. See [Reading conflict diagnostics](GLR.md#reading-conflict-diagnostics) for an example and the scope of the analysis.
+Use `rusty_lr::lr1_with_diagnostics!` or enable `.cargo_conflict_warnings(true)` on the build script's `Builder` for one summary per GLR conflict group. The CLI and language server show full examples. [Reproduce the same conflicts through all four interfaces](example/diagnostics/README.md). See [Reading conflict diagnostics](GLR.md#reading-conflict-diagnostics) for an example and the scope of the analysis.
 
 ## State Machine Debugging
 
