@@ -29,9 +29,10 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
         if extra.is_empty() {
             assert!(text.contains("Both branches can then shift ':'"), "{text}");
             assert!(
-                text.contains("expects ';'") && text.contains("expects '.'"),
+                text.contains("`A` expects ';' and `B` expects '.'."),
                 "{text}"
             );
+            assert!(!text.contains("Parse order:"), "{text}");
         }
         if success {
             assert!(text.contains("State 0:"), "{text}");
@@ -69,11 +70,13 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
         for phrase in [
             "The analysis could not determine a lookahead bound",
             "64-token limit",
-            "Parse order: reduce",
+            "1. Reduce to `A`",
+            "2. Reduce to `B`",
         ] {
             assert_eq!(text.contains(phrase), allow.is_empty(), "{text}");
         }
         assert!(!text.contains("no fixed lookahead"), "{text}");
+        assert!(!text.contains("Parse order:"), "{text}");
     }
     fs::remove_file(input).unwrap();
 }
@@ -179,7 +182,7 @@ fn conflicts_show_the_order_of_alternatives() {
         (
             "three.rustylr",
             [
-                "(earlier rule first)",
+                "`C`: `S(C(",
                 "1. Reduce to `A`",
                 "2. Reduce to `B`",
                 "3. Reduce to `C`",
@@ -198,7 +201,11 @@ fn conflicts_show_the_order_of_alternatives() {
             + &String::from_utf8_lossy(&result.stderr);
         assert!(result.status.success(), "{text}");
         assert!(!text.contains("DFS"), "{text}");
-        assert!(text.contains("Parse order:"), "{text}");
+        assert_eq!(
+            text.contains("Parse order:"),
+            grammar == "order.rustylr",
+            "{text}"
+        );
         for phrase in phrases {
             assert!(text.contains(phrase), "{text}");
         }

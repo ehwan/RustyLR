@@ -226,6 +226,39 @@ fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
 }
 
 #[test]
+fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S(i32): 'p' {1} | 'p' {2} | 'p' {3};
+    });
+    let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
+    let report = grammar.render_info(conflict);
+    let notes = report.notes.join("\n");
+    let last = notes.split_once("example (case 3)").unwrap().1;
+    assert!(last.contains("Rule #2:") && last.contains("Rule #3:"));
+    assert!(!last.contains("Rule #1:"));
+    assert!(!notes.contains("Parse order:") && !notes.contains("Reduce to"));
+}
+
+#[test]
+fn unbounded_lookahead_identifies_the_pair_in_a_larger_group() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: A 'x' | B 'y' | C 'z';
+        A: 'a' A 'b' | 'p';
+        B: 'a' B 'b' | 'p';
+        C: 'a' C 'b' | 'p';
+    });
+    let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
+    let notes = grammar.render_info(conflict).notes.join("\n");
+    assert!(
+        notes.contains("for `B` and `C`: no fixed lookahead"),
+        "{notes}"
+    );
+    assert!(!notes.contains("Parse order:"));
+}
+
+#[test]
 fn build_summaries_keep_source_labels_and_local_results() {
     let cases: &[(&str, &[(&str, &str)])] = &[
         (
@@ -242,7 +275,7 @@ fn build_summaries_keep_source_labels_and_local_results() {
         ),
         (
             include_str!("../../../../example/diagnostics/sampled.rustylr"),
-            &[("ambiguous", "2. (")],
+            &[("ambiguous", "`C`: `C('p')")],
         ),
         (
             include_str!("../../../../example/diagnostics/lalr.rustylr"),
@@ -299,6 +332,11 @@ fn build_summaries_keep_source_labels_and_local_results() {
                         .iter()
                         .all(|label| !label.message.contains("DFS"))
                 );
+                if matches!(info, Info::ReduceReduceConflictGLR { .. }) {
+                    let notes = full.notes.join("\n");
+                    assert!(!notes.contains("Parse order:") && !notes.contains("Reduce to"));
+                    assert!(!full.title.contains("earlier rule first"));
+                }
                 assert_eq!(brief.level, full.level);
                 assert_eq!(brief.labels, full.labels);
                 assert_eq!(brief.allow_suggestion, full.allow_suggestion);

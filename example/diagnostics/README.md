@@ -15,7 +15,7 @@ Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading
 
 A **shift/reduce** conflict means the parser can read the next token or finish a production. A **reduce/reduce** conflict means two productions can finish on the same lookahead. For ordinary conflicts, the parser generally tries reductions in rule order before shifting. This can change across versions and optimization settings. Use [precedence](../../SYNTAX.md#operator-precedence) or [greedy and lazy patterns](../../SYNTAX.md#greedy-and-lazy-quantifiers) to express your intent.
 
-The displayed order compares one pair at a time. A third action may succeed before either displayed action. In [three](three.rustylr), all three reductions accept `pqb`. The B/C comparison puts B first, while the parser tries A first.
+For reduce/reduce conflicts, the numbers beside the rules show the order the parser tries them. Each example compares two branches by name, or by number if both reduce to the same name. In [three](three.rustylr), all three reductions accept `pqb`. The example comparing `B` and `C` still refers to the second and third choices. The parser tries `A` first.
 
 ### What a lookahead bound covers
 

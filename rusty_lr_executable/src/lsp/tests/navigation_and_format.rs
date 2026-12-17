@@ -152,8 +152,9 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     );
     assert!(
         rr.message.contains("example: `num`")
-            && rr.message.contains("1. (reduce `A ->")
-            && rr.message.contains("2. (reduce `B ->")
+            && rr.message.contains("1. Reduce to `A`")
+            && rr.message.contains("2. Reduce to `B`")
+            && !rr.message.contains("Parse order:")
     );
 
     // GLR ambiguity warning + %allow quick fix
@@ -304,7 +305,7 @@ fn grammar_safety_diagnostics() {
 }
 
 #[test]
-fn dfs_order_diagnostics() {
+fn reduction_order_appears_once_in_plain_text() {
     let ds = compile_and_get_diagnostics(
         "%%\n%tokentype char; %start S; S:A ',' ';' | B ',' '.'; A:'x' 'y'; B:'x' 'y';",
     );
@@ -312,8 +313,9 @@ fn dfs_order_diagnostics() {
         .iter()
         .find(|d| d.message.contains("Reduce/Reduce conflict"))
         .unwrap();
-    assert!(note.message.contains("1. (reduce `A ->"));
-    assert!(note.message.contains("2. (reduce `B ->"));
+    assert_eq!(note.message.matches("1. Reduce to `A`").count(), 1);
+    assert_eq!(note.message.matches("2. Reduce to `B`").count(), 1);
+    assert!(!note.message.contains("Parse order:"));
     assert!(note.message.contains("k <= 2"), "{}", note.message);
     assert!(note.message.contains("expects ';'") && note.message.contains("expects '.'"));
     assert!(!note.message.contains("unambiguous"));
@@ -370,7 +372,8 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
             "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
         ));
         assert!(message.contains("no fixed lookahead"), "{message}");
-        assert!(message.contains("('t')") && message.contains("Parse order: reduce"));
+        assert!(message.contains("('t')") && !message.contains("Parse order:"));
+        assert!(message.contains("1. Reduce to `A`\n2. Reduce to `B`"));
         assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
     let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
@@ -487,8 +490,8 @@ fn later_ambiguity_displaces_a_bounded_example() {
     let d = compile_and_get_diagnostics(source);
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].severity, Some(DiagnosticSeverity::WARNING));
-    assert!(d[0].message.contains("B -> 'p'") && d[0].message.contains("C -> 'p'"));
-    assert!(d[0].message.contains("2. ("));
+    let case = d[0].message.split_once("example (case 3)").unwrap().1;
+    assert!(case.contains("`B`: `B('p')") && case.contains("`C`: `C('p')"));
     assert!(!d[0].message.contains("case 4"));
 }
 
@@ -667,8 +670,10 @@ fn three_way_conflict_compares_actions_without_claiming_multiple_winners() {
     let d = compile_and_get_diagnostics(src);
     assert_eq!(d.len(), 1);
     let message = &d[0].message;
-    assert!(message.contains("1. (reduce `B ->"));
-    assert!(message.contains("2. (reduce `C ->"));
+    assert!(message.contains("1. Reduce to `A`\n2. Reduce to `B`\n3. Reduce to `C`"));
+    let last_pair = message.split_once("example (case 3)").unwrap().1;
+    assert!(last_pair.contains("`B`: `S(B(") && last_pair.contains("`C`: `S(C("));
+    assert!(!message.contains("Parse order:"));
     assert!(message.contains("Another branch may succeed"));
     assert!(!message.contains("chosen"));
 }
