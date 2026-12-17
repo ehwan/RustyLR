@@ -1,24 +1,24 @@
 # RustyLR Parser Benchmark Suite (`rusty_lr_bench`)
 
-Measure table size, active DFS stack depth and throughput for DFS and BFS across eleven grammars.
+Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across eleven grammars.
 
 ## Grammars & Inputs
 
-Each grammar is compiled once. The DFS and BFS contexts share parser tables and consume identical input streams.
+Each grammar is compiled once. Both modes feed identical inputs to the same DFS context. `glr-dfs` calls `accept()` and `glr-dfs-all` exhausts `accept_all()`, including replay and semantic pruning.
 
 | Grammar | Token Type | Modes | Inputs | Focus |
 | :--- | :--- | :--- | :--- | :--- |
-| `json` | `u8` | `glr-dfs`, `glr-bfs` | `small_compact`, `medium_nested_api`, `large_array_50kb`, `whitespace_heavy`, `keyword_heavy` | Scannerless JSON, byte-string keywords (`true`/`false`/`null`), whitespace runs, `$sep` |
-| `calc_u8` | `u8` | `glr-dfs`, `glr-bfs` | `flat_long_expr`, `deep_parens`, `many_digits` | Scannerless arithmetic, precedence, deep LR stacks, `Digit+` |
-| `calc_range_loc` | `u8` (`Range<usize>`) | `glr-dfs`, `glr-bfs` | `flat_long_expr`, `deep_parens` | Non-ZST 16-byte `Range<usize>` location tracking vs `DefaultLocation` |
-| `token_lang` | `LangToken` | `glr-dfs`, `glr-bfs` | `small_prog`, `large_prog`, `keyword_chain_heavy`, `optional_heavy` | Multi-token keyword chains (`CREATE OR REPLACE TABLE`, `DROP IF EXISTS VIEW`, `PUB ASYNC UNSAFE FN`), valued `A+`/`A*`/`A?`/`$sep`, nested blocks |
-| `repetition_stress` | `RepToken` | `glr-dfs`, `glr-bfs` | `valued_t_plus_4k`, `valueless_t_plus_10k`, `valueless_t_star_10k`, `sep_list_4k`, `sep_nt_2k`, `nt_plus_2k`, `opt_entries_2k`, `literal_chains_2k` | Micro-benchmarks for `t+`, `t+!`, `t*!`, `NT+`, `$sep(t, ',', +)`, `$sep(NT, ',', *)`, `A?`, and 6-token literal shift chains |
-| `ast_lang` | `AstToken` (non-`Copy`) | `glr-dfs`, `glr-bfs` | `ast_program`, `ast_expr_heavy` | Non-`Copy` `String` tokens, boxed/unboxed AST construction, catch-all `[^rbracket]+` exposing per-transition `push` liveness |
-| `large_dsl_sparse` | `DslToken` | `glr-dfs`, `glr-bfs` | `sql_queries`, `mixed_ddl_fn` | SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`, large `reduce_action` I-cache) |
-| `error_recovery` | `ErrToken` | `glr-dfs`, `glr-bfs` | `periodic_errors`, `burst_errors` | Panic-mode `error` stack unwinding, absorption, and resynchronization |
-| `deep_reduce_chain` | `ChainToken` | `glr-dfs`, `glr-bfs` | `right_rec_500`, `right_rec_2000`, `layered_expr_2k` | Explicit right-recursive chains and 6-layer precedence ladders exposing DFS replanning and planner stack copies |
-| `ambiguous_glr` | `GlrToken` | `glr-dfs`, `glr-bfs` | `ambig_expr_small`, `ambig_expr_medium`, `backtrack_greedy_lazy` | Unresolved ambiguity (`E -> E + E \| E * E \| num`) and greedy/lazy quantifier DFS backtracking vs BFS exploration |
-| `c_ambig_glr` | `CAmbigToken` (non-`Copy`) | `glr-dfs`, `glr-bfs` | `ambig_decls_8`, `semantic_prune_160` | C-style `T * x;` type-vs-expr ambiguity with `String` payloads and typedef-based semantic branch pruning (`Err`) |
+| `json` | `u8` | `glr-dfs`, `glr-dfs-all` | `small_compact`, `medium_nested_api`, `large_array_50kb`, `whitespace_heavy`, `keyword_heavy` | Scannerless JSON, byte-string keywords (`true`/`false`/`null`), whitespace runs, `$sep` |
+| `calc_u8` | `u8` | `glr-dfs`, `glr-dfs-all` | `flat_long_expr`, `deep_parens`, `many_digits` | Scannerless arithmetic, precedence, deep LR stacks, `Digit+` |
+| `calc_range_loc` | `u8` (`Range<usize>`) | `glr-dfs`, `glr-dfs-all` | `flat_long_expr`, `deep_parens` | Non-ZST 16-byte `Range<usize>` location tracking vs `DefaultLocation` |
+| `token_lang` | `LangToken` | `glr-dfs`, `glr-dfs-all` | `small_prog`, `large_prog`, `keyword_chain_heavy`, `optional_heavy` | Multi-token keyword chains (`CREATE OR REPLACE TABLE`, `DROP IF EXISTS VIEW`, `PUB ASYNC UNSAFE FN`), valued `A+`/`A*`/`A?`/`$sep`, nested blocks |
+| `repetition_stress` | `RepToken` | `glr-dfs`, `glr-dfs-all` | `valued_t_plus_4k`, `valueless_t_plus_10k`, `valueless_t_star_10k`, `sep_list_4k`, `sep_nt_2k`, `nt_plus_2k`, `opt_entries_2k`, `literal_chains_2k` | Micro-benchmarks for `t+`, `t+!`, `t*!`, `NT+`, `$sep(t, ',', +)`, `$sep(NT, ',', *)`, `A?`, and 6-token literal shift chains |
+| `ast_lang` | `AstToken` (non-`Copy`) | `glr-dfs`, `glr-dfs-all` | `ast_program`, `ast_expr_heavy` | Non-`Copy` `String` tokens, boxed/unboxed AST construction, catch-all `[^rbracket]+` exposing per-transition `push` liveness |
+| `large_dsl_sparse` | `DslToken` | `glr-dfs`, `glr-dfs-all` | `sql_queries`, `mixed_ddl_fn` | SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`, large `reduce_action` I-cache) |
+| `error_recovery` | `ErrToken` | `glr-dfs`, `glr-dfs-all` | `periodic_errors`, `burst_errors` | Panic-mode `error` stack unwinding, absorption, and resynchronization |
+| `deep_reduce_chain` | `ChainToken` | `glr-dfs`, `glr-dfs-all` | `right_rec_500`, `right_rec_2000`, `layered_expr_2k` | Explicit right-recursive chains and 6-layer precedence ladders exposing DFS replanning and planner stack copies |
+| `ambiguous_glr` | `GlrToken` | `glr-dfs`, `glr-dfs-all` | `ambig_expr_small`, `ambig_expr_medium`, `backtrack_greedy_lazy` | Unresolved ambiguity (`E -> E + E \| E * E \| num`) and greedy/lazy quantifier backtracking |
+| `c_ambig_glr` | `CAmbigToken` (non-`Copy`) | `glr-dfs`, `glr-dfs-all` | `ambig_decls_8`, `semantic_prune_160` | C-style `T * x;` type-vs-expr ambiguity with `String` payloads and typedef-based semantic branch pruning (`Err`) |
 
 ## Running Benchmarks
 
@@ -32,7 +32,8 @@ cargo run --release -p rusty_lr_bench
 cargo run --release -p rusty_lr_bench -- --quick
 
 # Filter by grammar, input, or mode
-cargo run --release -p rusty_lr_bench -- --mode dfs --filter json
+cargo run --release -p rusty_lr_bench -- --mode first --filter json
+cargo run --release -p rusty_lr_bench -- --mode enumerate --filter ambig
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 ```
 
@@ -68,7 +69,7 @@ See [`.agents/skills/rustylr-benchmark/SKILL.md`](../.agents/skills/rustylr-benc
 - `--warmup <W>`: warmup iterations per case (default: `5`)
 - `--quick`: shortcut for `--iters 5 --warmup 1`
 - `--filter <SUBSTR>`: case-insensitive substring match against `<grammar>/<input>/<mode>`
-- `--mode <all|dfs|bfs>`: restrict to a specific parser mode (default: `all`)
+- `--mode <all|first|enumerate>`: select `accept()` (`first`, alias `dfs`), `accept_all()` (`enumerate`) or both (`all`, the default)
 - `--save <PATH>`: write measurements to a self-contained TSV file
 - `--compare <PATH>`: compare current measurements against a saved baseline TSV file
 - `--list`: list all matching benchmark cases without running them
@@ -76,7 +77,7 @@ See [`.agents/skills/rustylr-benchmark/SKILL.md`](../.agents/skills/rustylr-benc
 
 ## Measurement Methodology
 
-- An untimed pass checks DFS results against BFS and verifies the expected parse counts for ambiguous inputs. For single-result cases, `peak_stk` records the maximum active DFS state stack depth observed between feeds. It excludes saved checkpoints and temporary reduction stacks.
+- An untimed pass checks the first result against enumeration and verifies the expected parse counts for ambiguous inputs. For single-result cases, `peak_stk` records the maximum active DFS state stack depth observed between feeds. It excludes saved checkpoints and temporary reduction stacks.
 - The timed loop runs with **zero instrumentation overhead**, using `std::time::Instant` and `std::hint::black_box` over pre-built inputs with static parser tables already initialized.
 - For non-`Copy` token grammars (`ast_lang`, `c_ambig_glr`), `measure_loop_owned` clones the pre-built `Vec<Token>` before starting `Instant::now()` so each timed sample isolates parser execution (and token drops inside the parser) rather than input cloning overhead.
 - Both modes process the full input. Comparisons skip speedups when token counts differ between revisions.

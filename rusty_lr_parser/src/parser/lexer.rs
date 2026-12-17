@@ -9,9 +9,6 @@ use quote::ToTokens;
 use quote::TokenStreamExt;
 
 use super::location::Location;
-#[cfg(rustylr_bootstrap_bfs)]
-use super::parser_expanded::GrammarBfsContext as GrammarContext;
-#[cfg(not(rustylr_bootstrap_bfs))]
 use super::parser_expanded::GrammarContext;
 use super::parser_expanded::ParseError;
 

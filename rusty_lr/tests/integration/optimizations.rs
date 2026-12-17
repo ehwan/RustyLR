@@ -463,7 +463,7 @@ mod linear_shift_chains {
                 assert_eq!(o.accept().ok(), n.accept().ok());
             }
 
-            // GLR DFS + BFS nonzero sub-offset mid-chain panic recovery
+            // GLR nonzero sub-offset mid-chain panic recovery
             let glr_tables = glr_opt::Parser::get_tables();
             assert!(count_chain_states::<glr_opt::Parser>() >= 2);
             assert_eq!(count_chain_states::<glr_noopt::Parser>(), 0);
@@ -474,8 +474,6 @@ mod linear_shift_chains {
             ] {
                 let mut o_dfs = glr_opt::ProgramDfsContext::with_default_userdata();
                 let mut n_dfs = glr_noopt::ProgramDfsContext::with_default_userdata();
-                let mut o_bfs = glr_opt::ProgramBfsContext::with_default_userdata();
-                let mut n_bfs = glr_noopt::ProgramBfsContext::with_default_userdata();
                 let mut saw_glr_offset = false;
 
                 for (idx, ch) in input.chars().enumerate() {
@@ -483,30 +481,22 @@ mod linear_shift_chains {
                         let top = o_dfs.state();
                         assert!(glr_tables.is_chain_state(top));
                         assert!(o_dfs.state_stack().take_while(|&s| s == top).count() >= 3);
-                        for (bt, stack) in o_bfs.states().zip(o_bfs.state_stacks()) {
-                            assert!(glr_tables.is_chain_state(bt));
-                            assert!(stack.take_while(|&s| s == bt).count() >= 3);
-                        }
                         saw_glr_offset = true;
                     }
                     assert_eq!(o_dfs.can_panic(), n_dfs.can_panic());
-                    assert_eq!(o_bfs.can_panic(), n_bfs.can_panic());
                     let span = CustomSpan {
                         start: idx,
                         end: idx + 1,
                     };
                     o_dfs.feed_location(ch, span).unwrap();
                     n_dfs.feed_location(ch, span).unwrap();
-                    o_bfs.feed_location(ch, span).unwrap();
-                    n_bfs.feed_location(ch, span).unwrap();
                     o_dfs.debug_check();
-                    o_bfs.debug_check();
                 }
                 assert!(saw_glr_offset);
-                let od = o_dfs.accept().unwrap();
-                let nd = n_dfs.accept().unwrap();
-                let ob: BTreeSet<_> = o_bfs.accept_all().unwrap().collect();
-                let nb: BTreeSet<_> = n_bfs.accept_all().unwrap().collect();
+                let od = o_dfs.clone().accept().unwrap();
+                let nd = n_dfs.clone().accept().unwrap();
+                let ob: BTreeSet<_> = o_dfs.accept_all().unwrap().collect();
+                let nb: BTreeSet<_> = n_dfs.accept_all().unwrap().collect();
                 assert_eq!(od, nd);
                 assert_eq!(ob, nb);
                 assert!(ob.contains(&od));
@@ -555,7 +545,7 @@ mod linear_shift_chains {
         def_glr!(noopt, %nooptim;);
 
         #[test]
-        fn glr_dfs_and_bfs_chains_backtracking_and_mid_chain_restore_match_nooptim() {
+        fn glr_chains_backtracking_and_mid_chain_restore_match_nooptim() {
             assert!(count_chain_states::<opt::Parser>() > 0);
             assert_eq!(count_chain_states::<noopt::Parser>(), 0);
 
@@ -563,36 +553,28 @@ mod linear_shift_chains {
             for input in ["xtrue", "xtrim", "xfalse", "xsame", "xfail", "xtrz", "xtr"] {
                 let mut o_dfs = opt::SDfsContext::new(Vec::new());
                 let mut n_dfs = noopt::SDfsContext::new(Vec::new());
-                let mut o_bfs = opt::SBfsContext::new(Vec::new());
-                let mut n_bfs = noopt::SBfsContext::new(Vec::new());
 
                 let mut failed = false;
                 for ch in input.chars() {
                     assert_eq!(o_dfs.can_accept(), n_dfs.can_accept());
-                    assert_eq!(o_bfs.can_accept(), n_bfs.can_accept());
                     for &p in &probes {
                         let od = o_dfs.can_feed(&p);
                         assert_eq!(od, n_dfs.can_feed(&p));
-                        assert_eq!(od, o_bfs.can_feed(&p));
-                        assert_eq!(o_bfs.can_feed(&p), n_bfs.can_feed(&p));
                     }
                     let r_od = o_dfs.feed(ch);
                     let r_nd = n_dfs.feed(ch);
-                    let r_ob = o_bfs.feed(ch);
-                    let r_nb = n_bfs.feed(ch);
                     assert_eq!(r_od.is_ok(), r_nd.is_ok());
-                    assert_eq!(r_ob.is_ok(), r_nb.is_ok());
-                    assert_eq!(r_od.is_ok(), r_ob.is_ok());
                     o_dfs.debug_check();
-                    o_bfs.debug_check();
                     if r_od.is_err() {
                         failed = true;
                         break;
                     }
                 }
                 if !failed {
-                    let b_opt: Result<BTreeSet<_>, _> = o_bfs.accept_all().map(|it| it.collect());
-                    let b_noopt: Result<BTreeSet<_>, _> = n_bfs.accept_all().map(|it| it.collect());
+                    let b_opt: Result<BTreeSet<_>, _> =
+                        o_dfs.clone().accept_all().map(|it| it.collect());
+                    let b_noopt: Result<BTreeSet<_>, _> =
+                        n_dfs.clone().accept_all().map(|it| it.collect());
                     if let (Ok(bo), Ok(bn)) = (b_opt, b_noopt) {
                         assert_eq!(bo, bn);
                         let mut d_opt = BTreeSet::new();
@@ -613,26 +595,17 @@ mod linear_shift_chains {
             // Mid-chain NoAction restores all branches
             let mut o_dfs = opt::SDfsContext::new(Vec::new());
             let mut n_dfs = noopt::SDfsContext::new(Vec::new());
-            let mut o_bfs = opt::SBfsContext::new(Vec::new());
-            let mut n_bfs = noopt::SBfsContext::new(Vec::new());
             for ch in "xtr".chars() {
                 o_dfs.feed(ch).unwrap();
                 n_dfs.feed(ch).unwrap();
-                o_bfs.feed(ch).unwrap();
-                n_bfs.feed(ch).unwrap();
             }
             assert!(o_dfs.feed('?').is_err());
             assert!(n_dfs.feed('?').is_err());
-            assert!(o_bfs.feed('?').is_err());
-            assert!(n_bfs.feed('?').is_err());
             for ch in "im".chars() {
                 o_dfs.feed(ch).unwrap();
                 n_dfs.feed(ch).unwrap();
-                o_bfs.feed(ch).unwrap();
-                n_bfs.feed(ch).unwrap();
             }
             assert_eq!(o_dfs.accept().unwrap(), n_dfs.accept().unwrap());
-            assert_eq!(o_bfs.accept().unwrap(), n_bfs.accept().unwrap());
         }
     }
 }
@@ -1117,13 +1090,10 @@ mod pattern_reduce_folding {
                 ("kw€!;", "recovered"),
             ] {
                 let mut dfs = glr::RootDfsContext::with_default_userdata();
-                let mut bfs = glr::RootBfsContext::with_default_userdata();
                 for ch in input.chars() {
                     dfs.feed(ch).unwrap();
-                    bfs.feed(ch).unwrap();
                 }
-                assert_eq!(dfs.accept().unwrap().0, expected);
-                let res: Vec<_> = bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+                let res: Vec<_> = dfs.accept_all().unwrap().map(|(v, _)| v).collect();
                 assert_eq!(res, [expected]);
             }
 
@@ -1313,7 +1283,7 @@ mod valueless_left_recursion {
     }
 
     #[test]
-    fn three_way_differential_retry_recovery_and_stripped_patterns() {
+    fn differential_retry_recovery_and_stripped_patterns() {
         let cases = [
             "1a;",
             "1aaaaa;",
@@ -1348,17 +1318,13 @@ mod valueless_left_recursion {
         for input in cases {
             let mut o = opt::RootContext::with_default_userdata();
             let mut n = noopt::RootContext::with_default_userdata();
-            let mut g = opt::RootBfsContext::with_default_userdata();
             let mut failed = false;
             for (i, ch) in input.chars().enumerate() {
                 assert_eq!(o.can_accept(), n.can_accept());
-                assert_eq!(o.can_accept(), g.can_accept());
                 let loc = i..(i + 1);
                 let ro = o.feed_location(ch, loc.clone());
                 let rn = n.feed_location(ch, loc.clone());
-                let rg = g.feed_location(ch, loc);
                 assert_eq!(ro.is_ok(), rn.is_ok());
-                assert_eq!(ro.is_ok(), rg.is_ok());
                 if ro.is_err() {
                     failed = true;
                     break;
@@ -1371,19 +1337,14 @@ mod valueless_left_recursion {
                         format!("{}", o.to_tree_list()),
                         format!("{}", n.to_tree_list())
                     );
-                    assert_eq!(
-                        format!("{}", o.to_tree_list()),
-                        format!("{}", g.to_tree_lists().next().unwrap())
-                    );
                 }
                 assert_eq!(o.accept().ok(), n.accept().ok());
             }
         }
 
-        // NoAction retry matching noopt and BFS
+        // NoAction retry matching noopt
         let mut o = opt::RootContext::with_default_userdata();
         let mut n = noopt::RootContext::with_default_userdata();
-        let mut g = opt::RootBfsContext::with_default_userdata();
         let mut pos = 0;
         for &(ch, ok) in &[
             ('7', true),
@@ -1402,14 +1363,12 @@ mod valueless_left_recursion {
             let loc = pos..(pos + 1);
             assert_eq!(o.feed_location(ch, loc.clone()).is_ok(), ok);
             assert_eq!(n.feed_location(ch, loc.clone()).is_ok(), ok);
-            assert_eq!(g.feed_location(ch, loc).is_ok(), ok);
             if ok {
                 pos += 1;
             }
         }
         let vo = o.accept().unwrap().0;
         assert_eq!(vo, n.accept().unwrap().0);
-        assert_eq!(vo, g.accept().unwrap().0);
 
         stripped_and_recovery::check_all();
     }
@@ -1603,17 +1562,13 @@ mod state_minimization_equivalence {
         for input in ["axz", "bxz", "axw"] {
             let mut od = glr_opt::RootDfsContext::with_default_userdata();
             let mut nd = glr_noopt::RootDfsContext::with_default_userdata();
-            let mut ob = glr_opt::RootBfsContext::with_default_userdata();
-            let mut nb = glr_noopt::RootBfsContext::with_default_userdata();
             for ch in input.chars() {
                 od.feed(ch).unwrap();
                 nd.feed(ch).unwrap();
-                ob.feed(ch).unwrap();
-                nb.feed(ch).unwrap();
             }
-            assert_eq!(od.accept().unwrap(), nd.accept().unwrap());
-            let mut ob_vals: Vec<_> = ob.accept_all().unwrap().map(|(v, _)| v).collect();
-            let mut nb_vals: Vec<_> = nb.accept_all().unwrap().map(|(v, _)| v).collect();
+            assert_eq!(od.clone().accept().unwrap(), nd.clone().accept().unwrap());
+            let mut ob_vals: Vec<_> = od.accept_all().unwrap().map(|(v, _)| v).collect();
+            let mut nb_vals: Vec<_> = nd.accept_all().unwrap().map(|(v, _)| v).collect();
             ob_vals.sort_unstable();
             nb_vals.sort_unstable();
             assert_eq!(ob_vals, nb_vals);
@@ -1633,15 +1588,12 @@ mod glr_terminal_repetitions {
 
     #[test]
     #[cfg(feature = "tree")]
-    fn both_trees_retain_all_folded_terminals() {
+    fn tree_retains_all_folded_terminals() {
         let mut dfs = RootContext::with_default_userdata();
-        let mut bfs = RootBfsContext::with_default_userdata();
         for t in "paaa".chars() {
             dfs.feed(t).unwrap();
-            bfs.feed(t).unwrap();
         }
         let tree = dfs.to_tree_list().to_string();
-        assert_eq!(tree, bfs.to_tree_lists().next().unwrap().to_string());
         assert_eq!(
             tree.lines().filter(|line| line.ends_with(" a")).count(),
             3,
@@ -1650,27 +1602,19 @@ mod glr_terminal_repetitions {
     }
 
     #[test]
-    fn repeated_shifts_bound_both_stacks_and_preserve_lookahead() {
+    fn repeated_shifts_bound_the_stack_and_preserve_lookahead() {
         for (prefix, n, expected) in [('p', 1, 42), ('p', 10000, 42), ('s', 0, 0), ('s', 10000, 0)]
         {
             let mut dfs = RootContext::with_default_userdata();
-            let mut bfs = RootBfsContext::with_default_userdata();
             dfs.feed(prefix).unwrap();
-            bfs.feed(prefix).unwrap();
             assert_eq!(dfs.can_feed(&';'), prefix == 's');
-            assert_eq!(bfs.can_feed(&';'), prefix == 's');
             for _ in 0..n {
                 dfs.feed('a').unwrap();
-                bfs.feed('a').unwrap();
                 assert!(dfs.state_stack().count() <= 4);
-                assert!(bfs.state_stacks().all(|s| s.count() <= 4));
             }
             assert!(dfs.feed('p').is_err());
-            assert!(bfs.feed('p').is_err());
             dfs.feed(';').unwrap();
-            bfs.feed(';').unwrap();
             assert_eq!(dfs.accept().unwrap().0, expected);
-            assert_eq!(bfs.accept().unwrap().0, expected);
         }
     }
 }
@@ -1692,16 +1636,14 @@ mod glr_valueless_overlap {
     }
 
     #[test]
-    fn overlapping_valueless_repetitions_preserve_dfs_order_and_bfs_splits() {
+    fn overlapping_valueless_repetitions_preserve_dfs_order_and_all_splits() {
         for (input, expected) in [("gaaaa", 1), ("laaaa", 3)] {
             let mut dfs = RootContext::with_default_userdata();
-            let mut bfs = RootBfsContext::with_default_userdata();
             for t in input.chars() {
                 dfs.feed(t).unwrap();
-                bfs.feed(t).unwrap();
             }
-            assert_eq!(dfs.accept().unwrap().0, expected);
-            let mut splits: Vec<_> = bfs.accept_all().unwrap().map(|(n, _)| n).collect();
+            assert_eq!(dfs.clone().accept().unwrap().0, expected);
+            let mut splits: Vec<_> = dfs.accept_all().unwrap().map(|(n, _)| n).collect();
             splits.sort_unstable();
             assert_eq!(splits, [1, 2, 3]);
         }
@@ -1710,21 +1652,14 @@ mod glr_valueless_overlap {
     #[test]
     fn folded_loop_survives_checkpoints_and_shared_prefixes() {
         let mut dfs = RootContext::with_default_userdata();
-        let mut bfs = RootBfsContext::with_default_userdata();
         for t in "pqbbbbbbbbbbbbbbbb".chars() {
             dfs.feed(t).unwrap();
-            bfs.feed(t).unwrap();
         }
         assert_eq!(dfs.checkpoint_count(), 1);
-        assert_eq!(bfs.state_stacks().count(), 2);
         assert!(dfs.state_stack().count() <= 4);
-        assert!(bfs.state_stacks().all(|s| s.count() <= 4));
-        assert_eq!(dfs.expected_token(), bfs.expected_token());
         #[cfg(feature = "tree")]
-        for trees in bfs
-            .to_tree_lists()
-            .chain(std::iter::once(dfs.to_tree_list()))
         {
+            let trees = dfs.to_tree_list();
             assert_eq!(
                 trees
                     .to_string()
@@ -1736,13 +1671,9 @@ mod glr_valueless_overlap {
         }
         for (suffix, value) in [('x', 1), ('y', 2)] {
             let mut d = dfs.clone();
-            let mut b = bfs.clone();
             assert!(d.can_feed(&suffix));
-            assert!(b.can_feed(&suffix));
             d.feed(suffix).unwrap();
-            b.feed(suffix).unwrap();
             assert_eq!(d.accept().unwrap().0, value);
-            assert_eq!(b.accept().unwrap().0, value);
         }
     }
 }
@@ -1775,20 +1706,14 @@ mod glr_repetition_recovery {
             "a;", "aax;", "aaaaxxx;", "s;", "sb;", "sbbbb;", "sbbbbxx;", "cccx;",
         ] {
             let mut d = optimized::RootContext::with_default_userdata();
-            let mut b = optimized::RootBfsContext::with_default_userdata();
             let mut rd = reference::RootContext::with_default_userdata();
-            let mut rb = reference::RootBfsContext::with_default_userdata();
             for (i, t) in input.chars().enumerate() {
                 assert_eq!(d.can_panic(), rd.can_panic(), "{input} at {i}");
-                assert_eq!(b.can_panic(), rb.can_panic(), "{input} at {i}");
                 let loc = 3 * i..3 * i + 1;
                 d.feed_location(t, loc.clone()).unwrap();
-                b.feed_location(t, loc.clone()).unwrap();
                 rd.feed_location(t, loc.clone()).unwrap();
-                rb.feed_location(t, loc).unwrap();
                 if t == 'b' {
                     assert!(d.state_stack().count() <= 3);
-                    assert!(b.state_stacks().all(|s| s.count() <= 3));
                 }
             }
             let expected = rd.accept().unwrap();
@@ -1799,7 +1724,6 @@ mod glr_repetition_recovery {
                 assert_eq!(expected.0.1, 3..13);
             }
             assert_eq!(d.accept().unwrap(), expected, "{input}");
-            assert_eq!(b.accept().unwrap(), rb.accept().unwrap(), "{input}");
         }
     }
 }
@@ -1838,25 +1762,16 @@ mod glr_list_folds {
             "vcba!;",
         ] {
             let mut d = optimized::RootContext::with_default_userdata();
-            let mut b = optimized::RootBfsContext::with_default_userdata();
             let mut rd = reference::RootContext::with_default_userdata();
-            let mut rb = reference::RootBfsContext::with_default_userdata();
             for (i, t) in input.chars().enumerate() {
                 for next in "abc,xy;".chars() {
                     assert_eq!(d.can_feed(&next), rd.can_feed(&next), "{input} {i} {next}");
-                    assert_eq!(b.can_feed(&next), rb.can_feed(&next), "{input} {i} {next}");
                 }
-                assert_eq!(d.expected_token().0, b.expected_token().0, "{input} {i}");
                 let loc = 2 * i..2 * i + 1;
                 let ok = rd.feed_location(t, loc.clone()).is_ok();
                 assert_eq!(d.feed_location(t, loc.clone()).is_ok(), ok);
-                assert_eq!(
-                    b.feed_location(t, loc.clone()).is_ok(),
-                    rb.feed_location(t, loc).is_ok()
-                );
                 if input.starts_with('s') {
                     assert!(d.state_stack().count() <= 4);
-                    assert!(b.state_stacks().all(|stack| stack.count() <= 4));
                 }
             }
             #[cfg(feature = "tree")]
@@ -1866,7 +1781,6 @@ mod glr_list_folds {
                 "{input}"
             );
             assert_eq!(d.accept().unwrap(), rd.accept().unwrap(), "{input}");
-            assert_eq!(b.accept().unwrap(), rb.accept().unwrap(), "{input}");
         }
     }
 }
@@ -1899,22 +1813,16 @@ mod glr_nonterminal_append {
     fn preserve_list_values_actions_and_spans_after_replay() {
         for input in ["pq(a),(b),(c)x", "pq(a),(b),(c)y", "s(a)(b)(c);"] {
             let mut d = optimized::RootContext::new(Vec::new());
-            let mut b = optimized::RootBfsContext::new(Vec::new());
             let mut rd = reference::RootContext::new(Vec::new());
-            let mut rb = reference::RootBfsContext::new(Vec::new());
             for (i, c) in input.chars().enumerate() {
                 let span = 2 * i..2 * i + 1;
                 d.feed_location(c, span.clone()).unwrap();
-                b.feed_location(c, span.clone()).unwrap();
                 rd.feed_location(c, span.clone()).unwrap();
-                rb.feed_location(c, span).unwrap();
             }
             let expected = rd.accept().unwrap();
             assert_eq!(expected.1, ['a', 'b', 'c']);
             assert_eq!(expected.0.1, ["a", "b", "c"]);
             assert_eq!(d.accept().unwrap(), expected);
-            assert_eq!(b.accept().unwrap(), expected);
-            assert_eq!(rb.accept().unwrap(), expected);
         }
     }
 }

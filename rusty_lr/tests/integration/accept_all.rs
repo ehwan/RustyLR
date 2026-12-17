@@ -30,16 +30,11 @@ mod eof_choices {
         assert_eq!(results.next().unwrap().0, 7);
         assert_eq!(calls.get(), 2);
         drop(results);
+        assert_eq!(Rc::strong_count(&calls), 2);
         assert_eq!(calls.get(), 2);
         let all: Vec<_> = fork.accept_all().unwrap().map(|p| p.0).collect();
         assert_eq!(all, [7, 7, 7]);
         assert_eq!(calls.get(), 5);
-        let mut bfs = SBfsContext::new(calls.clone());
-        bfs.feed('x').unwrap();
-        assert_eq!(
-            all,
-            bfs.accept_all().unwrap().map(|p| p.0).collect::<Vec<_>>()
-        );
     }
 }
 
@@ -52,7 +47,7 @@ mod nested {
         %error &'static str;
         %start S;
         S(usize): Choice+ {
-            if data.iter().sum::<u8>() % 2 == 0 { return Err("even"); }
+            if data.contains(&2) || data.iter().sum::<u8>() % 2 == 0 { return Err("rejected"); }
             data.len()
         };
         Choice: A | B;
@@ -61,26 +56,70 @@ mod nested {
     }
 
     #[test]
+    fn semantic_failure_consumes_every_eof_path() {
+        let mut ctx = SContext::new(vec![2]);
+        ctx.feed('x').unwrap();
+        let error = ctx.accept_all().err().unwrap();
+        assert_eq!(error.branch_errors.len(), 2);
+        assert!(
+            error
+                .branch_errors
+                .iter()
+                .all(|e| e.reduce_action_error() == Some(&"rejected"))
+        );
+        assert!(ctx.accept_all().err().unwrap().is_consumed_context());
+    }
+
+    #[test]
     fn replay_and_eof_choices_survive_semantic_pruning() {
         for len in 1..=9 {
             let mut ctx = SContext::new(vec![]);
-            let mut bfs = SBfsContext::new(vec![]);
             for _ in 0..len {
                 ctx.feed('x').unwrap();
-                bfs.feed('x').unwrap();
             }
             let first = ctx.clone().accept().unwrap();
-            let mut results: Vec<_> = ctx.accept_all().unwrap().collect();
+            let results: Vec<_> = ctx.accept_all().unwrap().collect();
             assert_eq!(results[0], first);
-            results.sort();
-            let mut reference: Vec<_> = bfs.accept_all().unwrap().collect();
-            reference.sort();
-            assert_eq!(results, reference);
+            // For this grammar each conflict tries A before B, including at EOF.
+            // Check the traversal order as well as the multiset of surviving paths.
             let expected: Vec<_> = (0..1usize << len)
                 .filter(|i| i.count_ones() % 2 == 1)
                 .map(|i| (len, (0..len).rev().map(|j| ((i >> j) & 1) as u8).collect()))
                 .collect();
             assert_eq!(results, expected);
         }
+    }
+}
+
+mod recovery {
+    rusty_lr::lr1! {
+        %nooptim;
+        %allow reduce_reduce_conflict('b');
+        %tokentype char;
+        %userdata Vec<char>;
+        %location std::ops::Range<usize>;
+        %start S;
+        S(std::ops::Range<usize>): A 'b' error ';' { @error } | B 'b' error ';' { @error };
+        A(()): 'a' { data.push('A'); };
+        B(()): 'a' { data.push('B'); };
+    }
+
+    #[test]
+    fn restored_branches_keep_their_own_data_and_recover() {
+        let mut ctx = SContext::new(Vec::new());
+        ctx.feed_location('a', 0..1).unwrap();
+        ctx.feed_location('b', 1..2).unwrap();
+        let active = ctx.userdata()[0];
+        ctx.userdata_mut().push('*');
+        let err = ctx.accept_all().err().unwrap();
+        assert_eq!(err.branch_errors.len(), 2);
+        ctx.debug_check();
+        ctx.feed_location('!', 2..3).unwrap();
+        ctx.feed_location(';', 3..4).unwrap();
+        let mut results: Vec<_> = ctx.accept_all().unwrap().collect();
+        results.sort_by_key(|(_, data)| data[0]);
+        let mut expected = [(2..3, vec!['A']), (2..3, vec!['B'])];
+        expected[usize::from(active == 'B')].1.push('*');
+        assert_eq!(results, expected);
     }
 }

@@ -72,8 +72,6 @@ mod clone_trait {
         let _ = ctx.accept().unwrap();
         let _ = cloned.accept().unwrap();
 
-        assert!(implements_clone!(clone_storage::SContext));
-        assert!(implements_clone!(clone_storage::SBfsContext));
         assert!(implements_clone!(clone_storage::SDfsContext));
         assert_eq!(
             std::any::TypeId::of::<clone_storage::SContext>(),
@@ -84,11 +82,6 @@ mod clone_trait {
         let mut dfs_cloned = dfs.clone();
         let _ = dfs.accept().unwrap();
         let _ = dfs_cloned.accept().unwrap();
-
-        let mut bfs = clone_storage::SBfsContext::with_default_userdata();
-        let mut bfs_cloned = bfs.clone();
-        let _ = bfs.accept().unwrap();
-        let _ = bfs_cloned.accept().unwrap();
     }
 }
 

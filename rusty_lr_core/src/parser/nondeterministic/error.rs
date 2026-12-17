@@ -47,20 +47,6 @@ pub enum ParseErrorBranch<ReduceActionError, UserData> {
     },
 }
 
-/// Successful GLR feed result.
-///
-/// GLR parsing can keep one branch alive while other branches fail. In that case the feed is a
-/// success, but `errors` records the branches that were pruned by `NoAction` or reduce-action
-/// failure.
-#[derive(Clone, Debug)]
-pub struct FeedSuccess<Term, Location, ReduceActionError, UserData> {
-    /// Branch errors observed while at least one GLR branch survived this feed.
-    ///
-    /// This is intentionally optional so callers that only care about fatal parse failure can keep
-    /// using `context.feed(token)?` or `context.feed(token).unwrap()`.
-    pub errors: Option<ParseError<Term, Location, ReduceActionError, UserData>>,
-}
-
 impl<Term, Location, ReduceActionError, UserData>
     ParseError<Term, Location, ReduceActionError, UserData>
 {

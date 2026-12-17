@@ -101,7 +101,7 @@ The [diagnostic examples](example/diagnostics/README.md) exercise all four inter
 - **Single active branch with lazy checkpoints:** When a lookahead encounters multiple valid CFG actions (shift/reduce or reduce/reduce), the parser pins the shared stack node, saves a checkpoint with cloned `UserData`, and proceeds along the first alternative.
 - **Zero-clone deterministic spans:** Input tokens are buffered only while at least one checkpoint is live. On deterministic spans with no live checkpoints—or once backtracking pops the last alternative of the final checkpoint—stack segments, `UserData`, and input tokens are mutated or moved in place with **zero token buffering and zero cloning**, approaching deterministic parser performance.
 - **Automatic backtracking & replay:** If the active branch fails on a later token, the context automatically backtracks to the most recent checkpoint and replays buffered tokens until a valid branch succeeds (trade-off: failing after a long ambiguous span requires replaying buffered tokens since that checkpoint).
-- **Valueless terminal repetitions** use constant parser stack space for eligible runs such as `item+!` and `item*!`. The generator excludes a repetition if one of its productions occurs in an LR state with competing actions or participates in a conflict resolved by precedence. It repeats this check after changing to left recursion. If the change introduces a conflict, it restores the affected helpers and rechecks the remaining candidates once. If that check fails, the entire batch keeps its original right recursion. Unrelated conflicts can still create DFS checkpoints or shared BFS prefixes before a folded run. The rewrite preserves intermediate states where recovery can shift or reduce on `error`. For example, in `S: 'a'!+ ';' | 'a' error ';';` the first `'a'` must remain available when unwinding from `aax;`. An `error` alternative at the entry to the whole run can still recover by popping that run. The generator accepts default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds. Such ranges keep the first start and last end. Other location spellings, including aliases, retain the original merge order. `%nooptim;` disables the rewrite. It covers generated action-free repetitions of one terminal, including lists with a single terminal separator.
+- **Valueless terminal repetitions** use constant parser stack space for eligible runs such as `item+!` and `item*!`. The generator excludes a repetition if one of its productions occurs in an LR state with competing actions or participates in a conflict resolved by precedence. It repeats this check after changing to left recursion. If the change introduces a conflict, it restores the affected helpers and rechecks the remaining candidates once. If that check fails, the entire batch keeps its original right recursion. Unrelated conflicts can still create DFS checkpoints before a folded run. The rewrite preserves intermediate states where recovery can shift or reduce on `error`. For example, in `S: 'a'!+ ';' | 'a' error ';';` the first `'a'` must remain available when unwinding from `aax;`. An `error` alternative at the entry to the whole run can still recover by popping that run. The generator accepts default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds. Such ranges keep the first start and last end. Other location spellings, including aliases, retain the original merge order. `%nooptim;` disables the rewrite. It covers generated action-free repetitions of one terminal, including lists with a single terminal separator.
 - **Folded terminal shifts** can also build a vector in input order or wrap a present optional terminal in `Some` when the generated helper passes the same checks. A separated list consumes the separator on append. The vector still uses space proportional to the number of items. With `tree` enabled, the tree still stores every terminal, and its internal nesting can change.
 - **Exploration order (`ShiftReduceOrder`):** The current implementation normally tries reductions in rule order before shifting. Greedy quantifiers (`*`, `+`, `?`, `$sep(..., *)`, `$sep(..., +)`) prefer shift-first while lazy quantifiers (`*?`, `+?`, `??`, `$sep(..., *?)`, `$sep(..., +?)`) prefer reduce-first. When multiple reductions coexist with a shift on the same `(state, terminal)`, any explicit reduce-first rule conservatively takes precedence over shift-first.
 
@@ -222,6 +222,7 @@ fn main() {
 - **`context.feed(token)` / `context.feed_location(token, location)`**: Feeds a token (optionally with its location span) into the active branch, backtracking automatically on failure, and returns `Result<(), ParseError>`.
 - **`context.discard_branch()`**: Explicitly discards the current active branch, returns its `UserData` as `Option<UserData>`, and advances to the next valid branch at the current input position (returns `None` once the context is consumed).
 - **`context.accept()`**: Finalizes parsing (feeding EOF), returning the first successful `(parse_result, userdata)` pair and consuming the context. `NoAction` branches remain reusable on failure.
+- **`context.accept_all()`** returns an iterator over [all successful paths](#enumerating-successful-parses).
 - **`ParseError::branch_errors`**: Branch-grouped diagnostics for all branches that reached the failing token. Each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`.
 
 > [!NOTE]
@@ -229,19 +230,13 @@ fn main() {
 
 ---
 
-## Optional: Breadth-First GLR (`<Start>BfsContext`)
+## Enumerating successful parses
 
-<details>
-<summary>Click to expand Breadth-First GLR (<code>&lt;Start&gt;BfsContext</code>) details and example</summary>
+Call `accept_all()` to get one `(start_value, userdata)` pair per successful path, including distinct paths that return identical values. The parser tries EOF immediately, so it can find alternatives that first appear at EOF. If every path fails, you get the same error and retry behavior as `accept()`.
 
-If you need **all** ambiguous parse trees at once, simultaneous inspection of every active branch, or per-feed diagnostics for pruned sibling branches, use the breadth-first context **`<Start>BfsContext`** (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the exact same `Parser` and `ParserTables`.
+On success, the context is consumed. The iterator owns the first result and any remaining checkpoints and buffered input. Its first result matches `accept()` on the same parser state. Requesting more results resumes depth-first search, replays tokens and runs reduce actions. An action that returns `Err` rejects just that path. Dropping the iterator skips unvisited paths and frees their saved state. Use `.take(n)` to limit how many successes you consume. Finding even one more success can require exploring many failed paths.
 
-![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
-
-Unlike the default Lazy-Backtracking `<Start>Context`, `<Start>BfsContext` forks and advances every active branch together on each token:
-- `feed()` / `feed_location()` return `Result<FeedSuccess<...>, ParseError<...>>`, where `FeedSuccess::errors` reports any sibling branches pruned while at least one branch survived.
-- `accept_all()` returns an iterator over `(parse_result, userdata)` for every surviving parse tree (in addition to `accept()`).
-- Provides multi-branch inspection helpers such as `len_paths()`, `state_stacks()`, `states()`, `userdata_all()`, and `to_tree_lists()` (with the `tree` feature).
+Changes through `userdata_mut()` or `userdata_all_mut()` affect only the active branch. Other branches resume with the user data saved at their checkpoints. Put updates that need to run during replay in reduce actions. Shared objects such as `Rc<Cell<_>>` and external side effects are shared across attempts.
 
 ```rust
 use rusty_lr::lr1;
@@ -262,9 +257,8 @@ lr1! {
     };
 }
 
-let mut context = SBfsContext::new(Vec::new());
-let success = context.feed('a').unwrap();
-assert!(success.errors.is_none());
+let mut context = SContext::new(Vec::new());
+context.feed('a').unwrap();
 
 let mut results = context.accept_all().unwrap().collect::<Vec<_>>();
 results.sort_by_key(|(value, _)| *value);
@@ -274,5 +268,3 @@ assert_eq!(results, vec![
     (2, vec!["right"]),
 ]);
 ```
-
-</details>

@@ -4,6 +4,8 @@ lr1! {
     %tokentype char;
     %start E;
     %start Number;
+    %start Difference;
+    %allow shift_reduce_conflict('-');
 
     WS0: ' '*;
 
@@ -13,6 +15,9 @@ lr1! {
 
     %left '+';
     %left '*';
+
+    // Both groupings of a subtraction chain are intentional.
+    Difference(i32): a=Difference '-' b=Difference { a - b } | Number;
 
     E(i32): E '+' e2=E { E + e2 }
     | E '*' e2=E { E * e2 }

@@ -1933,13 +1933,12 @@ mod tests {
     }
 
     #[test]
-    fn dfs_and_bfs_contexts_run_chains_on_both_sparse_and_dense_tables() {
+    fn dfs_contexts_run_chains_on_both_sparse_and_dense_tables() {
         use std::sync::OnceLock;
 
         use crate::DefaultLocation;
         use crate::TerminalSymbol;
         use crate::parser::Parser;
-        use crate::parser::nondeterministic::BfsContext;
         use crate::parser::nondeterministic::DfsContext;
         use crate::parser::semantic_value::SemanticValue;
         use crate::parser::semantic_value::StartExtractor;
@@ -2121,43 +2120,30 @@ mod tests {
         macro_rules! check_parser {
             ($P:ty) => {{
                 let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(());
-                let mut bfs = BfsContext::<$P, TestData, StartS, u8, 1>::new(());
 
                 dfs.feed('a').unwrap();
-                bfs.feed('a').unwrap();
 
                 // At chain offset 0: expects 'b'.
                 assert!(dfs.can_feed(&'b') && !dfs.can_feed(&'c') && !dfs.can_accept());
-                assert!(bfs.can_feed(&'b') && !bfs.can_feed(&'c') && !bfs.can_accept());
                 assert_eq!(
                     dfs.expected_token().0.into_iter().collect::<Vec<_>>(),
-                    vec![T::B]
-                );
-                assert_eq!(
-                    bfs.expected_token().0.into_iter().collect::<Vec<_>>(),
                     vec![T::B]
                 );
 
                 // Invalid mid-chain token leaves contexts reusable.
                 assert!(dfs.feed('c').is_err());
-                assert!(bfs.feed('c').is_err());
 
                 dfs.feed('b').unwrap();
-                bfs.feed('b').unwrap();
 
                 // At chain offset 1: expects 'c'.
                 assert!(dfs.can_feed(&'c') && !dfs.can_feed(&'b') && !dfs.can_accept());
-                assert!(bfs.can_feed(&'c') && !bfs.can_feed(&'b') && !bfs.can_accept());
 
                 let mut dfs_c = dfs.clone();
-                let mut bfs_c = bfs.clone();
 
-                for (f, b) in [(&mut dfs, &mut bfs), (&mut dfs_c, &mut bfs_c)] {
+                for f in [&mut dfs, &mut dfs_c] {
                     f.feed('c').unwrap();
-                    b.feed('c').unwrap();
-                    assert!(f.can_accept() && b.can_accept());
+                    assert!(f.can_accept());
                     assert_eq!(f.accept().unwrap().0, "a_c");
-                    assert_eq!(b.accept().unwrap().0, "a_c");
                 }
             }};
         }

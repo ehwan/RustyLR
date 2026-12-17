@@ -26,95 +26,43 @@ fn main() {
     };
     println!("Result: {}", result);
 
-    let input = "1+2**3+4";
-    let mut context = parser::EBfsContext::with_default_userdata();
-    for ch in input.chars() {
-        println!("feed: {}, can_feed(): {}", ch, context.can_feed(&ch));
-        match context.feed(ch) {
-            Ok(_) => {
-                println!("nodes: {}", context.len_paths());
-            }
-            Err(e) => {
-                println!("Error: {}", e);
-                return;
-            }
-        }
+    let mut context = parser::DifferenceContext::with_default_userdata();
+    for ch in "7-3-1".chars() {
+        context.feed(ch).unwrap();
     }
-
     for (result, _) in context.accept_all().unwrap() {
-        println!("Result: {}", result);
+        println!("7-3-1 = {result}");
     }
-
-    // for mut n in c.current_nodes.nodes.into_iter() {
-    //     loop {
-    //         println!("{}", n.state());
-    //         if let Some(par) = n.parent() {
-    //             n = std::rc::Rc::clone(par);
-    //         } else {
-    //             break;
-    //         }
-    //     }
-    //     println!("---");
-    // }
 }
 
 #[test]
-fn test_parser() {
-    let mut context = parser::EBfsContext::with_default_userdata();
-    let input1 = "  1 + 2 * 3 * 4 + 5 * 6 + 7 ";
-    for ch in input1.chars() {
+fn both_groupings() {
+    let mut context = parser::DifferenceContext::with_default_userdata();
+    for ch in "7-3-1".chars() {
         context.feed(ch).unwrap();
     }
-
-    let answer = 1 + 2 * 3 * 4 + 5 * 6 + 7;
-
-    let mut results = context
-        .accept_all()
-        .unwrap()
-        .map(|(result, _)| result)
-        .collect::<Vec<_>>();
-    results.sort();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results, [answer]);
-
-    let mut dfs = parser::EContext::with_default_userdata();
-    for ch in input1.chars() {
-        dfs.feed(ch).unwrap();
-        dfs.debug_check();
-    }
-    let (dfs_result, _) = dfs.accept().unwrap();
-    assert_eq!(dfs_result, answer);
+    let mut results: Vec<_> = context.accept_all().unwrap().map(|p| p.0).collect();
+    results.sort_unstable();
+    assert_eq!(results, [3, 5]);
 }
 
 #[test]
 fn test_multiple_start_symbols() {
-    // Test parsing with the EContext (DFS default) and EBfsContext entry points
-    {
-        let mut context = parser::EBfsContext::with_default_userdata();
-        let mut dfs = parser::EContext::with_default_userdata();
-        for ch in "12+34".chars() {
+    for (input, expected) in [("12+34", 46), ("  1 + 2 * 3 * 4 + 5 * 6 + 7 ", 62)] {
+        let mut context = parser::EContext::with_default_userdata();
+        for ch in input.chars() {
             context.feed(ch).unwrap();
-            dfs.feed(ch).unwrap();
-            dfs.debug_check();
+            context.debug_check();
         }
-        let (val, _) = context.accept().unwrap();
-        let (dfs_val, _) = dfs.accept().unwrap();
-        assert_eq!(val, 46);
-        assert_eq!(dfs_val, 46);
+        assert_eq!(
+            context.accept_all().unwrap().collect::<Vec<_>>(),
+            [(expected, ())]
+        );
     }
 
-    // Test parsing with the NumberContext (DFS default) and NumberBfsContext entry points
-    {
-        let mut context = parser::NumberBfsContext::with_default_userdata();
-        let mut dfs = parser::NumberContext::with_default_userdata();
-        for ch in " 567 ".chars() {
-            context.feed(ch).unwrap();
-            dfs.feed(ch).unwrap();
-            dfs.debug_check();
-        }
-        let (val, _) = context.accept().unwrap();
-        let (dfs_val, _) = dfs.accept().unwrap();
-        assert_eq!(val, 567);
-        assert_eq!(dfs_val, 567);
+    let mut number = parser::NumberContext::with_default_userdata();
+    for ch in " 567 ".chars() {
+        number.feed(ch).unwrap();
     }
+    assert_eq!(number.accept().unwrap().0, 567);
 }

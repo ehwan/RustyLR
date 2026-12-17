@@ -42,20 +42,19 @@ is_from_github_actions=$1
 
 process_and_compare() {
     local config="$1"
-    local rustflags="$2"
     cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
     mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
-    RUSTFLAGS="$rustflags" cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
+    cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
     compare_files "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs" out.tab.rs
     if [ $? -ne 0 ]; then
         exit 1
     fi
     local test_out=$(mktemp)
-    RUSTFLAGS="$rustflags" cargo test --quiet -p rusty_lr_parser > "$test_out" 2>&1
+    cargo test --quiet -p rusty_lr_parser > "$test_out" 2>&1
     local status=$?
     if [ $status -ne 0 ]; then
         cat "$test_out"
-        echo "Error: cargo test failed with config '$config' (RUSTFLAGS='$rustflags')"
+        echo "Error: cargo test failed with config '$config'"
         rm "$test_out"
         exit 1
     fi
@@ -110,34 +109,20 @@ check_diff_sample "benchmark/grammars/large_dsl_sparse.rustylr" "large_dsl_spars
 check_diff_sample "benchmark/grammars/repetition_stress.rustylr" "repetition_stress"
 check_diff_sample "benchmark/grammars/token_lang.rustylr" "token_lang"
 
-# Group RUSTFLAGS="" configs together to avoid Cargo cache thrashing
 echo "Setting Layout = sparse (DFS)"
-process_and_compare "--layout sparse" ""
+process_and_compare "--layout sparse"
 
 echo "Setting Layout = dense (DFS)"
-process_and_compare "--layout dense" ""
+process_and_compare "--layout dense"
 
 echo "Setting Layout = dense (DirectDense) (DFS)"
-process_and_compare "--layout dense --dense-limit 1048576" ""
+process_and_compare "--layout dense --dense-limit 1048576"
 
 echo "Setting Layout = auto (DFS)"
-process_and_compare "--layout auto" ""
-
-# Group RUSTFLAGS="--cfg rustylr_bootstrap_bfs" configs together
-echo "Setting Layout = sparse (BFS)"
-process_and_compare "--layout sparse" "--cfg rustylr_bootstrap_bfs"
-
-echo "Setting Layout = dense (BFS)"
-process_and_compare "--layout dense" "--cfg rustylr_bootstrap_bfs"
-
-echo "Setting Layout = dense (DirectDense) (BFS)"
-process_and_compare "--layout dense --dense-limit 1048576" "--cfg rustylr_bootstrap_bfs"
-
-echo "Setting Layout = auto (BFS)"
-process_and_compare "--layout auto" "--cfg rustylr_bootstrap_bfs"
+process_and_compare "--layout auto"
 
 echo "Normal configuration (Layout = auto, DFS)"
-process_and_compare "" ""
+process_and_compare ""
 mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
 
 echo "Running full workspace tests"
