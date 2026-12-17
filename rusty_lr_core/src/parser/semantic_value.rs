@@ -45,6 +45,14 @@ pub trait SemanticValue: Sized {
         location0: &mut Self::Location,
     ) -> Result<(), Self::ReduceActionError>;
 
+    /// Pure list reduction eligible immediately after a successful nonterminal
+    /// reduction in the same forced DFS plan. No lookup remains for grammars
+    /// without eligible lists.
+    #[inline(always)]
+    fn planned_list_fold(_rule_index: usize) -> super::table::FoldAction {
+        super::table::FoldAction::None
+    }
+
     /// Performs an in-place length-1 pure pattern fold (`VecInit` or `OptionSome`)
     /// on the incoming element at the top of `data_stack`.
     fn fold_init(_data_stack: &mut Vec<Self>, rule_index: usize) {

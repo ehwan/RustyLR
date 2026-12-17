@@ -1905,10 +1905,96 @@ mod glr_nonterminal_append {
                 d.feed_location(c, span.clone()).unwrap();
                 rd.feed_location(c, span.clone()).unwrap();
             }
+            #[cfg(feature = "tree")]
+            assert_eq!(d.to_tree_list().to_string(), rd.to_tree_list().to_string());
             let expected = rd.accept().unwrap();
             assert_eq!(expected.1, ['a', 'b', 'c']);
             assert_eq!(expected.0.1, ["a", "b", "c"]);
             assert_eq!(d.accept().unwrap(), expected);
+        }
+    }
+}
+
+mod planned_list_folds {
+    mod shared {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %location std::ops::Range<usize>;
+            %start Root;
+            %allow reduce_reduce_conflict(')');
+            Root((Vec<usize>, std::ops::Range<usize>))
+                : xs=$sep(Item, ',', +) ';' { (xs, @1.clone()) }
+                | 'u' Ignored+ ';' { (vec![], @2.clone()) };
+            Item(usize): '(' v=Choice ')' { v };
+            Ignored: '(' Choice ')';
+            Choice(usize): 'x' 'y' { 1 } | 'x' 'y' { 2 };
+        }
+    }
+
+    #[test]
+    fn append_across_a_checkpoint_preserves_all_siblings() {
+        // The conflict on ')' splits the stack before Item reduces on the next feed.
+        // The leaf owns the item, but its list and separator can still be in a parent.
+        for (input, expected_span) in [("(xy),(xy);", 0..9), ("u(xy)(xy);", 1..9)] {
+            let mut ctx = shared::RootContext::with_default_userdata();
+            for (i, c) in input.chars().enumerate() {
+                assert!(ctx.can_feed(&c));
+                ctx.feed_location(c, i..i + 1).unwrap();
+            }
+            let results: Vec<_> = ctx
+                .accept_all()
+                .unwrap()
+                .map(|((xs, span), _)| {
+                    assert_eq!(span, expected_span);
+                    xs
+                })
+                .collect();
+            if input.starts_with('u') {
+                assert_eq!(results, vec![Vec::<usize>::new(); 4]);
+            } else {
+                assert_eq!(results, [vec![1, 1], vec![1, 2], vec![2, 1], vec![2, 2]]);
+            }
+        }
+    }
+
+    mod fallible {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start Root;
+            %userdata Vec<char>;
+            %error &'static str;
+            Root(Vec<char>): xs=Item+ ';' { xs };
+            Item(char): '(' c=['a'-'z'] ')' {
+                data.push(c);
+                if c=='x' { return Err("rejected"); }
+                c
+            };
+        }
+    }
+
+    #[test]
+    fn retry_and_rejection_leave_item_action_timing_unchanged() {
+        for last in ['b', 'x'] {
+            let mut ctx = fallible::RootContext::with_default_userdata();
+            for c in ['(', 'a', ')', '(', last, ')'] {
+                ctx.feed(c).unwrap();
+            }
+            let before = ctx.state_stack().collect::<Vec<_>>();
+            assert!(!ctx.can_feed(&')'));
+            assert!(ctx.feed(')').is_err());
+            assert_eq!(ctx.state_stack().collect::<Vec<_>>(), before);
+            assert_eq!(ctx.userdata(), &['a']);
+            if last == 'x' {
+                let err = ctx.feed(';').unwrap_err();
+                assert_eq!(
+                    err.branch_errors[0].reduce_action_error(),
+                    Some(&"rejected")
+                );
+                assert_eq!(err.branch_errors[0].userdata(), &['a', 'x']);
+            } else {
+                ctx.feed(';').unwrap();
+                assert_eq!(ctx.accept().unwrap(), (vec!['a', 'b'], vec!['a', 'b']));
+            }
         }
     }
 }

@@ -580,7 +580,21 @@ impl<
         };
         *feedable = true;
         let term = lookahead.term(&self.input_buffer);
-        for &(rule, goto) in &self.linear {
+        for (index, &(rule, goto)) in self.linear.iter().enumerate() {
+            // Only combine adjacent reductions already selected for this lookahead.
+            // Materialize the item first: its action may fail or observe a shared list.
+            let fold = Data::planned_list_fold(rule);
+            if fold != FoldAction::None
+                && index != 0
+                && self.pool.node_mut(branch.node).try_fold_list::<P>(
+                    self.tables,
+                    self.linear[index - 1].1,
+                    goto,
+                    fold,
+                )
+            {
+                continue;
+            }
             match Self::execute_reduce(
                 &mut self.pool,
                 self.tables,

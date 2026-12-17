@@ -299,7 +299,7 @@ In the default DFS context, quantifiers control the **exploration order** at unr
 - **Greedy quantifiers (`P*`, `P+`, `P?`, `$sep(..., *)`, `$sep(..., +)`)** prefer **shift-first**, consuming as much input as possible before backtracking to shorter matches.
 - **Lazy (non-greedy) quantifiers (`P*?`, `P+?`, `P??`, `$sep(..., *?)`, `$sep(..., +?)`)** prefer **reduce-first**, finishing the repetition as early as possible before backtracking to longer matches.
 
-RustyLR can use left recursion for valueless repetitions such as `'a'!+`, `Item*`, or `$sep(Item, comma, +)`. This keeps the list's parser stack usage constant as the number of items grows. Eligible terminal patterns can also fold reductions into shifts. See [GLR parsing](GLR.md#how-lazy-backtracking-glr-works) for the conditions that preserve action timing, conflict choices, recovery and locations.
+RustyLR can use left recursion for valueless repetitions such as `'a'!+`, `Item*`, or `$sep(Item, comma, +)`. This keeps the list's parser stack usage constant as the number of items grows. Eligible terminal patterns can fold reductions into shifts, and DFS can combine adjacent item and list reductions for nonterminal patterns. See [GLR parsing](GLR.md#how-lazy-backtracking-glr-works) for the conditions that preserve action timing, conflict choices, recovery and locations.
 
 Greedy and lazy quantifiers accept the same sequences of tokens. Their preferences determine which alternatives `accept_all()` visits first.
 

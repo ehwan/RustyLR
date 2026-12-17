@@ -10349,9 +10349,55 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            95usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777311u32),
+            96usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554528u32),
+            100usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777316u32),
+            101usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620069u32),
+            118usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777334u32),
+            119usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554551u32),
+            122usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777338u32),
+            123usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620091u32),
+            125usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777341u32),
+            126usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620094u32),
+            139usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777355u32),
+            140usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620108u32),
+            142usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777358u32),
+            143usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620111u32),
+            145usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777361u32),
+            146usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620114u32),
+            148usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777364u32),
+            149usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554581u32),
+            154usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777370u32),
+            155usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620123u32),
+            163usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777379u32),
+            164usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620132u32),
+            167usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777383u32),
+            168usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620136u32),
+            170usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777386u32),
+            171usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620139u32),
+            176usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777392u32),
+            177usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554609u32),
+            186usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777402u32),
+            187usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620155u32),
+            193usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777409u32),
+            194usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554626u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
+        }
+    }
     #[inline]
     fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
         match rule_index {
+            95usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             98usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -10359,6 +10405,38 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 };
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
+            }
+            100usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            118usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            122usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            125usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
             }
             133usize => {
                 let __elem = match data_stack.pop().unwrap() {
@@ -10368,6 +10446,38 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = vec![__elem];
                 data_stack.push(Self::__variant5(__res));
             }
+            139usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            142usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            145usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            148usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             152usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -10375,6 +10485,14 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 };
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
+            }
+            154usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
             }
             161usize => {
                 let __elem = match data_stack.pop().unwrap() {
@@ -10384,6 +10502,46 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
+            163usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            167usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            170usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            176usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            186usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             191usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -10392,12 +10550,90 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 let __res = Some(__elem);
                 data_stack.push(Self::__variant3(__res));
             }
+            193usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),
         }
     }
     #[inline]
     fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
         match rule_index {
+            96usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            101usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            119usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            123usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            126usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
             134usize => {
                 let __elem = match data_stack.pop().unwrap() {
                     Self::__terminals(val) => val,
@@ -10409,6 +10645,160 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 match data_stack.last_mut().unwrap() {
                     Self::__variant5(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            140usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            143usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            146usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            149usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            155usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            164usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            168usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            171usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            177usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            187usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            194usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
                     _ => unreachable!(),
                 }
             }

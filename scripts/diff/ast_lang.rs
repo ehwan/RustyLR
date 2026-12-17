@@ -2713,6 +2713,144 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            18usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777234u32),
+            19usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554451u32),
+            21usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777237u32),
+            22usize => ::rusty_lr::parser::table::FoldAction::from_packed(33619990u32),
+            52usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777268u32),
+            53usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554485u32),
+            55usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777271u32),
+            56usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554488u32),
+            67usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777283u32),
+            68usize => ::rusty_lr::parser::table::FoldAction::from_packed(33620036u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
+        }
+    }
+    #[inline]
+    fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+        match rule_index {
+            18usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant2(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant1(__res));
+            }
+            21usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant3(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant7(__res));
+            }
+            52usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__terminals(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant9(__res));
+            }
+            55usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant5(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant4(__res));
+            }
+            67usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant6(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant12(__res));
+            }
+            _ => unreachable!("Invalid fold_init rule: {}", rule_index),
+        }
+    }
+    #[inline]
+    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+        match rule_index {
+            19usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant2(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant1(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            22usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant3(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant7(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            53usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__terminals(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant9(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            56usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant5(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant4(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            68usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant6(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant12(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!("Invalid fold_append rule: {}", rule_index),
+        }
+    }
 }
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///

@@ -68,8 +68,7 @@ impl Index for u32 {
     }
 }
 
-/// Compile-time folded reduce action attached to an incoming terminal shift
-/// in optimized parsers.
+/// Pure reduction attached to a terminal shift or selected from a validated DFS plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FoldAction {
     None,
@@ -370,8 +369,8 @@ impl IntermediateShift<usize> {
     }
 }
 
-// Reductions may only be folded into terminal shifts. A nonterminal goto
-// always preserves the original target and its semantic push flag.
+// Only terminal shifts carry folds in the tables. Planned list folds run
+// after simulation, so every goto keeps its original state and push flag.
 fn encode_nonterm_goto<StateIndex: Index>(
     target: IntermediateShift<usize>,
 ) -> ShiftTarget<StateIndex> {

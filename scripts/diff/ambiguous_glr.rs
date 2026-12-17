@@ -1018,6 +1018,48 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            7usize => ::rusty_lr::parser::table::FoldAction::from_packed(16777223u32),
+            8usize => ::rusty_lr::parser::table::FoldAction::from_packed(33554440u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
+        }
+    }
+    #[inline]
+    fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+        match rule_index {
+            7usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                let __res = vec![__elem];
+                data_stack.push(Self::__variant2(__res));
+            }
+            _ => unreachable!("Invalid fold_init rule: {}", rule_index),
+        }
+    }
+    #[inline]
+    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+        match rule_index {
+            8usize => {
+                let __elem = match data_stack.pop().unwrap() {
+                    Self::__variant1(val) => val,
+                    _ => unreachable!(),
+                };
+                if pop_extra > 0 {
+                    let new_len = data_stack.len() - pop_extra;
+                    data_stack.truncate(new_len);
+                }
+                match data_stack.last_mut().unwrap() {
+                    Self::__variant2(__vec) => __vec.push(__elem),
+                    _ => unreachable!(),
+                }
+            }
+            _ => unreachable!("Invalid fold_append rule: {}", rule_index),
+        }
+    }
 }
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///

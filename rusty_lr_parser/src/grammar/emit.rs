@@ -1136,6 +1136,7 @@ impl Grammar {
             });
         }
 
+        let mut planned_folds = Vec::new();
         let mut rule_index: usize = 0;
         for (nonterm_idx, nonterm) in self.nonterminals.iter().enumerate() {
             for (rule_local_id, rule) in nonterm.rules.iter().enumerate() {
@@ -1160,6 +1161,9 @@ impl Grammar {
                 use crate::nonterminal_info::ReduceAction;
 
                 if rule.is_used {
+                    if let Some(fold) = self.planned_list_fold(nonterm_idx, rule, rule_index) {
+                        planned_folds.push(fold);
+                    }
                     let variant_name = &variant_names_for_nonterm[nonterm_idx];
                     let has_chains = rule
                         .tokens
@@ -1899,6 +1903,31 @@ impl Grammar {
             }
         }
 
+        let planned_fold_method = if planned_folds.is_empty() {
+            TokenStream::new()
+        } else {
+            use rusty_lr_core::parser::table::FoldAction;
+            let arms = planned_folds.into_iter().map(|fold| {
+                let index = fold.rule().unwrap() as usize;
+                match fold {
+                    FoldAction::Init { .. } => { fold_init_rules.insert(index); }
+                    FoldAction::AppendLoop { .. } => { fold_append_rules.insert(index); }
+                    _ => {}
+                }
+                let packed = fold.to_packed();
+                quote! { #index => #module_prefix::parser::table::FoldAction::from_packed(#packed), }
+            });
+            quote! {
+                #[inline(always)]
+                fn planned_list_fold(rule_index: usize) -> #module_prefix::parser::table::FoldAction {
+                    match rule_index {
+                        #(#arms)*
+                        _ => #module_prefix::parser::table::FoldAction::None,
+                    }
+                }
+            }
+        };
+
         let fold_init_method = if fold_init_rules.is_empty() {
             TokenStream::new()
         } else {
@@ -2057,6 +2086,7 @@ impl Grammar {
                 }
             }
 
+            #planned_fold_method
             #fold_init_method
             #fold_append_method
         }

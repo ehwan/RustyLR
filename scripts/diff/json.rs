@@ -647,6 +647,18 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
         }
     }
+    #[inline(always)]
+    fn planned_list_fold(rule_index: usize) -> ::rusty_lr::parser::table::FoldAction {
+        match rule_index {
+            48usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108912u32),
+            49usize => ::rusty_lr::parser::table::FoldAction::from_packed(50397233u32),
+            52usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108916u32),
+            53usize => ::rusty_lr::parser::table::FoldAction::from_packed(50331701u32),
+            90usize => ::rusty_lr::parser::table::FoldAction::from_packed(67108954u32),
+            91usize => ::rusty_lr::parser::table::FoldAction::from_packed(50331739u32),
+            _ => ::rusty_lr::parser::table::FoldAction::None,
+        }
+    }
 }
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
