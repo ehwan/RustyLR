@@ -8,7 +8,7 @@ mod state;
 pub use counterexample::{
     ConflictAction, ConflictCounterexample, DerivationTree, LookaheadBound, format_derivation_pair,
 };
-pub use diags::{ConflictCoverage, DiagnosticCollector};
+pub use diags::{ConflictCoverage, ConflictEvidence, DiagnosticCollector};
 pub use error::BuildError;
 pub use grammar::Grammar;
 pub use lookahead::{LookaheadReason, LookaheadWitness};

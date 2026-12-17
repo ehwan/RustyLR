@@ -341,3 +341,30 @@ fn quantifier_order_does_not_suppress_ambiguity() {
             .contains("shift_reduce_conflict_glr('b')")
     );
 }
+
+#[test]
+fn build_summary_recounts_after_partial_suppression() {
+    for (src, count) in [
+        (
+            include_str!("../../../../example/diagnostics/contexts.rustylr"),
+            2,
+        ),
+        (
+            include_str!("../../../../example/diagnostics/targets.rustylr"),
+            1,
+        ),
+    ] {
+        let src = src.strip_prefix("%%").unwrap();
+        let g = build_full(src.parse().unwrap());
+        assert_eq!(g.render_build_conflicts(true).len(), count);
+        let report = g.render_build_conflicts(false).pop().unwrap();
+        assert_eq!(report.level, DiagnosticLevel::Warning);
+        let fix = report.allow_suggestion.unwrap();
+        assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
+        let g = build_full(format!("{src} {fix}").parse().unwrap());
+        let reports = g.render_build_conflicts(true);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].level, DiagnosticLevel::Help);
+        assert!(reports[0].title.contains("k <= 2"));
+    }
+}

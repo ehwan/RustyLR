@@ -720,7 +720,7 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 
 For a conflict on the remaining token values displayed as `<Others>`, use a complement set. For example, when `num` is the only declared token, `%allow reduce_reduce_conflict_glr([^num]);` targets all other token values.
 
-For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce groups that include EOF. Use `'$'` to target a literal dollar character instead.
+For conflicts on the end-of-input terminal, use the bare `$` target. For example, `%allow reduce_reduce_conflict_glr($);` suppresses reduce/reduce conflicts at EOF. If a group also includes other terminals, those conflicts remain visible and determine the new severity. Use `'$'` to target a literal dollar character instead.
 
 The default GLR build summary suggests a directive for its highest priority conflict. For example, after checking that the DFS choice on `'+'` is intentional, add `%allow shift_reduce_conflict_glr('+');` to the grammar. This hides all shift/reduce groups on that terminal. The next build summarizes the remaining groups. Greedy and lazy quantifiers still report conflicts until you explicitly suppress them.
 

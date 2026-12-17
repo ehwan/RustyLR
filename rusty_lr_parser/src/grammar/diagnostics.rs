@@ -26,6 +26,20 @@ impl Grammar {
         }
     }
 
+    pub(super) fn suppressed_conflict_terms(
+        &self,
+        name: &str,
+    ) -> std::collections::BTreeSet<TerminalSymbol<TerminalClass>> {
+        let Some(scopes) = self.allowed_diagnostics.get(name) else {
+            return Default::default();
+        };
+        (0..self.terminal_classes.len())
+            .map(TerminalSymbol::Terminal)
+            .chain([TerminalSymbol::Eof, TerminalSymbol::Error])
+            .filter(|t| self.is_symbol_allowed(t, scopes))
+            .collect()
+    }
+
     fn is_symbol_allowed(
         &self,
         term: &TerminalSymbol<TerminalClass>,
@@ -227,11 +241,9 @@ impl Grammar {
                     }
                 }
                 Info::ReduceReduceConflictGLR { terms, .. } => {
-                    for term in terms {
-                        if self.is_symbol_allowed(term, scopes) {
-                            return true;
-                        }
-                    }
+                    return terms
+                        .iter()
+                        .all(|term| self.is_symbol_allowed(term, scopes));
                 }
             }
         }

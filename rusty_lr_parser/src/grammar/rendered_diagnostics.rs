@@ -1550,17 +1550,12 @@ impl Grammar {
         let mut diagnostics = Vec::new();
 
         // 1. Shift/Reduce conflicts
-        for ((term, shift_rules, shift_rules_backtrace), reduce_rules) in
+        for (key @ (term, shift_rules, shift_rules_backtrace), reduce_rules) in
             &collector.shift_reduce_conflicts
         {
             let term_prose = self.format_terminal_prose(*term);
-            let ce_key = (*term, shift_rules.clone());
-            let counterexamples = collector
-                .shift_reduce_counterexamples
-                .get(&ce_key)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
-
+            let evidence = collector.shift_evidence.get(key);
+            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
             let has_ambiguous = counterexamples
                 .iter()
                 .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
@@ -1609,11 +1604,7 @@ impl Grammar {
             );
             notes.extend(self.format_shift_reduce_rules_summary(shift_rules, &reduce_rule_ids));
 
-            let coverage = collector
-                .shift_reduce_coverage
-                .get(&ce_key)
-                .copied()
-                .unwrap_or_default();
+            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
             Self::describe_coverage(coverage, &mut notes);
             let helps = if coverage.merge_only() {
                 vec![LALR_HELP.into()]
@@ -1670,12 +1661,8 @@ impl Grammar {
                 reduce_terms.iter().copied().collect();
             let terms_str = self.format_terminal_list(&terms_vec, 5);
             let reduce_rule_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-            let counterexamples = collector
-                .reduce_reduce_counterexamples
-                .get(&reduce_rule_ids)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
-
+            let evidence = collector.reduce_evidence.get(reduce_rules);
+            let counterexamples = evidence.map(|e| e.examples.as_slice()).unwrap_or_default();
             let has_ambiguous = counterexamples
                 .iter()
                 .any(|ce| matches!(ce, ConflictCounterexample::Ambiguous { .. }));
@@ -1714,11 +1701,7 @@ impl Grammar {
             );
             notes.extend(self.format_reduce_reduce_rules_summary(&reduce_rule_ids));
 
-            let coverage = collector
-                .reduce_reduce_coverage
-                .get(&reduce_rule_ids)
-                .copied()
-                .unwrap_or_default();
+            let coverage = evidence.map(|e| e.coverage).unwrap_or_default();
             Self::describe_coverage(coverage, &mut notes);
             let helps = if coverage.merge_only() {
                 vec![LALR_HELP.into()]

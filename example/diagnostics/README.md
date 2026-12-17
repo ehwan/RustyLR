@@ -27,6 +27,8 @@ cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
 | Fixture | What to look for |
 | --- | --- |
 | [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
+| [contexts](contexts.rustylr) | The same reductions in different states produce a hint on `'b'` and a warning on `'c'`. |
+| [targets](targets.rustylr) | One group spans two terminals. The suggested `%allow` hides the ambiguity on `'c'` and leaves a hint on `'b'`. |
 | [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
 | [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
 | [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |

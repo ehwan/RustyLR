@@ -582,3 +582,66 @@ fn lalr_keeps_native_and_mixed_conflicts_visible() {
     assert!(native[0].message.contains("ambiguous"));
     assert!(!native[0].message.contains("LALR state merging"));
 }
+
+#[test]
+fn same_reductions_in_different_contexts_have_independent_evidence() {
+    let src = include_str!("../../../../example/diagnostics/contexts.rustylr");
+    for mode in ["%glr;", ""] {
+        let diagnostics = compile_and_get_diagnostics(&src.replace("%glr;", mode));
+        for term in ["'b'", "'c'"] {
+            let matching: Vec<_> = diagnostics
+                .iter()
+                .filter(|d| d.message.contains(&format!("conflict on {term}")))
+                .collect();
+            assert!(!matching.is_empty());
+            for d in matching {
+                let bounded = term == "'b'";
+                assert_eq!(d.message.contains("k <= 2"), bounded);
+                assert_eq!(d.message.contains("ambiguous"), !bounded);
+                let expected = if mode.is_empty() {
+                    DiagnosticSeverity::ERROR
+                } else if bounded {
+                    DiagnosticSeverity::HINT
+                } else {
+                    DiagnosticSeverity::WARNING
+                };
+                assert_eq!(d.severity, Some(expected));
+            }
+        }
+    }
+}
+
+#[test]
+fn suppressing_one_token_does_not_hide_its_siblings() {
+    let src = include_str!("../../../../example/diagnostics/targets.rustylr");
+    let d = compile_and_get_diagnostics(src);
+    assert_eq!(d.len(), 1);
+    let fix = d[0].data.as_ref().unwrap()["rustylr_allow"]
+        .as_str()
+        .unwrap();
+    assert_eq!(fix, "%allow reduce_reduce_conflict_glr('c');");
+    let remaining = compile_and_get_diagnostics(&src.replace("%glr;", &format!("%glr; {fix}")));
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].severity, Some(DiagnosticSeverity::HINT));
+    assert!(remaining[0].message.contains("k <= 2"));
+    for (target, grammar) in [
+        ("'b'", src.to_string()),
+        ("$", src.replace("A 'b' 'x' | B 'b' 'y'", "A | B")),
+    ] {
+        let filtered = grammar.replace(
+            "%glr;",
+            &format!("%glr; %allow reduce_reduce_conflict_glr({target});"),
+        );
+        let remaining = compile_and_get_diagnostics(&filtered);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].severity, Some(DiagnosticSeverity::WARNING));
+        assert!(remaining[0].message.contains("conflict on 'c'"));
+        assert!(!remaining[0].message.contains("k <="));
+        assert!(
+            compile_and_get_diagnostics(
+                &filtered.replace("%glr;", "%glr; %allow reduce_reduce_conflict_glr;")
+            )
+            .is_empty()
+        );
+    }
+}

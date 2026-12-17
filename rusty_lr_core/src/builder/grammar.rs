@@ -659,7 +659,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         continue;
                     }
 
-                    // shift/reduce conflict
+                    if diags.suppressed_shifts.contains(&term) {
+                        continue;
+                    }
                     let shift_rules: Vec<_> =
                         states[next_shift_state].unshifted_ruleset().collect();
                     let mut shift_rules_backtrace = shift_rules.clone();
@@ -680,10 +682,15 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                     diags.record_shift_reduce_order(term, shift_rules.clone(), order);
 
                     if diags.collect_counterexamples {
-                        let coverage = diags
-                            .shift_reduce_coverage
-                            .entry((term, shift_rules.clone()))
+                        let evidence = diags
+                            .shift_evidence
+                            .entry((term, shift_rules.clone(), shift_rules_backtrace.clone()))
                             .or_default();
+                        if evidence.shift_order.is_none() || order == ShiftReduceOrder::ReduceFirst
+                        {
+                            evidence.shift_order = Some(order);
+                        }
+                        let coverage = &mut evidence.coverage;
                         if introduced {
                             coverage.lalr_merge = true;
                         } else {
@@ -703,6 +710,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                                 &reduce_rule_ids,
                                 coverage,
                             );
+                            evidence.record(term, ces.clone());
                             diags.add_shift_reduce_counterexamples(term, shift_rules.clone(), ces);
                         }
                     }
@@ -714,12 +722,23 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                         reduce_rules_bt,
                     );
                 } else if reduce_rules.len() > 1 {
+                    if diags.suppressed_reductions.contains(&term) {
+                        continue;
+                    }
                     let reduce_rule_ids: Vec<usize> = reduce_rules.iter().copied().collect();
+                    let reduce_rules: Vec<_> = reduce_rules
+                        .iter()
+                        .map(|&rule| {
+                            let backtrace = self.reduction_backtrace(rule, state_id, &from, states);
+                            (rule, backtrace)
+                        })
+                        .collect();
                     if diags.collect_counterexamples {
-                        let coverage = diags
-                            .reduce_reduce_coverage
-                            .entry(reduce_rule_ids.clone())
+                        let evidence = diags
+                            .reduce_evidence
+                            .entry(reduce_rules.clone())
                             .or_default();
+                        let coverage = &mut evidence.coverage;
                         if introduced {
                             coverage.lalr_merge = true;
                         } else {
@@ -737,19 +756,11 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                                 &reduce_rule_ids,
                                 coverage,
                             );
+                            evidence.record(term, ces.clone());
                             diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
                         }
                     }
 
-                    let reduce_rules = reduce_rules
-                        .iter()
-                        .map(|&rule| {
-                            let backtrace = self.reduction_backtrace(rule, state_id, &from, states);
-                            (rule, backtrace)
-                        })
-                        .collect();
-                    // no shift/reduce conflict
-                    // check for reduce/reduce conflict
                     diags.update_reduce_reduce_conflict(reduce_rules, term);
                 }
             }
