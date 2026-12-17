@@ -178,12 +178,60 @@ fn warnings_infos_and_diagnostic_suppression() {
 }
 
 #[test]
+fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
+    let labels = |input| {
+        let grammar = build_full(input);
+        let conflict = grammar
+            .infos
+            .iter()
+            .find(|info| info.is_glr_conflict())
+            .unwrap();
+        grammar.render_info(conflict).labels
+    };
+
+    let expr = labels(quote! {
+        %tokentype char; %start Expr;
+        Expr: Expr '+' Expr | 'n';
+    });
+    assert_eq!(expr.len(), 1);
+    assert!(expr[0].is_primary);
+    assert_eq!(expr[0].message, "Finish `Expr` here or read the next '+'");
+
+    // Distinct generated rules point back to the same repetition.
+    let pattern = labels(quote! {
+        %tokentype char; %start Name;
+        Name: .+ '.' .+;
+    });
+    assert_eq!(pattern.len(), 1);
+    assert!(pattern[0].is_primary);
+    assert_eq!(pattern[0].message, "Read '.' or finish this pattern here");
+
+    let separate = labels(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: 'p' 'b' 'x' | A 'b' 'y';
+        A: 'p';
+    });
+    assert_eq!(separate.len(), 2);
+    assert_ne!(separate[0].location, separate[1].location);
+    assert!(
+        separate
+            .iter()
+            .any(|l| l.is_primary && l.message == "Finish `A` here")
+    );
+    assert!(
+        separate
+            .iter()
+            .any(|l| !l.is_primary && l.message == "Read 'b' here")
+    );
+}
+
+#[test]
 fn build_summaries_keep_source_labels_and_local_results() {
     let cases: &[(&str, &[(&str, &str)])] = &[
         (
             include_str!("../../../../example/diagnostics/multiple.rustylr"),
             &[
-                ("ambiguous | Reduce first", "2. ("),
+                ("ambiguous | Reduce first", "2. Shift:"),
                 ("k <= 3 | A before B", "expects 'x'"),
                 ("no fixed lookahead | C before D", "('a')^n"),
                 (

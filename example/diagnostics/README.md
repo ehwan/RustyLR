@@ -4,7 +4,7 @@
 
 ## Reading conflict diagnostics
 
-Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading, then compare the two actions under **Parse order**. Look at whether both paths can finish on the same input.
+Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading. If the same rule permits both actions, the underline shows the choice in one place. In [multiple.rustylr](multiple.rustylr), the parser can finish `Expr` at `n+n` or read the next `+`. Compare the groupings under **Parse order** to see how both paths accept `n+n+n`.
 
 | Report | What it tells you | What to check |
 | --- | --- | --- |

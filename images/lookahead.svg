@@ -12,9 +12,9 @@
     <text x="24" y="101"><tspan fill="#91a6bd">   ┌─ example/diagnostics/multiple.rustylr:18:14</tspan></text>
     <text x="24" y="122"><tspan fill="#80c3ff">   │</tspan></text>
     <text x="24" y="143"><tspan fill="#80c3ff">18 │</tspan><tspan fill="#ecf2fb"> C: 'a' C 'd' | 'p';</tspan></text>
-    <text x="24" y="164"><tspan fill="#80c3ff">   │</tspan><tspan fill="#75e3bc">              ^^^^^ Reduce #1</tspan></text>
+    <text x="24" y="164"><tspan fill="#80c3ff">   │</tspan><tspan fill="#75e3bc">              ^^^^^ 1. Reduce to `C`</tspan></text>
     <text x="24" y="185"><tspan fill="#80c3ff">19 │</tspan><tspan fill="#ecf2fb"> D: 'a' D 'd' | 'p';</tspan></text>
-    <text x="24" y="206"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">              ----- Reduce #2</tspan></text>
+    <text x="24" y="206"><tspan fill="#80c3ff">   │</tspan><tspan fill="#80c3ff">              ----- 2. Reduce to `D`</tspan></text>
     <text x="24" y="227"><tspan fill="#80c3ff">   │</tspan></text>
     <text x="24" y="248">  <tspan fill="#80c3ff"> = </tspan><tspan fill="#75e3bc">Lookahead:</tspan> <tspan fill="#75e3bc">no fixed lookahead</tspan> is sufficient to distinguish these alternatives</text>
     <text x="24" y="269"><tspan fill="#91a6bd">      (state 20 before compression).</tspan></text>

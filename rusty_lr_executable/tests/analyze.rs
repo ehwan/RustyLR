@@ -105,12 +105,7 @@ fn conflict_policy_is_independent_of_note_visibility() {
             "(reduce first)",
         ),
         ("%deny ambiguity;", bounded, true, ""),
-        (
-            "%deny ambiguity;",
-            ambiguous,
-            false,
-            "Multiple parses found",
-        ),
+        ("%deny ambiguity;", ambiguous, false, "grammar is ambiguous"),
         (
             "%deny conflicts; %allow shift_reduce_conflict('+');",
             ambiguous,
@@ -175,19 +170,19 @@ fn conflicts_show_the_order_of_alternatives() {
         (
             "order.rustylr",
             [
-                "Shift first:",
-                "Reduce after shifting:",
-                "Reduce before shifting:",
-                "Shift after reductions:",
+                "(shift first)",
+                "Read 'a' or finish this pattern here",
+                "(reduce first)",
+                "Finish this pattern here or read the next 'b'",
             ],
         ),
         (
             "three.rustylr",
             [
                 "(earlier rule first)",
-                "Reduce #1",
-                "Reduce #2",
-                "Reduce #3",
+                "1. Reduce to `A`",
+                "2. Reduce to `B`",
+                "3. Reduce to `C`",
             ],
         ),
     ] {

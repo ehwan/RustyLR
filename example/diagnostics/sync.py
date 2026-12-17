@@ -56,16 +56,16 @@ def highlight(line, accent, heading=False):
         number, bar, body = line.partition("│")
         if number.strip():
             color = "#ecf2fb"
-        elif re.search(r"---|Shift after|discarded|Reduce #2", body):
+        elif re.search(r"---|discarded", body):
             color = BLUE
         else:
             color = accent
         return span(number + bar, BLUE) + (span(body, color) if body else "")
 
     code = "#c6a5ff"
-    if "1. (" in line or "parsed as" in line:
+    if "1. " in line or "parsed as" in line:
         code = GOLD
-    elif "2. (" in line or "instead of" in line:
+    elif "2. " in line or "instead of" in line:
         code = CYAN
     # Only add color to the original text, including the two parse trees.
     tokens = re.split(r"( = |example:|Lookahead:|no fixed lookahead|`[^`]+`)", line)

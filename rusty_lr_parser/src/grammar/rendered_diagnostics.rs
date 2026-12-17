@@ -401,6 +401,66 @@ impl Grammar {
         }
     }
 
+    fn shift_reduce_labels(
+        &self,
+        term: &str,
+        shift_first: bool,
+        shift_rules: &[usize],
+        reduce_rules: &[(usize, Vec<String>)],
+    ) -> Vec<DiagnosticLabel> {
+        // A recursive production or several rules generated from one pattern
+        // can supply both actions. Label each source span only once.
+        let mut shifts = Vec::new();
+        for &rule in shift_rules {
+            let Some((nt, local)) = self.get_rule_by_id(rule) else {
+                continue;
+            };
+            let location = nt
+                .root_location()
+                .unwrap_or_else(|| nt.rules[local].location());
+            if !shifts.contains(&location) {
+                shifts.push(location);
+            }
+        }
+
+        let mut labels = Vec::new();
+        for &(rule, _) in reduce_rules {
+            let Some((nt, local)) = self.get_rule_by_id(rule) else {
+                continue;
+            };
+            let (location, target) = match nt.root_location() {
+                Some(span) => (span, "this pattern".to_string()),
+                None => (nt.rules[local].location(), format!("`{}`", nt.pretty_name)),
+            };
+            let shared = shifts.contains(&location);
+            let message = if !shared {
+                format!("Finish {target} here")
+            } else if shift_first {
+                format!("Read {term} or finish {target} here")
+            } else {
+                format!("Finish {target} here or read the next {term}")
+            };
+            let label = DiagnosticLabel {
+                location,
+                is_primary: shared || !shift_first,
+                message,
+            };
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+        for location in shifts {
+            if !labels.iter().any(|label| label.location == location) {
+                labels.push(DiagnosticLabel {
+                    location,
+                    is_primary: shift_first,
+                    message: format!("Read {term} here"),
+                });
+            }
+        }
+        labels
+    }
+
     fn format_counterexamples(
         &self,
         counterexamples: &[ConflictCounterexample<TerminalSymbol<TerminalClass>, usize>],
@@ -438,21 +498,40 @@ impl Grammar {
                     let example_str = self.format_symbol_sequence(example);
                     let (tree1, tree2) =
                         format_derivation_pair(branch1_tree, branch2_tree, fmt_term, fmt_nonterm);
-                    let a1 = self.format_action_summary(branch1_action, lookahead);
-                    let a2 = self.format_action_summary(branch2_action, lookahead);
+                    // When both branches cite the very same production, the
+                    // action and grouping are the only differences to compare.
+                    use ConflictAction::{Reduce, Shift};
+                    let same_rule = match (branch1_action, branch2_action) {
+                        (Reduce { production_idx }, Shift { shift_rules })
+                        | (Shift { shift_rules }, Reduce { production_idx }) => {
+                            !shift_rules.is_empty()
+                                && shift_rules.iter().all(|r| r == production_idx)
+                        }
+                        _ => false,
+                    };
+                    let action = |branch: &ConflictAction| {
+                        if same_rule && mode == CounterexampleDisplayMode::GlrConflict {
+                            match branch {
+                                Reduce { .. } => "Reduce".to_string(),
+                                Shift { .. } => "Shift".to_string(),
+                            }
+                        } else {
+                            format!("({})", self.format_action_summary(branch, lookahead))
+                        }
+                    };
+                    let a1 = action(branch1_action);
+                    let a2 = action(branch2_action);
 
                     lines.push(format!("example{prefix_tag}: `{example_str}`"));
                     match mode {
                         CounterexampleDisplayMode::GlrConflict => {
-                            lines.push(
-                                "  Multiple parses found for the same input. Parse order:".into(),
-                            );
-                            lines.push(format!("  1. ({a1}): `{tree1}`"));
-                            lines.push(format!("  2. ({a2}): `{tree2}`"));
+                            lines.push("  Parse order:".into());
+                            lines.push(format!("  1. {a1}: `{tree1}`"));
+                            lines.push(format!("  2. {a2}: `{tree2}`"));
                         }
                         CounterexampleDisplayMode::ResolvedConflict => {
-                            lines.push(format!("  parsed as ({a1}):  `{tree1}`"));
-                            lines.push(format!("  instead of ({a2}): `{tree2}`"));
+                            lines.push(format!("  parsed as {a1}:  `{tree1}`"));
+                            lines.push(format!("  instead of {a2}: `{tree2}`"));
                         }
                     }
                 }
@@ -603,8 +682,11 @@ impl Grammar {
         }
 
         if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
+            if multiple {
+                lines.push("Each example compares two actions. Another branch may succeed before either one.".into());
+            }
             lines.push(
-                "`accept()` returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `accept_all()` to inspect all results.".into(),
+                "`accept()` returns the first successful parse. `accept_all()` iterates over all successful parses.".into(),
             );
         }
 
@@ -1266,17 +1348,12 @@ impl Grammar {
                         .iter()
                         .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
 
-                let (order, shift_tag, reduce_tag) = match shift_reduce_order {
-                    ShiftReduceOrder::ReduceFirst => (
-                        "Reduce first",
-                        "Shift after reductions",
-                        "Reduce before shifting",
-                    ),
-                    ShiftReduceOrder::ShiftFirst => {
-                        ("Shift first", "Shift first", "Reduce after shifting")
-                    }
-                };
                 let shift_primary = matches!(shift_reduce_order, ShiftReduceOrder::ShiftFirst);
+                let order = if shift_primary {
+                    "Shift first"
+                } else {
+                    "Reduce first"
+                };
                 let ambiguity = if has_ambiguous {
                     ": grammar is ambiguous"
                 } else {
@@ -1287,25 +1364,8 @@ impl Grammar {
                     order.to_ascii_lowercase()
                 );
 
-                let mut labels = Vec::new();
-                for &shift_rule in shift_rules {
-                    self.push_rule_labels(
-                        &mut labels,
-                        shift_rule,
-                        shift_primary,
-                        &format!("{shift_tag}: "),
-                        shift_tag,
-                    );
-                }
-                for &(reduce_rule, _) in reduce_rules {
-                    self.push_rule_labels(
-                        &mut labels,
-                        reduce_rule,
-                        !shift_primary,
-                        &format!("{reduce_tag}: "),
-                        reduce_tag,
-                    );
-                }
+                let labels =
+                    self.shift_reduce_labels(&term_prose, shift_primary, shift_rules, reduce_rules);
 
                 if brief {
                     let title = Self::conflict_summary(
@@ -1392,13 +1452,14 @@ impl Grammar {
 
                 let mut labels = Vec::new();
                 for (idx, &(reduce_rule, _)) in reduce_rules.iter().enumerate() {
-                    let tag = format!("Reduce #{}", idx + 1);
+                    let prefix = format!("{}. Reduce to ", idx + 1);
+                    let lhs = self.nonterm_pretty_name(self.builder.rules[reduce_rule].rule.lhs);
                     self.push_rule_labels(
                         &mut labels,
                         reduce_rule,
                         idx == 0,
-                        &format!("{tag}: "),
-                        &tag,
+                        &prefix,
+                        &format!("{prefix}`{lhs}`"),
                     );
                 }
 

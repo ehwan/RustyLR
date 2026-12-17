@@ -167,7 +167,16 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
                 && d.message.contains("Shift/Reduce conflict on '*'")
         })
         .unwrap();
-    assert!(glr_info.message.contains("1. (") && glr_info.message.contains("2. ("));
+    // Repeating one production adds no information, but different rules
+    // still need to be identifiable when a group contains both cases.
+    for detail in [
+        "1. Reduce: `(E '*' E) '*' E`",
+        "2. Shift: `E '*' (E '*' E)`",
+        "1. (reduce `E -> E '+' E`)",
+        "2. (shift '*' in `E -> E '*' E`)",
+    ] {
+        assert!(glr_info.message.contains(detail), "{}", glr_info.message);
+    }
     assert_eq!(
         glr_info.data,
         Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict('*');" }))
@@ -433,7 +442,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
     let diagnostics = compile_and_get_diagnostics(source);
     assert_eq!(diagnostics.len(), 4);
     for (token, detail, severity) in [
-        ('+', "2. (", DiagnosticSeverity::WARNING),
+        ('+', "2. Shift:", DiagnosticSeverity::WARNING),
         ('b', "expects 'x'", DiagnosticSeverity::HINT),
         ('d', "('a')^n", DiagnosticSeverity::INFORMATION),
         ('q', "64-token limit", DiagnosticSeverity::INFORMATION),
