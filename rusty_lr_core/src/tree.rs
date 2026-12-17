@@ -41,7 +41,7 @@ impl<Term, NonTerm> TreeNonTerminal<Term, NonTerm> {
     }
 
     /// convert this tree to termtree::Tree using Display trait
-    pub(crate) fn to_term_tree<D: Display>(
+    pub(crate) fn to_term_tree<D: Display + From<&'static str>>(
         &self,
         term_to_display: &impl Fn(&TerminalSymbol<Term>) -> D,
         nonterm_to_display: &impl Fn(&NonTerm) -> D,
@@ -247,7 +247,7 @@ impl<Term, NonTerm> Tree<Term, NonTerm> {
     }
 
     /// convert this tree to termtree::Tree using Display trait
-    pub(crate) fn to_term_tree<D: Display>(
+    pub(crate) fn to_term_tree<D: Display + From<&'static str>>(
         &self,
         term_to_display: &impl Fn(&TerminalSymbol<Term>) -> D,
         nonterm_to_display: &impl Fn(&NonTerm) -> D,
@@ -256,10 +256,15 @@ impl<Term, NonTerm> Tree<Term, NonTerm> {
         NonTerm: NonTerminal,
     {
         match self {
-            Tree::Packed(alternatives) => alternatives
-                .iter()
-                .flat_map(|tree| tree.to_term_tree(term_to_display, nonterm_to_display))
-                .collect(),
+            // A repetition consumes one tree per element when flattening.
+            // Keep the entire set of alternatives under one visible root.
+            Tree::Packed(alternatives) => vec![
+                TermTree::new(D::from("Packed")).with_leaves(
+                    alternatives
+                        .iter()
+                        .flat_map(|tree| tree.to_term_tree(term_to_display, nonterm_to_display)),
+                ),
+            ],
             Tree::Terminal(term) => vec![TermTree::new(term_to_display(term))],
             Tree::NonTerminal(nonterm) => nonterm.to_term_tree(term_to_display, nonterm_to_display),
         }
