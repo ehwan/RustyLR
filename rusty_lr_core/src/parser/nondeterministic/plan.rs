@@ -353,7 +353,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         )
     }
 
-    fn plan_feed_impl<const HAS_CHAINS: bool, Data, Tables>(
+    pub(super) fn plan_feed_impl<const HAS_CHAINS: bool, Data, Tables>(
         &mut self,
         pool: &NodePool<Data, StateIndex>,
         tables: &Tables,

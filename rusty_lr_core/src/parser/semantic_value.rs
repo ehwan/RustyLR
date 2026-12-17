@@ -20,6 +20,29 @@ pub trait SemanticValue: Sized {
     /// Defaults to `false` for backward compatibility with older generated parsers and hand-written mocks.
     const ELIDE_NOOP_LOCATION_STACK: bool = false;
 
+    /// Enables exhaustive, local ambiguity resolution at selected reductions.
+    const HAS_MERGES: bool = false;
+
+    /// Whether a reduction creates a merge boundary.
+    fn is_merge_target(_lhs: Self::NonTerm) -> bool {
+        false
+    }
+
+    /// Combine two alternatives at the same boundary, moving both values
+    /// and both branches' user data. The lookahead and span are shared.
+    fn merge(
+        _lhs: Self::NonTerm,
+        _left: (Self, Self::UserData),
+        _right: (Self, Self::UserData),
+        _lookahead: &crate::TerminalSymbol<Self::Term>,
+        _location: &Self::Location,
+    ) -> (Self, Self::UserData) {
+        unreachable!("no merge action for this nonterminal")
+    }
+
+    /// Release values needed only during the fold, even for a singleton.
+    fn finish_merge(_lhs: Self::NonTerm, _value: &mut Self) {}
+
     fn new_empty() -> Self;
     fn new_terminal(term: Self::Term) -> Self;
 

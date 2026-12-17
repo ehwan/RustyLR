@@ -26,8 +26,10 @@ impl<Term, NonTerm> Drop for TreeNonTerminal<Term, NonTerm> {
         // do not overflow the Rust call stack when `Tree` is dropped under `feature = "tree"`.
         let mut stack = std::mem::take(&mut self.tokens);
         while let Some(tree) = stack.pop() {
-            if let Tree::NonTerminal(mut nt) = tree {
-                stack.append(&mut nt.tokens);
+            match tree {
+                Tree::NonTerminal(mut nt) => stack.append(&mut nt.tokens),
+                Tree::Packed(mut alternatives) => stack.append(&mut alternatives),
+                Tree::Terminal(_) => {}
             }
         }
     }
@@ -231,6 +233,9 @@ impl<Term, NonTerm> TreeNonTerminal<Term, NonTerm> {
 pub enum Tree<Term, NonTerm> {
     Terminal(TerminalSymbol<Term>),
     NonTerminal(TreeNonTerminal<Term, NonTerm>),
+    /// Alternative reductions of one symbol and span. Each child is a
+    /// complete derivation, including alternatives discarded by the action.
+    Packed(Vec<Self>),
 }
 
 impl<Term, NonTerm> Tree<Term, NonTerm> {
@@ -251,6 +256,10 @@ impl<Term, NonTerm> Tree<Term, NonTerm> {
         NonTerm: NonTerminal,
     {
         match self {
+            Tree::Packed(alternatives) => alternatives
+                .iter()
+                .flat_map(|tree| tree.to_term_tree(term_to_display, nonterm_to_display))
+                .collect(),
             Tree::Terminal(term) => vec![TermTree::new(term_to_display(term))],
             Tree::NonTerminal(nonterm) => nonterm.to_term_tree(term_to_display, nonterm_to_display),
         }
