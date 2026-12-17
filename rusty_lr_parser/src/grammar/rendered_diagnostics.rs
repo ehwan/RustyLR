@@ -1398,28 +1398,17 @@ impl Grammar {
                         .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
 
                 let shift_primary = matches!(shift_reduce_order, ShiftReduceOrder::ShiftFirst);
-                let order = if shift_primary {
-                    "Shift first"
-                } else {
-                    "Reduce first"
-                };
-                let ambiguity = if has_ambiguous {
-                    ": grammar is ambiguous"
-                } else {
-                    ""
-                };
-                let title = format!(
-                    "Shift/Reduce conflict on {term_prose}{ambiguity} ({})",
-                    order.to_ascii_lowercase()
-                );
-
                 let labels =
                     self.shift_reduce_labels(&term_prose, shift_primary, shift_rules, reduce_rules);
 
                 if brief {
                     let title = Self::conflict_summary(
                         &format!("Shift/Reduce on {term_prose}"),
-                        order,
+                        if shift_primary {
+                            "Shift first"
+                        } else {
+                            "Reduce first"
+                        },
                         counterexamples,
                         reduce_rules.len() > 1,
                         *coverage,
@@ -1427,14 +1416,25 @@ impl Grammar {
                     return summary(title, labels);
                 }
 
+                let ambiguity = if has_ambiguous {
+                    ": grammar is ambiguous"
+                } else {
+                    ""
+                };
+                let title = format!("Shift/Reduce conflict on {term_prose}{ambiguity}");
                 let mut notes = self.format_counterexamples(
                     counterexamples,
                     Some(*term),
                     CounterexampleDisplayMode::ShiftReduce,
                 );
                 if notes.is_empty() {
-                    let r_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-                    for &r in &r_ids {
+                    // No example is available to show the order of the alternatives.
+                    notes.push(if shift_primary {
+                        format!("Parse order: shift {term_prose} before reducing.")
+                    } else {
+                        format!("Parse order: reduce before shifting {term_prose}.")
+                    });
+                    for &(r, _) in reduce_rules {
                         notes.push(format!("  reduce: `{}`", self.format_production_summary(r)));
                     }
                 }

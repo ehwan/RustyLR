@@ -226,6 +226,34 @@ fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
 }
 
 #[test]
+fn shift_reduce_order_stays_in_the_body_even_without_an_example() {
+    let grammar = build_full(quote! {
+        %nooptim; %tokentype char; %start S;
+        S: 'g' 'a'+ 'a'+ | 'l' 'b'+? 'b'+;
+    });
+    let mut orders = Vec::new();
+    for mut info in grammar.infos.iter().cloned() {
+        if let Info::ShiftReduceConflictGLR {
+            counterexamples, ..
+        } = &mut info
+        {
+            counterexamples.clear();
+            let report = grammar.render_info(&info);
+            assert!(!report.title.contains("first"));
+            orders.push(report.notes[0].clone());
+        }
+    }
+    orders.sort();
+    assert_eq!(
+        orders,
+        [
+            "Parse order: reduce before shifting 'b'.",
+            "Parse order: shift 'a' before reducing.",
+        ]
+    );
+}
+
+#[test]
 fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
     let grammar = build_full(quote! {
         %nooptim; %tokentype char; %start S;
@@ -288,8 +316,8 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/order.rustylr"),
             &[
-                ("on 'a' | ambiguous | Shift first", "(shift first)"),
-                ("on 'b' | ambiguous | Reduce first", "(reduce first)"),
+                ("on 'a' | ambiguous | Shift first", "1. (shift 'a' in"),
+                ("on 'b' | ambiguous | Reduce first", "1. (reduce `'b'+?"),
             ],
         ),
         (

@@ -100,12 +100,17 @@ fn conflict_policy_is_independent_of_note_visibility() {
             false,
             "because of `%deny conflicts;`",
         ),
-        ("%deny conflicts;", "S: 'a'* 'a'*;", false, "(shift first)"),
+        (
+            "%deny conflicts;",
+            "S: 'a'* 'a'*;",
+            false,
+            "1. (shift 'a' in",
+        ),
         (
             "%deny ambiguity;",
             "S: 'a'*? 'a'*;",
             false,
-            "(reduce first)",
+            "1. (reduce `'a'*?",
         ),
         ("%deny ambiguity;", bounded, true, ""),
         ("%deny ambiguity;", ambiguous, false, "grammar is ambiguous"),
@@ -173,9 +178,9 @@ fn conflicts_show_the_order_of_alternatives() {
         (
             "order.rustylr",
             [
-                "(shift first)",
+                "1. (shift 'a' in",
                 "Read 'a' or finish this pattern here",
-                "(reduce first)",
+                "1. (reduce `'b'+?",
                 "Finish this pattern here or read the next 'b'",
             ],
         ),
@@ -201,6 +206,10 @@ fn conflicts_show_the_order_of_alternatives() {
             + &String::from_utf8_lossy(&result.stderr);
         assert!(result.status.success(), "{text}");
         assert!(!text.contains("DFS"), "{text}");
+        assert!(
+            !text.contains("(shift first)") && !text.contains("(reduce first)"),
+            "{text}"
+        );
         assert_eq!(
             text.contains("Parse order:"),
             grammar == "order.rustylr",

@@ -358,7 +358,9 @@ fn lookahead_counts_terminals_beyond_example_search_depth() {
     assert!(message.contains("expects 'x'") && message.contains("expects 'y'"));
     let sr = conflict_message("S: 'p' 'b' 'x' | A 'b' 'y'; A: 'p';");
     assert!(
-        sr.contains("k <= 2") && sr.contains("(reduce first)"),
+        sr.contains("k <= 2")
+            && sr.contains("Parse order:\n  1. (reduce `A -> 'p'`)")
+            && !sr.contains("(reduce first)"),
         "{sr}"
     );
     let nullable = conflict_message("S: A X 'b' 'x' | B Y 'b' 'y'; A: 'p'; B: 'p'; X: ; Y: ;");
