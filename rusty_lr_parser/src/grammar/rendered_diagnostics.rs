@@ -401,12 +401,75 @@ impl Grammar {
                     branch1_next,
                     branch2_next,
                     bound,
+                    witness,
                 } => {
                     let prefix_str = self.format_symbol_sequence(prefix);
                     let la_prose = self.format_terminal_prose(*la);
                     let a1 = self.format_action_summary(branch1_action, Some(*la));
                     let a2 = self.format_action_summary(branch2_action, Some(*la));
 
+                    if let Some(proof) = witness {
+                        let word = |ts: &[TerminalSymbol<TerminalClass>]| {
+                            let render = |slice: &[TerminalSymbol<TerminalClass>]| {
+                                slice
+                                    .iter()
+                                    .map(|&t| self.format_terminal_prose(t))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            };
+                            if ts.len() > 16 {
+                                format!(
+                                    "{} … ({} tokens omitted) … {}",
+                                    render(&ts[..8]),
+                                    ts.len() - 16,
+                                    render(&ts[ts.len() - 8..])
+                                )
+                            } else {
+                                render(ts)
+                            }
+                        };
+                        let entry = if let Some((i, j)) = proof.repeat_entry {
+                            format!(
+                                "{} ({})^n {}",
+                                word(&proof.entry[..i]),
+                                word(&proof.entry[i..j]),
+                                word(&proof.entry[j..])
+                            )
+                            .trim()
+                            .to_owned()
+                        } else {
+                            word(&proof.entry)
+                        };
+                        lines.push(format!(
+                            "lookahead{prefix_tag}: no fixed lookahead distinguishes this pair in pre-compression state {}.",
+                            proof.state
+                        ));
+                        if !entry.is_empty() {
+                            lines.push(format!("  Input before the conflict: {entry}"));
+                        }
+                        if proof.repeat_entry.is_some() {
+                            lines.push("  For n >= 1, increasing n allows longer common prefixes after the conflict.".into());
+                        }
+                        let pattern = |i: usize| {
+                            format!("{} ({})…", word(&proof.head[i]), word(&proof.cycle[i]))
+                        };
+                        lines.push(format!(
+                            "  Both branches have successful continuations sharing arbitrarily long prefixes of {}.",
+                            pattern(0)
+                        ));
+                        if proof.cycle[0] != proof.cycle[1] || proof.head[0] != proof.head[1] {
+                            lines.push(format!(
+                                "  The second branch groups the same tokens as {}.",
+                                pattern(1)
+                            ));
+                        }
+                        if mode == CounterexampleDisplayMode::GlrConflict {
+                            lines.push(format!("  DFS tries {a1} before {a2}."));
+                        } else {
+                            lines.push(format!("  competing actions: {a1} vs {a2}"));
+                        }
+                        continue;
+                    }
                     if prefix_str.is_empty() {
                         lines.push(format!(
                             "lookahead{prefix_tag}: seeing {la_prose} at start of input"
@@ -423,7 +486,7 @@ impl Grammar {
                             bound.state, bound.tokens
                         ));
                         if bound.tokens == 2 {
-                            lines.push("  The next token distinguishes the two branches.".into());
+                            lines.push("  The next token distinguishes successful continuations of these branches.".into());
                         }
                     } else {
                         lines.push("  No lookahead bound was established for this pair.".into());

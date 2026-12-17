@@ -365,14 +365,67 @@ fn lookahead_counts_terminals_beyond_example_search_depth() {
 }
 
 #[test]
-fn no_bound_for_repeated_common_input_or_incomplete_search() {
-    let run = "'b' ".repeat(65);
-    for grammar in [
-        "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: X 't' | ;".to_owned(),
-        format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"),
-    ] {
-        let message = conflict_message(&grammar);
-        assert!(message.contains("No lookahead bound"), "{message}");
+fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
+    for body in ["X 't' |", "'t' X |", "'t' X 'v' |"] {
+        let message = conflict_message(&format!(
+            "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
+        ));
+        assert!(message.contains("no fixed lookahead"), "{message}");
+        assert!(message.contains("('t')") && message.contains("DFS tries reduce"));
         assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
+    let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
+    assert!(
+        sr.contains("no fixed lookahead") && sr.contains("before shift"),
+        "{sr}"
+    );
+
+    let run = "'b' ".repeat(65);
+    let message = conflict_message(&format!("S: A {run} 'x' | B {run} 'y'; A: 'p'; B: 'p';"));
+    assert!(message.contains("No lookahead bound"), "{message}");
+    assert!(!message.contains("no fixed lookahead"));
+}
+
+#[test]
+fn lookahead_can_repeat_entry_and_unwind_at_different_rates() {
+    // Neither branch can consume infinitely many b's from any *fixed* entry.
+    let message = conflict_message("S: A 'x' | B 'y'; A:'a' A 'b' 'b' | 'p'; B: 'a' B 'b' | 'p';");
+    assert!(message.contains("no fixed lookahead"), "{message}");
+    assert!(message.contains("('a')^n 'p'") && message.contains("('b' 'b')"));
+    assert!(message.contains("('b')"));
+}
+
+#[test]
+fn lookahead_keeps_deep_histories_correlated() {
+    // The deciding state lies below the bounded stack search. Joining
+    // independent histories would manufacture a common 't' loop.
+    let run = "'z' ".repeat(160);
+    let grammar = |first: &str| {
+        format!(
+            "S: 'a' C 'b' 'x' T 'u' | 'a' D 'b' {first} T 'w' |
+            'c' C 'b' 'y' T 'v' | 'c' D 'b' 'x' T 'v';
+         C: {run} A; D: {run} B; A: 'p'; B: 'p'; T: T 't' | ;"
+        )
+    };
+    let fake = conflict_message(&grammar("'y'"));
+    assert!(fake.contains("k <= 2"), "{fake}");
+    let real = conflict_message(&grammar("'x'"));
+    assert!(
+        real.contains("no fixed lookahead") && real.contains("tokens omitted"),
+        "{real}"
+    );
+}
+
+#[test]
+fn lookahead_requires_accepting_exits_after_precedence_resolution() {
+    // Under %left the only exit from the second 't' loop is pruned.
+    let grammar = "S: A 'b' X 'x' | B 'b' Y 'y' | B 'b' 'z'; A:'p'; B:'p';
+                   X: X 't' | 't'; Y: Y 't' | 't' | Y E 'y'; E: %prec 'y';";
+    let dead = conflict_message(&format!("%left 'y'; {grammar}"));
+    assert!(
+        dead.contains("k <= 2") && dead.contains("expects 'z'"),
+        "{dead}"
+    );
+    let live = conflict_message(&format!("%right 'y'; {grammar}"));
+    assert!(live.contains("no fixed lookahead"), "{live}");
 }

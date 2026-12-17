@@ -38,7 +38,22 @@ After `xy`, the comma permits either reduction. DFS tries `A` before `B`. Both b
 
 The bound covers the displayed pair of actions on this terminal in one state before table compression, across all incoming stacks. State numbers can change during compression. The example shows one stack and a sample of its continuations. Other stacks can require different tokens. The bound does not establish a minimum, classify the whole grammar as LR(k), or predict checkpoint lifetime. The analysis considers syntactic actions before semantic rejection and panic-mode recovery. It leaves the generated parser and DFS exploration order unchanged.
 
-The generator explores shared terminal prefixes up to 64 tokens with separate work limits per pair and table. Shared end-of-input, incomplete stack histories, or exhausted limits can leave the bound unknown. An unknown result alone establishes neither ambiguity nor unbounded lookahead. The separate ambiguity search can still show two derivations.
+The generator first explores common prefixes up to 64 terminals. For unresolved pairs it can also check which stacks have a successful continuation to end of input after precedence resolution. A branch that can shift a token but can never finish does not count as a successful continuation. This second check can prove a bound even when the distinguishing state lies deep in the shared stack.
+
+Consider a recursive conflict.
+
+```
+%glr;
+%tokentype char;
+%start S;
+S: A 'x' | B 'y';
+A: 'a' A 'b' | 'p';
+B: 'a' B 'b' | 'p';
+```
+
+After reading `aaap`, the parser can reduce `p` to either `A` or `B` on the first `b`. Both choices allow three copies of `b`. One can finish with `x`, the other with `y`. Each additional `a` before `p` permits one more shared `b`. The diagnostic reports **no fixed lookahead** because no single token count works across all such entries. The notation `('a')^n` repeats the marked input before the conflict, with `n >= 1`. A pattern like `'b' ('b')…` describes arbitrarily long common prefixes starting at the conflict. Each branch has a successful extension, and the two extensions may differ. This result alone does not establish ambiguity.
+
+A repeated state alone is insufficient evidence. The generator checks a reachable common entry, repeatable stack operations and accepting continuations. Both searches have work limits per pair and per table. If neither proof succeeds, the diagnostic says **No lookahead bound was established**. This includes inconclusive searches stopped by resource limits. A separate ambiguity search can still show two derivations.
 
 - **CLI** — `rustylr --analyze src/grammar.rustylr` checks the grammar without generating Rust. Combine it with `--state 0` to inspect a generated state. Normal generation prints conflict notes too.
 - **Build scripts** — `rusty_lr::build::Builder::new().file("src/grammar.rustylr").cargo_conflict_warnings(true).build(&output)` forwards GLR conflict notes as Cargo warnings. Use `.analyze()?` in place of `.build(&output)` to inspect the grammar without emitting code.

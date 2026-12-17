@@ -15,6 +15,9 @@ pub(crate) const MAX_COUNTEREXAMPLES_PER_CONFLICT: usize = 3;
 const MAX_SEARCH_DEPTH: usize = 7;
 /// Maximum number of `(stack1, stack2)` pairs expanded per conflict pair search.
 const MAX_EXPANDED_PAIRS: usize = 350;
+/// Bound failed attempts too, e.g. when none of many reductions can
+/// shift from the representative stack for this cell.
+const MAX_ACTION_PAIRS: usize = 32;
 /// Maximum number of reduction-closure variants kept per side at one BFS step.
 const MAX_CLOSURE_VARIANTS: usize = 16;
 /// Maximum number of expected next terminals collected for a lookahead conflict report.
@@ -228,8 +231,10 @@ pub enum ConflictCounterexample<Term, NonTerm> {
         branch1_next: Vec<Term>,
         /// Representative next terminals for branch 2 after the continuation.
         branch2_next: Vec<Term>,
-        /// Covers all incoming stacks. None means the bound is unknown.
+        /// Covers all incoming stacks. If both fields are absent the result is unknown.
         bound: Option<LookaheadBound>,
+        /// A constructive proof of unbounded common prefixes, if found.
+        witness: Option<Box<super::LookaheadWitness<Term>>>,
     },
 }
 
@@ -1063,7 +1068,7 @@ where
         initial_pairs.push((stack1, stack2));
     }
 
-    if initial_pairs.is_empty() {
+    if initial_pairs.is_empty() && analysis.is_none() {
         return None;
     }
 
@@ -1085,14 +1090,7 @@ where
         }
     }
 
-    let mut expanded = 0usize;
-
     while let Some((s1, s2, depth)) = queue.pop_front() {
-        if expanded >= MAX_EXPANDED_PAIRS {
-            break;
-        }
-        expanded += 1;
-
         let r1 = reduce_closure(grammar, view, augmented_name, &s1, None);
         let r2 = reduce_closure(grammar, view, augmented_name, &s2, None);
 
@@ -1107,13 +1105,15 @@ where
             }
         }
 
-        if depth >= MAX_SEARCH_DEPTH {
+        // FIFO order makes every pair discovered after the expansion
+        // limit unreachable by this search. Avoid allocating their trees.
+        if depth >= MAX_SEARCH_DEPTH || visited.len() >= MAX_EXPANDED_PAIRS {
             continue;
         }
 
         // Advance both branches together on shared NonTerminals first (concise examples),
         // then on shared Terminals (complete coverage when non-terminals overlap with terminals).
-        for a in &r1 {
+        'advance: for a in &r1 {
             if a.stack.is_accepted() {
                 continue;
             }
@@ -1139,6 +1139,9 @@ where
                         let key = (ns1.state_key(), ns2.state_key());
                         if visited.insert(key) {
                             queue.push_back((ns1, ns2, depth + 1));
+                            if visited.len() >= MAX_EXPANDED_PAIRS {
+                                break 'advance;
+                            }
                         }
                     }
                 }
@@ -1160,6 +1163,9 @@ where
                             let key = (ns1.state_key(), ns2.state_key());
                             if visited.insert(key) {
                                 queue.push_back((ns1, ns2, depth + 1));
+                                if visited.len() >= MAX_EXPANDED_PAIRS {
+                                    break 'advance;
+                                }
                             }
                         }
                     }
@@ -1170,9 +1176,9 @@ where
 
     if let Some(analysis) = analysis {
         let state = initial_stack.top_state();
-        let bound = analysis
-            .bound(state, lookahead, [&action1, &action2])
-            .map(|tokens| LookaheadBound { state, tokens });
+        let (tokens, witness) =
+            analysis.diagnose(state, lookahead, [&action1, &action2], augmented_name);
+        let bound = tokens.map(|tokens| LookaheadBound { state, tokens });
         let mut prefix = Vec::new();
         for tree in initial_stack.visible_trees() {
             tree.collect_leaves(&mut prefix);
@@ -1183,7 +1189,7 @@ where
         let mut left = &initial_s1s[..];
         let mut right = &initial_s2s[..];
         let example;
-        if let Some(k) = bound.as_ref().filter(|k| k.tokens > 2) {
+        if let Some(k) = bound.as_ref().filter(|k| k.tokens > 2 && !left.is_empty()) {
             let mut a = left[0].clone();
             let mut b = right[0].clone();
             for _ in 2..k.tokens {
@@ -1208,9 +1214,23 @@ where
                 (left, right) = example.split_at(1);
             }
         }
-        let branch1_next = collect_expected_terms(grammar, view, augmented_name, left);
-        let branch2_next = collect_expected_terms(grammar, view, augmented_name, right);
-        if bound.is_some() || !branch1_next.is_empty() || !branch2_next.is_empty() {
+        let mut branch1_next = collect_expected_terms(grammar, view, augmented_name, left);
+        let mut branch2_next = collect_expected_terms(grammar, view, augmented_name, right);
+        if tokens == Some(2) && branch1_next.iter().any(|t| branch2_next.contains(t)) {
+            analysis.productive_terms(
+                &mut branch1_next,
+                &left.iter().map(SimStack::state_key).collect::<Vec<_>>(),
+            );
+            analysis.productive_terms(
+                &mut branch2_next,
+                &right.iter().map(SimStack::state_key).collect::<Vec<_>>(),
+            );
+        }
+        if witness.is_some()
+            || bound.is_some()
+            || !branch1_next.is_empty()
+            || !branch2_next.is_empty()
+        {
             return Some(ConflictCounterexample::LookaheadConflict {
                 prefix,
                 lookahead,
@@ -1220,6 +1240,7 @@ where
                 branch1_next,
                 branch2_next,
                 bound,
+                witness: witness.map(Box::new),
             });
         }
     }
@@ -1254,7 +1275,7 @@ where
     };
 
     let mut results = Vec::new();
-    for &reduce_rule in reduce_rule_indices {
+    for &reduce_rule in reduce_rule_indices.iter().take(MAX_ACTION_PAIRS) {
         if results.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
             break;
         }
@@ -1305,11 +1326,13 @@ where
     let mut view = Lr1View { states };
     let mut results = Vec::new();
 
+    let mut attempts = 0;
     for i in 0..reduce_rule_indices.len() {
         for j in (i + 1)..reduce_rule_indices.len() {
-            if results.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
+            if attempts >= MAX_ACTION_PAIRS || results.len() >= MAX_COUNTEREXAMPLES_PER_CONFLICT {
                 return results;
             }
+            attempts += 1;
             let action1 = ConflictAction::Reduce {
                 production_idx: reduce_rule_indices[i],
             };

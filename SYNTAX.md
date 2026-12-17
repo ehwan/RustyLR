@@ -720,7 +720,7 @@ Suppresses specific compile-time warnings or informational diagnostics. If an un
 
 When a diagnostic is emitted, RustyLR will suggest the exact `%allow <name>(<target>);` or `%allow <name>;` syntax to suppress it.
 
-The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
+The GLR conflict names also control [lookahead and DFS diagnostics](GLR.md#reading-conflict-diagnostics) in `lr1_with_diagnostics!`, build scripts, `rustylr --analyze` and the language server. For example, `%allow reduce_reduce_conflict_glr(',');` hides the note on a comma. A note can show a sufficient token count, a repeatable input that defeats every fixed count, or an unknown result. These conclusions apply to the displayed action pair. Suppression leaves the actions and exploration order unchanged. Deterministic conflicts remain errors.
 
 #### Valid Diagnostic Names
 

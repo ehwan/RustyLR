@@ -11,6 +11,7 @@ pub use counterexample::{
 pub use diags::DiagnosticCollector;
 pub use error::BuildError;
 pub use grammar::Grammar;
+pub use lookahead::LookaheadWitness;
 pub use state::State;
 
 /// struct for output of parser building.

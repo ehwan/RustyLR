@@ -1,9 +1,14 @@
 //! Conservative lookahead bounds for one pair of actions in a table cell.
-//! Unlike the example search, this must never truncate a set of alternatives.
+//! A finite bound requires complete coverage. The witness search can
+//! discard alternatives because it only reports positive examples.
 
+mod automaton;
+mod witness;
 use super::{ConflictAction, Grammar, State};
 use crate::TerminalSymbol;
+use automaton::Automaton;
 use std::collections::BTreeSet;
+pub use witness::LookaheadWitness;
 
 type Stack = Vec<usize>;
 type Frontier = BTreeSet<(Stack, Stack)>;
@@ -12,6 +17,11 @@ const TABLE_WORK: usize = 250_000;
 const PAIR_WORK: usize = 16_384;
 const MAX_STACK: usize = 128;
 const MAX_TOKENS: usize = 64;
+const SETUP_WORK: usize = 100_000;
+const DEEP_TABLE_WORK: usize = 500_000;
+const REFINEMENT_WORK: usize = 150_000;
+const PROBE_WORK: usize = 2048;
+const WITNESS_WORK: usize = 96_000;
 
 enum Stop {
     NeedPredecessor,
@@ -20,11 +30,44 @@ enum Stop {
 
 type Search<T> = Result<T, Stop>;
 
+// Separate budgets keep deep diagnostics from starving the cheap bound
+// pass. The automaton is built lazily and reused across the whole table.
+struct Budget(usize);
+impl Budget {
+    fn charge(&mut self, n: usize) -> Search<()> {
+        if n > self.0 {
+            self.0 = 0;
+            return Err(Stop::Unknown);
+        }
+        self.0 -= n;
+        Ok(())
+    }
+
+    fn run<R>(&mut self, limit: usize, job: impl FnOnce(&mut Budget) -> Search<R>) -> Option<R> {
+        let n = self.0.min(limit);
+        if n == 0 {
+            return None;
+        }
+        let mut local = Budget(n);
+        let result = job(&mut local);
+        self.0 -= n - local.0;
+        result.ok()
+    }
+}
+
+struct Site<'a, T> {
+    state: usize,
+    term: TerminalSymbol<T>,
+    actions: [&'a ConflictAction; 2],
+}
+
 pub(super) struct Analysis<'a, T, N> {
     grammar: &'a Grammar<TerminalSymbol<T>, N>,
     states: &'a [State<TerminalSymbol<T>, N>],
     predecessors: Option<Vec<Vec<usize>>>,
     remaining: usize,
+    extra: Budget,
+    machine: Option<Automaton<T>>,
 }
 
 impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
@@ -37,7 +80,89 @@ impl<'a, T: Copy + Ord, N: Copy + Ord> Analysis<'a, T, N> {
             states,
             predecessors: None,
             remaining: TABLE_WORK,
+            extra: Budget(DEEP_TABLE_WORK),
+            machine: None,
         }
+    }
+
+    pub(super) fn diagnose(
+        &mut self,
+        state: usize,
+        term: TerminalSymbol<T>,
+        actions: [&ConflictAction; 2],
+        augmented: N,
+    ) -> (Option<usize>, Option<LookaheadWitness<TerminalSymbol<T>>>) {
+        if let Some(k) = self.bound(state, term, actions) {
+            return (Some(k), None);
+        }
+        if !term.is_term() || self.extra.0 == 0 {
+            return (None, None);
+        }
+        if self.machine.is_none() {
+            let mut setup = Budget(SETUP_WORK);
+            if self.index_predecessors().is_none() {
+                self.extra.0 = 0;
+                return (None, None);
+            }
+            self.machine = Automaton::build(self, augmented, &mut setup).ok();
+            if self.machine.is_none() {
+                self.extra.0 = 0;
+                return (None, None);
+            }
+        }
+        let site = Site {
+            state,
+            term,
+            actions,
+        };
+        let mut budget = Budget(std::mem::take(&mut self.extra.0));
+        let mut machine = self.machine.take().unwrap();
+        // A concrete loop often needs only a few shifts. Try it before
+        // saturating a separate automaton for each longer prefix.
+        let probe = budget.run(PROBE_WORK, |b| self.witness(&site, &machine, b));
+        let mut bound = None;
+        let mut witness = None;
+        if let Some(Some(proof)) = probe {
+            witness = Some(proof);
+        } else {
+            bound = budget
+                .run(REFINEMENT_WORK, |b| machine.refine(self, &site, b))
+                .flatten();
+            // Only retry if the small probe ran out of work.
+            if bound.is_none() && probe.is_none() {
+                witness = budget
+                    .run(WITNESS_WORK, |b| self.witness(&site, &machine, b))
+                    .flatten();
+            }
+        }
+        self.extra = budget;
+        self.machine = Some(machine);
+        (bound, witness)
+    }
+
+    // A next token may be shiftable but unable to reach EOF after
+    // precedence pruning. Do not present it as a distinguishing token.
+    pub(super) fn productive_terms(
+        &mut self,
+        terms: &mut Vec<TerminalSymbol<T>>,
+        stacks: &[Stack],
+    ) {
+        let Some(machine) = self.machine.as_ref() else {
+            return;
+        };
+        let result = self.extra.run(4096, |b| {
+            let mut viable = Vec::new();
+            for &t in terms.iter() {
+                for stack in stacks {
+                    if machine.accepts_next(stack, t, b)? {
+                        viable.push(t);
+                        break;
+                    }
+                }
+            }
+            Ok(viable)
+        });
+        *terms = result.unwrap_or_default();
     }
 
     fn index_predecessors(&mut self) -> Option<()> {
@@ -231,6 +356,18 @@ fn cross(
 mod tests {
     use super::*;
     use crate::production::Precedence;
+
+    #[test]
+    fn failed_probes_charge_the_table_and_cannot_restart_after_exhaustion() {
+        let mut table = Budget(8);
+        assert_eq!(table.run(5, |b| b.charge(6)), None);
+        assert_eq!(table.0, 3);
+        assert_eq!(table.run(5, |b| b.charge(3)), Some(()));
+        assert_eq!(
+            table.run(5, |_| -> Search<()> { panic!("no work left") }),
+            None
+        );
+    }
 
     #[test]
     fn exhausting_budget_or_sharing_eof_cannot_prove_separation() {
