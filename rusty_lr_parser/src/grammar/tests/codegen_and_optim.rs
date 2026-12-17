@@ -1350,9 +1350,24 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
         });
         assert!(resolved_entry.glr_left.is_empty());
         for body in [
+            quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
+            quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
+            quote! { S:'a'!+ ';' | 'b' error ';'; },
+        ] {
+            let g = build(body.clone());
+            assert!(
+                collect_folds(&g)
+                    .iter()
+                    .any(|f| matches!(f, FoldAction::AppendEmptyLoop { .. })),
+                "{body}"
+            );
+        }
+        for body in [
             quote! {%nooptim; S:'a'!+ ';';},
-            quote! {%location std::ops::Range<usize>; S:'a'!+ ';';},
-            quote! {S:'a'!+ ';' | error ';';},
+            quote! {%location custom::Range<usize>; S:'a'!+ ';';},
+            quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
+            quote! {S:'a'!+ ';' | 'a' error ';';},
+            quote! {S:'a'!+ error ';';},
             quote! {S:'a'!+ 'a';},
             quote! {S:'a'!+? 'a';},
             // The original grammar shifts the second 'a' in both alternatives.
