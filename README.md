@@ -3,15 +3,13 @@
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-***A Bison-like parser generator and compiler frontend for Rust. It generates optimized IELR(1) and LALR(1) parsing tables, supporting both deterministic LR and Lazy-Backtracking GLR parsing.***
+**RustyLR is a Bison-like parser generator and compiler frontend for Rust.** Write a context-free grammar with reduce actions in Rust to build a parser and construct an abstract syntax tree.
 
-RustyLR is a robust parser generator that converts context-free grammars into optimized IELR(1) or LALR(1) tables. It seamlessly integrates with the Rust ecosystem, allowing you to write custom reduce actions directly in Rust with rich, diagnostic-driven error reporting. 
-
-Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familiar syntax while offering modern features such as state optimization, location tracking, Lazy-Backtracking GLR parsing, and compile-time/runtime conflict resolution.
+RustyLR generates optimized LR(1) tables and uses deterministic parsing by default. Enable `%glr;` to explore alternatives when a conflict occurs. Built-in diagnostics show which branch runs first, when more input can distinguish the alternatives, and when the same input has two parses.
 
 ![RustyLR Conflict Diagnostics and Precedence Resolution](images/title.svg)
 
-*Lazy-Backtracking GLR (`<Start>Context`) — single active branch, lazy checkpoints, automatic backtracking, and buffered replay:*
+*With `%glr;`, `<Start>Context` tries one branch at a time and replays buffered tokens when it backtracks.*
 
 ![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
 
@@ -26,15 +24,15 @@ Highly inspired by classic tools like *Bison* and *Yacc*, RustyLR uses a familia
 
 ## Features
 
-- **Custom Reduce Actions:** Define actions directly in Rust to build abstract syntax trees (ASTs) or custom data structures easily.
-- **Automatic Parser Optimization:** Shrinks parsing tables and boosts runtime performance by grouping terminal symbols that exhibit identical behavior across parser states.
-- **Multiple Parsing Strategies:** Supports minimal-LR(1) (IELR-style) and LALR(1) tables with deterministic LR and Lazy-Backtracking GLR execution.
-- **Lazy-Backtracking GLR:** Resolves shift/reduce and reduce/reduce conflicts at runtime using lazy checkpoints and buffered token replay, incurring zero token buffering and zero stack/`UserData` cloning on deterministic spans.
-- **Bounded repetition stacks** — DFS and BFS can parse runs of discarded terminals with an optional single-terminal separator with constant parser stack depth when the repetition passes local LR state checks, including grammars with unrelated conflicts, recovery rules, or standard integer range locations. See [GLR parsing](GLR.md) for eligibility.
-- **Detailed Diagnostics:** Reports ambiguous parses and examples where branches expect different later tokens, generates concrete counterexample parse trees (including `parsed as` vs `instead of` for resolved conflicts and DFS `chosen` vs `shadowed` parses in GLR mode), and logs optimization passes.
-- **Static & Dynamic Conflict Resolution:** Resolve grammar conflicts at compile time (precedence/associativity) or dynamically at runtime via semantic pruning (`Err`, `*shift = false`, `discard_branch()`).
-- **Location Tracking:** Automatically tracks positions of tokens and non-terminals, simplifying error reporting in compiler diagnostics.
-- **State Machine Debugging:** The `rustylr` CLI provides a `--state` flag to inspect and visualize the generated state machine, making conflict debugging straightforward.
+- **Optimized LR(1) tables** — The default minimal-LR(1) (IELR-style) construction keeps contexts separate when merging them would introduce conflicts. Use [`%lalr;`](SYNTAX.md#lalr-parser-generation) for LALR(1) tables.
+- **Lazy-backtracking GLR** — With [`%glr;`](GLR.md), depth-first search follows one branch and saves alternatives at conflicts. Deterministic spans without pending checkpoints require no token buffering or stack cloning.
+- **Static grammar analysis** — [Conflict diagnostics](GLR.md#reading-conflict-diagnostics) show competing parses, local lookahead bounds, DFS order and conflicts introduced by LALR state merging. Run `rustylr --analyze` to inspect a grammar without generating Rust.
+- **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
+- **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
+- **Bounded repetition stacks** — DFS and BFS use constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
+- **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err`, `*shift = false` or `discard_branch()`.
+- **Location tracking** — Track token and nonterminal spans for compiler diagnostics.
+- **State inspection** — Use `rustylr --state` to inspect parser states, transitions and competing actions.
 
 ---
 
