@@ -13,7 +13,9 @@ python3 scripts/lr_animation/generate.py \
   --print-trace
 ```
 
-### Non-Deterministic GLR Shared-Prefix Branching Animation (BFS)
+### Breadth-first GLR illustration
+
+This standalone simulation illustrates shared-prefix branching. RustyLR uses the depth-first algorithm shown below.
 
 ```bash
 python3 scripts/lr_animation/generate_glr.py \

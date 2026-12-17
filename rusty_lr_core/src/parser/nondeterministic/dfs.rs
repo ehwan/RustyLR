@@ -196,8 +196,7 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 
 /// Backtracking depth-first GLR parsing context.
 ///
-/// Unlike the breadth-first [`super::BfsContext`], this
-/// context advances only one active parse branch at a time and records choice points as checkpoints
+/// This context advances only one active parse branch at a time and records choice points as checkpoints
 /// whenever a lookahead encounters multiple valid CFG actions. If the active branch fails on a
 /// later token (or is explicitly discarded via [`Context::discard_branch`]), the context backtracks
 /// to the most recent checkpoint and replays buffered inputs from that point.
@@ -270,7 +269,18 @@ impl<
     /// Create a new DFS GLR parsing context initialized with `userdata`.
     pub fn new(userdata: Data::UserData) -> Self {
         P::__assert_rusty_lr_parser_version_compatible();
-        let mut context = Context {
+        let mut context = Self::empty(P::get_tables());
+        let root_node = context.pool.new_node();
+        context.active = Some(ActiveBranch {
+            node: root_node,
+            userdata,
+        });
+        context.init_start_branch(Start::BRANCH_INDEX);
+        context
+    }
+
+    fn empty(tables: &'static P::Tables) -> Self {
+        Self {
             pool: Default::default(),
             active: None,
             checkpoints: Vec::new(),
@@ -281,16 +291,9 @@ impl<
             simulated: Vec::new(),
             feed_plan_container: Default::default(),
             can_feed_plan_container: Default::default(),
-            tables: P::get_tables(),
+            tables,
             _phantom: std::marker::PhantomData,
-        };
-        let root_node = context.pool.new_node();
-        context.active = Some(ActiveBranch {
-            node: root_node,
-            userdata,
-        });
-        context.init_start_branch(Start::BRANCH_INDEX);
-        context
+        }
     }
 
     /// Create a new DFS GLR parsing context using `Default::default()` as user data.
@@ -354,6 +357,9 @@ impl<
     }
 
     /// Mutably borrow the user data for the current active parse branch.
+    ///
+    /// Edits apply only to this branch. Backtracking restores the user data saved at the
+    /// checkpoint. Put updates that must run during replay in reduce actions.
     pub fn userdata_mut(&mut self) -> &mut Data::UserData {
         self.active
             .as_mut()
@@ -362,6 +368,7 @@ impl<
     }
 
     /// Mutably borrow the user data for the current active branch as an iterator.
+    /// This excludes saved checkpoints, just like [Self::userdata_mut].
     pub fn userdata_all_mut(&mut self) -> impl Iterator<Item = &mut Data::UserData> {
         self.active.iter_mut().map(|branch| &mut branch.userdata)
     }
@@ -374,7 +381,7 @@ impl<
             .expect("state() requires an active DFS GLR branch")
     }
 
-    /// Get the current parser state of the active branch as an iterator (for symmetry with BFS).
+    /// Get the current parser state of the active branch as an iterator.
     pub fn states(&self) -> impl Iterator<Item = usize> + '_ {
         self.active
             .iter()
@@ -459,12 +466,6 @@ impl<
             location,
             branch_errors: Vec::new(),
             context_consumed: true,
-        }
-    }
-
-    fn clear_all_checkpoints(&mut self) {
-        while let Some(cp) = self.checkpoints.pop() {
-            self.pool.unpin_and_release(cp.node);
         }
     }
 
@@ -1884,7 +1885,8 @@ impl<
     /// Advances the single active branch first. If it fails and checkpoints exist, backtracks in
     /// DFS order and replays buffered inputs until a valid branch succeeds.
     ///
-    /// Failure and recovery semantics match the breadth-first GLR context:
+    /// # Failure and recovery
+    ///
     /// - Only branches that reach this token contribute to `ParseError::branch_errors`.
     /// - Pure syntax failure across all surviving branches enters panic-mode recovery when
     ///   `error` is used in the grammar.
@@ -2062,7 +2064,7 @@ impl<
             });
         }
 
-        // 4. BFS-equivalent lazy panic-mode recovery:
+        // 4. Lazy panic-mode recovery:
         // All surviving branches at `T_k` saw pure `NoAction` and `error` is used in the grammar.
         let mut candidates = no_action_at_target.into_iter();
         self.recover_terminal(candidates.next().unwrap(), candidates, current_input)
@@ -2145,14 +2147,14 @@ impl<
             self.active = Some(recovered_active);
             Ok(())
         } else {
-            // Recovery failed on every candidate: context is consumed, matching BFS GLR.
+            // Recovery failed on every candidate: context is consumed.
             debug_assert!(self.checkpoints.is_empty());
             self.active = None;
             self.input_buffer.clear();
             self.buffer_start_index = self.next_input_index;
             self.pool.clear();
 
-            // Match BFS error reporting: if any recovery branch failed semantically during
+            // If any recovery branch failed semantically during
             // `error` or lookahead replay, surface those; also include original `NoAction` errors
             // when no candidate even shifted `error`.
             if recovery_reduce_errors.is_empty() {
@@ -2212,8 +2214,7 @@ impl<
     /// End this context by feeding EOF and returning the first successful `(start_value, userdata)`.
     ///
     /// On success, the context is consumed (remaining checkpoints and buffered inputs are freed).
-    /// On failure, `NoAction` branches remain reusable and `ReduceAction` branches are consumed,
-    /// matching [`super::BfsContext::accept`].
+    /// On failure, `NoAction` branches remain reusable and `ReduceAction` branches are consumed.
     pub fn accept(
         &mut self,
     ) -> Result<
@@ -2225,6 +2226,77 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
+    {
+        let branch = self.accept_first()?;
+        self.checkpoints.clear();
+        let first = self.finish_branch(branch);
+        self.pool.clear();
+        self.input_buffer.clear();
+        self.buffer_start_index = self.next_input_index;
+        Ok(first)
+    }
+
+    /// Return one (start value, user data) pair per successful path in depth-first order.
+    ///
+    /// Finds the first result just like [Self::accept] so that failure has the same error and
+    /// retry semantics. On success the iterator owns the remaining search. Advancing it may
+    /// replay input and run more reduce actions. Dropping it skips any unvisited alternatives.
+    /// Equal results from distinct paths are preserved.
+    pub fn accept_all(
+        &mut self,
+    ) -> Result<
+        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        let branch = self.accept_first()?;
+        let first = self.finish_branch(branch);
+        // Keep the iterator small and avoid allocating for the common single-path case.
+        let mut search = if self.checkpoints.is_empty() {
+            self.pool.clear();
+            self.trim_input_buffer();
+            None
+        } else {
+            let empty = Self::empty(self.tables);
+            Some(Box::new(std::mem::replace(self, empty)))
+        };
+        Ok(std::iter::once(first).chain(std::iter::from_fn(move || {
+            let ctx = search.as_mut()?;
+            let mut rejected = Vec::new();
+            let next = ctx.backtrack_until_success(
+                &mut ReplayTarget::Eof,
+                &mut rejected,
+                &mut Vec::new(),
+                &mut false,
+            );
+            // Once a path has accepted, EOF failures can no longer be retried.
+            for branch in rejected {
+                ctx.pool.release_node_recursive(branch.node);
+            }
+            let result = next.map(|branch| ctx.finish_branch(branch));
+            if ctx.checkpoints.is_empty() {
+                search = None;
+            }
+            result
+        })))
+    }
+
+    fn accept_first(
+        &mut self,
+    ) -> Result<
+        ActiveBranch<Data::UserData>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
     {
         let Some(active_branch) = self.active.take() else {
             return Err(self.context_consumed_error(
@@ -2242,56 +2314,30 @@ impl<
         > = Vec::new();
         let mut feedable_at_target = false;
 
-        let accepted_branch = match self.run_eof_step(
-            active_branch.node,
-            active_branch.userdata,
-            target_idx,
-            StepEntry::Fresh,
-            &mut feedable_at_target,
-        ) {
-            StepOutcome::Shifted(done) => Some(done),
-            StepOutcome::NoAction(na) => {
-                no_action_at_target.push(na);
-                let mut replay_target = ReplayTarget::Eof;
+        let mut target = ReplayTarget::Eof;
+        let accepted = self
+            .replay_from_branch(
+                active_branch,
+                target_idx,
+                &mut target,
+                &mut no_action_at_target,
+                &mut reduce_errors_at_target,
+                &mut feedable_at_target,
+            )
+            .or_else(|| {
                 self.backtrack_until_success(
-                    &mut replay_target,
+                    &mut target,
                     &mut no_action_at_target,
                     &mut reduce_errors_at_target,
                     &mut feedable_at_target,
                 )
-            }
-            StepOutcome::ReduceError {
-                state,
-                source,
-                userdata,
-            } => {
-                reduce_errors_at_target
-                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
-                let mut replay_target = ReplayTarget::Eof;
-                self.backtrack_until_success(
-                    &mut replay_target,
-                    &mut no_action_at_target,
-                    &mut reduce_errors_at_target,
-                    &mut feedable_at_target,
-                )
-            }
-        };
+            });
 
-        if let Some(ActiveBranch { node, userdata }) = accepted_branch {
-            // Walk backward from `node` skipping the top `EOF` slot to extract `Start`, even if
-            // `EOF` was shifted into a child node separate from the node holding `Start`.
-            let start_value = self.take_start_value_after_eof(node);
-
-            for branch in no_action_at_target {
-                self.pool.release_node_recursive(branch.node);
+        if let Some(branch) = accepted {
+            for failed in no_action_at_target {
+                self.pool.release_node_recursive(failed.node);
             }
-            self.clear_all_checkpoints();
-            self.pool.clear();
-            self.input_buffer.clear();
-            self.buffer_start_index = self.next_input_index;
-            self.active = None;
-
-            Ok((start_value, userdata))
+            Ok(branch)
         } else {
             self.restore_no_action_branches(no_action_at_target, &mut reduce_errors_at_target);
             Err(ParseError {
@@ -2303,11 +2349,33 @@ impl<
         }
     }
 
+    fn finish_branch(
+        &mut self,
+        branch: ActiveBranch<Data::UserData>,
+    ) -> (Start::StartType, Data::UserData)
+    where
+        Data: Clone,
+    {
+        let value = self.take_start_value_after_eof(branch.node);
+        if !self.checkpoints.is_empty() {
+            self.pool.release_node_recursive(branch.node);
+        }
+        (value, branch.userdata)
+    }
+
     /// Extract the start symbol semantic value immediately below the shifted `EOF` slot.
-    fn take_start_value_after_eof(&mut self, mut node: NodeId) -> Start::StartType {
+    fn take_start_value_after_eof(&mut self, mut node: NodeId) -> Start::StartType
+    where
+        Data: Clone,
+    {
         // First skip the 1 shifted `EOF` element.
         let mut to_skip = 1usize;
         let start_data = loop {
+            // EOF can live in a child of a still-pinned stack segment. Never pop
+            // through a shared boundary while another result may need that prefix.
+            if !self.checkpoints.is_empty() && !self.pool.node(node).is_exclusive() {
+                break self.pool.data_iter(node).nth(to_skip).unwrap().clone();
+            }
             let data_stack = &mut self.pool.node_mut(node).data_stack;
             if data_stack.len() > to_skip {
                 for _ in 0..to_skip {
@@ -2712,7 +2780,7 @@ impl<
 
     /// Check if `term` can be fed to the current context according to CFG simulation.
     ///
-    /// Note: Like BFS `can_feed`, this method performs pure CFG simulation
+    /// This method performs pure CFG simulation
     /// without executing reduce actions or panic-mode recovery. Because unvisited DFS checkpoints
     /// have not replayed earlier buffered tokens yet, they are simulated across buffered tokens
     /// using pure CFG transitions only. A checkpoint that would fail semantically on an

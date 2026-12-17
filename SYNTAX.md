@@ -301,7 +301,7 @@ In the default DFS context, quantifiers control the **exploration order** at unr
 
 For a discarded terminal repetition such as `'a'!+`, `'a'!*`, or `$sep(item!, comma, +)`, the GLR generator can use left recursion and fold reductions into terminal shifts. It checks LR states containing the generated repetition before and after rewriting. A conflicting state blocks the affected helpers and preserves their greedy or lazy exit preferences. Unrelated conflicts and recovery rules can coexist with folded repetitions. Eligible terminal lists that retain values and present optional terminals can also fold their generated reductions into shifts without changing value order. The generator preserves intermediate recovery points and the merge order of custom locations. A repetition over a compound nonterminal such as `Item+` remains right-recursive and may use stack space proportional to the number of items. See [GLR parsing](GLR.md) for the remaining conditions.
 
-BFS explores all alternatives. Greedy and lazy quantifiers accept the same sequences of tokens.
+Greedy and lazy quantifiers accept the same sequences of tokens. Their preferences determine which alternatives `accept_all()` visits first.
 
 ```rust
 // In DFS, `.*?` stops at the first `"*/"` instead of consuming through a later `"*/"`:
@@ -368,7 +368,7 @@ You can define multiple start symbols by writing multiple `%start` directives:
 
 When multiple start symbols are defined, RustyLR generates an individual context for each start symbol (e.g., `ExprContext` and `StmtContext`).
 - Initializing the context (via `ExprContext::new(...)` or `StmtContext::new(...)`) automatically transitions the parser to the correct starting state for that symbol.
-- On success, `accept()` returns a pair containing the selected start value and user data. Where available, `accept_all()` returns an iterator over such pairs.
+- On success, `accept()` returns a pair containing the selected start value and user data. `accept_all()` returns an iterator over such pairs.
 
 ---
 
@@ -476,7 +476,7 @@ Expr
 
 Sets the type of the error in `return Err(custom_error)` inside a reduce action. The default is `rusty_lr::DefaultReduceActionError`.
 
-A reduce-action error rejects one branch and never triggers panic-mode recovery. If another branch successfully shifts the same terminal, the feed succeeds. DFS returns `Ok(())`. Only BFS reports pruned sibling errors through `FeedSuccess::errors`. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. Parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch. Successful acceptance consumes the context.
+A reduce-action error rejects one branch and never triggers panic-mode recovery. If another branch successfully shifts the same terminal, the feed succeeds. A successful feed returns `Ok(())` and omits errors from pruned branches. If no branch survives, branches that only saw `NoAction` are restored for reuse and branches that failed with `ReduceAction` are consumed; later `feed()` or `accept()` reports a consumed-context error only if no reusable branch remains. Parse errors expose `branch_errors`, where each `ParseErrorBranch` is either `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }` for one nondeterministic branch. Successful acceptance consumes the context.
 
 ## No Optimization
 
@@ -643,11 +643,9 @@ For ordinary grammars, prefer explicit terminal sets like `[zero one two]` unles
 
 RustyLR explores competing actions at runtime by default. [Conflict policies](#diagnostic-suppression) can reject unresolved conflicts during generation.
 
-RustyLR generates `<Start>Context` as an alias of `<Start>DfsContext` (`rusty_lr::parser::nondeterministic::DfsContext`), which uses **Lazy-Backtracking GLR** (depth-first backtracking): it advances one active branch at a time, creates lazy checkpoints at conflict points (cloning branch-local `UserData`), replays buffered inputs on failure, provides `discard_branch(&mut self) -> Option<UserData>` to reject the current branch and advance to the next valid branch, and returns `Result<(), ParseError>` from `feed()`/`feed_location()` with a single-result `accept()`. On deterministic spans without live checkpoints it performs zero token buffering and zero `UserData`/stack cloning (approaching deterministic parser performance), while failing after a long ambiguous span replays buffered tokens from the checkpoint. Its `&self` query methods (`can_feed`, `can_accept`, `can_panic`, `expected_token`) simulate unvisited checkpoints across buffered tokens using pure CFG transitions without running reduce actions, so unvisited checkpoints that would fail semantically on an earlier buffered token may temporarily still appear in those queries until replayed.
+RustyLR generates `<Start>Context` as an alias of `<Start>DfsContext`. The parser follows one branch at a time and saves alternatives at conflicts. Both `feed()` and `feed_location()` return `Result<(), ParseError>`. Use `discard_branch()` to reject the current branch explicitly.
 
-For cases where all ambiguous parse trees are needed simultaneously, RustyLR also generates an optional breadth-first `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`) sharing the same parsing tables, with `accept_all()` and `FeedSuccess::errors`.
-
-For the full GLR guide, see [GLR.md](GLR.md).
+Call `accept()` for the first result or `accept_all()` to [enumerate successful parses](GLR.md#enumerating-successful-parses). The [GLR guide](GLR.md#key-api-components) describes checkpoint replay, user data and queries such as `expected_token()`.
 
 ### Advanced GLR Reduce Controls
 

@@ -36,7 +36,7 @@ mod tests {
             BenchRecord {
                 grammar: "ambiguous_glr".to_string(),
                 input: "ambig_expr_small".to_string(),
-                mode: "glr-bfs".to_string(),
+                mode: "glr-dfs-all".to_string(),
                 states: 24,
                 rules: 10,
                 tokens: 12,
@@ -99,7 +99,7 @@ mod tests {
                 iters: 5,
                 warmup: 1,
                 filter: Some("json".to_string()),
-                mode: ModeFilter::Dfs,
+                mode: ModeFilter::First,
                 save: Some("/tmp/out.tsv".into()),
                 compare: None,
                 list: false,
@@ -115,6 +115,10 @@ mod tests {
                 .all(|c| c.starts_with("json/") && c.ends_with("/glr-dfs"))
         );
 
+        let enumerate = parse_args(["--mode", "enumerate", "--filter", "json"]).unwrap();
+        let all = list_cases(&enumerate);
+        assert_eq!(all.len(), listed.len());
+        assert!(all.iter().all(|id| id.ends_with("/glr-dfs-all")));
         assert!(parse_args(["--iters", "0"]).is_err());
         assert!(parse_args(["--mode", "det"]).is_err());
         assert!(parse_args(["--mode", "invalid"]).is_err());

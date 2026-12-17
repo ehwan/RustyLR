@@ -1,9 +1,9 @@
 ---
 name: rustylr-invariants
 description: >-
-  RustyLR runtime, parser generator, GLR (DFS/BFS), error/context lifecycle,
+  RustyLR runtime, parser generator, GLR (DFS), error/context lifecycle,
   grammar normalization, conflict diagnostics, and example/versioning invariants. Use this skill
-  whenever modifying parser runtime code, table/code generation, GLR/DFS/BFS
+  whenever modifying parser runtime code, table/code generation, GLR/DFS
   contexts, error handling or panic-mode recovery, grammar normalization or
   optimizations, conflict analysis or reporting, CLI/LSP version compatibility, examples, or related
   documentation.
@@ -27,23 +27,22 @@ Keep the following design constraints and runtime behaviors consistent across co
 ## Generated Contexts
 
 - Downstream code uses `<Start>Context`.
-- For every start symbol, RustyLR emits `<Start>Context` (alias of `<Start>DfsContext`, `rusty_lr::parser::nondeterministic::DfsContext`), `<Start>DfsContext`, and `<Start>BfsContext` (`rusty_lr::parser::nondeterministic::BfsContext`), all sharing the same tables.
-- The default `<Start>DfsContext` advances one active branch with lazy checkpointing (zero buffering/cloning on deterministic spans without checkpoints), `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, BFS-equivalent `ParseError`/`NoAction`/panic-mode semantics, per-`(state, term)` `ShiftReduceOrder` (`ShiftFirst` for greedy quantifiers `*`/`+`/`?`/`$sep(..., *)`/`$sep(..., +)` vs `ReduceFirst` default and lazy quantifiers `*?`/`+?`/`??`/`$sep(..., *?)`/`$sep(..., +?)`), and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
-- `<Start>BfsContext` advances all branches together on each token and provides `accept_all()`, `FeedSuccess::errors`, and multi-branch inspection APIs.
+- RustyLR generates `<Start>Context` as an alias of `<Start>DfsContext` for each start symbol.
+- The default `<Start>DfsContext` advances one active branch with lazy checkpointing (zero buffering/cloning on deterministic spans without checkpoints), `feed() -> Result<(), ParseError>`, `discard_branch() -> Option<UserData>`, single-result `accept()`, consistent `ParseError`/`NoAction`/panic-mode semantics, per-`(state, term)` `ShiftReduceOrder` (`ShiftFirst` for greedy quantifiers `*`/`+`/`?`/`$sep(..., *)`/`$sep(..., +)` vs `ReduceFirst` default and lazy quantifiers `*?`/`+?`/`??`/`$sep(..., *?)`/`$sep(..., +?)`), and pure-CFG `&self` queries (`can_feed`, `can_accept`, `can_panic`, `expected_token`).
+- `accept_all()` must find the first result eagerly, then lazily enumerate remaining successes in DFS order, including duplicates and conflicts at EOF. Dropping the iterator must skip unvisited branches.
 
 ## Error & Context Lifecycle Semantics
 
 - `NoAction` means the CFG cannot consume the lookahead terminal, leaves the stack unchanged, and is the only failure kind that can enter panic-mode recovery.
 - `ReduceAction` means the terminal was grammatically feedable but a reduce action returned `Err`; it is a semantic failure, never a panic-mode recovery trigger.
 - `accept()`/`accept_all()` borrow mutably: `NoAction` can be retried after more input, while success consumes the context.
-- In generated DFS and BFS contexts, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
-- In BFS mode (`<Start>BfsContext`), a successful `feed()` may also return pruned sibling branch errors via `FeedSuccess::errors`.
+- In generated contexts, `ParseError::branch_errors` stores per-branch `NoAction { state, userdata }` or `ReduceAction { state, source, userdata }`. If no branch survives, `NoAction` branches are restored for reuse and consumed branches are reported; subsequent calls return consumed-context errors only if no reusable branch remains.
 - Recovery rules using `error` may need `error` included in precedence declarations to resolve shift/reduce conflicts. Use `rustylr --analyze <grammar-file> --state 0` to inspect parser states.
 
 ## Traits & Diagnostics Inspection
 
 - Parsing requires `Clone` for tokens, stored semantic values and user data.
-- Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch. Use explicit tree APIs (`to_tree_list()`/`to_tree_lists()`) when the `tree` feature is enabled.
+- Context `Debug` output reports parser stack state and user data with an implicit root parser state, grouped by active branch. Use explicit tree APIs (`to_tree_list()`) when the `tree` feature is enabled.
 
 ## Conflict Diagnostics
 

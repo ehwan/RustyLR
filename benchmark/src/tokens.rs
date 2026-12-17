@@ -1,5 +1,4 @@
-/// Shared token and AST definitions for benchmark grammars so DFS and BFS parsers
-/// consume the exact same token streams without conversion overhead.
+//! Token and AST definitions shared by the first-result and enumeration benchmarks.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LangToken {
@@ -326,7 +325,7 @@ pub enum CAmbigToken {
     Semi,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CAmbigUserData {
     pub strict_types: bool,
     pub typedefs: Vec<String>,

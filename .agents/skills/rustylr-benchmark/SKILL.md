@@ -2,8 +2,8 @@
 name: rustylr-benchmark
 description: >-
   Run, save, compare, and extend RustyLR's multi-grammar parser benchmark suite
-  (`rusty_lr_bench`) across GLR DFS (`DfsContext`)
-  and GLR BFS (`BfsContext`) modes. Use this skill when the user asks to
+  (`rusty_lr_bench`) across DFS first-result (`accept`)
+  and enumeration (`accept_all`) modes. Use this skill when the user asks to
   benchmark parser performance, measure throughput/table-size/stack-depth
   impacts, or compare two branches, PRs, or commits before and after an
   optimization.
@@ -27,7 +27,7 @@ cargo run --release -p rusty_lr_bench -- --quick
 cargo run --release -p rusty_lr_bench
 
 # Targeted subset
-cargo run --release -p rusty_lr_bench -- --mode dfs --filter json
+cargo run --release -p rusty_lr_bench -- --mode first --filter json
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 ```
 
@@ -41,12 +41,14 @@ Use [compare_refs.sh](./scripts/compare_refs.sh) to benchmark `<base-ref>` again
 # Compare main against a feature branch (quick pass)
 ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/linear-shift-chain --quick
 
-# Full comparison restricted to DFS
+# Full comparison restricted to first results
 ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main feat/pattern-reduce-folding --mode dfs
 
 # Compare main against uncommitted local changes in the current worktree
 ./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main WORKTREE --quick
 ```
+
+Use the shared `--mode dfs` spelling to compare first results with older revisions. Enumeration has no baseline on revisions without `glr-dfs-all`.
 
 Each ref must include its own benchmark suite to match its generator and runtime APIs. Temporary directories are always removed on exit.
 
@@ -64,7 +66,7 @@ cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_base.tsv
 
 When adding a new grammar or input:
 
-1. Add the grammar under `benchmark/grammars/` and register it once in `benchmark/build.rs` and `benchmark/src/parsers.rs`. Both contexts share its tables.
+1. Add the grammar under `benchmark/grammars/` and register it once in `benchmark/build.rs` and `benchmark/src/parsers.rs`. Both result modes share the same context type.
 2. Add deterministic input builders in `benchmark/src/inputs.rs` and wire verification + timing in `benchmark/src/harness.rs`.
 3. Keep all inputs verified in the un-timed pass before the timed loop so timing stays zero-instrumentation and semantic regressions are caught immediately.
 4. Keep `cargo test -p rusty_lr_bench` fast (under ~2 seconds) so `./scripts/bootstrap_test.sh` stays quick.

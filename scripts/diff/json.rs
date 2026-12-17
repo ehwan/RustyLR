@@ -122,14 +122,6 @@ pub type JsonDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type JsonBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
-    Parser,
-    Data,
-    JsonExtracter,
-    u8,
-    1usize,
->;
-#[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<

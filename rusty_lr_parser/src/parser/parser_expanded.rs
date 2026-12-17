@@ -212,14 +212,6 @@ pub type GrammarDfsContext = ::rusty_lr_core::parser::nondeterministic::DfsConte
     1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type GrammarBfsContext = ::rusty_lr_core::parser::nondeterministic::BfsContext<
-    Parser,
-    Data,
-    GrammarExtracter,
-    u8,
-    1usize,
->;
-#[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr_core::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables =

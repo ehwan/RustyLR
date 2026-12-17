@@ -602,7 +602,7 @@ impl Grammar {
 
         if mode == CounterexampleDisplayMode::GlrConflict && saw_any_ambiguous {
             lines.push(
-                "DFS returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `BfsContext::accept_all()` to inspect all results.".into(),
+                "`accept()` returns the first successful parse. Each example compares two actions. Another branch may succeed before either one. Use `accept_all()` to inspect all results.".into(),
             );
         }
 

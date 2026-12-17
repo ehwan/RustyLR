@@ -36,7 +36,7 @@ pub struct Node<Data: SemanticValue, StateIndex> {
 
     /// Number of DFS checkpoints currently pinning this node as an immutable snapshot.
     ///
-    /// In BFS GLR this is always `0`. In DFS GLR, pinning prevents the active branch from
+    /// Pinning prevents the active branch from
     /// mutating or freeing this node in-place while an older checkpoint still references it.
     pub(super) checkpoint_refs: usize,
 
@@ -267,7 +267,7 @@ impl<'a, Data: SemanticValue, StateIndex> Iterator for PoolNodeRefIterator<'a, D
     }
 }
 
-/// Arena pool storing parent-linked stack segments shared by BFS and DFS GLR contexts.
+/// Arena pool storing parent-linked stack segments shared by DFS checkpoints.
 pub(super) struct NodePool<Data: SemanticValue, StateIndex> {
     pub(super) nodes: Vec<Node<Data, StateIndex>>,
     pub(super) empty_indices: Vec<NodeId>,
@@ -441,12 +441,6 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         node_.checkpoint_refs -= 1;
     }
 
-    /// Decrement a checkpoint reference and free any newly unreferenced tail chain.
-    pub(super) fn unpin_and_release(&mut self, node: NodeId) {
-        self.unpin_node(node);
-        self.release_node_recursive(node);
-    }
-
     pub(super) fn free_exclusive_node(&mut self, node: NodeId) -> Option<NodeId> {
         debug_assert!(self.node(node).is_exclusive());
         let parent = self.detach_from_parent(node);
@@ -465,42 +459,6 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 break;
             }
         }
-    }
-
-    pub(super) fn try_remove_node(&mut self, node: NodeId) -> Option<NodeId> {
-        let parent = self.detach_from_parent(node);
-        if self.node(node).is_exclusive() {
-            self.recycle_node(node);
-        }
-        parent
-    }
-
-    pub(super) fn try_remove_node_recursive(&mut self, mut node: NodeId) -> Option<NodeId> {
-        loop {
-            let parent = self.try_remove_node(node);
-            if let Some(parent) = parent {
-                if self.node(parent).is_exclusive() {
-                    node = parent;
-                    continue;
-                }
-            }
-            break parent;
-        }
-    }
-
-    pub(super) fn try_remove_node_subtree_recursive(&mut self, node: NodeId) -> Option<NodeId> {
-        if !self.node_is_live(node) {
-            return None;
-        }
-
-        while let Some(child) = self.node(node).first_child {
-            self.try_remove_node_subtree_recursive(child);
-            if !self.node_is_live(node) {
-                return None;
-            }
-        }
-
-        self.try_remove_node_recursive(node)
     }
 
     pub(super) fn node_iter(&self, node: NodeId) -> PoolNodeRefIterator<'_, Data, StateIndex> {
@@ -1167,7 +1125,8 @@ mod tests {
         cloned.debug_check([c1, c2a, c2b, c3], []);
 
         // Remove middle subtree `c2` (cascades to free `c2a`, `c2b`, and `c2`, leaving `c1` and `c3`).
-        pool.try_remove_node_subtree_recursive(c2);
+        pool.release_node_recursive(c2a);
+        pool.release_node_recursive(c2b);
         assert!(!pool.node_is_live(c2));
         assert!(!pool.node_is_live(c2a));
         assert!(!pool.node_is_live(c2b));
@@ -1177,17 +1136,21 @@ mod tests {
         pool.debug_check([c1, c3], []);
 
         // Removing an already-dead node is an O(1) no-op.
-        assert_eq!(pool.try_remove_node_subtree_recursive(c2), None);
+        pool.release_node_recursive(c2);
         pool.debug_check([c1, c3], []);
 
-        // Pinned descendant inside subtree stays live and detached while rest is freed.
+        // A pinned descendant keeps the shared prefix alive.
         cloned.pin_node(c2a);
-        cloned.try_remove_node_subtree_recursive(c2);
+        cloned.release_node_recursive(c2a);
+        cloned.release_node_recursive(c2b);
         assert!(cloned.node_is_live(c2a));
-        assert_eq!(cloned.node(c2a).parent, None);
+        assert_eq!(cloned.node(c2a).parent, Some(c2));
         assert!(!cloned.node_is_live(c2b));
-        assert!(!cloned.node_is_live(c2));
+        assert!(cloned.node_is_live(c2));
         cloned.debug_check([c1, c3, c2a], [c2a]);
+        cloned.unpin_node(c2a);
+        cloned.release_node_recursive(c2a);
+        cloned.debug_check([c1, c3], []);
     }
 
     #[test]

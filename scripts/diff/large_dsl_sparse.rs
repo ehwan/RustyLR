@@ -226,14 +226,6 @@ pub type ScriptDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
     1usize,
 >;
 #[allow(non_camel_case_types, dead_code)]
-pub type ScriptBfsContext = ::rusty_lr::parser::nondeterministic::BfsContext<
-    Parser,
-    Data,
-    ScriptExtracter,
-    u16,
-    1usize,
->;
-#[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::SparseFlatTables<

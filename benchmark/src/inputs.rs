@@ -526,8 +526,8 @@ fn build_rep_literal_chains(reps: usize) -> Vec<RepToken> {
 
 /// Build all `ambiguous_glr` benchmark inputs.
 ///
-/// Returns `(input, expected_bfs_tree_count)` so verification checks exact ambiguity counts
-/// (e.g., Catalan numbers $C_5 = 42$, $C_7 = 429$) and that DFS yields a valid member tree.
+/// Returns `(input, expected_tree_count)` so verification checks exact ambiguity counts
+/// (e.g., Catalan numbers $C_5 = 42$, $C_7 = 429$) and that the first result matches accept().
 pub fn ambiguous_glr_inputs() -> Vec<(TokenInput<GlrToken>, usize)> {
     vec![
         (
@@ -973,7 +973,7 @@ fn build_dsl_mixed_ddl_fn(count: u32) -> Vec<DslToken> {
     out
 }
 
-/// Build all `c_ambig_glr` benchmark inputs: `(input, strict_types, expected_bfs_trees)`.
+/// Build all `c_ambig_glr` benchmark inputs: `(input, strict_types, expected_trees)`.
 pub fn c_ambig_glr_inputs() -> Vec<(TokenInput<CAmbigToken>, bool, usize)> {
     vec![
         (

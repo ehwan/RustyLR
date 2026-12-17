@@ -1,6 +1,6 @@
 //! Generated parser modules compiled from `benchmark/grammars/*.rustylr` via `build.rs`.
 //!
-//! Each grammar generates DFS and BFS contexts that share the same tables.
+//! Both result modes use the same generated context and tables.
 
 macro_rules! include_parser_mod {
     ($mod_name:ident, $file:literal) => {

@@ -23,16 +23,16 @@ mod ambiguous_and_discard_branch {
     }
 
     #[test]
-    fn dfs_enumerates_exact_same_parse_set_as_bfs_via_discard_branch() {
+    fn discard_branch_visits_only_valid_results() {
         let input = "1+2*3+4";
 
-        let mut bfs = EBfsContext::new(Vec::new());
+        let mut all = EContext::new(Vec::new());
         for ch in input.chars() {
-            bfs.feed(ch).unwrap();
+            all.feed(ch).unwrap();
         }
-        let bfs_results: BTreeSet<(String, Vec<&'static str>)> =
-            bfs.accept_all().unwrap().collect();
-        assert_eq!(bfs_results.len(), 5);
+        let all_results: BTreeSet<(String, Vec<&'static str>)> =
+            all.accept_all().unwrap().collect();
+        assert_eq!(all_results.len(), 5);
 
         let mut dfs = EDfsContext::new(Vec::new());
         for ch in input.chars() {
@@ -52,14 +52,14 @@ mod ambiguous_and_discard_branch {
         assert!(dfs.feed('+').unwrap_err().is_consumed_context());
         assert!(dfs.accept().unwrap_err().is_consumed_context());
         for res in &dfs_results {
-            assert!(bfs_results.contains(res), "unexpected DFS result: {res:?}");
+            assert!(all_results.contains(res), "unexpected DFS result: {res:?}");
         }
 
         let mut single = EDfsContext::new(Vec::new());
         for ch in input.chars() {
             single.feed(ch).unwrap();
         }
-        assert!(bfs_results.contains(&single.accept().unwrap()));
+        assert!(all_results.contains(&single.accept().unwrap()));
         assert!(single.is_empty());
         assert!(single.discard_branch().is_none());
     }
@@ -362,23 +362,21 @@ mod static_precedence {
     }
 
     #[test]
-    fn static_precedence_matches_bfs_exactly() {
+    fn static_precedence_has_one_result() {
         for input in ["1+2*3+4", "2*3+4*5", "1+2+3*4*5+6"] {
-            let mut bfs = EBfsContext::new(Vec::new());
             let mut dfs = EContext::new(Vec::new());
             for ch in input.chars() {
-                bfs.feed(ch).unwrap();
                 dfs.feed(ch).unwrap();
                 dfs.debug_check();
             }
-            let bfs_all: Vec<_> = bfs.accept_all().unwrap().collect();
-            assert_eq!(bfs_all.len(), 1);
-            assert_eq!(dfs.accept().unwrap(), bfs_all[0]);
+            let results: Vec<_> = dfs.clone().accept_all().unwrap().collect();
+            assert_eq!(results.len(), 1);
+            assert_eq!(dfs.accept().unwrap(), results[0]);
         }
     }
 }
 
-mod error_and_recovery_bfs_parity {
+mod error_and_recovery {
     use super::*;
 
     mod fork_noaction_restore {
@@ -486,59 +484,42 @@ mod error_and_recovery_bfs_parity {
     }
 
     #[test]
-    fn no_action_and_reduce_error_branch_restoration_match_bfs() {
+    fn no_action_and_reduce_error_branch_restoration() {
         // Fork + NoAction restores all branches on feed() and accept()
-        let mut bfs = fork_noaction_restore::SBfsContext::new("init");
         let mut dfs = fork_noaction_restore::SDfsContext::new("init");
         for ch in ['a', 'b'] {
-            bfs.feed(ch).unwrap();
             dfs.feed(ch).unwrap();
             dfs.debug_check();
         }
         assert_eq!(dfs.checkpoint_count(), 1);
-        let bfs_err = bfs.feed('+').unwrap_err();
         let dfs_err = dfs.feed('+').unwrap_err();
         dfs.debug_check();
-        let mut bfs_uds: Vec<_> = bfs_err
-            .branch_errors
-            .iter()
-            .map(|e| *e.userdata())
-            .collect();
         let mut dfs_uds: Vec<_> = dfs_err
             .branch_errors
             .iter()
             .map(|e| *e.userdata())
             .collect();
-        bfs_uds.sort();
         dfs_uds.sort();
-        assert_eq!(dfs_uds, bfs_uds);
         assert_eq!(dfs_uds, vec!["A", "B"]);
-        bfs.feed(';').unwrap();
         dfs.feed(';').unwrap();
         assert_eq!(dfs.accept().unwrap(), ("B_ok", "B"));
-        assert_eq!(bfs.accept().unwrap(), ("B_ok", "B"));
 
         let mut eof_dfs = fork_noaction_restore::SDfsContext::new("init");
         eof_dfs.feed('a').unwrap();
         eof_dfs.feed('b').unwrap();
-        let err = eof_dfs.accept().unwrap_err();
+        let err = eof_dfs.accept_all().err().unwrap();
         assert!(!err.is_consumed_context());
         assert_eq!(err.branch_errors.len(), 2);
         eof_dfs.feed(';').unwrap();
         assert_eq!(eof_dfs.accept().unwrap(), ("B_ok", "B"));
 
         // Mixed ReduceAction + NoAction keeps NoAction branch alive
-        let mut m_bfs = mixed_reduce_and_noaction::SBfsContext::new("init");
         let mut m_dfs = mixed_reduce_and_noaction::SDfsContext::new("init");
         for ch in ['a', 'b'] {
-            m_bfs.feed(ch).unwrap();
             m_dfs.feed(ch).unwrap();
         }
         let err = m_dfs.feed('x').unwrap_err();
-        assert_eq!(
-            err.branch_errors.len(),
-            m_bfs.feed('x').unwrap_err().branch_errors.len()
-        );
+        assert_eq!(err.branch_errors.len(), 2);
         assert!(
             err.branch_errors
                 .iter()
@@ -549,30 +530,21 @@ mod error_and_recovery_bfs_parity {
                 .iter()
                 .any(|e| e.reduce_action_error().is_none() && *e.userdata() == "B")
         );
-        m_bfs.feed('y').unwrap();
         m_dfs.feed('y').unwrap();
         assert_eq!(m_dfs.accept().unwrap(), ("B_ok", "B"));
-        assert_eq!(m_bfs.accept().unwrap(), ("B_ok", "B"));
 
         // All ReduceAction errors consume context
-        let mut a_bfs = all_reduce_errors::SBfsContext::new("init");
         let mut a_dfs = all_reduce_errors::SDfsContext::new("init");
         for ch in ['a', 'b'] {
-            a_bfs.feed(ch).unwrap();
             a_dfs.feed(ch).unwrap();
         }
-        assert_eq!(
-            a_dfs.feed('x').unwrap_err().branch_errors.len(),
-            a_bfs.feed('x').unwrap_err().branch_errors.len()
-        );
+        assert_eq!(a_dfs.feed('x').unwrap_err().branch_errors.len(), 2);
         assert!(a_dfs.is_empty());
         assert!(a_dfs.feed('x').unwrap_err().is_consumed_context());
-        assert!(a_bfs.feed('x').unwrap_err().is_consumed_context());
     }
 
     #[test]
-    fn lazy_panic_recovery_semantic_no_panic_and_shift_fallback_match_bfs() {
-        let mut p_bfs = multi_candidate_panic::SBfsContext::new(Vec::new());
+    fn lazy_panic_recovery_semantic_no_panic_and_shift_fallback() {
         let mut p_dfs = multi_candidate_panic::SDfsContext::new(Vec::new());
         for (ch, loc) in [
             ('a', 0..1),
@@ -581,26 +553,15 @@ mod error_and_recovery_bfs_parity {
             (';', 3..4),
             ('y', 4..5),
         ] {
-            p_bfs.feed_location(ch, loc.clone()).unwrap();
             p_dfs.feed_location(ch, loc).unwrap();
             p_dfs.debug_check();
         }
         let res = p_dfs.accept().unwrap();
         assert_eq!(res, ("B", vec!["B", "B_recovered"]));
-        assert_eq!(res, p_bfs.accept().unwrap());
 
-        let mut s_bfs = semantic_no_panic::SBfsContext::with_default_userdata();
         let mut s_dfs = semantic_no_panic::SDfsContext::with_default_userdata();
-        s_bfs.feed('a').unwrap();
         s_dfs.feed('a').unwrap();
-        let bfs_err = s_bfs.feed('x').unwrap_err();
         let dfs_err = s_dfs.feed('x').unwrap_err();
-        assert!(
-            bfs_err
-                .branch_errors
-                .iter()
-                .any(|e| e.reduce_action_error() == Some(&"semantic_err"))
-        );
         assert!(
             dfs_err
                 .branch_errors
@@ -609,15 +570,12 @@ mod error_and_recovery_bfs_parity {
         );
         assert!(s_dfs.is_empty());
 
-        let mut sh_bfs = rejected_reductions::SBfsContext::new(Vec::new());
         let mut sh_dfs = rejected_reductions::SDfsContext::new(Vec::new());
         for ch in ['a', 'b', 'z'] {
-            sh_bfs.feed(ch).unwrap();
             sh_dfs.feed(ch).unwrap();
             sh_dfs.debug_check();
         }
         assert_eq!(sh_dfs.accept().unwrap(), ("SHIFT", vec![]));
-        assert_eq!(sh_bfs.accept().unwrap(), ("SHIFT", vec![]));
     }
 }
 
@@ -669,22 +627,15 @@ mod queries_trees_and_starts {
 
     #[test]
     fn cfg_queries_cover_unvisited_checkpoints_without_side_effects() {
-        let mut bfs = SBfsContext::new(0);
         let mut dfs = SDfsContext::new(0);
         for ch in ['a', 'b'] {
-            bfs.feed(ch).unwrap();
             dfs.feed(ch).unwrap();
         }
         let ud_before = *dfs.userdata();
-        for ch in ['a', 'b', 'x', 'y', 'z'] {
-            assert_eq!(dfs.can_feed(&ch), bfs.can_feed(&ch));
-        }
         assert!(dfs.can_feed(&'x'));
         assert!(dfs.can_feed(&'y'));
         assert!(!dfs.can_feed(&'z'));
-        assert_eq!(dfs.can_accept(), bfs.can_accept());
         assert!(dfs.can_accept());
-        assert_eq!(dfs.expected_token(), bfs.expected_token());
         assert_eq!(*dfs.userdata(), ud_before);
 
         #[cfg(feature = "tree")]
@@ -703,14 +654,11 @@ mod queries_trees_and_starts {
         assert!(!dfs.can_panic());
         assert!(dfs.expected_token().0.is_empty());
 
-        let mut p_bfs = panic_query::SBfsContext::with_default_userdata();
         let mut p_dfs = panic_query::SDfsContext::with_default_userdata();
         for ch in ['a', 'b'] {
-            p_bfs.feed(ch).unwrap();
             p_dfs.feed(ch).unwrap();
         }
-        assert!(p_bfs.can_panic());
-        assert_eq!(p_dfs.can_panic(), p_bfs.can_panic());
+        assert!(p_dfs.can_panic());
     }
 
     #[test]
@@ -903,30 +851,26 @@ mod greedy_and_lazy_quantifiers {
     }
 
     #[test]
-    fn greedy_vs_lazy_quantifiers_and_bfs_equivalence() {
+    fn greedy_vs_lazy_quantifiers_have_the_same_alternatives() {
         use star_plus_opt_sep::*;
 
         let comment = "/* a * b */ c /* d */";
         let mut l_dfs = LazyCommentContext::with_default_userdata();
         let mut g_dfs = GreedyCommentContext::with_default_userdata();
-        let mut l_bfs = LazyCommentBfsContext::with_default_userdata();
-        let mut g_bfs = GreedyCommentBfsContext::with_default_userdata();
         for ch in comment.chars() {
             l_dfs.feed(ch).unwrap();
             g_dfs.feed(ch).unwrap();
-            l_bfs.feed(ch).unwrap();
-            g_bfs.feed(ch).unwrap();
         }
         assert_eq!(
-            l_dfs.accept().unwrap().0,
+            l_dfs.clone().accept().unwrap().0,
             (" a * b ".into(), " c /* d */".into())
         );
         assert_eq!(
-            g_dfs.accept().unwrap().0,
+            g_dfs.clone().accept().unwrap().0,
             (" a * b */ c /* d ".into(), "".into())
         );
-        let mut l_all: Vec<_> = l_bfs.accept_all().unwrap().map(|(v, _)| v).collect();
-        let mut g_all: Vec<_> = g_bfs.accept_all().unwrap().map(|(v, _)| v).collect();
+        let mut l_all: Vec<_> = l_dfs.accept_all().unwrap().map(|(v, _)| v).collect();
+        let mut g_all: Vec<_> = g_dfs.accept_all().unwrap().map(|(v, _)| v).collect();
         l_all.sort();
         g_all.sort();
         assert_eq!(l_all, g_all);
@@ -1027,15 +971,9 @@ mod greedy_and_lazy_quantifiers {
 
         // ShiftFirst + ReduceError backtrack + queries + discard_branch
         let mut dfs = shift_first_backtrack_and_panic::SDfsContext::new(Vec::new());
-        let mut bfs = shift_first_backtrack_and_panic::SBfsContext::new(Vec::new());
         for ch in "aaaa".chars() {
             dfs.feed(ch).unwrap();
-            bfs.feed(ch).unwrap();
             dfs.debug_check();
-            assert_eq!(dfs.can_feed(&'a'), bfs.can_feed(&'a'));
-            assert_eq!(dfs.can_feed(&'z'), bfs.can_feed(&'z'));
-            assert_eq!(dfs.can_accept(), bfs.can_accept());
-            assert_eq!(dfs.expected_token(), bfs.expected_token());
         }
         assert_eq!(dfs.clone().accept().unwrap(), ((2, 2), vec!["ok"]));
         dfs.discard_branch().unwrap();
@@ -1048,21 +986,16 @@ mod greedy_and_lazy_quantifiers {
         // ShiftFirst + panic recovery
         let mut p_dfs =
             shift_first_backtrack_and_panic::panic_grammar::SDfsContext::with_default_userdata();
-        let mut p_bfs =
-            shift_first_backtrack_and_panic::panic_grammar::SBfsContext::with_default_userdata();
         for ch in ['a', 'a', 'a'] {
             p_dfs.feed(ch).unwrap();
-            p_bfs.feed(ch).unwrap();
-            assert_eq!(p_dfs.can_panic(), p_bfs.can_panic());
             assert!(p_dfs.can_panic());
         }
         for ch in ['x', ';'] {
             p_dfs.feed(ch).unwrap();
-            p_bfs.feed(ch).unwrap();
         }
-        let res = p_dfs.accept().unwrap().0;
-        let bfs_all: Vec<_> = p_bfs.accept_all().unwrap().map(|(v, _)| v).collect();
-        assert!(bfs_all.contains(&res));
+        let res = p_dfs.clone().accept().unwrap().0;
+        let all: Vec<_> = p_dfs.accept_all().unwrap().map(|(v, _)| v).collect();
+        assert!(all.contains(&res));
         assert_eq!(res, 3);
 
         #[cfg(feature = "tree")]
@@ -1141,22 +1074,19 @@ mod compact_linear_plan {
     #[test]
     fn linear_plan_preserves_empty_reductions_and_retry_order() {
         let mut dfs = SDfsContext::new(Vec::new());
-        let mut bfs = SBfsContext::new(Vec::new());
         for ch in "abc".chars() {
             dfs.feed(ch).unwrap();
-            bfs.feed(ch).unwrap();
         }
         let stack = dfs.state_stack().collect::<Vec<_>>();
         assert!(dfs.accept().is_err());
         assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
         assert!(dfs.userdata().is_empty());
         dfs.feed('d').unwrap();
-        bfs.feed('d').unwrap();
         dfs.debug_check();
         assert_eq!(dfs.checkpoint_count(), 0);
         assert_eq!(dfs.userdata().as_slice(), ["pair", "empty", "group"]);
         let mut cloned = dfs.clone();
-        let expected = bfs.accept().unwrap();
+        let expected = (3, vec!["pair", "empty", "group"]);
         assert_eq!(dfs.accept().unwrap(), expected);
         assert_eq!(cloned.accept().unwrap(), expected);
     }
@@ -1216,16 +1146,11 @@ mod planned_error_shift {
     #[test]
     fn recovery_commits_the_prefix_action_once() {
         let mut dfs = SDfsContext::new(0);
-        let mut bfs = SBfsContext::new(0);
         for token in "axx;".chars() {
-            assert_eq!(dfs.can_panic(), bfs.can_panic());
             dfs.feed(token).unwrap();
-            bfs.feed(token).unwrap();
             dfs.debug_check();
-            assert_eq!(dfs.userdata(), bfs.userdata());
         }
         assert_eq!(dfs.accept().unwrap(), (1, 1));
-        assert_eq!(bfs.accept().unwrap(), (1, 1));
     }
 }
 
@@ -1291,17 +1216,13 @@ mod independent_shift {
     fn pending_shift_survives_successful_and_rejected_reductions() {
         for reject in [false, true] {
             let mut dfs = SContext::new(reject);
-            let mut bfs = SBfsContext::new(reject);
             for ch in "qab".chars() {
                 dfs.feed(ch).unwrap();
-                bfs.feed(ch).unwrap();
             }
             assert_eq!(dfs.checkpoint_count(), usize::from(!reject));
             assert!(dfs.can_feed(&'y'));
             dfs.feed('y').unwrap();
-            bfs.feed('y').unwrap();
             assert_eq!(dfs.accept().unwrap(), ('y', reject));
-            assert_eq!(bfs.accept().unwrap(), ('y', reject));
         }
     }
 }

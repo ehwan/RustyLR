@@ -13,15 +13,6 @@ RustyLR generates optimized LR(1) tables and explores competing actions with dep
 
 ![Lazy-Backtracking GLR Parsing](images/glr_dfs.svg)
 
-<details>
-<summary>Optional: Breadth-First GLR (<code>&lt;Start&gt;BfsContext</code>)</summary>
-
-*Breadth-first GLR (`<Start>BfsContext`) on the same grammar & input — shared-prefix branching, parallel shift, and dynamic pruning:*
-
-![GLR Parsing with Shared-Prefix Branching](images/glr_branching.svg)
-
-</details>
-
 ## Features
 
 - **Optimized LR(1) tables** — The default minimal-LR(1) (IELR-style) construction keeps contexts separate when merging them would introduce conflicts. Use [`%lalr;`](SYNTAX.md#lalr-parser-generation) for LALR(1) tables.
@@ -29,7 +20,7 @@ RustyLR generates optimized LR(1) tables and explores competing actions with dep
 - **Static grammar analysis** — [Conflict diagnostics](GLR.md#reading-conflict-diagnostics) show competing parses, local lookahead bounds, DFS order and conflicts introduced by LALR state merging. Run `rustylr --analyze` to inspect a grammar without generating Rust.
 - **Custom reduce actions** — Build syntax trees or other data structures directly in Rust.
 - **Automatic parser optimization** — Group terminals with identical behavior to reduce table size.
-- **Bounded repetition stacks** — DFS and BFS use constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
+- **Bounded repetition stacks** — The parser uses constant parser stack space for eligible runs of discarded terminals. See [GLR parsing](GLR.md) for the conditions.
 - **Conflict resolution** — Declare precedence and associativity in the grammar, or prune branches at runtime with `Err` or `discard_branch()`. Use [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) to reject selected conflicts at generation time.
 - **Location tracking** — Track token and nonterminal spans for compiler diagnostics.
 - **State inspection** — Use `rustylr --state` to inspect parser states, transitions and competing actions.
@@ -165,8 +156,7 @@ fn main() {
 The generated parser module contains several generated components tailored to your start symbol:
 - **`Parser`**: A lightweight struct containing the static parsing tables. [(docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/trait.Parser.html)
 - **`<Start>Context`**: The default parsing context for that start symbol. It initializes the correct start state, accepts input tokens (`feed()` / `feed_location()` returning `Result<(), ParseError>`), and returns the typed `(start_value, userdata)` pair when `accept()` finalizes parsing. It aliases `<Start>DfsContext`.
-- **`<Start>DfsContext`** explores one branch at a time and returns the first successful result.
-- **`<Start>BfsContext`**: Optional breadth-first GLR context sharing the same generated parsing tables, advancing all active branches simultaneously and supporting `accept_all()` and per-feed pruned-branch diagnostics via `FeedSuccess::errors`. [(GLR BFS docs)](https://docs.rs/rusty_lr/latest/rusty_lr/parser/nondeterministic/struct.BfsContext.html)
+- **`<Start>DfsContext`** explores one branch at a time. Use `accept()` for the first result or `accept_all()` to iterate over every successful path.
 
 The generated module also includes `Rule`, `Tables`, `ParseError`, `TerminalClasses`, `NonTerminals`, and `Data` types used by the runtime and debugging APIs.
 
@@ -196,7 +186,7 @@ The default `<Start>Context` uses **Lazy-Backtracking GLR**.
 - `feed()` and `feed_location()` return `Result<(), ParseError>`, `accept()` returns the first valid `(start_value, userdata)` pair and consumes the context, and `discard_branch()` lets you explicitly reject the current branch and advance to the next valid alternative.
 - `UserData` is branch-local and cloned at checkpoints so each branch owns independent state. When every branch reaching a token fails, `ParseError::branch_errors` reports each branch's failure; `NoAction` branches are restored for reuse, while `ReduceAction` branches are consumed.
 
-If you specifically need all ambiguous parse trees at once (`accept_all()`) or per-feed pruned sibling diagnostics (`FeedSuccess::errors`), use the breadth-first context (`<Start>BfsContext`) sharing the same parsing tables.
+To [enumerate successful parses](GLR.md#enumerating-successful-parses), call `context.accept_all()?`. The iterator explores more branches as you advance it.
 
 ![GLR Conflict Diagnostics](images/glr_diagnostics.svg)
 
@@ -270,7 +260,7 @@ context.can_feed(&token);  // Checks if a terminal can be fed next
 println!("{:?}", context); // Prints debugging state information
 ```
 
-`Debug` for a context reports parser-state data such as state stacks, semantic-value stacks, and user data. The root parser state is implicit; reported state stacks begin at the selected start branch. Results are grouped by active branch. With the `tree` feature enabled, syntax trees are available through the explicit `to_tree_list()` and `to_tree_lists()` inspection APIs.
+`Debug` for a context reports parser-state data such as state stacks, semantic-value stacks, and user data. The root parser state is implicit; reported state stacks begin at the selected start branch. Results are grouped by active branch. With the `tree` feature enabled, syntax trees are available through `to_tree_list()` on the active branch.
 
 ---
 
@@ -315,7 +305,7 @@ The extension source is available in [`editors/vscode-rustylr`](editors/vscode-r
 
 - **`derive`** (default) exports the `lr1!` and `lr1_with_diagnostics!` macros.
 - **`build`** enables the `rusty_lr::build` API for `build.rs`. Build dependencies can set `default-features = false` and `features = ["build"]` to omit the macros.
-- **`tree`**: Enables explicit syntax tree inspection APIs such as `to_tree_list()` and `to_tree_lists()` for debugging.
+- **`tree`**: Enables syntax tree inspection with `to_tree_list()` for debugging.
 
 ---
 
@@ -345,7 +335,7 @@ We welcome issues and pull requests!
 This repository is organized as a Cargo workspace:
 
 - **`rusty_lr/`**: The main user-facing library. Add this to your `Cargo.toml`.
-- **`rusty_lr_core/`**: Shared parser tables, branch stacks and the DFS and BFS runtimes.
+- **`rusty_lr_core/`**: Shared parser tables, branch stacks and the DFS runtime.
 - **`rusty_lr_parser/`**: The grammar compilation engine. Parses RustyLR files, constructs parsing tables, and generates Rust output.
 - **`rusty_lr_derive/`**: Procedural macro wrapper around `rusty_lr_parser`, providing the `lr1!` macro.
 - **`rusty_lr_buildscript/`**: Helper API for running RustyLR in cargo build scripts.
