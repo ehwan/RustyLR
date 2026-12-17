@@ -11,6 +11,7 @@ pub mod nonterminal;
 
 pub mod terminalclass;
 
+mod fold;
 pub mod state;
 pub mod table;
 
@@ -82,7 +83,7 @@ pub trait Parser {
     /// Whether any transition in this parser's table carries [`table::FoldAction::AppendEmptyLoop`].
     const HAS_EMPTY_LOOP_FOLDS: bool = true;
 
-    /// GLR tables with conflict-free, valueless terminal repetition folds.
+    /// GLR tables with verified terminal pattern folds.
     const HAS_GLR_EMPTY_FOLDS: bool = false;
 
     /// The type of terminal symbols.

@@ -3,11 +3,6 @@ use std::num::NonZeroUsize;
 use crate::parser::semantic_value::SemanticValue;
 use crate::parser::table::{FoldAction, Index};
 
-pub(super) enum ShiftFold<Class> {
-    Direct(FoldAction),
-    Planned(Class),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct NodeId(NonZeroUsize);
 
@@ -96,54 +91,25 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         Data::Term: Clone,
         StateIndex: Index,
     {
-        #[cfg(feature = "tree")]
-        use crate::parser::table::ParserTables;
-        #[cfg(not(feature = "tree"))]
-        let _ = tables;
-        if P::HAS_GLR_EMPTY_FOLDS && fold != FoldAction::None {
-            debug_assert!(self.is_exclusive());
-            self.sub_offset = 0;
-            let _rule = match fold {
-                FoldAction::InitEmpty { rule } => {
-                    self.state_stack.push(shift.state);
-                    self.data_stack.push(Data::new_empty());
-                    if !Data::ELIDE_NOOP_LOCATION_STACK {
-                        self.location_stack.push(location);
-                    }
-                    rule
-                }
-                FoldAction::AppendEmptyLoop { rule, pop_extra: 0 } => {
-                    debug_assert_eq!(
-                        shift.state.into_usize(),
-                        self.state_stack.last().unwrap().into_usize()
-                    );
-                    if !Data::ELIDE_NOOP_LOCATION_STACK {
-                        let previous = self.location_stack.last_mut().unwrap();
-                        *previous = <Data::Location as crate::Location>::new(
-                            [&location, &*previous].into_iter(),
-                            2,
-                        );
-                    }
-                    rule
-                }
-                _ => unreachable!("invalid GLR repetition fold"),
-            };
-            #[cfg(feature = "tree")]
-            {
-                let leaf = crate::tree::Tree::new_terminal(term.unwrap());
-                let children = if matches!(fold, FoldAction::InitEmpty { .. }) {
-                    vec![leaf]
-                } else {
-                    vec![self.tree_stack.pop().unwrap(), leaf]
-                };
-                self.tree_stack.push(crate::tree::Tree::new_nonterminal(
-                    tables.rule(_rule as usize).lhs,
-                    children,
-                ));
+        // The most frequent discarded loop needs no stack traffic.
+        if P::HAS_GLR_EMPTY_FOLDS
+            && !cfg!(feature = "tree")
+            && matches!(fold, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })
+        {
+            debug_assert_eq!(
+                self.state_stack.last().unwrap().into_usize(),
+                shift.state.into_usize()
+            );
+            if !Data::ELIDE_NOOP_LOCATION_STACK {
+                let previous = self.location_stack.last_mut().unwrap();
+                *previous = <Data::Location as crate::Location>::new(
+                    [&location, &*previous].into_iter(),
+                    2,
+                );
             }
+            self.sub_offset = 0;
             return;
         }
-        self.state_stack.push(shift.state);
         self.sub_offset = next_sub_offset;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             self.location_stack.push(location);
@@ -172,6 +138,21 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
                     .push(crate::tree::Tree::new_terminal(tree_term));
             }
             self.data_stack.push(Data::new_empty());
+        }
+        if P::HAS_GLR_EMPTY_FOLDS && fold != FoldAction::None {
+            debug_assert!(self.is_exclusive());
+            crate::parser::fold::apply::<P, Data>(
+                &mut self.state_stack,
+                &mut self.data_stack,
+                &mut self.location_stack,
+                tables,
+                #[cfg(feature = "tree")]
+                &mut self.tree_stack,
+                shift,
+                fold,
+            );
+        } else {
+            self.state_stack.push(shift.state);
         }
     }
 
@@ -948,26 +929,13 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 }
 
-#[inline]
-pub(super) fn terminal_fold<P: crate::parser::Parser>(
-    tables: &P::Tables,
-    state: usize,
-    class: P::TermClass,
-) -> FoldAction {
-    use crate::parser::table::{ParserTables, TermActionRef};
-    match tables.term_action(state, class) {
-        Some(TermActionRef::ShiftFold(_, fold)) => fold,
-        _ => FoldAction::None,
-    }
-}
-
 impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
     #[inline(always)]
     pub(super) fn shift_terminal<P>(
         &mut self,
         node: NodeId,
         tables: &P::Tables,
-        source: ShiftFold<P::TermClass>,
+        fold: FoldAction,
         shift: crate::parser::table::ShiftTarget<StateIndex>,
         next_sub_offset: u16,
         term: Option<crate::TerminalSymbol<Data::Term>>,
@@ -981,16 +949,6 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
             >,
         Data::Term: Clone,
     {
-        // Resolve the transition on the logical stack before a checkpoint or
-        // shared prefix forces the shift into an empty child segment.
-        let fold = if P::HAS_GLR_EMPTY_FOLDS && !shift.push {
-            match source {
-                ShiftFold::Direct(fold) => fold,
-                ShiftFold::Planned(class) => terminal_fold::<P>(tables, self.state(node), class),
-            }
-        } else {
-            FoldAction::None
-        };
         let shift_node = if self.node(node).is_exclusive() {
             node
         } else {

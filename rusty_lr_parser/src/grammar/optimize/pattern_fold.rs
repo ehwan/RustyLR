@@ -12,7 +12,7 @@ impl Grammar {
     /// Fold unambiguous reduce-only states belonging to pure
     /// auto-generated pattern rules (`VecInit`, `OptionSome`, `VecPush`, and valueless
     /// left-recursive `None`) directly into their incoming shift/goto transitions.
-    /// GLR admits only verified valueless terminal repetitions.
+    /// GLR admits only verified terminal patterns.
     pub(in crate::grammar) fn fold_pattern_reduce_states(
         &self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
@@ -86,7 +86,7 @@ impl Grammar {
             let nonterm = &self.nonterminals[nonterm_idx];
             let rule = &nonterm.rules[local_rule_id];
 
-            if (self.glr && !self.glr_left.contains(&nonterm_idx))
+            if (self.glr && !self.glr_foldable.contains(&nonterm_idx))
                 || !nonterm.is_auto_generated()
                 || rule
                     .tokens

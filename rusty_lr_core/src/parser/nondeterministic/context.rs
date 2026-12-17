@@ -6,11 +6,12 @@ use super::NodeId;
 use super::ParseError;
 use super::error::FeedSuccess;
 use super::error::ParseErrorBranch;
-use super::node::{NodePool, ShiftFold};
+use super::node::NodePool;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
 use super::plan::PlannedGlrReduction;
 use super::plan::expected_token_from_simulated_stack;
+use crate::parser::table::FoldAction;
 
 use crate::Location;
 use crate::TerminalSymbol;
@@ -496,7 +497,7 @@ impl<
 
     fn shift_terminal_for_plan(
         &mut self,
-        class: P::TermClass,
+        fold: FoldAction,
         node: NodeId,
         shift: crate::parser::table::ShiftTarget<StateIndex>,
         next_sub_offset: u16,
@@ -509,7 +510,7 @@ impl<
         let shift_node = self.pool.shift_terminal::<P>(
             node,
             self.tables,
-            ShiftFold::Planned(class),
+            fold,
             shift,
             next_sub_offset,
             Some(term),
@@ -520,7 +521,6 @@ impl<
 
     fn apply_feed_plan(
         &mut self,
-        class: P::TermClass,
         container: &FeedPlanContainer<P::NonTerm, StateIndex>,
         mut plan_id: usize,
         mut node: NodeId,
@@ -538,12 +538,12 @@ impl<
         loop {
             let plan = container.plans[plan_id];
 
-            let Some(mut reduction_id) = plan.first_reduction else {
+            let Some(mut reduction_id) = plan.first_reduction() else {
                 let Some(shift) = plan.shift else {
                     unreachable!("GLR feed plan must contain at least one shift or reduction")
                 };
                 self.shift_terminal_for_plan(
-                    class,
+                    plan.fold(),
                     node,
                     shift,
                     plan.next_sub_offset,
@@ -621,7 +621,6 @@ impl<
                             shift_allowed |= pass;
                             let mut branch_accepted = false;
                             match self.apply_feed_plan(
-                                class,
                                 container,
                                 reduction.next_plan,
                                 next_node,
@@ -675,7 +674,6 @@ impl<
                         Ok(next_node) => {
                             shift_allowed |= pass;
                             match self.apply_feed_plan(
-                                class,
                                 container,
                                 reduction.next_plan,
                                 next_node,
@@ -735,7 +733,7 @@ impl<
                         .try_remove_node_subtree_recursive(branch_to_remove.node);
                 }
                 self.shift_terminal_for_plan(
-                    class,
+                    plan.fold(),
                     node,
                     shift,
                     plan.next_sub_offset,
@@ -922,7 +920,6 @@ impl<
             self.pool.state(node)
         );
         match self.apply_feed_plan(
-            P::TermClass::ERROR,
             container,
             plan_id,
             node,
@@ -1044,7 +1041,6 @@ impl<
                 container.put_extra_state_stack(extra_state_stack);
                 let mut saved_error_input = None;
                 let applied = self.apply_feed_plan(
-                    class,
                     &container,
                     plan_id,
                     node,
@@ -1127,7 +1123,6 @@ impl<
                     // Once the CFG admits this terminal, later failures are semantic/runtime branch
                     // pruning and must not be reclassified as syntax recovery input.
                     match self.apply_feed_plan(
-                        class,
                         &container,
                         plan_id,
                         node,
@@ -1225,7 +1220,6 @@ impl<
                         // After shifting `error`, the original lookahead is a normal feed again:
                         // it may need nullable reductions before the terminal shift is visible.
                         match self.apply_feed_plan(
-                            class,
                             &container,
                             plan_id,
                             error_node,
@@ -1453,7 +1447,6 @@ impl<
             ) {
                 feedable_branch_found = true;
                 match self.apply_feed_plan(
-                    P::TermClass::EOF,
                     &container,
                     plan_id,
                     node,

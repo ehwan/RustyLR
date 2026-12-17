@@ -48,17 +48,42 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
     }
 }
 
+// Folding is only valid on a shift without competing reductions. Reuse
+// the space for the reduction index so plans stay compact.
+#[derive(Clone, Copy)]
+enum PlanAction {
+    Reduce(usize),
+    Shift(FoldAction),
+}
+
+impl<I> GlrFeedPlan<I> {
+    #[inline]
+    pub(super) fn first_reduction(&self) -> Option<usize> {
+        match self.action {
+            PlanAction::Reduce(id) => Some(id),
+            PlanAction::Shift(_) => None,
+        }
+    }
+    #[inline]
+    pub(super) fn fold(&self) -> FoldAction {
+        match self.action {
+            PlanAction::Reduce(_) => FoldAction::None,
+            PlanAction::Shift(fold) => fold,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct GlrFeedPlan<StateIndex> {
     pub(super) shift: Option<ShiftTarget<StateIndex>>,
     /// Next chain cursor offset to store when executing `shift` (`0` for non-chain shifts or chain exits).
     pub(super) next_sub_offset: u16,
-    /// Head of the reduction alternatives for this plan.
+    /// A terminal fold or the head of the reduction alternatives for this plan.
     ///
     /// Reductions are stored in `FeedPlanContainer::reductions` as a sibling-linked list instead
     /// of a nested `Vec` so that feed planning can reuse one flat allocation and roll back failed
     /// speculative branches with `truncate`.
-    pub(super) first_reduction: Option<usize>,
+    action: PlanAction,
     /// Preferred shift/reduce exploration order for backtracking DFS when both shift and reduce exist.
     pub(super) shift_reduce_order: ShiftReduceOrder,
 }
@@ -198,27 +223,15 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
             })
     }
 
-    pub(super) fn simulate_planned_reduction<Data, Tables>(
+    pub(super) fn pop_simulated<Data: SemanticValue>(
         pool: &NodePool<Data, StateIndex>,
-        tables: &Tables,
         extra_state_stack: &mut Vec<StateIndex>,
         mut node_range: Option<NodeSubRange>,
-        rule_index: usize,
-    ) -> (
-        Option<NodeSubRange>,
-        NonTerm,
-        usize,
-        ShiftTarget<StateIndex>,
-    )
+        tokens_len: usize,
+    ) -> Option<NodeSubRange>
     where
-        Data: SemanticValue<NonTerm = NonTerm>,
-        NonTerm: NonTerminal,
         StateIndex: Index,
-        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
     {
-        let rule_info = *tables.rule(rule_index);
-        let tokens_len = rule_info.len;
-
         if tokens_len <= extra_state_stack.len() {
             extra_state_stack.truncate(extra_state_stack.len() - tokens_len);
         } else {
@@ -245,6 +258,32 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                 }
             }
         }
+
+        node_range
+    }
+
+    pub(super) fn simulate_planned_reduction<Data, Tables>(
+        pool: &NodePool<Data, StateIndex>,
+        tables: &Tables,
+        extra_state_stack: &mut Vec<StateIndex>,
+        mut node_range: Option<NodeSubRange>,
+        rule_index: usize,
+    ) -> (
+        Option<NodeSubRange>,
+        NonTerm,
+        usize,
+        ShiftTarget<StateIndex>,
+    )
+    where
+        Data: SemanticValue<NonTerm = NonTerm>,
+        NonTerm: NonTerminal,
+        StateIndex: Index,
+        Tables: ParserTables<NonTerm = NonTerm, StateIndex = StateIndex>,
+    {
+        let rule_info = *tables.rule(rule_index);
+        let tokens_len = rule_info.len;
+
+        node_range = Self::pop_simulated(pool, extra_state_stack, node_range, tokens_len);
 
         let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
         let Some(next_nonterm_shift) = tables.shift_goto_nonterm(last_state, rule_info.lhs) else {
@@ -331,27 +370,34 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
 
         loop {
             let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
-            let (shift, reduce, shift_reduce_order) = match tables.term_action(last_state, class) {
-                Some(action) => (action.shift(), action.reduce(), action.shift_reduce_order()),
-                None => {
-                    if HAS_CHAINS {
-                        if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
-                            if class.to_usize() == step.expected.to_usize() {
-                                self.plans.push(GlrFeedPlan {
-                                    shift: Some(step.target),
-                                    next_sub_offset: step.next_offset,
-                                    first_reduction: None,
-                                    shift_reduce_order: ShiftReduceOrder::ReduceFirst,
-                                });
-                                return Some(entry_plan_id);
+            let (shift, fold, reduce, shift_reduce_order) =
+                match tables.term_action(last_state, class) {
+                    Some(action) => {
+                        let (shift, fold) = match action.shift_with_fold() {
+                            Some((target, fold)) => (Some(target), fold),
+                            None => (None, FoldAction::None),
+                        };
+                        (shift, fold, action.reduce(), action.shift_reduce_order())
+                    }
+                    None => {
+                        if HAS_CHAINS {
+                            if let Some(step) = tables.chain_step(last_state, sub_offset as usize) {
+                                if class.to_usize() == step.expected.to_usize() {
+                                    self.plans.push(GlrFeedPlan {
+                                        shift: Some(step.target),
+                                        next_sub_offset: step.next_offset,
+                                        action: PlanAction::Shift(FoldAction::None),
+                                        shift_reduce_order: ShiftReduceOrder::ReduceFirst,
+                                    });
+                                    return Some(entry_plan_id);
+                                }
                             }
                         }
+                        self.plans.truncate(entry_plan_id);
+                        self.reductions.truncate(entry_reduction_id);
+                        return None;
                     }
-                    self.plans.truncate(entry_plan_id);
-                    self.reductions.truncate(entry_reduction_id);
-                    return None;
-                }
-            };
+                };
 
             if let Some(reduce_rules) = reduce {
                 let mut reduce_iter = reduce_rules.to_iter();
@@ -378,7 +424,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     self.plans.push(GlrFeedPlan {
                         shift: None,
                         next_sub_offset: 0,
-                        first_reduction: Some(reduction_id),
+                        action: PlanAction::Reduce(reduction_id),
                         shift_reduce_order,
                     });
                     self.reductions.push(PlannedGlrReduction {
@@ -401,7 +447,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     self.plans.push(GlrFeedPlan {
                         shift,
                         next_sub_offset: 0,
-                        first_reduction: None,
+                        action: PlanAction::Shift(FoldAction::None),
                         shift_reduce_order,
                     });
 
@@ -493,7 +539,9 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                         self.reductions.truncate(entry_reduction_id);
                         return None;
                     } else {
-                        self.plans[plan_id].first_reduction = first_reduction;
+                        if let Some(first) = first_reduction {
+                            self.plans[plan_id].action = PlanAction::Reduce(first);
+                        }
                         return Some(entry_plan_id);
                     }
                 }
@@ -503,7 +551,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                 self.plans.push(GlrFeedPlan {
                     shift,
                     next_sub_offset: 0,
-                    first_reduction: None,
+                    action: PlanAction::Shift(fold),
                     shift_reduce_order,
                 });
                 return Some(entry_plan_id);
@@ -870,7 +918,7 @@ mod tests {
         for i in 0..DEPTH {
             let plan = container.plans[i];
             assert!(plan.shift.is_none());
-            assert_eq!(plan.first_reduction, Some(i));
+            assert_eq!(plan.first_reduction(), Some(i));
             assert_eq!(plan.next_sub_offset, 0);
 
             let red = container.reductions[i];
@@ -883,7 +931,7 @@ mod tests {
 
         let terminal_plan = container.plans[DEPTH];
         assert_eq!(terminal_plan.shift, Some(ShiftTarget::new(3, true)));
-        assert_eq!(terminal_plan.first_reduction, None);
+        assert_eq!(terminal_plan.first_reduction(), None);
         assert_eq!(terminal_plan.next_sub_offset, 0);
     }
 
@@ -942,11 +990,11 @@ mod tests {
         assert_eq!(plan, 0);
         assert_eq!(container.plans.len(), 2);
         assert_eq!(container.reductions.len(), 1);
-        assert_eq!(container.plans[0].first_reduction, Some(0));
+        assert_eq!(container.plans[0].first_reduction(), Some(0));
         assert_eq!(container.reductions[0].next_plan, 1);
         assert_eq!(container.plans[1].shift, Some(ShiftTarget::new(4, false)));
         assert_eq!(container.plans[1].next_sub_offset, 2);
-        assert_eq!(container.plans[1].first_reduction, None);
+        assert_eq!(container.plans[1].first_reduction(), None);
     }
 
     #[test]
@@ -1049,7 +1097,7 @@ mod tests {
         // Plan 0: linear reduction (rule 0) -> Plan 1
         let p0 = container.plans[0];
         assert_eq!(p0.shift, None);
-        let r0_id = p0.first_reduction.unwrap();
+        let r0_id = p0.first_reduction().unwrap();
         let r0 = container.reductions[r0_id];
         assert_eq!(r0.rule_index, 0);
         assert_eq!(r0.next_sibling, None);
@@ -1058,7 +1106,7 @@ mod tests {
         // Plan 1: branch point where rule 1 failed and rule 2 succeeded -> Plan 2
         let p1 = container.plans[1];
         assert_eq!(p1.shift, None);
-        let r2_id = p1.first_reduction.unwrap();
+        let r2_id = p1.first_reduction().unwrap();
         let r2 = container.reductions[r2_id];
         assert_eq!(r2.rule_index, 2);
         assert_eq!(r2.next_sibling, None);
@@ -1067,7 +1115,7 @@ mod tests {
         let p2 = container.plans[r2.next_plan];
         assert_eq!(p2.shift, Some(ShiftTarget::new(5, false)));
         assert_eq!(p2.shift_reduce_order, ShiftReduceOrder::ShiftFirst);
-        let r3_id = p2.first_reduction.unwrap();
+        let r3_id = p2.first_reduction().unwrap();
         let r3 = container.reductions[r3_id];
         assert_eq!(r3.rule_index, 3);
         assert_eq!(r3.tokens_len, 2);
@@ -1075,7 +1123,7 @@ mod tests {
 
         let p3 = container.plans[r3.next_plan];
         assert_eq!(p3.shift, Some(ShiftTarget::new(7, false)));
-        assert_eq!(p3.first_reduction, None);
+        assert_eq!(p3.first_reduction(), None);
 
         // Both siblings succeeding after linear prefix links `next_sibling` properly.
         let mut extra = vec![0u16, 5u16, 1u16];
@@ -1084,8 +1132,8 @@ mod tests {
             .expect("two succeeding siblings after linear prefix should succeed");
         assert_eq!(root, 0);
         let branch_plan = container.plans
-            [container.reductions[container.plans[0].first_reduction.unwrap()].next_plan];
-        let sib1_id = branch_plan.first_reduction.unwrap();
+            [container.reductions[container.plans[0].first_reduction().unwrap()].next_plan];
+        let sib1_id = branch_plan.first_reduction().unwrap();
         let sib1 = container.reductions[sib1_id];
         assert_eq!(sib1.rule_index, 1);
         assert_eq!(
@@ -1182,10 +1230,10 @@ mod tests {
         assert_eq!(root, 0);
         assert_eq!(container.plans.len(), 3);
         assert_eq!(container.reductions.len(), 2);
-        let r0 = container.reductions[container.plans[0].first_reduction.unwrap()];
+        let r0 = container.reductions[container.plans[0].first_reduction().unwrap()];
         assert_eq!(r0.rule_index, 0);
         assert_eq!(r0.tokens_len, 0);
-        let r1 = container.reductions[container.plans[r0.next_plan].first_reduction.unwrap()];
+        let r1 = container.reductions[container.plans[r0.next_plan].first_reduction().unwrap()];
         assert_eq!(r1.rule_index, 1);
         assert_eq!(r1.next_sibling, None);
         assert_eq!(
@@ -1202,7 +1250,7 @@ mod tests {
         assert_eq!(container.plans.len(), 1);
         assert!(container.reductions.is_empty());
         assert_eq!(container.plans[0].shift, Some(ShiftTarget::new(8, false)));
-        assert_eq!(container.plans[0].first_reduction, None);
+        assert_eq!(container.plans[0].first_reduction(), None);
         assert_eq!(
             container.plans[0].shift_reduce_order,
             ShiftReduceOrder::ReduceFirst
@@ -1217,7 +1265,7 @@ mod tests {
         assert_eq!(container.plans.len(), 1);
         assert!(container.reductions.is_empty());
         assert_eq!(container.plans[0].shift, Some(ShiftTarget::new(8, true)));
-        assert_eq!(container.plans[0].first_reduction, None);
+        assert_eq!(container.plans[0].first_reduction(), None);
         assert_eq!(
             container.plans[0].shift_reduce_order,
             ShiftReduceOrder::ShiftFirst

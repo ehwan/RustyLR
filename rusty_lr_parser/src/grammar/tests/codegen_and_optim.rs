@@ -471,7 +471,16 @@ fn pattern_reduce_folding_and_safety_guards() {
             .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 0, .. }))
     );
     assert!(opt.states.len() < noopt.states.len());
-    assert!(collect_folds(&noopt).is_empty() && collect_folds(&glr).is_empty());
+    assert!(collect_folds(&noopt).is_empty());
+    let glr_folds = collect_folds(&glr);
+    for count in 0..=1 {
+        assert!(
+            glr_folds
+                .iter()
+                .any(|f| matches!(f,FoldAction::AppendLoop{pop_extra,..} if *pop_extra==count)),
+            "{glr_folds:?}"
+        );
+    }
 
     let opt_code = opt.emit_compiletime().to_string();
     assert!(
@@ -712,7 +721,11 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
     );
     assert!(det_opt.states.len() < det_noopt.states.len());
     assert!(collect_folds(&det_noopt).is_empty());
-    assert!(!collect_folds(&glr).is_empty());
+    assert!(
+        collect_folds(&glr)
+            .iter()
+            .any(|f| matches!(f, FoldAction::AppendEmptyLoop { pop_extra: 1, .. }))
+    );
 
     let code = det_opt.emit_compiletime().to_string();
     assert!(!code.contains("fn fold_init") && !code.contains("fn fold_append"));
@@ -1304,7 +1317,7 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
             })
         };
         let safe = build(quote! {S: 'a'!+? ';';});
-        assert_eq!(safe.glr_left.len(), 1);
+        assert_eq!(safe.glr_foldable.len(), 1);
         let folds = collect_folds(&safe);
         assert!(
             folds
@@ -1326,9 +1339,9 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
              | 'x' 'd'!+ 'e' | 'x' 'd' 'd' 'f';
         });
         // 'd' only conflicts after rotation. Restoring it must keep 'a' eligible.
-        assert_eq!(mixed.glr_left.len(), 1);
+        assert_eq!(mixed.glr_foldable.len(), 1);
         assert_eq!(
-            mixed.nonterminals[*mixed.glr_left.first().unwrap()].pretty_name,
+            mixed.nonterminals[*mixed.glr_foldable.first().unwrap()].pretty_name,
             "'a'+"
         );
         assert!(
@@ -1341,14 +1354,14 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
             S: 's' 'a'!+ ';' | Expr;
             Expr: Expr '+' Expr | 'x';
         });
-        assert_eq!(resolved.glr_left.len(), 1);
+        assert_eq!(resolved.glr_foldable.len(), 1);
         // A precedence decision removes the shift into this helper from the state.
         let resolved_entry = build(quote! {
             %left 'a';
             S: 'p' 'q' 'a'!+ ';' | Alt 'a' 'x';
             Alt: 'p' 'q' %prec 'a';
         });
-        assert!(resolved_entry.glr_left.is_empty());
+        assert!(resolved_entry.glr_foldable.is_empty());
         for body in [
             quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
             quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
@@ -1375,7 +1388,7 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
             quote! {S:'a'!+ 'b' | 'a' 'a' 'c';},
         ] {
             let g = build(body.clone());
-            assert!(g.glr_left.is_empty(), "{body}");
+            assert!(g.glr_foldable.is_empty(), "{body}");
             assert!(collect_folds(&g).is_empty());
             assert!(
                 g.nonterminals
