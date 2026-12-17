@@ -11,21 +11,7 @@ description: >-
 
 # RustyLR Parser Benchmark Skill
 
-Use `benchmark/` (workspace package `rusty_lr_bench`) to measure table size (`states`, `rules`), deterministic peak stack depth (`peak_stk`), and release-mode parsing latency/throughput across 11 grammars (103 cases):
-
-- `json` (`u8`, `det` / `glr-dfs` / `glr-bfs`): scannerless JSON, byte-string keywords, whitespace runs, `$sep`
-- `calc_u8` (`u8`, `det` / `glr-dfs` / `glr-bfs`): scannerless arithmetic, precedence, deep nesting, `Digit+`
-- `calc_range_loc` (`u8` + `Range<usize>`, `det` / `glr-dfs` / `glr-bfs`): non-ZST 16-byte location tracking
-- `token_lang` (`LangToken`, `det` / `glr-dfs` / `glr-bfs`): multi-token keyword chains, valued `A+`/`A*`/`A?`/`$sep`
-- `repetition_stress` (`RepToken`, `det` / `glr-dfs` / `glr-bfs`): targeted micro-benchmarks for `t+`, `t+!`, `t*!`, `NT+`, `$sep`, `A?`, and 6-token literal shift chains
-- `ast_lang` (`AstToken`, `det` / `glr-dfs` / `glr-bfs`): non-`Copy` `String` tokens, real AST nodes, catch-all `[^rbracket]+`
-- `large_dsl_sparse` (`DslToken`, `det` / `glr-dfs` / `glr-bfs`): 873/936-state SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`)
-- `error_recovery` (`ErrToken`, `det` / `glr-dfs` / `glr-bfs`): panic-mode `error` recovery under periodic and burst syntax errors
-- `deep_reduce_chain` (`ChainToken`, `det` / `glr-dfs` / `glr-bfs`): explicit right-recursive chains and 6-layer precedence ladders
-- `ambiguous_glr` (`GlrToken`, GLR-only `glr-dfs` / `glr-bfs`): ambiguous expressions and greedy/lazy quantifier backtracking
-- `c_ambig_glr` (`CAmbigToken`, GLR-only `glr-dfs` / `glr-bfs`): non-`Copy` C-style `T * x;` ambiguity and typedef semantic branch pruning
-
-For full CLI documentation, see [benchmark/README.md](../../../benchmark/README.md).
+Use [benchmark/README.md](../../../benchmark/README.md) for grammars, inputs, metrics and CLI options. Run `cargo run --release -p rusty_lr_bench -- --list` to check which cases are available on this revision.
 
 ## Workflows
 
@@ -45,7 +31,7 @@ cargo run --release -p rusty_lr_bench -- --mode det --filter json
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 ```
 
-If running in an offline environment, pass `--offline` (the suite has zero external crates.io dependencies).
+For offline builds, pass `--offline` to Cargo when the dependencies are cached.
 
 ### 2. Compare Two Git Refs (Branches, PRs, or Commits)
 
