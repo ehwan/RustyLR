@@ -4,26 +4,58 @@
 //! token once. When more than one interpretation fits, later input or a Rust
 //! action can rule out a branch. You can also keep every successful parse.
 //!
+//! ## Generate a parser
+//!
+//! Use the [`rustylr` command-line tool](https://github.com/ehwan/RustyLR/tree/main/rusty_lr_executable)
+//! to check your grammar and generate a Rust module. Add `rusty_lr` to your
+//! application for the runtime.
+//!
+//! ```sh
+//! cargo install rustylr
+//! cargo add rusty_lr --no-default-features
+//! ```
+//!
+//! The [first parser tutorial](https://github.com/ehwan/RustyLR#your-first-parser)
+//! walks through a complete project.
+//!
 //! ## One input, two results
 //!
 //! For `7-3-1`, the two groupings `(7-3)-1` and `7-(3-1)` give `3` and `5`.
 //! Here the ambiguity is intentional, so the grammar allows the conflict on `-`.
 //!
+//! Save this grammar as `src/grammar.rustylr`.
+//!
+//! ```text
+//! %%
+//! %tokentype char;
+//! %start Expr;
+//! %allow shift_reduce_conflict('-');
+//!
+//! Expr(i32)
+//!     : left=Expr '-' right=Expr { left - right }
+//!     | digit=['0'-'9'] { digit.to_digit(10).unwrap() as i32 }
+//!     ;
+//! ```
+//!
+//! Run `rustylr src/grammar.rustylr src/parser.rs`. Declare `mod parser;`
+//! in `src/main.rs` and use the generated context inside `main`.
+//!
 //! ```
 //! # #[cfg(feature = "derive")]
 //! # {
-//! rusty_lr::lr1! {
-//!     %tokentype char;
-//!     %start Expr;
-//!     %allow shift_reduce_conflict('-');
+//! # mod parser {
+//! # rusty_lr::lr1! {
+//! # %tokentype char;
+//! # %start Expr;
+//! # %allow shift_reduce_conflict('-');
 //!
-//!     Expr(i32)
-//!         : left=Expr '-' right=Expr { left - right }
-//!         | digit=['0'-'9'] { digit.to_digit(10).unwrap() as i32 }
-//!         ;
-//! }
-//!
-//! let mut context = ExprContext::with_default_userdata();
+//! # Expr(i32)
+//! #     : left=Expr '-' right=Expr { left - right }
+//! #     | digit=['0'-'9'] { digit.to_digit(10).unwrap() as i32 }
+//! #     ;
+//! # }
+//! # }
+//! let mut context = parser::ExprContext::with_default_userdata();
 //! for ch in "7-3-1".chars() {
 //!     context.feed(ch).unwrap();
 //! }
@@ -47,7 +79,8 @@
 //! The generated context exposes the methods of [`Context`](parser::nondeterministic::Context).
 //! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider
 //! saved alternatives without running Rust actions. An action can still reject
-//! a path that these queries consider possible.
+//! a path that these queries consider possible. With the `tree` feature, call
+//! `context.to_tree_list()` to inspect the active syntax tree.
 //!
 //! Use `userdata_mut()` to edit the active branch. Put updates that need to run
 //! again during replay in a reduce action. To abandon the current branch, call
@@ -57,21 +90,21 @@
 //!
 //! ## Checking a grammar
 //!
+//! Run `rustylr --analyze src/grammar.rustylr` to check a grammar without writing code.
 //! Use `%deny conflicts;` to reject all unresolved choices or `%deny ambiguity;`
 //! to reject only confirmed ambiguities. In this grammar either repetition can
 //! consume the first `a`, even though the first repetition is lazy.
 //!
 //! ```compile_fail
-//! rusty_lr::lr1! {
-//!     %deny ambiguity;
-//!     %tokentype char;
-//!     %start S;
-//!     S: 'a'*? 'a'*;
-//! }
+//! # rusty_lr::lr1! {
+//! %deny ambiguity;
+//! %tokentype char;
+//! %start S;
+//! S: 'a'*? 'a'*;
+//! # }
 //! ```
 //!
-//! The [first parser](https://github.com/ehwan/RustyLR#your-first-parser)
-//! uses the CLI. See the [grammar reference](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md)
+//! See the [grammar reference](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md)
 //! for patterns, Rust actions, source locations and error recovery.
 
 pub use rusty_lr_core::*;

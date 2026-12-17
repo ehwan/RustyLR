@@ -135,11 +135,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
             .contains("Shift/Reduce conflict on `plus`: grammar is ambiguous")
     );
     assert!(sr.message.contains("example: `E plus E plus E`"));
-    assert!(
-        sr.message.contains("Current exploration order"),
-        "{}",
-        sr.message
-    );
+    assert!(sr.message.contains("Parse order"), "{}", sr.message);
     assert!(!sr.message.contains("backtrace") && !sr.message.contains("item trace"));
 
     // Reduce/Reduce conflict counterexample
@@ -351,7 +347,7 @@ fn lookahead_counts_terminals_beyond_example_search_depth() {
     assert!(message.contains("expects 'x'") && message.contains("expects 'y'"));
     let sr = conflict_message("S: 'p' 'b' 'x' | A 'b' 'y'; A: 'p';");
     assert!(
-        sr.contains("k <= 2") && sr.contains("Reduce -> Shift"),
+        sr.contains("k <= 2") && sr.contains("(reduce first)"),
         "{sr}"
     );
     let nullable = conflict_message("S: A X 'b' 'x' | B Y 'b' 'y'; A: 'p'; B: 'p'; X: ; Y: ;");
@@ -365,7 +361,7 @@ fn lookahead_distinguishes_unbounded_input_from_incomplete_search() {
             "S: A 'b' X 'x' | B 'b' X 'y'; A: 'p'; B: 'p'; X: {body};"
         ));
         assert!(message.contains("no fixed lookahead"), "{message}");
-        assert!(message.contains("('t')") && message.contains("Current exploration order: reduce"));
+        assert!(message.contains("('t')") && message.contains("Parse order: reduce"));
         assert!(!message.contains("k <=") && !message.contains("unambiguous"));
     }
     let sr = conflict_message("S: 'p' 'b' X 'x' | A 'b' X 'y'; A:'p'; X:'t' X 'v' | ;");
@@ -677,7 +673,7 @@ fn deny_preserves_suppression_and_raises_severity() {
         .find(|d| d.message.contains("grammar is ambiguous"))
         .unwrap();
     assert_eq!(d.severity, Some(DiagnosticSeverity::ERROR));
-    assert!(d.message.contains("Current exploration order"));
+    assert!(d.message.contains("Parse order"));
     assert!(d.data.is_some());
     let allowed = src.replace("%%", "%% %allow shift_reduce_conflict('+');");
     assert!(compile_and_get_diagnostics(&allowed).is_empty());

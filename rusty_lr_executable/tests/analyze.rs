@@ -69,7 +69,7 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
         for phrase in [
             "The analysis could not determine a lookahead bound",
             "64-token limit",
-            "Current exploration order: reduce",
+            "Parse order: reduce",
         ] {
             assert_eq!(text.contains(phrase), allow.is_empty(), "{text}");
         }
@@ -97,17 +97,12 @@ fn conflict_policy_is_independent_of_note_visibility() {
             false,
             "because of `%deny conflicts;`",
         ),
-        (
-            "%deny conflicts;",
-            "S: 'a'* 'a'*;",
-            false,
-            "DFS tries Shift first",
-        ),
+        ("%deny conflicts;", "S: 'a'* 'a'*;", false, "(shift first)"),
         (
             "%deny ambiguity;",
             "S: 'a'*? 'a'*;",
             false,
-            "DFS tries Reduce first",
+            "(reduce first)",
         ),
         ("%deny ambiguity;", bounded, true, ""),
         (
@@ -172,4 +167,45 @@ fn deny_distinguishes_lalr_merging_from_ambiguity() {
         }
     }
     fs::remove_file(input).unwrap();
+}
+
+#[test]
+fn conflicts_show_the_order_of_alternatives() {
+    for (grammar, phrases) in [
+        (
+            "order.rustylr",
+            [
+                "Shift first:",
+                "Reduce after shifting:",
+                "Reduce before shifting:",
+                "Shift after reductions:",
+            ],
+        ),
+        (
+            "three.rustylr",
+            [
+                "(earlier rule first)",
+                "Reduce #1",
+                "Reduce #2",
+                "Reduce #3",
+            ],
+        ),
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .current_dir(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../example/diagnostics"
+            ))
+            .args(["--analyze", "--no-backtrace", grammar])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{text}");
+        assert!(!text.contains("DFS"), "{text}");
+        assert!(text.contains("Parse order:"), "{text}");
+        for phrase in phrases {
+            assert!(text.contains(phrase), "{text}");
+        }
+    }
 }

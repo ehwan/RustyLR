@@ -183,11 +183,11 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/multiple.rustylr"),
             &[
-                ("ambiguous | DFS Reduce -> Shift", "2. ("),
-                ("k <= 3 | DFS A before B", "expects 'x'"),
-                ("no fixed lookahead | DFS C before D", "('a')^n"),
+                ("ambiguous | Reduce first", "2. ("),
+                ("k <= 3 | A before B", "expects 'x'"),
+                ("no fixed lookahead | C before D", "('a')^n"),
                 (
-                    "unknown (64-token limit) | DFS F before G",
+                    "unknown (64-token limit) | F before G",
                     "prefix search reached its 64-token limit",
                 ),
             ],
@@ -207,14 +207,8 @@ fn build_summaries_keep_source_labels_and_local_results() {
         (
             include_str!("../../../../example/diagnostics/order.rustylr"),
             &[
-                (
-                    "on 'a' | ambiguous | DFS Shift -> Reduce",
-                    "DFS tries Shift first",
-                ),
-                (
-                    "on 'b' | ambiguous | DFS Reduce -> Shift",
-                    "DFS tries Reduce first",
-                ),
+                ("on 'a' | ambiguous | Shift first", "(shift first)"),
+                ("on 'b' | ambiguous | Reduce first", "(reduce first)"),
             ],
         ),
         (
@@ -250,6 +244,13 @@ fn build_summaries_keep_source_labels_and_local_results() {
             .map(|info| {
                 let brief = g.render_build_info(info);
                 let full = g.render_info(info);
+                assert!(!full.format_plain(true).contains("DFS"));
+                assert!(!brief.title.contains("DFS"));
+                assert!(
+                    full.labels
+                        .iter()
+                        .all(|label| !label.message.contains("DFS"))
+                );
                 assert_eq!(brief.level, full.level);
                 assert_eq!(brief.labels, full.labels);
                 assert_eq!(brief.allow_suggestion, full.allow_suggestion);

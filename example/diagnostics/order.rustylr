@@ -3,5 +3,5 @@
 %tokentype char;
 %start S;
 
-// Greedy and lazy repetitions request opposite DFS orders.
+// Greedy and lazy repetitions try the two actions in opposite orders.
 S: 'g' 'a'+ 'a'+ | 'l' 'b'+? 'b'+;

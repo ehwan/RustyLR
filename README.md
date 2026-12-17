@@ -26,13 +26,15 @@ What is the extension of `archive.tar.gz`? A file browser might want `gz`. An ar
 
 ### 1. Create a project
 
-Use Rust 1.85 or later. Install the `rustylr` generator and add the `rusty_lr` runtime to your project.
+We recommend the [`rustylr` command-line tool](rusty_lr_executable/README.md). It checks your grammar, explains conflicts and generates a Rust module you can commit alongside the grammar. Your application only needs the `rusty_lr` runtime.
+
+Use Rust 1.85 or later.
 
 ```sh
 cargo new extensions
 cd extensions
 cargo install rustylr
-cargo add rusty_lr
+cargo add rusty_lr --no-default-features
 ```
 
 The CLI and runtime have [separate version numbers](#version-compatibility). To try unreleased changes, use both from the same checkout.
@@ -41,6 +43,7 @@ The CLI and runtime have [separate version numbers](#version-compatibility). To 
 
 Create `src/grammar.rustylr`. Rust items above `%%` go into the generated module. We only need a grammar here, so the file starts with `%%`.
 
+<!-- source: grammar -->
 ```rust
 %%
 %tokentype char;
@@ -67,6 +70,7 @@ Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep exten
 
 `%start Name;` generates a `NameContext`. Replace `src/main.rs` with the following code.
 
+<!-- source: main -->
 ```rust
 mod parser;
 
@@ -85,6 +89,7 @@ fn main() -> Result<(), parser::ParseError> {
 
 Run `cargo run`.
 
+<!-- generated: extensions -->
 ```text
 archive.tar -> gz
 archive -> tar.gz
@@ -182,13 +187,15 @@ During `feed`, the parser tries [recovery with `error`](SYNTAX.md#panic-mode-err
 
 ## Using RustyLR in a project
 
-| Workflow | Where to start |
+Run `rustylr src/grammar.rustylr src/parser.rs` whenever you change the grammar. The [same executable](rusty_lr_executable/README.md) also supports these workflows.
+
+| Task | Command |
 | --- | --- |
-| Generate a Rust module or inspect parser states | [CLI commands and options](rusty_lr_executable/README.md) |
-| Regenerate a `.rustylr` file during a Cargo build | Enable `build` on the build dependency and use [`rusty_lr::build::Builder`](example/calculator/build.rs) |
-| Embed the grammar in Rust | Use [`rusty_lr::lr1!`](example/glr/src/parser.rs) with the default `derive` feature |
-| Inspect the active syntax tree | Enable `tree` and call `context.to_tree_list()` |
-| Get diagnostics, completions and quick fixes in VS Code | Install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) and put `rustylr` on your `PATH`. See [editor setup](editors/vscode-rustylr/README.md) |
+| Check the grammar without writing code | `rustylr --analyze src/grammar.rustylr` |
+| Inspect the initial parser state | `rustylr --analyze src/grammar.rustylr --state 0` |
+| Start the language server | `rustylr lsp` |
+
+For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) and put `rustylr` on your `PATH`. See [editor setup](editors/vscode-rustylr/README.md).
 
 ### Version compatibility
 
@@ -200,14 +207,13 @@ See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-pars
 
 - [Calculator with lexer tokens](example/calculator/src/parser.rustylr) and [calculator with character input](example/calculator_u8/src/parser.rustylr)
 - [JSON validator](example/json/src/parser.rustylr)
-- [Multiple start symbols and ambiguous subtraction](example/glr/src/main.rs)
-- [Conflict diagnostics across the CLI, editor, macros and build scripts](example/diagnostics/README.md)
+- [Conflict diagnostics and example grammars](example/diagnostics/README.md)
 - [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)
 - [Lua 5.4 parser](https://github.com/ehwan/lua_rust/blob/main/parser/src/parser.rs) and [C parser](https://github.com/ehwan/C-language-Parser-In-Rust/blob/3ba286acd37e8e540f74f3aca2857fe7e3bfcfe9/src/ast/parser.rustylr)
 
 ## Contributing
 
-Issues and pull requests are welcome. The [runtime](rusty_lr_core) and [grammar compiler](rusty_lr_parser) power the [library](rusty_lr), [macros](rusty_lr_derive), [build scripts](rusty_lr_buildscript) and [CLI](rusty_lr_executable). Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to regenerate the parser, check self-hosting and run the workspace tests.
+Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests.
 
 ## License
 

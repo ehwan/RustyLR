@@ -137,6 +137,9 @@ if [ $status -ne 0 ]; then
 fi
 rm "$test_out"
 
+echo "Checking diagnostic examples"
+python3 -B "$rustylr_path/example/diagnostics/sync.py" --check || exit 1
+
 echo "All tests passed."
 
 echo "Formatting project"

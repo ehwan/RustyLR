@@ -42,7 +42,7 @@ Value(i32) : number {
 };
 ```
 
-The [CLI](rusty_lr_executable/README.md) and [Cargo build scripts](example/calculator/build.rs) read the same file format. With [`rusty_lr::lr1!`](example/glr/src/parser.rs), put just the grammar inside the macro. Leave Rust items outside and omit `%%`.
+Save the file as `src/grammar.rustylr`. Run [`rustylr src/grammar.rustylr src/parser.rs`](rusty_lr_executable/README.md#generate-a-parser) to generate the Rust module. Run `rustylr --analyze src/grammar.rustylr` to check the grammar without writing a file.
 
 Most examples below show just the part of a grammar you would change.
 

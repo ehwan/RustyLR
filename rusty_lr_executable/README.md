@@ -30,7 +30,9 @@ An unresolved conflict normally produces a [diagnostic](../example/diagnostics/R
 <details>
 <summary>Example state listing</summary>
 
-![Parser state with productions and transitions](../images/state_option.png)
+In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `pq` in state 3. The dot marks the end of three productions. On `b`, the parser can reduce `pq` to `A`, `B` or `C`.
+
+![State 3 showing three possible reductions on b](../images/state_option.svg)
 
 </details>
 

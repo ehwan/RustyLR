@@ -4,7 +4,7 @@
 
 ## Reading conflict diagnostics
 
-Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading, then compare the two actions under **Current exploration order**. Look at whether both paths can finish on the same input.
+Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading, then compare the two actions under **Parse order**. Look at whether both paths can finish on the same input.
 
 | Report | What it tells you | What to check |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading
 
 A **shift/reduce** conflict means the parser can read the next token or finish a production. A **reduce/reduce** conflict means two productions can finish on the same lookahead. For ordinary conflicts, the parser generally tries reductions in rule order before shifting. This can change across versions and optimization settings. Use [precedence](../../SYNTAX.md#operator-precedence) or [greedy and lazy patterns](../../SYNTAX.md#greedy-and-lazy-quantifiers) to express your intent.
 
-The displayed order compares one pair at a time. A third action may succeed before either displayed action. In [three](three.rustylr), all three reductions accept `pqb`. The B/C comparison puts B first, while DFS tries A first.
+The displayed order compares one pair at a time. A third action may succeed before either displayed action. In [three](three.rustylr), all three reductions accept `pqb`. The B/C comparison puts B first, while the parser tries A first.
 
 ### What a lookahead bound covers
 
@@ -82,28 +82,74 @@ RustyLR checks up to 32 action pairs per group and shows up to three examples. A
 
 [`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping. For example, hiding the ambiguity on `'c'` in [targets](targets.rustylr) leaves a hint on `'b'`. Always check which other conflicts the suggested directive would hide.
 
-The CLI and language server show detailed examples. By default, `lr1!` and build scripts count visible groups and summarize one group at the highest severity.
-
-- **Macros** report each group separately with `lr1_with_diagnostics!`. Both macros use Rust's `deprecated` lint for confirmed ambiguity. Denying that lint or all warnings can fail the build. Notes and hints go to standard error.
-- **Build scripts** report each group with `.cargo_conflict_warnings(true)`. Cargo can prefix even a note or hint with `warning:`, so read the bracketed level. Use `.cargo_conflict_warnings(false)` for ordinary build script output or `.note_conflicts(false)` to hide conflict reports.
-
 ## Reproducing the reports
 
-Run the following command from the repository root with Python 3 and Cargo. It checks [multiple.rustylr](multiple.rustylr) through the macro, Cargo build script, CLI and language server.
+From the repository root, run the [command-line tool](../../rusty_lr_executable/README.md) on [multiple.rustylr](multiple.rustylr).
+
+```sh
+rustylr --analyze -b example/diagnostics/multiple.rustylr
+```
+
+Expect one warning, two notes and one hint. Omit `-b` to include parser backtraces. Try adding `%allow reduce_reduce_conflict('q');` after `%%` to hide the last group. The other three stay visible. The editor offers the same directive as a quick fix.
+
+## Example grammars
+
+| Fixture | What to look for |
+| --- | --- |
+| [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
+| [contexts](contexts.rustylr) | The same reductions in different states produce a hint on `'b'` and a warning on `'c'`. |
+| [targets](targets.rustylr) | One group spans two terminals. The suggested `%allow` hides the ambiguity on `'c'` and leaves a hint on `'b'`. |
+| [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
+| [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
+| [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
+| [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
+| [precedence](precedence.rustylr) | Each side can reach T through a different token after precedence resolution. Expect a hint with `k <= 3`. |
+| [three](three.rustylr) | All three reductions accept `pqb`. B precedes C in their pair, but the parser tries A first. |
+| [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |
+| [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
+| [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |
+| [work-limits](work-limits.rustylr) | The first groups use up their individual search budgets. Later groups reach the shared table budget. |
+| [end-of-input](end-of-input.rustylr) | Both branches reach EOF beyond the example search depth. |
+| [recovery](recovery.rustylr) | The conflict involves the special recovery symbol `error`. |
+
+The defensive case of a missing predecessor uses a synthetic LR table in `cargo test -p rusty_lr_core --features builder missing_predecessor`. The generator normally supplies the predecessor, so a hand-built table exercises the fallback directly.
+
+## Maintaining the examples
+
+Run these commands from the repository root with Python 3 and Cargo. The first regenerates the terminal images in the [README](../../README.md) and [CLI guide](../../rusty_lr_executable/README.md), runs the first parser in a temporary project and updates the example output and the summaries below. The second checks for differences without rewriting the examples. [Bootstrap tests](../../scripts/bootstrap_test.sh) run this check in CI.
+
+```sh
+python3 example/diagnostics/sync.py
+python3 example/diagnostics/sync.py --check
+```
+
+The images show excerpts from the local CLI with line wrapping and highlighting for readability. Edit the example grammars or the [generator](sync.py) to change what they show.
+
+<details>
+<summary>Compare reports from the editor, macros and build scripts</summary>
+
+Run [reproduce.py](reproduce.py) to compare all four interfaces. Pass the name of a grammar and `--mode` to check just one.
 
 ```sh
 python3 example/diagnostics/reproduce.py
+python3 example/diagnostics/reproduce.py multiple --mode macro
+python3 example/diagnostics/reproduce.py grouped --mode buildscript
+python3 example/diagnostics/reproduce.py recovery --mode lsp
 ```
 
-Expect one warning, two notes and one hint. The CLI and language server show the competing parses. The macro and build script summarize them.
+The script checks temporary projects with just the relevant feature enabled (`derive` or `build`). It caches builds in `target/diagnostics`, preserves source line numbers in macro examples and prints LSP diagnostics as JSON.
 
-## Reading the summaries
+The CLI and language server show detailed examples. By default, `lr1!` and build scripts count visible groups and summarize one group at the highest severity.
+
+- **[Macros](../glr/src/parser.rs)** report each group separately with `lr1_with_diagnostics!`. Both macros use Rust's `deprecated` lint for confirmed ambiguity. Denying that lint or all warnings can fail the build. Notes and hints go to standard error.
+- **[Build scripts](../calculator/build.rs)** report each group with `.cargo_conflict_warnings(true)`. Cargo can prefix even a note or hint with `warning:`, so read the bracketed level. Use `.cargo_conflict_warnings(false)` for ordinary build script output or `.note_conflicts(false)` to hide conflict reports.
 
 Here is the default `lr1!` message without the compiler prefix and source highlight.
 
+<!-- generated: macro -->
 ```text
 4 conflict groups (1 warning, 2 notes, 1 hint)
-  Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
+  Shift/Reduce on '+' | ambiguous | Reduce first
   suppress with `%allow shift_reduce_conflict('+');`
   see all groups with `lr1_with_diagnostics!`
 ```
@@ -118,52 +164,12 @@ python3 example/diagnostics/reproduce.py multiple --mode buildscript --per-group
 
 Look for these four lines in the Cargo output. File locations and suppression suggestions are omitted here.
 
+<!-- generated: buildscript -->
 ```text
-[warning] Shift/Reduce on '+' | ambiguous | DFS Reduce -> Shift
-[hint] Reduce/Reduce on 'b' | k <= 3 | DFS A before B
-[note] Reduce/Reduce on 'd' | no fixed lookahead | DFS C before D
-[note] Reduce/Reduce on 'q' | unknown (64-token limit) | DFS F before G
+[warning] Shift/Reduce on '+' | ambiguous | Reduce first
+[hint] Reduce/Reduce on 'b' | k <= 3 | A before B
+[note] Reduce/Reduce on 'd' | no fixed lookahead | C before D
+[note] Reduce/Reduce on 'q' | unknown (64-token limit) | F before G
 ```
 
-The CLI and LSP include examples and branch order. The CLI suggests suppression directives, and the LSP supplies the same directives as quick fixes. For example, adding `%allow reduce_reduce_conflict('q');` after `%%` in `multiple.rustylr` hides the last group while the other three stay visible.
-
-## Try a different grammar
-
-Pass the filename without its extension. Add `--mode` to run just one interface.
-
-```sh
-python3 example/diagnostics/reproduce.py multiple --mode macro
-python3 example/diagnostics/reproduce.py grouped --mode buildscript
-python3 example/diagnostics/reproduce.py stack --mode cli
-python3 example/diagnostics/reproduce.py recovery --mode lsp
-```
-
-The script runs Cargo checks in temporary projects with only the relevant feature enabled (`derive` or `build`). It caches builds in `target/diagnostics`, preserves source line numbers in macro examples and prints LSP diagnostics as JSON.
-
-To include LR backtraces, invoke the local CLI directly.
-
-```sh
-cargo run -p rustylr -- --analyze example/diagnostics/multiple.rustylr
-```
-
-## Example grammars
-
-| Fixture | What to look for |
-| --- | --- |
-| [multiple](multiple.rustylr) | Four independent conflicts. The expression is ambiguous on `+`. The pair on `b` has `k <= 3`. No fixed lookahead works on `d`. The pair on `q` needs 65 tokens and reaches the 64-token search limit. |
-| [contexts](contexts.rustylr) | The same reductions in different states produce a hint on `'b'` and a warning on `'c'`. |
-| [targets](targets.rustylr) | One group spans two terminals. The suggested `%allow` hides the ambiguity on `'c'` and leaves a hint on `'b'`. |
-| [grouped](grouped.rustylr) | Three reductions in one group. A/B have a different bound from A/C and B/C. |
-| [lalr](lalr.rustylr) | LALR state merging introduces a conflict on `d` and `e`. Remove `%lalr;` to see it disappear. |
-| [sampled](sampled.rustylr) | The fourth pair B/C is ambiguous on the input `ptqqqqqqqqy`. Its example displaces a lower priority result. |
-| [others](others.rustylr) | The quick fix for `<Others>` uses the complement `[^num]`. |
-| [precedence](precedence.rustylr) | Each side can reach T through a different token after precedence resolution. Expect a hint with `k <= 3`. |
-| [three](three.rustylr) | All three reductions accept `pqb`. B precedes C in their pair, but DFS tries A first. |
-| [pruned](pruned.rustylr) | After `b c`, only A can finish starting with `t`. B needs `z` after precedence resolution. |
-| [order](order.rustylr) | Greedy and lazy repetitions put Shift and Reduce first respectively. |
-| [stack](stack.rustylr) | A decision depends on a predecessor beyond the stack limit. |
-| [work-limits](work-limits.rustylr) | The first groups use up their individual search budgets. Later groups reach the shared table budget. |
-| [end-of-input](end-of-input.rustylr) | Both branches reach EOF beyond the example search depth. |
-| [recovery](recovery.rustylr) | The conflict involves the special recovery symbol `error`. |
-
-The defensive case of a missing predecessor uses a synthetic LR table in `cargo test -p rusty_lr_core --features builder missing_predecessor`. The generator normally supplies the predecessor, so a hand-built table exercises the fallback directly.
+</details>

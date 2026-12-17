@@ -347,7 +347,7 @@ impl<
         self.active
             .as_ref()
             .map(|branch| &branch.userdata)
-            .expect("userdata() requires an active DFS GLR branch")
+            .expect("userdata() requires an active parse branch")
     }
 
     /// Borrow the user data for the current active branch as an iterator.
@@ -363,7 +363,7 @@ impl<
         self.active
             .as_mut()
             .map(|branch| &mut branch.userdata)
-            .expect("userdata_mut() requires an active DFS GLR branch")
+            .expect("userdata_mut() requires an active parse branch")
     }
 
     /// Mutably borrow the user data for the current active branch as an iterator.
@@ -377,7 +377,7 @@ impl<
         self.active
             .as_ref()
             .map(|branch| self.pool.state(branch.node))
-            .expect("state() requires an active DFS GLR branch")
+            .expect("state() requires an active parse branch")
     }
 
     /// Get the current parser state of the active branch as an iterator.
@@ -404,7 +404,7 @@ impl<
         let branch = self
             .active
             .as_ref()
-            .expect("to_tree_list() requires an active DFS GLR branch");
+            .expect("to_tree_list() requires an active parse branch");
         let mut trees: Vec<_> = self.pool.tree_iter(branch.node).cloned().collect();
         trees.reverse();
         crate::tree::TreeList { trees }
@@ -2387,7 +2387,7 @@ impl<
                     node = parent;
                 } else {
                     panic!(
-                        "Accepted DFS GLR path for virtual start branch {} has no start value",
+                        "Accepted parse for virtual start branch {} has no start value",
                         Start::BRANCH_INDEX
                     );
                 }
@@ -2396,7 +2396,7 @@ impl<
 
         Start::extract(start_data).unwrap_or_else(|| {
             panic!(
-                "Accepted DFS GLR path produced a value that does not match virtual start branch {}",
+                "Accepted parse produced a value that does not match virtual start branch {}",
                 Start::BRANCH_INDEX
             )
         })

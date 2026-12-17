@@ -444,7 +444,9 @@ impl Grammar {
                     lines.push(format!("example{prefix_tag}: `{example_str}`"));
                     match mode {
                         CounterexampleDisplayMode::GlrConflict => {
-                            lines.push("  Multiple parses found for the same input. Current exploration order:".into());
+                            lines.push(
+                                "  Multiple parses found for the same input. Parse order:".into(),
+                            );
                             lines.push(format!("  1. ({a1}): `{tree1}`"));
                             lines.push(format!("  2. ({a2}): `{tree2}`"));
                         }
@@ -471,7 +473,7 @@ impl Grammar {
                     let a2 = self.format_action_summary(branch2_action, Some(*la));
 
                     let actions = if mode == CounterexampleDisplayMode::GlrConflict {
-                        format!("Current exploration order: {a1} before {a2}.")
+                        format!("Parse order: {a1} before {a2}.")
                     } else {
                         format!("Competing actions: {a1} vs {a2}.")
                     };
@@ -582,7 +584,7 @@ impl Grammar {
                         let n2 = self.format_terminal_list(branch2_next, 5);
                         match mode {
                             CounterexampleDisplayMode::GlrConflict => {
-                                lines.push("  Current exploration order:".into());
+                                lines.push("  Parse order:".into());
                                 lines.push(format!("  1. ({a1}): expects {n1}"));
                                 lines.push(format!("  2. ({a2}): expects {n2}"));
                             }
@@ -833,7 +835,7 @@ impl Grammar {
         } else {
             ""
         };
-        format!("{conflict} | {result}{partial} | DFS {order}").replace(['\r', '\n'], " ")
+        format!("{conflict} | {result}{partial} | {order}").replace(['\r', '\n'], " ")
     }
 
     /// Render an `Info` diagnostic into a unified consumer-friendly `RenderedDiagnostic`.
@@ -1264,37 +1266,28 @@ impl Grammar {
                         .iter()
                         .all(|ce| matches!(ce, ConflictCounterexample::LookaheadConflict { .. }));
 
-                let order_str = match shift_reduce_order {
-                    ShiftReduceOrder::ReduceFirst => "Reduce -> Shift",
-                    ShiftReduceOrder::ShiftFirst => "Shift -> Reduce",
+                let (order, shift_tag, reduce_tag) = match shift_reduce_order {
+                    ShiftReduceOrder::ReduceFirst => (
+                        "Reduce first",
+                        "Shift after reductions",
+                        "Reduce before shifting",
+                    ),
+                    ShiftReduceOrder::ShiftFirst => {
+                        ("Shift first", "Shift first", "Reduce after shifting")
+                    }
                 };
-                let title = if has_ambiguous {
-                    let winner = match shift_reduce_order {
-                        ShiftReduceOrder::ReduceFirst => "Reduce",
-                        ShiftReduceOrder::ShiftFirst => "Shift",
-                    };
-                    format!(
-                        "Shift/Reduce conflict on {term_prose}: grammar is ambiguous (DFS tries {winner} first)"
-                    )
+                let shift_primary = matches!(shift_reduce_order, ShiftReduceOrder::ShiftFirst);
+                let ambiguity = if has_ambiguous {
+                    ": grammar is ambiguous"
                 } else {
-                    format!("Shift/Reduce conflict on {term_prose} (DFS: {order_str})")
+                    ""
                 };
+                let title = format!(
+                    "Shift/Reduce conflict on {term_prose}{ambiguity} ({})",
+                    order.to_ascii_lowercase()
+                );
 
                 let mut labels = Vec::new();
-                let (shift_primary, reduce_primary) = match shift_reduce_order {
-                    ShiftReduceOrder::ReduceFirst => (false, true),
-                    ShiftReduceOrder::ShiftFirst => (true, false),
-                };
-                let shift_tag = if shift_primary {
-                    "DFS first (Shift)"
-                } else {
-                    "DFS after reductions (Shift)"
-                };
-                let reduce_tag = if reduce_primary {
-                    "DFS before shift (Reduce)"
-                } else {
-                    "DFS after shift (Reduce)"
-                };
                 for &shift_rule in shift_rules {
                     self.push_rule_labels(
                         &mut labels,
@@ -1308,7 +1301,7 @@ impl Grammar {
                     self.push_rule_labels(
                         &mut labels,
                         reduce_rule,
-                        reduce_primary,
+                        !shift_primary,
                         &format!("{reduce_tag}: "),
                         reduce_tag,
                     );
@@ -1317,7 +1310,7 @@ impl Grammar {
                 if brief {
                     let title = Self::conflict_summary(
                         &format!("Shift/Reduce on {term_prose}"),
-                        order_str,
+                        order,
                         counterexamples,
                         reduce_rules.len() > 1,
                         *coverage,
@@ -1332,7 +1325,6 @@ impl Grammar {
                 );
                 if notes.is_empty() {
                     let r_ids: Vec<usize> = reduce_rules.iter().map(|(r, _)| *r).collect();
-                    notes.push(format!("DFS exploration order: {order_str}"));
                     for &r in &r_ids {
                         notes.push(format!("  reduce: `{}`", self.format_production_summary(r)));
                     }
@@ -1390,21 +1382,17 @@ impl Grammar {
 
                 let title = if has_ambiguous {
                     format!(
-                        "Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (DFS tries earlier rule first)"
+                        "Reduce/Reduce conflict on {terms_str}: grammar is ambiguous (earlier rule first)"
                     )
                 } else if only_lookahead {
                     format!("Reduce/Reduce conflict on {terms_str}")
                 } else {
-                    format!("Reduce/Reduce conflict on {terms_str} (DFS tries earlier rule first)")
+                    format!("Reduce/Reduce conflict on {terms_str} (earlier rule first)")
                 };
 
                 let mut labels = Vec::new();
                 for (idx, &(reduce_rule, _)) in reduce_rules.iter().enumerate() {
-                    let tag = if idx == 0 {
-                        "DFS 1st (Reduce)".to_string()
-                    } else {
-                        format!("DFS #{} (Reduce)", idx + 1)
-                    };
+                    let tag = format!("Reduce #{}", idx + 1);
                     self.push_rule_labels(
                         &mut labels,
                         reduce_rule,
