@@ -159,7 +159,6 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 | Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
 | Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
 | Decide using information available at runtime | [`return Err(...)` in an action](#using-rust-to-choose-a-parse) |
-| Keep alternatives inside one subtree and parse the rest once | [`%merge` actions](SYNTAX.md#merge) |
 | Fail the build on any unresolved conflict or only on confirmed ambiguity | [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) |
 
 ## When parsing fails
