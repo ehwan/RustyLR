@@ -16,7 +16,11 @@ rusty_lr_derive = { version = "2.55.0", path = "../rusty_lr_derive", optional = 
 rusty_lr_buildscript = { version = "0.74.0", path = "../rusty_lr_buildscript", optional = true }
 
 [features]
-default = ["derive"]
+default = []
 build = ["dep:rusty_lr_buildscript"]
 derive = ["dep:rusty_lr_derive"]
 tree = ["rusty_lr_core/tree"]
+
+[[test]]
+name = "integration"
+required-features = ["derive"]

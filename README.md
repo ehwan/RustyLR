@@ -26,7 +26,7 @@ What is the extension of `archive.tar.gz`? A file browser might want `gz`. An ar
 
 ### 1. Create a project
 
-We recommend the [`rustylr` command-line tool](rusty_lr_executable/README.md). It checks your grammar, explains conflicts and generates a Rust module you can commit alongside the grammar. Your application only needs the `rusty_lr` runtime.
+We recommend the [`rustylr` command-line tool](rusty_lr_executable/README.md). It checks your grammar, explains conflicts and generates a Rust module you can commit alongside the grammar. The `rusty_lr` crate includes only the runtime by default.
 
 Use Rust 1.85 or later.
 
@@ -34,7 +34,7 @@ Use Rust 1.85 or later.
 cargo new extensions
 cd extensions
 cargo install rustylr
-cargo add rusty_lr --no-default-features
+cargo add rusty_lr
 ```
 
 The CLI and runtime have [separate version numbers](#version-compatibility). To try unreleased changes, use both from the same checkout.
@@ -201,7 +201,7 @@ For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?it
 
 Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
 
-See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-parser) for projects with older generated parsers.
+See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-parser) when updating an existing project.
 
 ## Examples
 

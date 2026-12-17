@@ -163,8 +163,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rusty_lr = {{ path = {runtime}, default-features = false }}
+rusty_lr = {{ path = {runtime} }}
 """, encoding="utf-8")
+        # Other workspace members enable macros. Check the default dependency
+        # graph here so feature unification cannot hide a regression.
+        metadata = subprocess.check_output(
+            ["cargo", "metadata", "--quiet", "--offline", "--format-version", "1"], cwd=project)
+        packages = {pkg["name"] for pkg in json.loads(metadata)["packages"]}
+        generators = packages & {"rusty_lr_derive", "rusty_lr_parser", "rusty_lr_buildscript"}
+        if generators:
+            raise ValueError(f"Unexpected generator dependencies in the tutorial: {sorted(generators)}")
         subprocess.run(CLI + [src / "grammar.rustylr", src / "parser.rs"], cwd=ROOT,
                        check=True, capture_output=True, encoding="utf-8")
         result = subprocess.run(["cargo", "run", "--quiet", "--offline", "--target-dir",

@@ -1,6 +1,6 @@
 //! Procedural macros for embedding RustyLR grammars in Rust.
 //!
-//! Use these APIs through [`rusty_lr`](https://docs.rs/rusty_lr).
+//! Enable the `derive` feature on [`rusty_lr`](https://docs.rs/rusty_lr) to use these macros.
 
 use proc_macro::TokenStream;
 use quote::quote;

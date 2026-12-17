@@ -12,7 +12,7 @@
 //!
 //! ```sh
 //! cargo install rustylr
-//! cargo add rusty_lr --no-default-features
+//! cargo add rusty_lr
 //! ```
 //!
 //! The [first parser tutorial](https://github.com/ehwan/RustyLR#your-first-parser)
@@ -40,9 +40,9 @@
 //! Run `rustylr src/grammar.rustylr src/parser.rs`. Declare `mod parser;`
 //! in `src/main.rs` and use the generated context inside `main`.
 //!
-//! ```
-//! # #[cfg(feature = "derive")]
-//! # {
+// The doctests use the optional macro to stand in for the generated module.
+#![cfg_attr(feature = "derive", doc = "```rust")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
 //! # mod parser {
 //! # rusty_lr::lr1! {
 //! # %tokentype char;
@@ -62,7 +62,6 @@
 //! let mut values: Vec<_> = context.accept_all().unwrap().map(|(n, _)| n).collect();
 //! values.sort_unstable();
 //! assert_eq!(values, [3, 5]);
-//! # }
 //! ```
 //!
 //! Each `%start` generates a context, here `ExprContext`. Use
@@ -95,7 +94,9 @@
 //! to reject only confirmed ambiguities. In this grammar either repetition can
 //! consume the first `a`, even though the first repetition is lazy.
 //!
-//! ```compile_fail
+// A missing macro must not count as the expected ambiguity error.
+#![cfg_attr(feature = "derive", doc = "```compile_fail")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
 //! # rusty_lr::lr1! {
 //! %deny ambiguity;
 //! %tokentype char;

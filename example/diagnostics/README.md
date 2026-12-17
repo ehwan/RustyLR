@@ -137,7 +137,7 @@ python3 example/diagnostics/reproduce.py grouped --mode buildscript
 python3 example/diagnostics/reproduce.py recovery --mode lsp
 ```
 
-The script checks temporary projects with just the relevant feature enabled (`derive` or `build`). It caches builds in `target/diagnostics`, preserves source line numbers in macro examples and prints LSP diagnostics as JSON.
+The script enables `derive` for the macro example and `build` for the build script. Both features are optional. It caches builds in `target/diagnostics`, preserves source line numbers in macro examples and prints LSP diagnostics as JSON.
 
 The CLI and language server show detailed examples. By default, `lr1!` and build scripts count visible groups and summarize one group at the highest severity.
 

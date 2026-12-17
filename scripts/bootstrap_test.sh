@@ -125,17 +125,25 @@ echo "Normal configuration (Layout = auto, DFS)"
 process_and_compare ""
 mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
 
-echo "Running full workspace tests"
-test_out=$(mktemp)
-cargo test --quiet --workspace --manifest-path "$rustylr_path/Cargo.toml" > "$test_out" 2>&1
-status=$?
-if [ $status -ne 0 ]; then
-    cat "$test_out"
-    echo "Error: cargo test --workspace failed"
+run_tests() {
+    local test_out=$(mktemp)
+    if ! cargo test --quiet --manifest-path "$rustylr_path/Cargo.toml" "$@" > "$test_out" 2>&1; then
+        cat "$test_out"
+        echo "Error: cargo test $* failed"
+        rm "$test_out"
+        exit 1
+    fi
     rm "$test_out"
-    exit 1
-fi
-rm "$test_out"
+}
+
+# Test each opt-in separately so workspace feature unification cannot mask missing features.
+echo "Testing rusty_lr with derive"
+run_tests -p rusty_lr --features derive
+echo "Testing the macro example"
+run_tests -p glr
+
+echo "Running full workspace tests"
+run_tests --workspace
 
 echo "Checking diagnostic examples"
 python3 -B "$rustylr_path/example/diagnostics/sync.py" --check || exit 1
