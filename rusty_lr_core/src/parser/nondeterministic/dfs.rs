@@ -12,11 +12,12 @@ use super::Node;
 use super::NodeId;
 use super::ParseError;
 use super::ParseErrorBranch;
-use super::node::{NodePool, ShiftFold};
+use super::node::NodePool;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
 use super::plan::PlannedGlrReduction;
 use super::plan::expected_token_from_simulated_stack;
+use crate::parser::table::FoldAction;
 
 use crate::Location;
 use crate::TerminalSymbol;
@@ -112,12 +113,12 @@ impl<Term> Lookahead<'_, Term> {
 }
 
 enum FeedPath<StateIndex> {
-    Shift(ShiftTarget<StateIndex>, u16),
+    Shift(ShiftTarget<StateIndex>, u16, FoldAction),
     Plan(usize),
 }
 
 enum PlanEnd<StateIndex> {
-    Shift(ShiftTarget<StateIndex>, u16),
+    Shift(ShiftTarget<StateIndex>, u16, FoldAction),
     Conflict(usize),
 }
 
@@ -134,7 +135,7 @@ enum StepEntry<StateIndex> {
         /// `None` when resuming from a checkpoint.
         next_plan: Option<usize>,
     },
-    ResumeShift(ShiftTarget<StateIndex>, u16),
+    ResumeShift(ShiftTarget<StateIndex>, u16, FoldAction),
 }
 
 enum StepOutcome<UserData, ReduceActionError> {
@@ -528,13 +529,16 @@ impl<
                         0
                     };
                     let step = self.tables.chain_step(state, offset as usize)?;
-                    return (class.to_usize() == step.expected.to_usize())
-                        .then_some(FeedPath::Shift(step.target, step.next_offset));
+                    return (class.to_usize() == step.expected.to_usize()).then_some(
+                        FeedPath::Shift(step.target, step.next_offset, FoldAction::None),
+                    );
                 }
                 return None;
             };
             let Some(rules) = action.reduce() else {
-                return action.shift().map(|target| FeedPath::Shift(target, 0));
+                return action
+                    .shift_with_fold()
+                    .map(|(target, fold)| FeedPath::Shift(target, 0, fold));
             };
             let mut rules = rules.to_iter();
             if action.shift().is_some() || rules.len() != 1 {
@@ -707,8 +711,12 @@ impl<
     {
         loop {
             let plan = &plans.plans[id];
-            let Some(first) = plan.first_reduction else {
-                return Ok(PlanEnd::Shift(plan.shift.unwrap(), plan.next_sub_offset));
+            let Some(first) = plan.first_reduction() else {
+                return Ok(PlanEnd::Shift(
+                    plan.shift.unwrap(),
+                    plan.next_sub_offset,
+                    plan.fold(),
+                ));
             };
             let red = &plans.reductions[first];
             if plan.shift.is_some() || red.next_sibling.is_some() {
@@ -759,7 +767,7 @@ impl<
     fn shift_node_for_terminal(
         &mut self,
         node: NodeId,
-        source: ShiftFold<P::TermClass>,
+        fold: FoldAction,
         shift: ShiftTarget<StateIndex>,
         next_sub_offset: u16,
         term: Option<TerminalSymbol<P::Term>>,
@@ -771,7 +779,7 @@ impl<
         self.pool.shift_terminal::<P>(
             node,
             self.tables,
-            source,
+            fold,
             shift,
             next_sub_offset,
             term,
@@ -794,7 +802,7 @@ impl<
     {
         let plan = self.feed_plan_container.plans[plan_id];
         let shift = plan.shift;
-        let first_rid = plan.first_reduction.expect("conflict needs a reduction");
+        let first_rid = plan.first_reduction().expect("conflict needs a reduction");
         let first_red = self.feed_plan_container.reductions[first_rid];
         debug_assert!(first_red.next_sibling.is_some() || shift.is_some());
 
@@ -832,7 +840,7 @@ impl<
             });
             (
                 branch_userdata,
-                StepEntry::ResumeShift(shift_target, plan.next_sub_offset),
+                StepEntry::ResumeShift(shift_target, plan.next_sub_offset, plan.fold()),
             )
         } else {
             debug_assert_eq!(plan.next_sub_offset, 0);
@@ -891,7 +899,13 @@ impl<
         error_location: Option<&Data::Location>,
         feedable_flag: &mut bool,
     ) -> Result<
-        (NodeId, Data::UserData, ShiftTarget<StateIndex>, u16),
+        (
+            NodeId,
+            Data::UserData,
+            ShiftTarget<StateIndex>,
+            u16,
+            FoldAction,
+        ),
         StepOutcome<Data::UserData, Data::ReduceActionError>,
     >
     where
@@ -914,8 +928,8 @@ impl<
                         node = branch.node;
                         userdata = branch.userdata;
                         match path {
-                            FeedPath::Shift(target, offset) => {
-                                return Ok((node, userdata, target, offset));
+                            FeedPath::Shift(target, offset, fold) => {
+                                return Ok((node, userdata, target, offset, fold));
                             }
                             FeedPath::Plan(id) => id,
                         }
@@ -929,8 +943,8 @@ impl<
                         lookahead.term(&self.input_buffer),
                         &mut userdata,
                     ) {
-                        Ok(PlanEnd::Shift(target, offset)) => {
-                            return Ok((node, userdata, target, offset));
+                        Ok(PlanEnd::Shift(target, offset, fold)) => {
+                            return Ok((node, userdata, target, offset, fold));
                         }
                         Ok(PlanEnd::Conflict(id)) => id,
                         Err(err) => {
@@ -1003,8 +1017,8 @@ impl<
                         }
                     }
                 }
-                StepEntry::ResumeShift(target, offset) => {
-                    return Ok((node, userdata, target, offset));
+                StepEntry::ResumeShift(target, offset, fold) => {
+                    return Ok((node, userdata, target, offset, fold));
                 }
             }
         }
@@ -1030,7 +1044,7 @@ impl<
     {
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
-        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
             node,
             userdata,
             input_index,
@@ -1062,7 +1076,7 @@ impl<
         };
         let shift_node = self.shift_node_for_terminal(
             node,
-            ShiftFold::Planned(class),
+            fold,
             shift_target,
             next_sub_offset,
             term_opt,
@@ -1094,7 +1108,7 @@ impl<
         P::Term: Clone,
     {
         let class = input_slot.as_ref().unwrap().class;
-        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
             node,
             userdata,
             input_index,
@@ -1123,7 +1137,7 @@ impl<
         };
         let shift_node = self.shift_node_for_terminal(
             node,
-            ShiftFold::Planned(class),
+            fold,
             shift_target,
             next_sub_offset,
             term_opt,
@@ -1155,7 +1169,7 @@ impl<
             Data::Location::new(self.pool.location_iter(node), 0)
         };
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Eof;
-        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
             node,
             userdata,
             input_index,
@@ -1171,7 +1185,7 @@ impl<
 
         let shift_node = self.shift_node_for_terminal(
             node,
-            ShiftFold::Planned(P::TermClass::EOF),
+            fold,
             shift_target,
             next_sub_offset,
             Some(TerminalSymbol::Eof),
@@ -1200,7 +1214,7 @@ impl<
         P::Term: Clone,
     {
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Error;
-        let (node, userdata, shift_target, next_sub_offset) = match self.run_reductions(
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
             node,
             userdata,
             input_index,
@@ -1216,7 +1230,7 @@ impl<
 
         let shift_node = self.shift_node_for_terminal(
             node,
-            ShiftFold::Planned(P::TermClass::ERROR),
+            fold,
             shift_target,
             next_sub_offset,
             Some(TerminalSymbol::Error),
@@ -1716,7 +1730,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::ResumeShift(shift, 0),
+                                entry: StepEntry::ResumeShift(shift, 0, FoldAction::None),
                             }
                         } else {
                             self.pool.unpin_and_release(cp.node);
@@ -1784,7 +1798,7 @@ impl<
                                     node: cp.node,
                                     userdata: cp.userdata,
                                 },
-                                entry: StepEntry::ResumeShift(shift, 0),
+                                entry: StepEntry::ResumeShift(shift, 0, FoldAction::None),
                                 error_location,
                             }
                         } else {
@@ -2046,7 +2060,7 @@ impl<
             {
                 let node = self.shift_node_for_terminal(
                     active.node,
-                    ShiftFold::Direct(fold),
+                    fold,
                     shift,
                     offset,
                     Some(TerminalSymbol::Terminal(term)),
@@ -2096,11 +2110,13 @@ impl<
         );
         let outcome = match first {
             Err(failure) => failure,
-            Ok((mut branch, FeedPath::Shift(target, offset))) if self.checkpoints.is_empty() => {
+            Ok((mut branch, FeedPath::Shift(target, offset, fold)))
+                if self.checkpoints.is_empty() =>
+            {
                 let input = current_input.take().unwrap();
                 branch.node = self.shift_node_for_terminal(
                     branch.node,
-                    ShiftFold::Planned(input.class),
+                    fold,
                     target,
                     offset,
                     Some(input.term),
@@ -2113,7 +2129,9 @@ impl<
             }
             Ok((branch, path)) => {
                 let entry = match path {
-                    FeedPath::Shift(target, offset) => StepEntry::ResumeShift(target, offset),
+                    FeedPath::Shift(target, offset, fold) => {
+                        StepEntry::ResumeShift(target, offset, fold)
+                    }
                     FeedPath::Plan(id) => StepEntry::Planned(id),
                 };
                 self.run_owned_terminal_step(
@@ -2442,7 +2460,6 @@ impl<
 
     fn collect_shifted_sim_stacks(
         &self,
-        class: P::TermClass,
         container: &FeedPlanContainer<P::NonTerm, StateIndex>,
         plan_id: usize,
         node_range: Option<NodeSubRange>,
@@ -2452,27 +2469,29 @@ impl<
         let plan = container.plans[plan_id];
         if let Some(shift) = plan.shift {
             let mut shifted_extra = extra.clone();
-            // A folded append reuses the existing repetition state during
-            // replay, just as it does when committing a real terminal shift.
-            let append = P::HAS_GLR_EMPTY_FOLDS && !shift.push && {
-                let state = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
-                    &self.pool, extra, node_range,
-                );
-                matches!(
-                    super::node::terminal_fold::<P>(self.tables, state, class),
-                    crate::parser::table::FoldAction::AppendEmptyLoop { pop_extra: 0, .. }
-                )
+            let range = match plan.fold() {
+                // An append retains the accumulator and discards the separator.
+                FoldAction::AppendLoop { pop_extra, .. }
+                | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
+                    FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                        &self.pool,
+                        &mut shifted_extra,
+                        node_range,
+                        pop_extra as usize,
+                    )
+                }
+                _ => {
+                    shifted_extra.push(shift.state);
+                    node_range
+                }
             };
-            if !append {
-                shifted_extra.push(shift.state);
-            }
             out.insert(SimStack {
-                node_range,
+                node_range: range,
                 extra: shifted_extra,
                 sub_offset: plan.next_sub_offset,
             });
         }
-        let mut cur_red = plan.first_reduction;
+        let mut cur_red = plan.first_reduction();
         while let Some(rid) = cur_red {
             let red = container.reductions[rid];
             let mut branch_extra = extra.clone();
@@ -2485,7 +2504,6 @@ impl<
                     red.rule_index,
                 );
             self.collect_shifted_sim_stacks(
-                class,
                 container,
                 red.next_plan,
                 next_range,
@@ -2514,7 +2532,6 @@ impl<
                 class,
             ) {
                 self.collect_shifted_sim_stacks(
-                    class,
                     container,
                     plan_id,
                     stack.node_range,
@@ -2571,7 +2588,6 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
-                            class,
                             container,
                             plan_id,
                             next_range,
@@ -2619,7 +2635,6 @@ impl<
                         ) {
                             let mut empty = Vec::new();
                             self.collect_shifted_sim_stacks(
-                                P::TermClass::ERROR,
                                 container,
                                 plan_id,
                                 range,
@@ -2649,7 +2664,6 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
-                            class,
                             container,
                             plan_id,
                             stack.node_range,
@@ -2691,7 +2705,6 @@ impl<
                         P::TermClass::ERROR,
                     ) {
                         self.collect_shifted_sim_stacks(
-                            P::TermClass::ERROR,
                             container,
                             plan_id,
                             next_range,
@@ -2720,7 +2733,6 @@ impl<
                         class,
                     ) {
                         self.collect_shifted_sim_stacks(
-                            class,
                             container,
                             plan_id,
                             stack.node_range,

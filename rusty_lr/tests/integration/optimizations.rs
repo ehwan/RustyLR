@@ -1831,3 +1831,71 @@ mod glr_repetition_recovery {
         }
     }
 }
+
+mod glr_list_folds {
+    macro_rules! grammar {
+        ($name:ident, $($flags:tt)*) => {
+            mod $name {
+                rusty_lr::lr1! {
+                    %glr;
+                    $($flags)*
+                    %tokentype char;
+                    %location std::ops::Range<usize>;
+                    %start Root;
+                    Root((usize, Vec<char>, std::ops::Range<usize>)):
+                        First xs=$sep(['a'-'c'], ',', +) 'x' { (First, xs, @2.clone()) }
+                      | Second xs=$sep(['a'-'c'], ',', +) 'y' { (Second, xs, @2.clone()) }
+                      | 's' $sep('a'!, ',', *) ';' { (3, Vec::new(), @2.clone()) }
+                      | 'v' xs=['a'-'c']+ tail='!'? ';' { (usize::from(tail.is_some()),xs,@2.clone()) };
+                    First(usize): 'p' 'q' { 1 };
+                    Second(usize): 'p' 'q' { 2 };
+                }
+            }
+        }
+    }
+    grammar!(optimized,);
+    grammar!(reference, %nooptim;);
+    #[test]
+    fn replay_lists_after_rejected_separator_and_keep_values_and_ranges() {
+        for input in [
+            "pqa,b,cx",
+            "pqa,b,cy",
+            "pqa,b,,cy",
+            "s;",
+            "sa,a,a,a,a,a;",
+            "vabc;",
+            "vcba!;",
+        ] {
+            let mut d = optimized::RootContext::with_default_userdata();
+            let mut b = optimized::RootBfsContext::with_default_userdata();
+            let mut rd = reference::RootContext::with_default_userdata();
+            let mut rb = reference::RootBfsContext::with_default_userdata();
+            for (i, t) in input.chars().enumerate() {
+                for next in "abc,xy;".chars() {
+                    assert_eq!(d.can_feed(&next), rd.can_feed(&next), "{input} {i} {next}");
+                    assert_eq!(b.can_feed(&next), rb.can_feed(&next), "{input} {i} {next}");
+                }
+                assert_eq!(d.expected_token().0, b.expected_token().0, "{input} {i}");
+                let loc = 2 * i..2 * i + 1;
+                let ok = rd.feed_location(t, loc.clone()).is_ok();
+                assert_eq!(d.feed_location(t, loc.clone()).is_ok(), ok);
+                assert_eq!(
+                    b.feed_location(t, loc.clone()).is_ok(),
+                    rb.feed_location(t, loc).is_ok()
+                );
+                if input.starts_with('s') {
+                    assert!(d.state_stack().count() <= 4);
+                    assert!(b.state_stacks().all(|stack| stack.count() <= 4));
+                }
+            }
+            #[cfg(feature = "tree")]
+            assert_eq!(
+                d.to_tree_list().to_string(),
+                rd.to_tree_list().to_string(),
+                "{input}"
+            );
+            assert_eq!(d.accept().unwrap(), rd.accept().unwrap(), "{input}");
+            assert_eq!(b.accept().unwrap(), rb.accept().unwrap(), "{input}");
+        }
+    }
+}

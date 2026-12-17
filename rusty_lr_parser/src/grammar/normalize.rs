@@ -488,8 +488,27 @@ impl Grammar {
         }
 
         if self.optimize && !self.custom_location {
-            let blocked = Self::blocked_repetitions(&builder, &states, &collector);
-            self.try_left_recursive_repetitions(augmented_idx, &blocked);
+            let mut blocked = Self::blocked_repetitions(&builder, &states, &collector);
+            self.try_left_recursive_repetitions(augmented_idx, &mut blocked);
+            // Valued lists already have a left-recursive core. Only fold
+            // terminal runs so the accumulator and separator stay on one
+            // exclusive stack segment, even when the entry prefix is shared.
+            use rusty_lr_core::parser::nonterminal::NonTerminalType::{Optional, PlusLeft};
+            for (idx, nt) in self.nonterminals.iter().enumerate() {
+                if !blocked.contains(&idx)
+                    && nt.is_auto_generated()
+                    && !nt.is_protected()
+                    && matches!(nt.nonterm_type, Some(PlusLeft | Optional))
+                    && nt.rules.iter().all(|r| {
+                        r.tokens.iter().all(|t| {
+                            matches!(t.symbol, Symbol::Terminal(TerminalSymbol::Terminal(_)))
+                                || t.symbol == Symbol::NonTerminal(idx)
+                        })
+                    })
+                {
+                    self.glr_foldable.insert(idx);
+                }
+            }
         }
         Ok(())
     }
@@ -541,7 +560,11 @@ impl Grammar {
 
     // An exit preference is observable only at a conflict. Check both automata:
     // moving the reduction earlier can introduce a new conflict on a shared prefix.
-    fn try_left_recursive_repetitions(&mut self, augmented_idx: usize, blocked: &BTreeSet<usize>) {
+    fn try_left_recursive_repetitions(
+        &mut self,
+        augmented_idx: usize,
+        blocked: &mut BTreeSet<usize>,
+    ) {
         use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
         let mut changed = Vec::new();
         for (idx, nt) in self.nonterminals.iter_mut().enumerate() {
@@ -562,9 +585,18 @@ impl Grammar {
             let [base, step] = nt.rules.as_mut_slice() else {
                 continue;
             };
-            let ([item], [first, tail]) = (base.tokens.as_slice(), step.tokens.as_slice()) else {
+            let ([item], [first, middle @ .., tail]) =
+                (base.tokens.as_slice(), step.tokens.as_slice())
+            else {
                 continue;
             };
+            if middle.len() > 1
+                || middle
+                    .iter()
+                    .any(|s| !matches!(s.symbol, Symbol::Terminal(TerminalSymbol::Terminal(_))))
+            {
+                continue;
+            }
             if matches!(
                 item.symbol,
                 Symbol::Terminal(rusty_lr_core::TerminalSymbol::Terminal(_))
@@ -572,7 +604,7 @@ impl Grammar {
                 && tail.symbol == Symbol::NonTerminal(idx)
             {
                 changed.push((idx, base.shift_reduce_order.take()));
-                step.tokens.swap(0, 1);
+                step.tokens.reverse();
                 nt.nonterm_type = Some(PlusLeft);
             }
         }
@@ -589,28 +621,30 @@ impl Grammar {
             } else {
                 builder.build(augmented_idx, &mut trial)
             };
-            let blocked = result
+            let trial_blocked = result
                 .ok()
                 .filter(|g| {
                     self.find_glr_nullable_reduce_cycle_error(&g.states)
                         .is_none()
                 })
                 .map(|g| Self::blocked_repetitions(&builder, &g.states, &trial));
-            if blocked
-                .as_ref()
-                .is_some_and(|set| changed.iter().all(|(idx, _)| !set.contains(idx)))
-            {
-                self.glr_left
-                    .extend(changed.into_iter().map(|(idx, _)| idx));
-                return;
+            if let Some(set) = &trial_blocked {
+                if changed.iter().all(|(idx, _)| !set.contains(idx)) {
+                    blocked.extend(set);
+                    return;
+                }
             }
             changed.retain(|&(idx, order)| {
-                if attempt == 0 && blocked.as_ref().is_some_and(|set| !set.contains(&idx)) {
+                if attempt == 0
+                    && trial_blocked
+                        .as_ref()
+                        .is_some_and(|set| !set.contains(&idx))
+                {
                     return true;
                 }
                 let nt = &mut self.nonterminals[idx];
                 nt.rules[0].shift_reduce_order = order;
-                nt.rules[1].tokens.swap(0, 1);
+                nt.rules[1].tokens.reverse();
                 nt.nonterm_type = Some(PlusRight);
                 false
             });

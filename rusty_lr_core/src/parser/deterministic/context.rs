@@ -1037,7 +1037,7 @@ impl<
             state_stack.push(target.state);
             return;
         }
-        Self::apply_shift_fold_action_fields(
+        crate::parser::fold::apply::<P, Data>(
             state_stack,
             data_stack,
             location_stack,
@@ -1047,110 +1047,6 @@ impl<
             target,
             fold,
         );
-    }
-
-    #[inline]
-    fn apply_shift_fold_action_fields(
-        state_stack: &mut Vec<StateIndex>,
-        data_stack: &mut Vec<Data>,
-        location_stack: &mut Vec<Data::Location>,
-        tables: &P::Tables,
-        #[cfg(feature = "tree")] tree_stack: &mut crate::tree::TreeList<Data::Term, Data::NonTerm>,
-        target: crate::parser::table::ShiftTarget<StateIndex>,
-        fold: crate::parser::table::FoldAction,
-    ) {
-        use crate::parser::table::FoldAction;
-
-        #[cfg(not(feature = "tree"))]
-        let _ = tables;
-
-        match fold {
-            FoldAction::None => unreachable!(),
-            FoldAction::Init { rule } => {
-                state_stack.push(target.state);
-                Data::fold_init(data_stack, rule as usize);
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    let merged = Data::Location::new(location_stack.iter().rev(), 1);
-                    *location_stack.last_mut().unwrap() = merged;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    let child = tree_stack.pop().unwrap();
-                    tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        tables.rule(rule as usize).lhs,
-                        vec![child],
-                    ));
-                }
-            }
-            FoldAction::InitEmpty { rule } => {
-                #[cfg(not(feature = "tree"))]
-                let _ = rule;
-                state_stack.push(target.state);
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    let merged = Data::Location::new(location_stack.iter().rev(), 1);
-                    *location_stack.last_mut().unwrap() = merged;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    let child = tree_stack.pop().unwrap();
-                    tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        tables.rule(rule as usize).lhs,
-                        vec![child],
-                    ));
-                }
-            }
-            FoldAction::AppendLoop { rule, pop_extra } => {
-                let pop_extra = pop_extra as usize;
-                state_stack.truncate(state_stack.len() - pop_extra);
-                debug_assert_eq!(
-                    Self::state_from_slice(state_stack, state_stack.len()),
-                    target.state.into_usize()
-                );
-                Data::fold_append(data_stack, rule as usize, pop_extra);
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
-                    let new_loc_len = location_stack.len() - (1 + pop_extra);
-                    location_stack.truncate(new_loc_len);
-                    *location_stack.last_mut().unwrap() = merged;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    let split_at = tree_stack.len() - (2 + pop_extra);
-                    let children = tree_stack.split_off(split_at);
-                    tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        tables.rule(rule as usize).lhs,
-                        children,
-                    ));
-                }
-            }
-            FoldAction::AppendEmptyLoop { rule, pop_extra } => {
-                #[cfg(not(feature = "tree"))]
-                let _ = rule;
-                let pop_extra = pop_extra as usize;
-                state_stack.truncate(state_stack.len() - pop_extra);
-                debug_assert_eq!(
-                    Self::state_from_slice(state_stack, state_stack.len()),
-                    target.state.into_usize()
-                );
-                let new_data_len = data_stack.len() - (1 + pop_extra);
-                data_stack.truncate(new_data_len);
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    let merged = Data::Location::new(location_stack.iter().rev(), 2 + pop_extra);
-                    let new_loc_len = location_stack.len() - (1 + pop_extra);
-                    location_stack.truncate(new_loc_len);
-                    *location_stack.last_mut().unwrap() = merged;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    let split_at = tree_stack.len() - (2 + pop_extra);
-                    let children = tree_stack.split_off(split_at);
-                    tree_stack.push(crate::tree::Tree::new_nonterminal(
-                        tables.rule(rule as usize).lhs,
-                        children,
-                    ));
-                }
-            }
-        }
     }
 
     #[inline(always)]

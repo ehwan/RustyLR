@@ -786,7 +786,7 @@ impl Grammar {
             other_used: false,
             error_used: false,
             custom_location: explicit_location && !is_integer_range(&location_typename),
-            glr_left: Default::default(),
+            glr_foldable: Default::default(),
 
             other_terminal_index: 0,
             range_resolver: RangeResolver::new(),

@@ -144,7 +144,7 @@ pub struct Grammar {
     pub dense_limit: usize,
 
     /// Generated nonterminals verified against both GLR automata before folding.
-    pub(super) glr_left: std::collections::BTreeSet<usize>,
+    pub(super) glr_foldable: std::collections::BTreeSet<usize>,
     pub(super) custom_location: bool,
     /// type for location
     pub location_typename: TokenStream,
