@@ -10,6 +10,90 @@ use crate::parser::state::IntermediateState;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
+/// Serialized rows shared by the general decoder and the deterministic
+/// interpreter. Build both from the same cells, including explicit errors.
+#[doc(hidden)]
+pub struct SerializedRows {
+    pub rule_names: &'static [u32],
+    pub rule_lengths: &'static [u32],
+    pub shift_term_data: &'static [u32],
+    pub shift_term_offsets: &'static [u32],
+    pub shift_term_folds: &'static [u32],
+    pub shift_nonterm_data: &'static [u32],
+    pub shift_nonterm_offsets: &'static [u32],
+    pub reduce_data: &'static [u32],
+    pub reduce_offsets: &'static [u32],
+}
+
+/// Dense views for bounded, conflict-free grammars. The generator checks
+/// field widths before asking the const evaluator to materialize these.
+#[doc(hidden)]
+pub struct DirectTables {
+    pub width: usize,
+    pub goto_width: usize,
+    pub actions: &'static [u32],
+    pub gotos: &'static [u16],
+    pub folds: &'static [u32],
+}
+
+impl SerializedRows {
+    // The low 15 bits hold the destination and bit 15 requests its value.
+    const fn target(raw: u32) -> u16 {
+        ((raw >> 15) & 0x7fff | (raw >> 31) << 15) as u16
+    }
+
+    pub const fn actions<const N: usize>(&self, width: usize) -> [u32; N] {
+        let mut result = [0; N];
+        let mut state = 0;
+        let mut fold = 0;
+        while state + 1 < self.shift_term_offsets.len() {
+            let mut i = self.shift_term_offsets[state] as usize;
+            while i < self.shift_term_offsets[state + 1] as usize {
+                let raw = self.shift_term_data[i];
+                // Zero is a miss, one a plain shift. Larger tags point to
+                // the packed fold in the original (index, fold) pairs.
+                let mut tag = 1;
+                if fold < self.shift_term_folds.len() && self.shift_term_folds[fold] as usize == i {
+                    fold += 2;
+                    tag = fold as u32;
+                }
+                result[state * width + (raw & 0x7fff) as usize] =
+                    (tag << 16) | Self::target(raw) as u32;
+                i += 1;
+            }
+            i = self.reduce_offsets[state] as usize;
+            while i < self.reduce_offsets[state + 1] as usize {
+                // Every reduce cell has exactly one production. Cache the
+                // RHS length and LHS to avoid a dependent rule-table load.
+                let class = (self.reduce_data[i] & 0x7fff) as usize;
+                let rule = self.reduce_data[i + 2] as usize;
+                result[state * width + class] = (1 << 31)
+                    | (self.rule_lengths[rule] << 22)
+                    | (self.rule_names[rule] << 12)
+                    | rule as u32;
+                i += 3;
+            }
+            state += 1;
+        }
+        result
+    }
+
+    pub const fn gotos<const N: usize>(&self, width: usize) -> [u16; N] {
+        let mut result = [0; N];
+        let mut state = 0;
+        while state + 1 < self.shift_nonterm_offsets.len() {
+            let mut i = self.shift_nonterm_offsets[state] as usize;
+            while i < self.shift_nonterm_offsets[state + 1] as usize {
+                let raw = self.shift_nonterm_data[i];
+                result[state * width + (raw & 0x7fff) as usize] = Self::target(raw);
+                i += 1;
+            }
+            state += 1;
+        }
+        result
+    }
+}
+
 /// For state, terminal and class indices, we use the most compact integer type that can hold the maximum value.
 /// This trait defines the conversion between {u8, u16, u32, usize} <-> usize.
 pub trait Index: Copy {

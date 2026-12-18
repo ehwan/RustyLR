@@ -259,6 +259,38 @@ mod linear_shift_chains {
         def_u8!(noopt_u8, %optimize none;);
 
         #[test]
+        fn eager_batches_resume_in_compressed_states() {
+            assert!(opt_char::Parser::DIRECT.is_some());
+            assert!(noopt_char::Parser::DIRECT.is_none());
+            for input in ["!false", "?true", "format", "null"] {
+                for split in 0..=input.len() {
+                    let mut ctx = opt_char::RootContext::new(Vec::new());
+                    ctx.feed_many(input[..split].chars()).unwrap();
+                    ctx.debug_check();
+                    let mut check = ctx.clone();
+                    for ch in input[split..].chars() {
+                        check.feed(ch).unwrap();
+                    }
+                    ctx.feed_many(input[split..].chars()).unwrap();
+                    ctx.debug_check();
+                    assert_eq!(
+                        ctx.state_stack().collect::<Vec<_>>(),
+                        check.state_stack().collect::<Vec<_>>()
+                    );
+                    assert_eq!(ctx.accept().unwrap(), check.accept().unwrap());
+                }
+            }
+            let mut ctx = opt_char::RootContext::new(Vec::new());
+            ctx.feed_many("!fa".chars()).unwrap();
+            assert!(ctx.clone().accept().is_err());
+            let mut remaining = "lxse".chars();
+            assert!(ctx.feed_many(&mut remaining).is_err());
+            assert_eq!(remaining.as_str(), "se");
+            assert!(ctx.is_invalid());
+            ctx.debug_check();
+        }
+
+        #[test]
         fn char_and_u8_literal_chains_match_nooptim() {
             assert!(count_chain_states::<opt_char::Parser>() > 0);
             assert_eq!(count_chain_states::<noopt_char::Parser>(), 0);
@@ -739,6 +771,45 @@ mod pattern_reduce_folding {
             Tok::Tag(1),
         ] {
             assert_eq!(o.can_feed(&tok), n.can_feed(&tok));
+        }
+    }
+
+    #[test]
+    fn direct_reductions_preserve_values_and_location_history() {
+        assert!(pat_opt::Parser::DIRECT.is_some());
+        for input in [
+            "1abc;",
+            "2;",
+            "3;",
+            "4a,b,c;",
+            "5;",
+            "6[a][b];",
+            "7;",
+            "8[c];",
+            "9[a],[b];",
+            "0;",
+        ] {
+            let tokens = lex(input);
+            let mut direct = pat_opt::RootContext::with_default_userdata();
+            let mut planned = direct.clone();
+            for (i, token) in tokens.iter().enumerate() {
+                planned
+                    .feed_location(token.clone(), TraceLoc::Token(i))
+                    .unwrap();
+            }
+            direct
+                .feed_many_with_locations(
+                    tokens
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, t)| (t, TraceLoc::Token(i))),
+                )
+                .unwrap();
+            direct.debug_check();
+            assert_eq!(
+                direct.accept_all().unwrap().collect::<Vec<_>>(),
+                vec![planned.accept().unwrap()]
+            );
         }
     }
 
@@ -2110,5 +2181,384 @@ mod planned_list_folds {
                 assert_eq!(ctx.accept().unwrap(), (vec!['a', 'b'], vec!['a', 'b']));
             }
         }
+    }
+}
+
+mod reduction_slots {
+    use rusty_lr::lr1;
+    use std::rc::{Rc, Weak};
+
+    lr1! {
+        %tokentype box char;
+        %location std::ops::Range<usize>;
+        %start Root;
+        %userdata Weak<String>;
+        %error &'static str;
+
+        Root(String): pair=Pair ';' { pair };
+        Pair(String): first=Word ':' last=['a'-'z'] {
+            assert_eq!(@first, 0..2);
+            assert_eq!(@last, 3..4);
+            assert!(Rc::ptr_eq(&first, &data.upgrade().unwrap()));
+            if last == 'x' { return Err("reject"); }
+            format!("{first}{last}")
+        };
+        Word(box Rc<String>): a='a' b='b' {
+            let word = Rc::new(format!("{}{}", a, b));
+            *data = Rc::downgrade(&word);
+            word
+        };
+    }
+
+    #[test]
+    fn boxed_inputs_are_released_after_success_or_rejection() {
+        for input in ["ab:c;", "ab:x;"] {
+            let mut ctx = RootContext::new(Weak::new());
+            let tokens = input.chars().enumerate().map(|(i, ch)| (ch, i..i + 1));
+            let result = ctx.feed_many_with_locations(tokens);
+            if input == "ab:x;" {
+                let err = result.unwrap_err();
+                assert_eq!(err.location(), &(4..5));
+                assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"reject"));
+                assert!(err.branch_errors[0].userdata().upgrade().is_none());
+                assert!(ctx.is_invalid());
+            } else {
+                result.unwrap();
+                let (value, weak) = ctx.accept().unwrap();
+                assert_eq!(value, "abc");
+                assert!(weak.upgrade().is_none());
+            }
+        }
+    }
+}
+
+mod list_accumulators {
+    use rusty_lr::lr1;
+
+    lr1! {
+        %tokentype u8;
+        %start Root;
+        %userdata Vec<u8>;
+        %error &'static str;
+        %location std::ops::Range<usize>;
+
+        Root(u64): b'[' n=Count b']' { n }
+            | b'(' v=$sep(Item, b',', *) b')' {
+                v.into_iter().fold(251u8, |a,b| a.wrapping_mul(11).wrapping_add(b)) as u64
+            }
+            | b'+' xs=b'a'+ b';' { xs.into_iter().fold(0u64,|a,b|a.wrapping_add(b as u64)) };
+        Count(u64): xs=b'b'* { xs.len() as u64 };
+        Item(u8): c=[b'0'-b'9'] {
+            assert_eq!(@c.end - @c.start, 1);
+            data.push(c);
+            if c==b'9' { return Err("reject"); }
+            c - b'0'
+        };
+    }
+
+    #[test]
+    fn scalar_lists_keep_item_order_empty_seed_and_locations() {
+        for (input, expected) in [
+            ("[]", 0),
+            ("[bbbb]", 4),
+            ("()", 251),
+            (
+                "(1,2,3)",
+                [1, 2, 3]
+                    .into_iter()
+                    .fold(251u8, |a, b| a.wrapping_mul(11).wrapping_add(b)) as u64,
+            ),
+            ("+aaaa;", 4 * b'a' as u64),
+        ] {
+            let mut planned = RootContext::new(Vec::new());
+            let mut direct = planned.clone();
+            let tokens = input.bytes().enumerate().map(|(i, c)| (c, i..i + 1));
+            for (t, loc) in tokens.clone() {
+                planned.feed_location(t, loc).unwrap();
+            }
+            direct.feed_many_with_locations(tokens).unwrap();
+            direct.debug_check();
+            let result = planned.accept().unwrap();
+            assert_eq!(result.0, expected);
+            assert_eq!(
+                result.1,
+                input.bytes().filter(u8::is_ascii_digit).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                direct.accept_all().unwrap().collect::<Vec<_>>(),
+                vec![result]
+            );
+        }
+        let mut ctx = RootContext::new(Vec::new());
+        let err = ctx
+            .feed_many_with_locations("(1,9)".bytes().enumerate().map(|(i, c)| (c, i..i + 1)))
+            .unwrap_err();
+        assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"reject"));
+        assert_eq!(err.branch_errors[0].userdata(), b"19");
+    }
+}
+
+mod list_checkpoint {
+    use rusty_lr::lr1;
+    lr1! {
+        %tokentype u8;
+        %allow shift_reduce_conflict(b'a');
+        %start Root;
+        Root(usize): n=Count b'a'*! { n };
+        Count(usize): xs=b'a'* { xs.len() };
+    }
+
+    #[test]
+    fn checkpoints_keep_independent_partial_counts() {
+        let mut ctx = RootContext::with_default_userdata();
+        ctx.feed_many(*b"aaa").unwrap();
+        let mut copy = ctx.clone();
+        assert_eq!(copy.accept().unwrap().0, 3);
+        assert_eq!(
+            ctx.accept_all()
+                .unwrap()
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>(),
+            vec![3, 2, 1, 0]
+        );
+    }
+}
+
+mod semantic_slot_ownership {
+    use rusty_lr::lr1;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[derive(Clone, Debug)]
+    pub struct Value(char, Rc<RefCell<Vec<char>>>, [u8; 128]);
+
+    impl Drop for Value {
+        fn drop(&mut self) {
+            self.1.borrow_mut().push(self.0);
+        }
+    }
+
+    lr1! {
+        %tokentype char;
+        %start Root;
+        %userdata Rc<RefCell<Vec<char>>>;
+        %error &'static str;
+        Root(Value): pair=Pair ';' {pair};
+        Pair(Value): left=Item right=Boxed {
+            assert_eq!(left.2[0], 1);
+            assert_eq!(right.2[0], 2);
+            match right.0 {
+                'x' => return Err("rejected"),
+                'p' => panic!("unwind action"),
+                _ => left,
+            }
+        };
+        Item(Value): 'a' '1' {Value('a',data.clone(),[1;128])};
+        Boxed(box Value): c=['b' 'x' 'p'] '2' {Value(c,data.clone(),[2;128])};
+    }
+
+    #[test]
+    fn large_payloads_drop_once_on_success_error_and_unwind() {
+        for ch in ['b', 'x', 'p'] {
+            let drops = Rc::new(RefCell::new(Vec::new()));
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut ctx = RootContext::new(drops.clone());
+                let result = ctx.feed_many(['a', '1', ch, '2', ';']);
+                if ch == 'x' {
+                    let err = result.unwrap_err();
+                    assert_eq!(
+                        err.branch_errors[0].reduce_action_error(),
+                        Some(&"rejected")
+                    );
+                } else {
+                    result.unwrap();
+                    let (v, _) = ctx.accept().unwrap();
+                    assert_eq!(v.0, 'a');
+                    assert_eq!(&*drops.borrow(), &['b']);
+                }
+            }));
+            assert_eq!(run.is_err(), ch == 'p');
+            let mut observed = drops.borrow().clone();
+            observed.sort();
+            assert_eq!(observed, ['a', ch]);
+        }
+    }
+}
+
+mod local_list_folds {
+    use rusty_lr::lr1;
+
+    lr1! {
+        %tokentype u8;
+        %start Root;
+        %userdata Vec<u8>;
+        Root(u8): seed=Seed xs=$sep(Item, b',', *) {
+            xs.into_iter().fold(seed, |a,b| a.wrapping_add(b))
+        } | b'[' xs=$sep(Item,b',',*) b']' ys=$sep(Item,b',',*) b';' {
+            data.push(100);
+            let x = xs.into_iter().fold(251u8, |a,b| a.wrapping_add(b));
+            data.push(x);
+            let y = ys.into_iter().fold(9u8, |a,b| a.wrapping_add(b));
+            data.push(y);
+            x.wrapping_sub(y)
+        };
+        Seed(u8): b'!' b'+' { data.push(99); 255 };
+        Item(u8): c=[b'0'-b'9'] { data.push(c); c-b'0' };
+    }
+
+    #[test]
+    fn seeded_sums_and_surrounding_actions_keep_their_order() {
+        for (text, expected, trace) in [
+            ("!+", 255, vec![99]),
+            ("!+8,9", 16, vec![99, b'8', b'9']),
+            ("[];", 242, vec![100, 251, 9]),
+            ("[8,9]3,4;", 252, vec![b'8', b'9', b'3', b'4', 100, 12, 16]),
+        ] {
+            let mut planned = RootContext::new(vec![]);
+            let mut eager = planned.clone();
+            for c in text.bytes() {
+                planned.feed(c).unwrap();
+            }
+            eager.feed_many(text.bytes()).unwrap();
+            let result = planned.accept().unwrap();
+            assert_eq!(result, (expected, trace));
+            assert_eq!(
+                eager.accept_all().unwrap().collect::<Vec<_>>(),
+                vec![result]
+            );
+        }
+    }
+}
+
+mod optional_sum_seed {
+    macro_rules! grammar {
+        ($id:ident, $($opt:tt)*) => {
+            mod $id {
+                use rusty_lr::lr1;
+                lr1! {
+                    %tokentype u8;
+                    %start Root;
+                    %userdata Vec<u8>;
+                    $($opt)*
+                    Root(u8): seed=Seed? xs=$sep(Item,b',',+) b';' {
+                        xs.into_iter().fold(seed.unwrap_or(17), |a,b|a.wrapping_add(b))
+                    };
+                    Seed(u8): b'+' b':' {data.push(42); 254};
+                    Item(u8): d=[b'0'-b'9'] {data.push(d); d-b'0'};
+                }
+            }
+        };
+    }
+    grammar!(fast,);
+    grammar!(plain,%optimize none;);
+
+    #[test]
+    fn forwarding_keeps_first_item_and_applies_seed_once() {
+        for (s, expected) in [("0;", 17), ("8,7;", 32), ("+:9;", 7), ("+:1,9,3;", 11)] {
+            let mut eager = fast::RootContext::new(vec![]);
+            let mut planned = fast::RootContext::new(vec![]);
+            let mut ordinary = plain::RootContext::new(vec![]);
+            eager.feed_many(s.bytes()).unwrap();
+            for t in s.bytes() {
+                planned.feed(t).unwrap();
+                ordinary.feed(t).unwrap();
+            }
+            let reference = ordinary.accept().unwrap();
+            assert_eq!(reference.0, expected);
+            assert_eq!(planned.accept().unwrap(), reference);
+            assert_eq!(eager.accept().unwrap(), reference);
+        }
+    }
+}
+
+mod optional_list_consumers {
+    use rusty_lr::lr1;
+    lr1! {
+        %tokentype u8;
+        %start S;
+        S(u8): values=(b'('! $sep(Digit,b',',*) b')'!)? b';' {
+            let sum = values.map_or(42u8,|xs|xs.into_iter().fold(250u8,|a,b|a.wrapping_add(b)));
+            sum
+        };
+        Digit(u8): d=[b'0'-b'9'] {d-b'0'};
+    }
+
+    #[test]
+    fn absent_and_present_empty_lists_have_distinct_results() {
+        for (input, expected) in [(";", 42), ("();", 250), ("(3);", 253), ("(4,5);", 3)] {
+            let mut regular = SContext::new(());
+            for token in input.bytes() {
+                regular.feed(token).unwrap();
+            }
+            assert_eq!(regular.accept().unwrap().0, expected);
+            assert_eq!(SContext::new(()).parse(input.bytes()).unwrap().0, expected);
+        }
+    }
+}
+
+mod counted_tokens {
+    use rusty_lr::lr1;
+    #[derive(Clone, Copy, Debug)]
+    pub enum Token {
+        Open,
+        Item,
+        Close,
+        End,
+    }
+    lr1! {
+        %tokentype Token;
+        %token open Token::Open;
+        %token item Token::Item;
+        %token close Token::Close;
+        %token end Token::End;
+        %start S;
+        S(usize): xs=(open! item+ close!)? end! {xs.map_or(9usize,|v|v.len())}
+        | xs=item+ end! {1usize.wrapping_add(xs.len())};
+    }
+    #[test]
+    fn counts_are_shared_across_direct_and_optional_uses() {
+        use Token::*;
+        for (input, expected) in [
+            (vec![End], 9),
+            (vec![Open, Item, Item, Close, End], 2),
+            (vec![Item, Item, End], 3),
+        ] {
+            assert_eq!(SContext::new(()).parse(input).unwrap().0, expected);
+        }
+    }
+}
+
+mod retained_tokens {
+    use rusty_lr::lr1;
+    use std::rc::Rc;
+    #[derive(Debug, Clone)]
+    pub enum Token {
+        Value(Rc<()>),
+        End,
+    }
+    lr1! {
+        %tokentype Token;
+        %token value Token::Value(_);
+        %token end Token::End;
+        %start S;
+        S(usize): xs=value+ end! {xs.len()};
+    }
+
+    #[test]
+    fn length_only_non_copy_tokens_live_until_their_consumer() {
+        let value = Rc::new(());
+        let mut ctx = SContext::new(());
+        let first = Token::Value(value.clone());
+        assert!(matches!(&first, Token::Value(v) if Rc::ptr_eq(&value,v)));
+        ctx.feed_many([first, Token::Value(value.clone()), Token::End])
+            .unwrap();
+        let references = Rc::strong_count(&value);
+        assert!(references >= 3);
+        let mut copy = ctx.clone();
+        assert_eq!(Rc::strong_count(&value), 2 * references - 1);
+        assert_eq!(copy.accept().unwrap().0, 2);
+        assert_eq!(Rc::strong_count(&value), references);
+        assert_eq!(ctx.accept().unwrap().0, 2);
+        assert_eq!(Rc::strong_count(&value), 1);
     }
 }

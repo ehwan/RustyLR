@@ -1,3 +1,5 @@
+mod list;
+
 use proc_macro2::Ident;
 use proc_macro2::Span;
 use proc_macro2::TokenStream;
@@ -720,6 +722,25 @@ impl Grammar {
         let num_states = self.states.len();
         let error_used = self.error_used;
 
+        // Limit both static storage and const evaluation work. A shift uses
+        // 15 bits for its state and 15 for the fold tag. A reduction uses
+        // 9 for length, 10 for LHS and 12 for its production index.
+        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+        let nt_width = self.nonterminals.len();
+        let fits_direct = self.optimize
+            && self.merges.is_empty()
+            && num_states <= 1 << 15
+            && shift_term_folds.len() < 1 << 15
+            && num_rules <= 1 << 12
+            && nt_width <= 1 << 10
+            && rule_lengths.iter().all(|&len| len < 1 << 9)
+            && num_states.saturating_mul(width + nt_width) <= 262_144
+            && num_states
+                + shift_term_data.len()
+                + shift_nonterm_data.len()
+                + reduce_data.len() / 3
+                <= 65_536;
+
         // to remove suffix from generated data
         let rule_names = rule_names
             .into_iter()
@@ -784,17 +805,15 @@ impl Grammar {
         };
 
         let has_term_folds = !shift_term_folds.is_empty();
-        let shift_term_folds_decl = if has_term_folds {
-            let lits = shift_term_folds
-                .into_iter()
-                .map(proc_macro2::Literal::u32_unsuffixed);
+        let shift_term_folds = shift_term_folds
+            .into_iter()
+            .map(proc_macro2::Literal::u32_unsuffixed);
+        let shift_term_folds_decl = has_term_folds.then(|| {
             quote! {
-                static SHIFT_TERM_FOLDS: &[u32] = &[ #(#lits),* ];
+                const SHIFT_TERM_FOLDS: &[u32] = #parser_struct_name::__ROWS.shift_term_folds;
                 let mut shift_term_fold_cursor = 0usize;
             }
-        } else {
-            TokenStream::new()
-        };
+        });
         let decode_term_target = if has_term_folds {
             quote! {
                 let fold = if shift_term_fold_cursor < SHIFT_TERM_FOLDS.len()
@@ -836,7 +855,6 @@ impl Grammar {
         // A consistent state has a single default rule and no shifts.
         // Keep explicit error cells intact, including precedence exclusions.
         // Only eager feeds use this index. Bound the mask cost on wide alphabets.
-        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
         let defaults = (!has_conflicts
             && !error_used
             && width <= 128
@@ -879,6 +897,25 @@ impl Grammar {
                     }
                 }
             });
+        let direct = (fits_direct && !has_conflicts).then(|| {
+            let actions = num_states * width;
+            let gotos = num_states * nt_width;
+            quote! {
+                const DIRECT: Option<#module_prefix::parser::table::DirectTables> = {
+                    // A named static keeps the same arrays across the batch and
+                    // EOF paths even when they land in separate codegen units.
+                    static ACTIONS: [u32; #actions] = #parser_struct_name::__ROWS.actions::<#actions>(#width);
+                    static GOTOS: [u16; #gotos] = #parser_struct_name::__ROWS.gotos::<#gotos>(#nt_width);
+                    Some(#module_prefix::parser::table::DirectTables {
+                        width: #width,
+                        goto_width: #nt_width,
+                        actions: &ACTIONS,
+                        gotos: &GOTOS,
+                        folds: Self::__ROWS.shift_term_folds,
+                    })
+                };
+            }
+        });
         let intermediate = quote! {
             #module_prefix::parser::table::IntermediateTables { state_rows, rules }
         };
@@ -908,6 +945,21 @@ impl Grammar {
             unsafe impl ::std::marker::Send for #parser_struct_name {}
             unsafe impl ::std::marker::Sync for #parser_struct_name {}
             #[rustfmt::skip]
+            impl #parser_struct_name {
+                const __ROWS: #module_prefix::parser::table::SerializedRows =
+                    #module_prefix::parser::table::SerializedRows {
+                        rule_names: &[#(#rule_names),*],
+                        rule_lengths: &[#(#rule_lengths),*],
+                        shift_term_data: &[#(#shift_term_data),*],
+                        shift_term_offsets: &[#(#shift_term_offsets),*],
+                        shift_term_folds: &[#(#shift_term_folds),*],
+                        shift_nonterm_data: &[#(#shift_nonterm_data),*],
+                        shift_nonterm_offsets: &[#(#shift_nonterm_offsets),*],
+                        reduce_data: &[#(#reduce_data),*],
+                        reduce_offsets: &[#(#reduce_offsets),*],
+                    };
+            }
+            #[rustfmt::skip]
             impl #module_prefix::parser::Parser for #parser_struct_name {
                 type Term = #token_typename;
                 type TermClass = #termclass_typename;
@@ -923,6 +975,7 @@ impl Grammar {
 
 
                 #defaults
+                #direct
 
                 // get_tables returns the decoded flat runtime parser tables.
                 // Serialized integer arrays keep the generated source compact while Context keeps the
@@ -930,33 +983,17 @@ impl Grammar {
                 fn get_tables() -> &'static #tables_typename {
                     static TABLES: std::sync::OnceLock<#tables_typename> = std::sync::OnceLock::new();
                     TABLES.get_or_init(|| {
-                        // Serialized rule properties:
-                        // - RULE_NAMES: NonTerm enum value of the rule LHS name
-                        // - RULE_LENGTHS: RHS length of each production rule
-                        static RULE_NAMES: &[u32] = &[ #(#rule_names),* ];
-                        static RULE_LENGTHS: &[u32] = &[ #(#rule_lengths),* ];
-
-                        // Serialized table row properties:
-                        // - SHIFT_TERM_DATA & SHIFT_NONTERM_DATA: Packed transitions (push << 31) | (state_idx << 15) | (symbol_idx)
-                        // - SHIFT_TERM_OFFSETS & SHIFT_NONTERM_OFFSETS: Boundaries separating transitions for each state
-                        // - REDUCE_DATA: Variable-length reduce map encoding ((shift_first << 31) | term_class, len, rules...)
-                        // - REDUCE_OFFSETS: Boundaries separating reduce maps for each state
-                        static SHIFT_TERM_DATA: &[u32] = &[ #(#shift_term_data),* ];
-                        static SHIFT_TERM_OFFSETS: &[u32] = &[ #(#shift_term_offsets),* ];
-                        static SHIFT_NONTERM_DATA: &[u32] = &[ #(#shift_nonterm_data),* ];
-                        static SHIFT_NONTERM_OFFSETS: &[u32] = &[ #(#shift_nonterm_offsets),* ];
-                        static REDUCE_DATA: &[u32] = &[ #(#reduce_data),* ];
-                        static REDUCE_OFFSETS: &[u32] = &[ #(#reduce_offsets),* ];
+                        let rows = &Self::__ROWS;
                         #shift_term_folds_decl
 
                         let num_rules = #num_rules;
                         let mut rules = Vec::with_capacity(num_rules);
                         for i in 0..num_rules {
-                            let lhs = #nonterminals_enum_name::from_usize(RULE_NAMES[i] as usize);
+                            let lhs = #nonterminals_enum_name::from_usize(rows.rule_names[i] as usize);
 
                             rules.push(#module_prefix::parser::table::RuleInfo {
                                 lhs,
-                                len: RULE_LENGTHS[i] as usize,
+                                len: rows.rule_lengths[i] as usize,
                             });
                         }
 
@@ -964,11 +1001,11 @@ impl Grammar {
                         let mut state_rows = Vec::with_capacity(num_states);
                         for i in 0..num_states {
                             // Decode shift transitions for terminals (terminal class, next state index, push flag)
-                            let term_start = SHIFT_TERM_OFFSETS[i] as usize;
-                            let term_end = SHIFT_TERM_OFFSETS[i + 1] as usize;
+                            let term_start = rows.shift_term_offsets[i] as usize;
+                            let term_end = rows.shift_term_offsets[i + 1] as usize;
                             let mut shift_goto_map_term = Vec::with_capacity(term_end - term_start);
                             for idx in term_start..term_end {
-                                let val = SHIFT_TERM_DATA[idx];
+                                let val = rows.shift_term_data[idx];
                                 let term_class = #termclass_typename::from_usize((val & 0x7fff) as usize);
                                 let state = ((val >> 15) & 0xffff) as usize;
                                 let push = (val >> 31) != 0;
@@ -976,11 +1013,11 @@ impl Grammar {
                             }
 
                             // Decode shift transitions for non-terminals (non-terminal index, next state index, push flag)
-                            let nonterm_start = SHIFT_NONTERM_OFFSETS[i] as usize;
-                            let nonterm_end = SHIFT_NONTERM_OFFSETS[i + 1] as usize;
+                            let nonterm_start = rows.shift_nonterm_offsets[i] as usize;
+                            let nonterm_end = rows.shift_nonterm_offsets[i + 1] as usize;
                             let mut shift_goto_map_nonterm = Vec::with_capacity(nonterm_end - nonterm_start);
                             for idx in nonterm_start..nonterm_end {
-                                let val = SHIFT_NONTERM_DATA[idx];
+                                let val = rows.shift_nonterm_data[idx];
                                 let nonterm = #nonterminals_enum_name::from_usize((val & 0x7fff) as usize);
                                 let state = ((val >> 15) & 0xffff) as usize;
                                 let push = (val >> 31) != 0;
@@ -988,21 +1025,21 @@ impl Grammar {
                             }
 
                             // Decode the reduce action map (variable-length encoding)
-                            let reduce_start = REDUCE_OFFSETS[i] as usize;
-                            let reduce_end = REDUCE_OFFSETS[i + 1] as usize;
+                            let reduce_start = rows.reduce_offsets[i] as usize;
+                            let reduce_end = rows.reduce_offsets[i + 1] as usize;
                             let mut reduce_map = Vec::new();
                             let mut shift_first_terms = Vec::new();
                             let mut idx = reduce_start;
                             while idx < reduce_end {
-                                let term_val = REDUCE_DATA[idx];
+                                let term_val = rows.reduce_data[idx];
                                 let term_class = #termclass_typename::from_usize((term_val & 0x7fff) as usize);
                                 if (term_val >> 31) != 0 {
                                     shift_first_terms.push(term_class);
                                 }
-                                let len = REDUCE_DATA[idx + 1] as usize;
+                                let len = rows.reduce_data[idx + 1] as usize;
                                 let mut rules = Vec::with_capacity(len);
                                 for r_idx in 0..len {
-                                    rules.push(REDUCE_DATA[idx + 2 + r_idx] as usize);
+                                    rules.push(rows.reduce_data[idx + 2 + r_idx] as usize);
                                 }
                                 reduce_map.push((term_class, rules));
                                 idx += 2 + len;
@@ -1183,9 +1220,14 @@ impl Grammar {
             ));
         }
 
-        // iterates through nonterminals
-        for nonterm in self.nonterminals.iter() {
-            match nonterm.ruletype.as_ref().cloned() {
+        let lists = list::Lists::analyze(self);
+        for (nt, nonterm) in self.nonterminals.iter().enumerate() {
+            let storage = lists
+                .storage
+                .get(&nt)
+                .map(|a| &a.ty)
+                .or(nonterm.ruletype.as_ref());
+            match storage.cloned() {
                 Some(ruletype_stream) => {
                     let cur_len = ruletype_variant_map.len();
                     let key = format!(
@@ -1245,6 +1287,7 @@ impl Grammar {
                 .as_ref()
                 .map(|(name, ty)| {
                     let name_ident = format_ident!("{}", name);
+                    let ty = lists.chains.get(&i).map_or(ty, |(ty, _)| ty);
                     quote! { mut #name_ident: #ty, }
                 })
                 .unwrap_or_default();
@@ -1258,7 +1301,10 @@ impl Grammar {
                 })
                 .unwrap_or_default();
 
-            let body = &action.body.body;
+            let body = lists
+                .chains
+                .get(&i)
+                .map_or(&action.body.body, |(_, body)| body);
 
             let output_type = if let Some(ty) = action.output_type.as_ref() {
                 ty.clone()
@@ -1278,6 +1324,45 @@ impl Grammar {
             });
         }
 
+        // Give each variant a typed accessor. Reading the payload directly
+        // avoids materializing an Option<Data> or copying an entire enum slot
+        // when the value being extracted is much smaller than the largest one.
+        let take_fn = |variant: &Ident| format_ident!("__take{}", variant);
+        if self.optimize {
+            for (variant, ty, boxed) in &variant_names_in_order {
+                let take = take_fn(variant);
+                let unpack = if *boxed {
+                    quote!(*value)
+                } else {
+                    quote!(value)
+                };
+                // Keep the destination initialized even if unpacking or
+                // the user action unwinds. Move the payload exactly once.
+                fn_reduce_for_each_rule_stream.extend(quote! {
+                    #[inline(always)]
+                    fn #take<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> #ty {
+                        let slot = if KEEP {
+                            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+                        } else {
+                            stack.pop().unwrap()
+                        };
+                        let Self::#variant(value) = slot else { unreachable!() };
+                        #unpack
+                    }
+                });
+            }
+        }
+
+        // All runtime paths use the push bit of the actual goto transition.
+        // If no goto discards this symbol, the action can write its result
+        // without testing the bit or emitting a second copy of the action.
+        let mut always_push = vec![self.optimize; self.nonterminals.len()];
+        for state in &self.states {
+            for &(lhs, target) in &state.shift_goto_map_nonterm {
+                always_push[lhs] &= target.push;
+            }
+        }
+        let mut identity_rules = Vec::new();
         let mut planned_folds = Vec::new();
         let mut rule_index: usize = 0;
         for (nonterm_idx, nonterm) in self.nonterminals.iter().enumerate() {
@@ -1311,6 +1396,24 @@ impl Grammar {
                         .tokens
                         .iter()
                         .any(|t| !t.reduce_action_chains.is_empty());
+                    // A pure unit production with identical representations
+                    // needs only a location update. Never skip an action chain.
+                    if self.optimize
+                        && !has_chains
+                        && variant_name != &empty_variant_name
+                        && (matches!(rule.reduce_action, Some(ReduceAction::Identity(0)))
+                            || (matches!(rule.reduce_action, Some(ReduceAction::VecInit(0)))
+                                && lists
+                                    .storage
+                                    .get(&nonterm_idx)
+                                    .is_some_and(|x| x.forwards_first)))
+                        && rule.tokens.len() == 1
+                        && token_to_variant_name(rule.tokens[0].symbol) == variant_name
+                    {
+                        identity_rules.push(rule_index);
+                        rule_index += 1;
+                        continue;
+                    }
                     if variant_name == &empty_variant_name
                         && rule.reduce_action.is_none()
                         && !has_chains
@@ -1549,6 +1652,21 @@ impl Grammar {
                         }
                         _ => None,
                     };
+                    // Bindings are in pop order. Keep the leftmost slot for
+                    // the result if we move its payload out or know it is Empty.
+                    // An ignored value can still own data, so let the usual
+                    // pop/truncate logic drop it in the original order.
+                    let reuse_slot = self.optimize
+                        && append_in_place.is_none()
+                        && rule.tokens.first().is_some_and(|first| {
+                            data_maptos.last().is_some_and(Option::is_some)
+                                || token_to_variant_name(first.symbol) == &empty_variant_name
+                        });
+                    let first_binding = if reuse_slot {
+                        data_maptos.pop().flatten()
+                    } else {
+                        None
+                    };
                     // 2. Generate data stack pops/truncates
                     {
                         let mut consecutive_unneeded = 0;
@@ -1557,7 +1675,7 @@ impl Grammar {
                                 if consecutive_unneeded > 0 {
                                     if consecutive_unneeded == 1 {
                                         extract_data_stream.extend(quote! {
-                                            __data_stack.pop();
+                                            __data_stack.truncate(__data_stack.len() - 1);
                                         });
                                     } else {
                                         let consecutive_unneeded =
@@ -1568,17 +1686,24 @@ impl Grammar {
                                     }
                                     consecutive_unneeded = 0;
                                 }
-                                let val_extracted = if *is_boxed {
-                                    quote! { *val }
+                                if self.optimize {
+                                    let take = take_fn(variant_name);
+                                    extract_data_stream.extend(quote! {
+                                        let mut #data_mapto=Self::#take::<false>(__data_stack);
+                                    });
                                 } else {
-                                    quote! { val }
-                                };
-                                extract_data_stream.extend(quote! {
+                                    let val_extracted = if *is_boxed {
+                                        quote! { *val }
+                                    } else {
+                                        quote! { val }
+                                    };
+                                    extract_data_stream.extend(quote! {
                                     let mut #data_mapto = match __data_stack.pop().unwrap() {
                                         #data_enum_typename::#variant_name(val) => #val_extracted,
                                         _ => unreachable!(),
                                     };
                                 });
+                                }
                             } else {
                                 consecutive_unneeded += 1;
                             }
@@ -1586,7 +1711,7 @@ impl Grammar {
                         if consecutive_unneeded > 0 {
                             if consecutive_unneeded == 1 {
                                 extract_data_stream.extend(quote! {
-                                    __data_stack.pop();
+                                    __data_stack.truncate(__data_stack.len() - 1);
                                 });
                             } else {
                                 let consecutive_unneeded = syn::Index::from(consecutive_unneeded);
@@ -1595,6 +1720,13 @@ impl Grammar {
                                 });
                             }
                         }
+                    }
+
+                    if let Some((variant, binding, _)) = first_binding {
+                        let take = take_fn(&variant);
+                        extract_data_stream.extend(quote! {
+                            let mut #binding = Self::#take::<true>(__data_stack);
+                        });
                     }
 
                     let mut alias_stream = TokenStream::new();
@@ -1717,9 +1849,13 @@ impl Grammar {
                         #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, lookahead, user_data, location0 ),
                     });
 
+                    let list = lists.storage.get(&nonterm_idx);
                     let reduce_action_body = match &rule.reduce_action {
                         Some(ReduceAction::Custom(custom)) => {
-                            let body = &custom.body;
+                            let body = lists
+                                .actions
+                                .get(&(nonterm_idx, rule_local_id))
+                                .unwrap_or(&custom.body);
                             quote! { #body }
                         }
                         Some(ReduceAction::Identity(identity_idx)) => {
@@ -1728,20 +1864,26 @@ impl Grammar {
                         }
                         Some(ReduceAction::VecInit(elem_idx)) => {
                             let elem_ident = rule.token_binding_ident(*elem_idx);
-                            quote! { vec![#elem_ident] }
+                            if let Some(acc) = list {
+                                acc.append(acc.seed.clone(), quote!(#elem_ident))
+                            } else {
+                                quote! { vec![#elem_ident] }
+                            }
                         }
                         Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
                             let vec_ident = rule.token_binding_ident(*vec_idx);
                             let elem_ident = rule.token_binding_ident(*elem_idx);
-                            quote! {
-                                {
+                            if let Some(acc) = list {
+                                acc.append(quote!(#vec_ident), quote!(#elem_ident))
+                            } else {
+                                quote! {{
                                     #vec_ident.push(#elem_ident);
                                     #vec_ident
-                                }
+                                }}
                             }
                         }
                         Some(ReduceAction::VecEmpty) => {
-                            quote! { vec![] }
+                            list.map_or_else(|| quote!(vec![]), |a| a.seed.clone())
                         }
                         Some(ReduceAction::OptionSome(elem_idx)) => {
                             let elem_ident = rule.token_binding_ident(*elem_idx);
@@ -1769,14 +1911,37 @@ impl Grammar {
                             quote! { __res }
                         };
                         let commit_value = if let Some(elem) = append_in_place {
+                            let append = if let Some(acc) = list {
+                                acc.update(quote!(__rustylr_items), quote!(#elem))
+                            } else {
+                                quote!(__rustylr_items.push(#elem))
+                            };
                             quote! {
                                 let __rustylr_slot = __data_stack.last_mut().unwrap();
                                 match __rustylr_slot {
-                                    Self::#variant_name(__rustylr_items) => __rustylr_items.push(#elem),
+                                    Self::#variant_name(__rustylr_items) => #append,
                                     _ => unreachable!(),
                                 }
                                 if !__push_data {
                                     *__rustylr_slot = Self::Empty;
+                                }
+                            }
+                        } else if always_push[nonterm_idx] {
+                            let store = if reuse_slot {
+                                quote! { *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val); }
+                            } else {
+                                quote! { __data_stack.push(Self::#variant_name(#push_val)); }
+                            };
+                            quote! {
+                                debug_assert!(__push_data);
+                                let __res = #res_expr;
+                                #store
+                            }
+                        } else if reuse_slot {
+                            quote! {
+                                let __res = #res_expr;
+                                if __push_data {
+                                    *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val);
                                 }
                             }
                         } else {
@@ -1814,6 +1979,8 @@ impl Grammar {
                             }
                         });
                     } else {
+                        let push_empty =
+                            (!reuse_slot).then(|| quote! { __data_stack.push(Self::Empty); });
                         let semicolon_or_empty = if reduce_action_body.is_empty() {
                             quote! {}
                         } else {
@@ -1840,7 +2007,7 @@ impl Grammar {
                                 #custom_reduce_action_stream
 
                                 #reduce_action_body #semicolon_or_empty
-                                __data_stack.push(Self::Empty);
+                                #push_empty
 
                                 Ok(())
                             }
@@ -1849,6 +2016,20 @@ impl Grammar {
                 }
                 rule_index += 1;
             }
+        }
+
+        if !identity_rules.is_empty() {
+            reduce_action_case_streams.extend(quote! {
+                #(#identity_rules)|* => {
+                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                        location_stack.pop();
+                    }
+                    if !push_data {
+                        *data_stack.last_mut().unwrap() = Self::Empty;
+                    }
+                    Ok(())
+                }
+            });
         }
 
         for (rhs_len, rule_indices) in empty_noop_rules_by_len {
@@ -2094,7 +2275,11 @@ impl Grammar {
                 };
                 let res_expr = match &rule.reduce_action {
                     Some(crate::nonterminal_info::ReduceAction::VecInit(0)) => {
-                        quote! { vec![__elem] }
+                        if let Some(acc) = lists.storage.get(&nonterm_idx) {
+                            acc.append(acc.seed.clone(), quote!(__elem))
+                        } else {
+                            quote! { vec![__elem] }
+                        }
                     }
                     Some(crate::nonterminal_info::ReduceAction::OptionSome(0)) => {
                         quote! { Some(__elem) }
@@ -2108,12 +2293,13 @@ impl Grammar {
                 };
                 arms.extend(quote! {
                     #rule_index => {
-                        let __elem = match data_stack.pop().unwrap() {
+                        let slot = data_stack.last_mut().unwrap();
+                        let __elem = match ::std::mem::replace(slot, Self::Empty) {
                             Self::#elem_variant(val) => #elem_extracted,
                             _ => unreachable!(),
                         };
                         let __res = #res_expr;
-                        data_stack.push(Self::#lhs_variant(#lhs_val));
+                        *slot = Self::#lhs_variant(#lhs_val);
                     }
                 });
             }
@@ -2155,6 +2341,11 @@ impl Grammar {
                 } else {
                     quote! { val }
                 };
+                let append = if let Some(acc) = lists.storage.get(&nonterm_idx) {
+                    acc.update(quote!(__vec), quote!(__elem))
+                } else {
+                    quote!(__vec.push(__elem))
+                };
                 arms.extend(quote! {
                     #rule_index => {
                         let __elem = match data_stack.pop().unwrap() {
@@ -2166,7 +2357,7 @@ impl Grammar {
                             data_stack.truncate(new_len);
                         }
                         match data_stack.last_mut().unwrap() {
-                            Self::#lhs_variant(__vec) => __vec.push(__elem),
+                            Self::#lhs_variant(__vec) => #append,
                             _ => unreachable!(),
                         }
                     }
@@ -2183,6 +2374,9 @@ impl Grammar {
             }
         };
 
+        // Make the dispatcher available to the downstream parser loop.
+        // Let the compiler decide whether a large match is worth duplicating.
+        let inline_dispatch = self.optimize.then(|| quote! { #[inline] });
         let merge_methods = self.emit_merges(&variant_names_for_nonterm);
         stream.extend(quote! {
 
@@ -2215,6 +2409,7 @@ impl Grammar {
                 #push_terminal_body_stream
             }
 
+            #inline_dispatch
             fn reduce_action(
                 data_stack: &mut Vec<Self>,
                 location_stack: &mut Vec<#location_typename>,

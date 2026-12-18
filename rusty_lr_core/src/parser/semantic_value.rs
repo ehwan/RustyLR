@@ -104,3 +104,43 @@ pub trait StartExtractor<Data: SemanticValue>: Sized {
 
     fn extract(value: Data) -> Option<Self::StartType>;
 }
+
+/// Storage for generated token repetitions observed only through their length.
+#[doc(hidden)]
+pub mod count {
+    // The generator sees a concrete Rust type but cannot inspect its trait
+    // implementations. At the use site the inherent constant takes precedence
+    // over the fallback trait only if the concrete type implements Copy.
+    pub struct Probe<T>(std::marker::PhantomData<T>);
+    pub trait Fallback {
+        const IS_COPY: bool = false;
+    }
+    impl<T> Fallback for Probe<T> {}
+    impl<T: Copy> Probe<T> {
+        pub const IS_COPY: bool = true;
+    }
+
+    pub struct Select<const COPY: bool>;
+    pub trait Storage<T> {
+        type List;
+    }
+    impl<T> Storage<T> for Select<false> {
+        type List = Vec<T>;
+    }
+    impl<T: Copy> Storage<T> for Select<true> {
+        type List = Count;
+    }
+
+    #[derive(Default, Clone)]
+    pub struct Count(usize);
+    impl Count {
+        #[inline]
+        pub fn push<T: Copy>(&mut self, _: T) {
+            self.0 += 1;
+        }
+        #[inline]
+        pub fn len(&self) -> usize {
+            self.0
+        }
+    }
+}
