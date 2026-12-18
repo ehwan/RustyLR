@@ -1,5 +1,8 @@
 # RustyLR Parser Benchmark Suite (`rusty_lr_bench`)
 
+For cross-generator results, see the [RustyLR and Bison comparison](bison/README.md). The suite below compares RustyLR revisions.
+
+
 Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across eleven grammars.
 
 ## Grammars & Inputs

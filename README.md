@@ -5,7 +5,7 @@
 
 **RustyLR is a parser generator for Rust with lazy, depth-first backtracking.** Write a grammar with typed Rust actions. Feed each token once and take the first successful parse or iterate over as many as you need.
 
-[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
+[Get started](#your-first-parser) · [Parsing benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
 **See why a grammar branches.** The [example grammar](example/diagnostics/multiple.rustylr) allows two ways to group the expression `n+n+n`. RustyLR points to the rule, shows both parses and tells you which one runs first.
 
@@ -106,7 +106,7 @@ let ((stem, extension), _) = context.accept()?;
 println!("{stem} -> {extension}");
 ```
 
-Both calls signal end of input and look for the first success immediately. They can discover new choices even at that point. Success consumes the context. Each result is a pair of the value returned by the start rule and that branch's [user data](SYNTAX.md#userdata-type-optional). The example ignores the user data with `_`.
+Both calls signal end of input and look for the first success immediately. They can discover new choices even at that point. Either call ends the current parse, including on failure. Each result is a pair of the value returned by the start rule and that branch's [user data](SYNTAX.md#userdata-type-optional). The example ignores the user data with `_`.
 
 `accept_all()` hands the rest of the search to an iterator. Asking for the next result resumes depth-first search (DFS). Equal values from distinct paths are preserved. Use `.take(2)` to check for a second parse, or stop as soon as you have what you need. Dropping the iterator skips the unexplored alternatives.
 
@@ -137,6 +137,8 @@ With the greedy stem, the first action rejects `gz`. RustyLR then tries the earl
 Use `NameContext::new(state)` with [`%userdata`](SYNTAX.md#userdata-type-optional) to give actions access to a symbol table or a list of diagnostics. Tokens, stored semantic values and user data must implement `Clone`.
 
 A checkpoint saves a clone of the user data. Each branch can update its own `Vec<String>` through `data`. Shared objects such as `Rc<Cell<_>>` stay shared, and backtracking cannot undo a file write. Collect messages in user data and print them after choosing a parse.
+
+For large branch-local values, `rusty_lr::parser::semantic_value::Shared<T>` shares storage until a branch takes a mutable reference. The first write to a shared value clones it. Interior mutation through a shared reference remains visible to other branches.
 
 ### Keeping two readings in one subtree
 
@@ -172,27 +174,53 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 
 ## When parsing fails
 
-In the original grammar, `notes.` is missing its extension. You can supply more input after a syntax failure and retry.
+The filename `notes.` needs an extension. Use `can_accept()` to check whether the grammar allows EOF without running any actions. A Rust action can still reject a syntactically valid path.
 
 ```rust
 let mut context = parser::NameContext::with_default_userdata();
-for ch in "notes.".chars() {
-    context.feed(ch)?;
-}
-assert!(context.accept().is_err());
-for ch in "txt".chars() {
-    context.feed(ch)?;
-}
-let ((_, extension), _) = context.accept()?;
+context.feed_many("notes.".chars())?;
+assert!(!context.can_accept());
+let ((_, extension), _) = context.parse("txt".chars())?;
 assert_eq!(extension, "txt");
 ```
 
-If every path fails, `ParseError::branch_errors` tells you what happened to each branch that reached the failing token.
+`feed` first tries [grammar recovery](SYNTAX.md#panic-mode-error-recovery) when every branch reaching the token fails with `NoAction`. Recovery can succeed and parsing can continue. A `ReduceAction` error rejects just that branch. Other branches may still succeed.
 
-- **`NoAction`** means the grammar could not consume the token. The branch keeps its stack and user data, so you can try different input.
-- **`ReduceAction`** carries the error returned by a Rust action. That branch is consumed. Other branches can still succeed.
+**A returned error ends the parse.** Inspect `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors`. Start another input with `context.reset(userdata)`. Use `can_feed(&token)` to probe a candidate before committing to it.
 
-During `feed`, the parser tries [recovery with `error`](SYNTAX.md#panic-mode-error-recovery) only when every branch reaching the token fails with `NoAction`. Use [`feed_location`](SYNTAX.md#location-tracking) to track the span of discarded input. If no reusable branch remains, create a new context.
+### Moving to RustyLR 5
+
+Regenerate parsers with `rustylr` 2 and update the runtime to `rusty_lr` 5. Replace `%nooptim;` with [`%optimize none;`](SYNTAX.md#optimization-levels). The default level is `balanced`.
+
+| Task | Default locations | Explicit locations |
+| --- | --- | --- |
+| Feed one token | `feed(token)` | `feed_location(token, span)` |
+| Feed a chunk, leaving EOF open | `feed_many(tokens)` | `feed_many_with_locations(pairs)` |
+| Feed and finish with implicit EOF | `parse(tokens)` | `parse_with_locations(pairs)` |
+| Finish with the first result | `accept()` | `accept_location(end..end)` |
+| Iterate over all results | `accept_all()` | `accept_all_location(end..end)` |
+
+Each pair is `(token, location)`. To supply both token spans and an explicit EOF span, call `feed_many_with_locations` followed by `accept_location`. Batch methods may read past an error. Use the reported input index to locate it.
+
+Replace `context.is_empty()` with `context.is_invalid()`. Using a finished context again without resetting it triggers a debug assertion. With debug assertions disabled, `error.is_invalid_context()` distinguishes this misuse from the original parse error. Forced reductions can run before failure, and the parser can skip actions on impossible branches. External effects persist. Keep branch-dependent work in user data.
+
+## Parsing benchmarks
+
+We timed parsers generated by RustyLR 5 and GNU Bison 3.8.2 on **54 inputs across 11 grammars**. Each parser starts fresh and runs on one logical CPU at a time. The timer includes semantic actions and result construction. Parser generation, compilation and input preparation happen before timing.
+
+![Elapsed time in microseconds for seven inputs, with balanced and speed batches compared to Bison on a logarithmic scale](benchmark/bison/comparison.svg)
+
+**Bison = 100% of elapsed time. Lower is faster.** The summary gives each input equal weight. Best and worst refer to different inputs. The graph shows seven examples.
+
+| RustyLR mode | Best | Median | Geometric mean | Worst |
+| --- | ---: | ---: | ---: | ---: |
+| Single-token input, balanced | 37.87% | 116.04% | 141.85% | 3,153.79% |
+| Batch input, balanced | 21.59% | 103.40% | 127.24% | 3,125.86% |
+| Batch input, speed | 23.21% | 79.24% | 94.01% | 3,162.36% |
+
+With [`%optimize speed;`](SYNTAX.md#optimization-levels), batch parsing took **64.17%** of Bison time across 35 deterministic cases, **174.27%** across eight boundary and EOF cases, and **202.27%** across 11 GLR cases (geometric means). The fastest relative case was a JSON string with many escapes. The largest gap was a declaration grammar with 256 results. RustyLR replayed branches and Bison GLR combined sets of values, taking 105.113 µs and 3.324 µs respectively.
+
+These measurements come from one machine. The AST implementations also differ in string ownership. See [all timings](benchmark/bison/results.md), [paired grammars and methodology](benchmark/bison/README.md) and [reproduction commands](benchmark/bison/README.md#reproduce).
 
 ## Using RustyLR in a project
 

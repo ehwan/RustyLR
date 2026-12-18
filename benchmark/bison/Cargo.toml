@@ -1,0 +1,23 @@
+[package]
+name = "rustylr-bison-comparison"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+# Keep the C toolchain optional for the main workspace.
+[workspace]
+
+[features]
+batch = []
+speed = ["batch"]
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr", features = ["build", "derive"] }
+
+[build-dependencies]
+rusty_lr = { path = "../../rusty_lr", features = ["build"] }
+
+[[bin]]
+name = "compare"
+path = "main.rs"
