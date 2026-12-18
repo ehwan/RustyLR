@@ -353,8 +353,14 @@ where
 
 impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     pub(super) fn clear(&mut self) {
-        self.nodes.clear();
+        // Retain just one empty stack for the next parse. No parent,
+        // checkpoint or semantic value may survive a reset.
+        self.nodes.truncate(1);
         self.empty_indices.clear();
+        if let Some(node) = self.nodes.first_mut() {
+            node.clear();
+            self.empty_indices.push(NodeId::new(0));
+        }
     }
 
     #[inline]

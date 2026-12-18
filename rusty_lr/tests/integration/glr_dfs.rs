@@ -23,6 +23,24 @@ mod ambiguous_and_discard_branch {
     }
 
     #[test]
+    fn batches_keep_checkpoint_order_across_calls() {
+        let mut batch = EContext::new(Vec::new());
+        batch.feed_many("1+2*".chars()).unwrap();
+        assert!(batch.checkpoint_count() > 0);
+        batch.feed_many("3+4".chars()).unwrap();
+        let mut regular = EContext::new(Vec::new());
+        for t in "1+2*3+4".chars() {
+            regular.feed(t).unwrap();
+        }
+        assert!(
+            batch
+                .accept_all()
+                .unwrap()
+                .eq(regular.accept_all().unwrap())
+        );
+    }
+
+    #[test]
     fn eager_feeds_keep_alternatives_until_the_token_fails() {
         let mut eager = EContext::new(Vec::new());
         let mut regular = EContext::new(Vec::new());
@@ -1146,6 +1164,39 @@ mod forced_lalr_reductions {
     const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
 
     #[test]
+    fn defaults_respect_missing_cells_and_report_the_index() {
+        let mut ctx = SContext::new(Vec::new());
+        ctx.feed_many("ac".chars()).unwrap();
+        ctx.feed_many([]).unwrap();
+        let class = <Parser as ParserTrait>::TermClass::from_term;
+        let state = ctx.state();
+        let tables = Parser::get_tables();
+        for ch in ['x', 'y'] {
+            let rule = Parser::default_reduction(state, class(&ch)).unwrap();
+            assert_eq!(rule, *tables.reduce(state, class(&ch)).unwrap() as usize);
+        }
+        assert!(Parser::default_reduction(state, class(&'a')).is_none());
+        let mut suffix = "ax".chars();
+        let error = ctx.feed_many(&mut suffix).unwrap_err();
+        assert_eq!(error.branch_errors[0].state(), state);
+        assert!(error.branch_errors[0].userdata().is_empty());
+        assert_eq!(error.input_index, 2);
+        assert!(ctx.is_invalid());
+        ctx.debug_check();
+    }
+
+    #[test]
+    fn batch_continues_a_prefix_and_checks_eof() {
+        let mut ctx = SContext::new(Vec::new());
+        ctx.feed('a').unwrap();
+        assert_eq!(
+            ctx.parse("cx".chars()).unwrap(),
+            ('x', vec!["item", "empty", "group"])
+        );
+        assert!(SContext::new(Vec::new()).parse("ac".chars()).is_err());
+    }
+
+    #[test]
     fn eager_syntax_failure_keeps_committed_actions_in_the_error() {
         let mut dfs = SContext::new(Vec::new());
         dfs.feed('a').unwrap();
@@ -1364,4 +1415,38 @@ fn feeding_after_failure_is_a_programming_error() {
     let mut ctx = RootContext::with_default_userdata();
     assert!(ctx.feed('x').is_err());
     let _ = ctx.feed('a');
+}
+
+mod located_batches {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location std::ops::Range<usize>;
+        %userdata usize;
+        %start Root;
+        Root: 'a' 'b';
+    }
+    #[test]
+    fn reset_and_explicit_eof() {
+        let mut ctx = RootContext::with_stack_capacity(1, 20);
+        ctx.feed_location('a', 1..2).unwrap();
+        let err = ctx.parse_with_locations([('x', 5..6)]).unwrap_err();
+        assert_eq!((err.input_index, err.location), (1, 5..6));
+        assert!(ctx.is_invalid());
+        ctx.reset(2);
+        ctx.feed_many_with_locations([('a', 3..4)]).unwrap();
+        let err = ctx.accept_location(9..9).unwrap_err();
+        assert_eq!((err.input_index, err.location), (1, 9..9));
+        ctx.reset(3);
+        let err = ctx.accept_all_location(6..6).err().unwrap();
+        assert_eq!((err.input_index, err.location), (0, 6..6));
+        ctx.reset(4);
+        ctx.feed_location('a', 0..1).unwrap();
+        ctx.reset(5);
+        assert_eq!(
+            ctx.parse_with_locations([('a', 0..1), ('b', 2..3)])
+                .unwrap()
+                .1,
+            5
+        );
+    }
 }
