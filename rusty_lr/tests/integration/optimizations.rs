@@ -2603,3 +2603,24 @@ mod speed_batches {
         assert_eq!(word.parse("aaax".bytes()).unwrap_err().input_index, 3);
     }
 }
+
+mod shared_unit_tail {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Root;
+        %allow reduce_reduce_conflict($);
+        Root(u8): X 'b' 'c' { 1 } | Y 'b' 'c' { 2 };
+        X: A;
+        Y: A;
+        A: 'a';
+    }
+    #[test]
+    fn resolving_a_shared_unit_chain_preserves_both_alternatives() {
+        let mut ctx = RootContext::new(());
+        ctx.feed_many("abc".chars()).unwrap();
+        assert_eq!(
+            ctx.accept_all().unwrap().collect::<Vec<_>>(),
+            [(1, ()), (2, ())]
+        );
+    }
+}

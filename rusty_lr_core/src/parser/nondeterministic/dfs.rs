@@ -2269,7 +2269,7 @@ impl<
         self.pool.clear();
     }
 
-    /// Feed a terminal with its default location, giving up retry on failure.
+    /// Feed a terminal with its default location. A returned error ends the parse.
     /// See [Self::feed_location] for the action and error semantics.
     #[inline(always)]
     pub fn feed(
@@ -3376,7 +3376,7 @@ impl<
     /// Behaves like an iterator step:
     /// - Returns `None` if no active branch exists (the context is already consumed).
     /// - Returns `Some(userdata)` if an active branch existed, regardless of whether another
-    ///   valid branch was found. Call [`Context::is_empty`] afterwards to check if a next branch
+    ///   valid branch was found. Use the negation of [`Context::is_invalid`] to check if a next branch
     ///   is active.
     pub fn discard_branch(&mut self) -> Option<Data::UserData>
     where

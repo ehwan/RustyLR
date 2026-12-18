@@ -1670,7 +1670,7 @@ mod nested_batch_choices {
             single.feed(t).unwrap();
         }
         let expected = single.accept_all().unwrap().collect::<Vec<_>>();
-        assert_eq!(expected.len(), 2);
+        assert_eq!(expected, [(1, ()), (2, ())]);
         assert!(results.eq(expected));
     }
 }
