@@ -3,11 +3,14 @@
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-**RustyLR generates Rust parsers with lazy, depth-first backtracking.** Write typed Rust actions, feed each token once, and take the first parse or iterate over all of them.
+**RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions and let the parser explore ambiguous input.
 
-[Get started](#your-first-parser) · [Parsing benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
+[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
-**See both parses of `n+n+n`.** RustyLR pinpoints the [conflicting rule](example/diagnostics/multiple.rustylr) and shows which grouping it tries first.
+- **[Lazy backtracking](#how-backtracking-works)** — Feed each token once. Take the first parse or iterate over alternatives on demand.
+- **[Conflict analysis](#understanding-a-conflict)** — See how far ahead the parser needs to look, or why no fixed lookahead can settle a choice.
+- **[Parsing benchmarks](#parsing-benchmarks)** — In speed mode, RustyLR reached **4.31× GNU Bison's throughput** on a JSON string with 1,024 Unicode escapes.
+- **[Diagnostics](example/diagnostics/README.md)** — See the conflicting rule and both parses of `n+n+n` in the order RustyLR tries them.
 
 ![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
 
@@ -186,11 +189,11 @@ Batch methods may read past an error. Use `feed_many_with_locations` with `(toke
 
 ## Parsing benchmarks
 
-RustyLR hit **4.31× GNU Bison's throughput** on a JSON string with 1,024 Unicode escapes.
+With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars.
 
 ![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
 
-Across 54 inputs and 11 grammars, RustyLR batch parsing with [`%optimize speed;`](SYNTAX.md#optimization-levels) took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
+Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
 
 [All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
