@@ -7,6 +7,23 @@
 
 [Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
+## Expressive grammar syntax
+
+Parse `add(x,y);` into `("add", ["x", "y"])` directly from characters. The [`$sep` pattern](SYNTAX.md#repetition-and-lists) collects arguments into a vector and handles empty calls like `ping();` too.
+
+```rust
+%%
+%tokentype char;
+%start Call;
+
+Call((String, Vec<String>))
+    : name=Word '(' args=$sep(Word, ',') ')' ';' { (name, args) }
+    ;
+
+Word(String) : letters=Letter+ { letters.into_iter().collect() };
+Letter(char) : ['a'-'z'];
+```
+
 ## Conflict diagnostics
 
 RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and shows both parses of `n+n+n` in the order it tries them. [Conflict analysis](#understanding-a-conflict) can also explain why no fixed lookahead resolves a choice.
@@ -20,6 +37,22 @@ Feed each token once. Take the first parse or [explore alternatives on demand](#
 After `4+5`, the parser expects `*` but sees `+`. Watch it return to checkpoint **CP2** and try the other branch while keeping the first expression on the stack.
 
 ![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
+
+<a name="keeping-two-readings-in-one-subtree"></a>
+
+## Selective merging
+
+In `f(x);`, `x` could be a variable or a type. Use [`%merge Name`](SYNTAX.md#merge) to keep both readings in one list and build the call **just once**. The order of the readings is unspecified.
+
+```rust
+%merge Name {
+    let mut choices = lhs;
+    choices.extend(rhs);
+    choices
+};
+```
+
+![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
 
 ## Parsing benchmarks
 
@@ -149,14 +182,6 @@ The action rejects `gz`, so RustyLR tries the earlier dot and accepts `tar.gz`. 
 Declare [`%userdata`](SYNTAX.md#userdata-type-optional) and pass your initial state to `NameContext::new(state)`. Tokens, semantic values and user data must implement `Clone`.
 
 Checkpoints clone user data, so each branch can collect diagnostics in its own `data`. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
-
-### Keeping two readings in one subtree
-
-Suppose `x` in `f(x);` can name a variable or a type. You need a symbol table to decide which reading fits. With [`%merge Name`](SYNTAX.md#merge), you can keep both readings in the argument and build the call once.
-
-![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
-
-The [merge action](SYNTAX.md#merge) combines the two readings of `x` before the parser shifts `)` and `;` once. Alternative order is unspecified.
 
 ## Understanding a conflict
 
