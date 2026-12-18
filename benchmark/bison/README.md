@@ -40,7 +40,18 @@ The implementations make different trade-offs.
 
 ## Reading the results
 
-[The complete table](results.md) reports microseconds per input, then summaries across 54 inputs and within three disjoint groups. Each input carries equal weight. The ±2% band labels close measurements without claiming statistical significance. The graph shows seven selected inputs. The horizontal axis is logarithmic so the large declaration gap and the smaller deterministic differences are both visible.
+[The complete table](results.md) reports microseconds per input, then summaries across 54 inputs and within three disjoint groups. Each input carries equal weight. The ±2% band labels close measurements without claiming statistical significance. The [README graph](../../README.md#parsing-benchmarks) shows the Bison and Speed columns for six selected inputs. Each bar starts at zero. Times are rounded to one decimal place after aggregation.
+
+| Chart label | Grammar | Input |
+| --- | --- | --- |
+| JSON escapes | `json` | `edge_escapes` |
+| Repetition | `repetition_stress` | `valueless_t_star_10k` |
+| Arithmetic | `calc_u8` | `flat_long_expr` |
+| SQL queries | `large_dsl_sparse` | `sql_queries` |
+| Program AST | `ast_lang` | `ast_program` |
+| 429 results | `ambiguous_glr` | `ambig_expr_medium` |
+
+The last pair measures all 429 groupings of an arithmetic expression. RustyLR took 85.264 µs and Bison took 89.547 µs. The largest slowdown occurred on a different GLR input, [`ambig_decls_8`](../src/inputs.rs). Each of eight statements like `T * x;` admits two readings, giving 256 results. RustyLR enumerates the paths with `accept_all()`. The [Bison grammar](c_ambig_glr.y) uses `%merge` and [combines the values](alternatives.h) at statement boundaries. The complete parse took 105.113 µs for RustyLR and 3.324 µs for Bison. This 31.62× ratio describes that workload and its semantic actions.
 
 ## Reproduce
 

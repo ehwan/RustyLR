@@ -1,63 +1,59 @@
-"""Generate the README plot from the CPU medians, with no plotting dependencies."""
-from math import ceil, floor, log2
+"""Render paired parsing times from the same CPU medians as results.md."""
+from math import ceil, floor, log10
 from pathlib import Path
 import sys
 from report import read
 
-ROWS = [
+# Keep the same inputs across runs even when their relative timings change.
+CASES = [
+    ("JSON escapes", "json", "edge_escapes"),
+    ("Repetition", "repetition_stress", "valueless_t_star_10k"),
     ("Arithmetic", "calc_u8", "flat_long_expr"),
-    ("JSON array", "json", "large_array_50kb"),
     ("SQL queries", "large_dsl_sparse", "sql_queries"),
-    ("Error recovery", "error_recovery", "burst_errors"),
     ("Program AST", "ast_lang", "ast_program"),
-    ("429 expression values", "ambiguous_glr", "ambig_expr_medium"),
-    ("256 declaration parses", "c_ambig_glr", "ambig_decls_8"),
+    ("429 results", "ambiguous_glr", "ambig_expr_medium"),
 ]
+SERIES = [("bison", "GNU Bison", "#56789D"), ("speed", "RustyLR", "#D65A24")]
 
 
 def chart(data):
-    ink, muted, blue, rust = "#102B45", "#435D76", "#1169A8", "#AC430B"
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="493" viewBox="0 0 1020 493" role="img" aria-labelledby="title desc">',
-           '<title id="title">Generated parser times for seven inputs</title>',
-           '<desc id="desc">Microseconds per input and log-scale ratios to Bison. Left of one means faster. RustyLR uses batch input at balanced and speed levels.</desc>',
-           '<rect width="1020" height="493" rx="14" fill="#F7FAFD"/>',
-           '<g font-family="DejaVu Sans,Arial,sans-serif">']
+    times = [[data[g, k][mode] / 1000 for mode, _, _ in SERIES] for _, g, k in CASES]
+    # A common linear scale with six intervals and headroom for value labels.
+    unit = max(map(max, times)) / 6
+    magnitude = 10 ** floor(log10(unit))
+    tick = ceil(unit / magnitude) * magnitude
+    left, bottom, height, group = 70, 366, 264, 154
+    right = left + group * len(CASES)
+    svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="422" viewBox="0 0 1020 422" role="img" aria-labelledby="title desc">',
+        '<title id="title">Parsing time in microseconds per input</title>',
+        '<desc id="desc">Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>',
+        '<rect width="1020" height="422" fill="white"/>',
+        '<g font-family="DejaVu Sans,Arial,sans-serif" fill="#182C40">',
+    ]
 
-    def text(x, y, label, size=16, color=ink, weight=400, anchor="start"):
-        svg.append(f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{label}</text>')
+    def text(x, y, value, size=17, anchor="middle", weight=400):
+        svg.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{value}</text>')
 
-    def line(y):
-        svg.append(f'<path d="M24 {y}H996" stroke="#CBD8E5"/>')
+    text(30, 43, "Time per parse (µs)", 23, "start", 700)
+    text(309, 42, "Lower is faster", 17, "start")
+    for x, (_, name, color) in zip([686, 860], SERIES):
+        svg.append(f'<rect x="{x}" y="26" width="17" height="17" fill="{color}"/>')
+        text(x + 26, 41, name, 18, "start", 600)
 
-    text(25, 38, "Generated parsers   /   Time per input", 24, ink, 700)
-    text(25, 67, "Microseconds per parse   ·   RustyLR batch input   ·   Lower is faster", 17, muted)
-    line(86)
-    text(25, 113, "INPUT", 14, muted, 700)
-    for x, label, color in [(349, "Bison", ink), (464, "● Balanced", blue), (562, "◆ Speed", rust)]:
-        text(x, 113, label, 16, color, 700, "end")
-    text(600, 113, "Time relative to Bison   ·   Log scale", 15, muted, 700)
-    line(127)
-    points = [data[g, k] for _, g, k in ROWS]
-    ratios = [log2(t[m]/t["bison"]) for t in points for m in ("batch", "speed")]
-    lo, hi = min(-2, floor(min(ratios))), max(1, ceil(max(ratios)))
+    for i in range(7):
+        y = bottom - height * i // 6
+        stroke = "#DCE4EB" if i else "#8496A8"
+        svg.append(f'<path d="M{left} {y}H{right}" stroke="{stroke}"/>')
+        text(left - 13, y + 5, f"{i*tick:g}", 15, "end")
 
-    def pos(value):
-        return 607 + (value-lo)*363/(hi-lo)
-
-    for i in range(lo, hi+1):
-        x = pos(i)
-        color = "#516C82" if i == 0 else "#D7E2EB"
-        text(x, 151, f"{2**i:g}×", 13, muted, 700 if i == 0 else 400, "middle")
-        svg.append(f'<path d="M{x} 163V466" stroke="{color}" stroke-width="{2 if i==0 else 1}"/>')
-    for i, ((name, _, _), t) in enumerate(zip(ROWS, points)):
-        y = 187 + i*43
-        text(25, y+6, name, 17)
-        for x, mode, color in [(349, "bison", ink), (464, "batch", blue), (562, "speed", rust)]:
-            text(x, y+6, f"{t[mode]/1000:,.3f}", 17, color, 400, "end")
-        x, z = (pos(log2(t[m]/t["bison"])) for m in ("batch", "speed"))
-        svg.append(f'<path d="M{x} {y-6}L{z} {y+6}" stroke="#9EB5C8" stroke-width="2"/>')
-        svg.append(f'<circle cx="{x}" cy="{y-6}" r="5.3" fill="{blue}"/>')
-        svg.append(f'<path d="M{z} {y-1}l7 7 -7 7 -7 -7Z" fill="{rust}"/>')
+    for i, ((label, _, _), values) in enumerate(zip(CASES, times)):
+        center = left + (i + 0.5) * group
+        for x, us, (_, _, color) in zip([center - 26, center + 26], values, SERIES):
+            h = height * us / (6 * tick)
+            svg.append(f'<rect x="{x-22}" y="{bottom-h:.2f}" width="44" height="{h:.2f}" fill="{color}"/>')
+            text(x, round(bottom - h - 9), f"{us:.1f}", 16, weight=600)
+        text(center, bottom + 32, label)
     return "\n".join(svg + ["</g>", "</svg>", ""])
 
 
