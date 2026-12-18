@@ -14,13 +14,13 @@ Keep cross-cutting contracts here. Explain implementation choices beside the cod
 
 - Preserve depth-first search order, including greedy and lazy preferences. Rejecting a reduction must leave competing shifts and reductions available with their original stack and user data.
 - Without live checkpoints, avoid buffering input or cloning values for replay. Lookahead queries must never run semantic actions.
-- Only `NoAction` can trigger panic recovery. Keep its stack intact for retry. A semantic error consumes only the rejecting branch. If all alternatives fail, restore reusable branches and report consumed branches with their user data.
+- Only `NoAction` can trigger panic recovery. Keep its stack intact for recovery. A semantic error consumes only the rejecting branch. A returned error invalidates the context until reset. Report branch-local user data, the location and logical token index without replaying actions.
 - Successful acceptance consumes the context. `accept_all()` must find the same first result as `accept()`, then lazily yield every remaining success in order, including duplicates and EOF alternatives. Dropping it skips unvisited actions.
 
 ## Validation and optimization
 
-- Check every start for productivity before optimization. Even under `%nooptim;`, apply mandatory normalization and reject reduction cycles on the same lookahead after precedence resolution.
-- Preserve action order, value lifetimes, locations, user-visible trees and recovery points. Direct execution, planning and checkpoint replay must agree on grammar transitions.
+- Check every start for productivity before optimization. Even under `%optimize none;`, apply mandatory normalization and reject reduction cycles on the same lookahead after precedence resolution.
+- Preserve action order on surviving paths, locations, user-visible trees and recovery points. Impossible paths may be skipped. Relative drop order of semantic values is unspecified. Direct execution, planning and checkpoint replay must agree on grammar transitions.
 - Keep checkpoint state intact when mutating a branch. Use ordinary execution whenever an optimization cannot preserve these guarantees.
 
 ## Conflict diagnostics

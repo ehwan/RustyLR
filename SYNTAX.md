@@ -242,7 +242,9 @@ Sum(i32)
     ;
 ```
 
-With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. Each branch gets its own count. See [how user data behaves during replay](README.md#keeping-state-across-branches).
+With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
+
+Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
 
 <a name="advanced-glr-reduce-controls"></a>
 
@@ -357,6 +359,8 @@ Here `$number` expands to `Token::Number(n)`. The plain `number` on the right ho
 | Reject one interpretation from Rust | `%error` and `return Err(...)` |
 | Continue parsing after unexpected input | The reserved terminal `error` |
 
+If a context method returns a parse error, start a new parse with `context.reset(userdata)`. Batch methods may read past the failing token. Use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure.
+
 ### Location tracking
 
 Use `%location std::ops::Range<usize>;` for byte spans. For character input, pass each character with the range of bytes it occupies in the original string.
@@ -366,6 +370,8 @@ for (start, ch) in input.char_indices() {
     context.feed_location(ch, start..start + ch.len_utf8())?;
 }
 ```
+
+For batch input, pass `(token, location)` pairs to `feed_many_with_locations`. Use `accept_location(end..end)` to specify the EOF position.
 
 In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction.
 
@@ -395,7 +401,7 @@ Quotient(i32) : a=Term '/' b=Term {
 };
 ```
 
-Returning `Err` rejects the current branch. Other actions, including a competing shift, remain available. See [branch failures and retries](README.md#when-parsing-fails).
+Returning `Err` rejects the current branch. Other actions, including a competing shift, remain available.
 
 ### Panic-mode error recovery
 
@@ -416,7 +422,7 @@ Block
 
 Feed `{a??}` with one byte per span. The first `?` is unexpected. The parser unwinds to the opening brace, shifts `error` in place of the discarded `a` and tries the same `?` again. Neither `?` can follow `error`, so each `feed_location` call absorbs its token into the error span and returns `Ok(())`. The closing `}` lets parsing resume. The action records `1..4`.
 
-`error` carries a location but no semantic value. Recovery starts only when [all branches reaching a token fail syntactically](README.md#when-parsing-fails). If the parser finds no recovery point, it returns a parse error. You can include `error` in a precedence declaration if a recovery production introduces a shift/reduce conflict.
+`error` carries a location but no semantic value. Recovery starts only when all branches reaching a token fail with `NoAction`. If the parser finds no recovery point, it returns a parse error. You can include `error` in a precedence declaration if a recovery production introduces a shift/reduce conflict.
 
 ## Resolving conflicts
 

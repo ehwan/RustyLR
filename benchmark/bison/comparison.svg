@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="422" viewBox="0 0 1020 422" role="img" aria-labelledby="title desc">
+<title id="title">Parsing time in microseconds per input</title>
+<desc id="desc">Bison on the left and RustyLR speed-mode batch parsing on the right of each pair. Lower is faster.</desc>
+<rect width="1020" height="422" fill="white"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" fill="#182C40">
+<text x="30" y="43" font-size="23" font-weight="700" text-anchor="start">Time per parse (µs)</text>
+<text x="309" y="42" font-size="17" font-weight="400" text-anchor="start">Lower is faster</text>
+<rect x="686" y="26" width="17" height="17" fill="#56789D"/>
+<text x="712" y="41" font-size="18" font-weight="600" text-anchor="start">GNU Bison</text>
+<rect x="860" y="26" width="17" height="17" fill="#D65A24"/>
+<text x="886" y="41" font-size="18" font-weight="600" text-anchor="start">RustyLR</text>
+<path d="M70 366H994" stroke="#8496A8"/>
+<text x="57" y="371" font-size="15" font-weight="400" text-anchor="end">0</text>
+<path d="M70 322H994" stroke="#DCE4EB"/>
+<text x="57" y="327" font-size="15" font-weight="400" text-anchor="end">20</text>
+<path d="M70 278H994" stroke="#DCE4EB"/>
+<text x="57" y="283" font-size="15" font-weight="400" text-anchor="end">40</text>
+<path d="M70 234H994" stroke="#DCE4EB"/>
+<text x="57" y="239" font-size="15" font-weight="400" text-anchor="end">60</text>
+<path d="M70 190H994" stroke="#DCE4EB"/>
+<text x="57" y="195" font-size="15" font-weight="400" text-anchor="end">80</text>
+<path d="M70 146H994" stroke="#DCE4EB"/>
+<text x="57" y="151" font-size="15" font-weight="400" text-anchor="end">100</text>
+<path d="M70 102H994" stroke="#DCE4EB"/>
+<text x="57" y="107" font-size="15" font-weight="400" text-anchor="end">120</text>
+<rect x="99.0" y="193.73" width="44" height="172.27" fill="#56789D"/>
+<text x="121.0" y="185" font-size="16" font-weight="600" text-anchor="middle">78.3</text>
+<rect x="151.0" y="326.02" width="44" height="39.98" fill="#D65A24"/>
+<text x="173.0" y="317" font-size="16" font-weight="600" text-anchor="middle">18.2</text>
+<text x="147.0" y="398" font-size="17" font-weight="400" text-anchor="middle">JSON escapes</text>
+<rect x="253.0" y="197.28" width="44" height="168.72" fill="#56789D"/>
+<text x="275.0" y="188" font-size="16" font-weight="600" text-anchor="middle">76.7</text>
+<rect x="305.0" y="321.14" width="44" height="44.86" fill="#D65A24"/>
+<text x="327.0" y="312" font-size="16" font-weight="600" text-anchor="middle">20.4</text>
+<text x="301.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Repetition</text>
+<rect x="407.0" y="131.67" width="44" height="234.33" fill="#56789D"/>
+<text x="429.0" y="123" font-size="16" font-weight="600" text-anchor="middle">106.5</text>
+<rect x="459.0" y="209.16" width="44" height="156.84" fill="#D65A24"/>
+<text x="481.0" y="200" font-size="16" font-weight="600" text-anchor="middle">71.3</text>
+<text x="455.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Arithmetic</text>
+<rect x="561.0" y="238.13" width="44" height="127.87" fill="#56789D"/>
+<text x="583.0" y="229" font-size="16" font-weight="600" text-anchor="middle">58.1</text>
+<rect x="613.0" y="244.91" width="44" height="121.09" fill="#D65A24"/>
+<text x="635.0" y="236" font-size="16" font-weight="600" text-anchor="middle">55.0</text>
+<text x="609.0" y="398" font-size="17" font-weight="400" text-anchor="middle">SQL queries</text>
+<rect x="715.0" y="277.66" width="44" height="88.34" fill="#56789D"/>
+<text x="737.0" y="269" font-size="16" font-weight="600" text-anchor="middle">40.2</text>
+<rect x="767.0" y="276.47" width="44" height="89.53" fill="#D65A24"/>
+<text x="789.0" y="267" font-size="16" font-weight="600" text-anchor="middle">40.7</text>
+<text x="763.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Program AST</text>
+<rect x="869.0" y="169.00" width="44" height="197.00" fill="#56789D"/>
+<text x="891.0" y="160" font-size="16" font-weight="600" text-anchor="middle">89.5</text>
+<rect x="921.0" y="178.42" width="44" height="187.58" fill="#D65A24"/>
+<text x="943.0" y="169" font-size="16" font-weight="600" text-anchor="middle">85.3</text>
+<text x="917.0" y="398" font-size="17" font-weight="400" text-anchor="middle">429 results</text>
+</g>
+</svg>

@@ -3,17 +3,68 @@
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-**RustyLR is a parser generator for Rust with lazy, depth-first backtracking.** Write a grammar with typed Rust actions. Feed each token once and take the first successful parse or iterate over as many as you need.
+**RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions and let the parser explore ambiguous input.
 
-[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
+[Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
-**See why a grammar branches.** The [example grammar](example/diagnostics/multiple.rustylr) allows two ways to group the expression `n+n+n`. RustyLR points to the rule, shows both parses and tells you which one runs first.
+## Expressive grammar syntax
+
+Parse `add(x,y);` into `("add", ["x", "y"])` directly from characters. The [`$sep` pattern](SYNTAX.md#repetition-and-lists) collects arguments into a vector and handles empty calls like `ping();` too.
+
+```rust
+%%
+%tokentype char;
+%start Call;
+
+Call((String, Vec<String>))
+    : name=Word '(' args=$sep(Word, ',') ')' ';' { (name, args) }
+    ;
+
+Word(String) : letters=Letter+ { letters.into_iter().collect() };
+Letter(char) : ['a'-'z'];
+```
+
+## Conflict diagnostics
+
+RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and shows both parses of `n+n+n` in the order it tries them. [Conflict analysis](#understanding-a-conflict) can also explain why no fixed lookahead resolves a choice.
 
 ![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
 
-**Watch the parser backtrack.** In this animation, the parser tries the same rule for `1+2*3` and `4+5+6`. After `4+5`, it expects `*`. When it sees `+`, the parser returns to checkpoint **CP2** and replays `+5` on the other branch. The first expression stays on the stack.
+<a name="how-backtracking-works"></a>
+
+## Lazy backtracking
+
+Feed each token once. RustyLR explores alternatives depth first, so you can [take the first parse or iterate on demand](#one-result-or-many).
+
+After `4+5`, the parser expects `*` but sees `+`. Watch it return to checkpoint **CP2** and try the other branch while keeping the first expression on the stack.
 
 ![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
+
+<a name="keeping-two-readings-in-one-subtree"></a>
+
+## Selective merging
+
+In `f(x);`, `x` could be a variable or a type. Use [`%merge Name`](SYNTAX.md#merge) to keep both readings in one list and build the call **just once**. The order of the readings is unspecified.
+
+```rust
+%merge Name {
+    let mut choices = lhs;
+    choices.extend(rhs);
+    choices
+};
+```
+
+![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
+
+## Parsing benchmarks
+
+With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars. On a JSON string with 1,024 Unicode escapes, RustyLR reached **4.31× Bison's throughput**.
+
+![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
+
+Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
+
+[All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
 ## Your first parser
 
@@ -66,6 +117,8 @@ rustylr src/grammar.rustylr src/parser.rs
 
 Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep extending the stem (shift) or finish the stem here (reduce). The generator finds an input where both choices work and warns about the ambiguity. We want both, so we can use the generated parser as it stands.
 
+<a name="one-result-or-many"></a>
+
 ### 4. See both results
 
 `%start Name;` generates a `NameContext`. Replace `src/main.rs` with the following code.
@@ -95,56 +148,16 @@ archive.tar -> gz
 archive -> tar.gz
 ```
 
-Change `stem=.+` to `stem=.+?`, regenerate the parser and run it again. The two lines swap places. [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) change which choice runs first while keeping the fallback.
+`accept_all()` finds the first parse and returns an iterator that explores the rest on demand. The `_` in the loop ignores each branch's [user data](SYNTAX.md#userdata-type-optional).
 
-## One result or many
-
-If you only want the first answer, replace the result loop with these lines.
+For just the first result, replace the `accept_all()` loop with these two lines.
 
 ```rust
 let ((stem, extension), _) = context.accept()?;
 println!("{stem} -> {extension}");
 ```
 
-Both calls signal end of input and look for the first success immediately. They can discover new choices even at that point. Success consumes the context. Each result is a pair of the value returned by the start rule and that branch's [user data](SYNTAX.md#userdata-type-optional). The example ignores the user data with `_`.
-
-`accept_all()` hands the rest of the search to an iterator. Asking for the next result resumes depth-first search (DFS). Equal values from distinct paths are preserved. Use `.take(2)` to check for a second parse, or stop as soon as you have what you need. Dropping the iterator skips the unexplored alternatives.
-
-## How backtracking works
-
-Consider `notes.txt`. The greedy stem can consume the whole string, leaving no dot for the separator. When that path fails, RustyLR returns to the choice it saved at the dot, finishes the stem as `notes` and replays the remaining input to match `txt`. Your code feeds each character just once.
-
-The parser saves a **checkpoint** at a choice and returns to the most recent untried choice first. With no live checkpoints, it moves tokens directly through the parser without buffering input for replay or cloning the stack. A late failure can require replaying a long suffix. Asking for one more success can mean trying many failing paths.
-
-### Using Rust to choose a parse
-
-Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the original greedy grammar. Add `%error &'static str;` below `%start Name;` and replace the action with this block.
-
-```rust
-{
-    let extension: String = suffix.into_iter().collect();
-    if extension != "tar.gz" && extension != "tar.xz" {
-        return Err("unsupported archive format");
-    }
-    (stem.into_iter().collect(), extension)
-}
-```
-
-With the greedy stem, the first action rejects `gz`. RustyLR then tries the earlier dot and succeeds with `tar.gz`. The ambiguity warning still makes sense. The generator checks the grammar without executing your Rust code.
-
-### Keeping state across branches
-
-Use `NameContext::new(state)` with [`%userdata`](SYNTAX.md#userdata-type-optional) to give actions access to a symbol table or a list of diagnostics. Tokens, stored semantic values and user data must implement `Clone`.
-
-A checkpoint saves a clone of the user data. Each branch can update its own `Vec<String>` through `data`. Shared objects such as `Rc<Cell<_>>` stay shared, and backtracking cannot undo a file write. Collect messages in user data and print them after choosing a parse.
-
-### Keeping two readings in one subtree
-
-Suppose `x` in `f(x);` can name a variable or a type. You need a symbol table to decide which reading fits. With [`%merge Name`](SYNTAX.md#merge), you can keep both readings in the argument and build the call once.
-
-![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
-
-Watch the closing parenthesis. It stays under the input cursor while RustyLR checks CP1. Both reductions produce `Name` for the same `x` above the same stack prefix. In this example, the [merge action](SYNTAX.md#merge) returns `["variable", "type"]`, and the parser shifts `)` and `;` just once. RustyLR does not guarantee the order of the alternatives.
+To get `tar.gz` first, change `stem=.+` to [`stem=.+?`](SYNTAX.md#greedy-and-lazy-quantifiers) and regenerate the parser. Both parses are still available.
 
 ## Understanding a conflict
 
@@ -166,33 +179,10 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 | --- | --- |
 | Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
 | Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
-| Decide using information available at runtime | [`return Err(...)` in an action](#using-rust-to-choose-a-parse) |
+| Decide using information available at runtime | [`return Err(...)` in an action](SYNTAX.md#reduce-action-errors) |
 | Keep alternatives inside one subtree and parse the rest once | [`%merge` actions](SYNTAX.md#merge) |
+| Recover from a syntax error and continue parsing | [`error` productions](SYNTAX.md#panic-mode-error-recovery) |
 | Fail the build on any unresolved conflict or only on confirmed ambiguity | [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) |
-
-## When parsing fails
-
-In the original grammar, `notes.` is missing its extension. You can supply more input after a syntax failure and retry.
-
-```rust
-let mut context = parser::NameContext::with_default_userdata();
-for ch in "notes.".chars() {
-    context.feed(ch)?;
-}
-assert!(context.accept().is_err());
-for ch in "txt".chars() {
-    context.feed(ch)?;
-}
-let ((_, extension), _) = context.accept()?;
-assert_eq!(extension, "txt");
-```
-
-If every path fails, `ParseError::branch_errors` tells you what happened to each branch that reached the failing token.
-
-- **`NoAction`** means the grammar could not consume the token. The branch keeps its stack and user data, so you can try different input.
-- **`ReduceAction`** carries the error returned by a Rust action. That branch is consumed. Other branches can still succeed.
-
-During `feed`, the parser tries [recovery with `error`](SYNTAX.md#panic-mode-error-recovery) only when every branch reaching the token fails with `NoAction`. Use [`feed_location`](SYNTAX.md#location-tracking) to track the span of discarded input. If no reusable branch remains, create a new context.
 
 ## Using RustyLR in a project
 
