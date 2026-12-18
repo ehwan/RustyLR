@@ -95,7 +95,7 @@ mod nested {
 
 mod recovery {
     rusty_lr::lr1! {
-        %nooptim;
+        %optimize none;
         %allow reduce_reduce_conflict('b');
         %tokentype char;
         %userdata Vec<char>;

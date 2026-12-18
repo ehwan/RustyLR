@@ -143,7 +143,7 @@ mod can_feed_probes {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %start S;
 
@@ -192,7 +192,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %location std::ops::Range<usize>;
             %userdata Vec<std::ops::Range<usize>>;
@@ -221,7 +221,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata Vec<&'static str>;
             %error &'static str;
@@ -244,7 +244,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %allow shift_reduce_conflict('y');
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -262,7 +262,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %allow reduce_reduce_conflict('y');
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -277,7 +277,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -295,7 +295,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -313,7 +313,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %allow reduce_reduce_conflict(error);
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -329,7 +329,7 @@ mod error_lifecycle_and_cleanup {
 
         lr1! {
             %allow reduce_reduce_conflict('x');
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -347,7 +347,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %start S;
 
@@ -363,7 +363,7 @@ mod error_lifecycle_and_cleanup {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %start S;
 
@@ -550,7 +550,7 @@ mod conflict_free_zero_clone {
     }
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %location CloneWatchedLocation;
         %start S;

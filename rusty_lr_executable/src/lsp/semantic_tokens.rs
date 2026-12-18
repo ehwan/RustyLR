@@ -241,10 +241,17 @@ fn traverse_tokens(
                             });
                             merge_directive = next_ident == "merge";
                             let policy = next_ident == "deny";
+                            let optimize = next_ident == "optimize";
                             iter.next();
-                            if policy {
+                            if policy || optimize {
                                 if let Some(TokenTree::Ident(name)) = iter.peek() {
-                                    if name == "conflicts" || name == "ambiguity" {
+                                    if (policy && (name == "conflicts" || name == "ambiguity"))
+                                        || (optimize
+                                            && name
+                                                .to_string()
+                                                .parse::<rusty_lr_parser::Optimization>()
+                                                .is_ok())
+                                    {
                                         let range = name.span().byte_range();
                                         let pos = offset_to_position(
                                             full_content,

@@ -71,6 +71,9 @@ impl Grammar {
     }
 
     pub(super) fn resolve_table_layout(&self) -> ResolvedTableLayout {
+        if self.layout == TableLayout::Auto && self.optimization == crate::Optimization::Size {
+            return ResolvedTableLayout::SparseFlat;
+        }
         // Resolve runtime table layout across three tiers using host-independent size estimates.
         // Tier 1 vs Tier 2 compares only the hot lookup arrays (`term_actions`, `nonterm_goto`,
         // and `DenseRowMeta`) because cold metadata (`term_keys`, `nonterm_keys`, `rules`, folds,

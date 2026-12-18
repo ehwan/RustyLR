@@ -77,7 +77,7 @@ use rusty_lr_core::production::Associativity;
 %token lalr Lexed::Lalr(_);
 %token prec Lexed::Prec(_);
 %token precedence Lexed::Precedence(_);
-%token nooptim Lexed::NoOptim(_);
+%token optimize Lexed::Optimize(_);
 %token dprec Lexed::DPrec(_);
 %token location Lexed::Location(_);
 %token allow Lexed::Allow(_);
@@ -731,13 +731,21 @@ Directive
             location: @error,
         });
     }
-    | percent nooptim semicolon {
-        data.no_optim = true;
+    | percent optimize ident semicolon {
+        let $ident = ident else { unreachable!("OptimizeDef-Ident") };
+        match ident.to_string().parse() {
+            Ok(level) => data.optimization = level,
+            Err(_) => data.error_recovered.push(RecoveredError {
+                message: "Expected none, balanced, speed or size after %optimize".to_string(),
+                link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels".to_string(),
+                location: @ident,
+            }),
+        }
     }
-    | percent nooptim error semicolon {
-        data.error_recovered.push( RecoveredError {
-            message: "Expected semicolon".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#no-optimization".to_string(),
+    | percent optimize error semicolon {
+        data.error_recovered.push(RecoveredError {
+            message: "Expected none, balanced, speed or size after %optimize".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels".to_string(),
             location: @error,
         });
     }

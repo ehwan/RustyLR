@@ -62,7 +62,7 @@ pub enum Lexed {
     Lalr(Ident),         // %lalr
     Prec(Ident),         // %prec
     Precedence(Ident),   // %precedence
-    NoOptim(Ident),      // %nooptim
+    Optimize(Ident),     // %optimize
     DPrec(Ident),        // %dprec
     Location(Ident),     // %location
     Deny(Ident),
@@ -140,7 +140,7 @@ impl Lexed {
             Lexed::Precedence(ident) => {
                 stream.append(ident);
             }
-            Lexed::NoOptim(ident) => {
+            Lexed::Optimize(ident) => {
                 stream.append(ident);
             }
             Lexed::DPrec(ident) => {
@@ -204,7 +204,7 @@ impl std::fmt::Display for Lexed {
             Lexed::Lalr(_) => write!(f, "lalr"),
             Lexed::Prec(_) => write!(f, "prec"),
             Lexed::Precedence(_) => write!(f, "precedence"),
-            Lexed::NoOptim(_) => write!(f, "nooptim"),
+            Lexed::Optimize(_) => write!(f, "optimize"),
             Lexed::DPrec(_) => write!(f, "dprec"),
             Lexed::Location(_) => write!(f, "location"),
             Lexed::Deny(_) => write!(f, "deny"),
@@ -227,7 +227,7 @@ fn ident_to_keyword(ident: Ident) -> Option<Lexed> {
         "lalr" => Some(Lexed::Lalr(ident)),
         "prec" => Some(Lexed::Prec(ident)),
         "precedence" => Some(Lexed::Precedence(ident)),
-        "nooptim" => Some(Lexed::NoOptim(ident)),
+        "optimize" => Some(Lexed::Optimize(ident)),
         "dprec" => Some(Lexed::DPrec(ident)),
         "location" => Some(Lexed::Location(ident)),
         "deny" => Some(Lexed::Deny(ident)),

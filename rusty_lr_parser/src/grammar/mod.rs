@@ -124,8 +124,9 @@ pub struct Grammar {
     pub is_u8: bool,
 
     /// Whether grammar and table optimization passes are enabled.
-    /// This is false when `%nooptim` is used.
+    /// This is false when `%optimize` is used.
     pub optimize: bool,
+    pub optimization: crate::Optimization,
     pub builder: rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
     pub states:
         Vec<rusty_lr_core::parser::state::IntermediateState<TerminalSymbol<TerminalClass>, usize>>,

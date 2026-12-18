@@ -25,7 +25,7 @@ pub(crate) const DIRECTIVES: &[&str] = &[
     "%right",
     "%precedence",
     "%lalr",
-    "%nooptim",
+    "%optimize",
     "%allow",
     "%deny",
     "%moduleprefix",
@@ -57,6 +57,7 @@ enum CompletionMode {
     Dollar,
     Location,
     AllowDiagnostic,
+    Optimization,
     DenyDiagnostic,
     AllowTarget,
     StartNonTerminal,
@@ -186,6 +187,13 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
             | LocationType::NonTerminalDefinition
             | LocationType::ProductionLine => {}
         },
+        CompletionMode::Optimization => {
+            if matches!(line_variables.location_type, LocationType::Outside) {
+                for name in ["none", "balanced", "speed", "size"] {
+                    builder.keyword(name, "optimization level", keyword_documentation(name));
+                }
+            }
+        }
         CompletionMode::DenyDiagnostic => {
             if matches!(line_variables.location_type, LocationType::Outside) {
                 for name in ["conflicts", "ambiguity"] {
@@ -478,6 +486,9 @@ fn completion_mode(content: &str, offset: usize) -> CompletionMode {
     }
 
     let trimmed = line_prefix.trim_start();
+    if is_directive_operand_context(trimmed, "%optimize") {
+        return CompletionMode::Optimization;
+    }
     if is_directive_operand_context(trimmed, "%deny") {
         return CompletionMode::DenyDiagnostic;
     }
@@ -1411,8 +1422,8 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "%lalr" => format!(
             "Generates LALR(1) parsing tables instead of the default LR construction.\n\nExample:\n\n```rustylr\n%lalr;\n```\n\n[LALR parser generation]({SYNTAX_URL}#lalr-parser-generation)"
         ),
-        "%nooptim" => format!(
-            "Disables parser table optimization.\n\nExample:\n\n```rustylr\n%nooptim;\n```\n\n[No optimization]({SYNTAX_URL}#no-optimization)"
+        "%optimize" | "none" | "balanced" | "size" | "speed" => format!(
+            "Selects none, balanced (default), speed or size.\n\nExample:\n\n```rustylr\n%optimize none;\n```\n\n[Optimization levels]({SYNTAX_URL}#optimization-levels)"
         ),
         "%deny" | "conflicts" | "ambiguity" => format!(
             "Use `%deny conflicts;` to reject unresolved conflicts or `%deny ambiguity;` to reject only confirmed ambiguity. Apply `%allow` to exempt specific conflicts.\n\n[Conflict diagnostics]({SYNTAX_URL}#diagnostic-suppression)"

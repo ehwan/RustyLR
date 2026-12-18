@@ -74,7 +74,7 @@ fn identity_unit_reduce_emission_and_bypass() {
     assert!(code_keep.contains("fn reduce_Statement_1"));
     assert!(code_keep.contains("2usize => Self :: reduce_Statement_1"));
 
-    // Matching type can be bypassed unless %nooptim;
+    // Matching type can be bypassed unless %optimize none;
     let g_bypass = build_no_opt_pass(quote! {
         %tokentype Token; %start Program; %token ITEM Token::Item(_);
         Program(Node) : item=Item { item };
@@ -84,7 +84,7 @@ fn identity_unit_reduce_emission_and_bypass() {
     assert!(!code_bypass.contains("fn reduce_Program_0"));
 
     let g_noopt = build_full(quote! {
-        %nooptim; %tokentype Token; %start Program; %token ITEM Token::Item(_);
+        %optimize none; %tokentype Token; %start Program; %token ITEM Token::Item(_);
         Program(Node) : item=Item { item };
         Item(Node) : ITEM { Node };
     });
@@ -97,7 +97,7 @@ fn identity_unit_reduce_emission_and_bypass() {
 #[test]
 fn glr_epsilon_self_loop_expansion_and_errors() {
     let rules = quote! {
-        %nooptim; %tokentype char; %start Expr;
+        %optimize none; %tokentype char; %start Expr;
         Expr(Ast) : 't' { Ast::True } | '!'? left=Expr '&' right=Expr { Ast::And(Box::new(left), Box::new(right)) };
     };
     let suppressed = build_full(quote! { %allow optional_expanded(Expr); #rules });
@@ -261,8 +261,9 @@ fn linear_shift_chain_topologies_and_nooptim() {
     assert_eq!(cc.target, 5);
 
     let opt = build_full(quote! { %tokentype char; %start S; S : "true" | "false" | "null"; });
-    let noopt =
-        build_full(quote! { %nooptim; %tokentype char; %start S; S : "true" | "false" | "null"; });
+    let noopt = build_full(
+        quote! { %optimize none; %tokentype char; %start S; S : "true" | "false" | "null"; },
+    );
     assert!(opt.states.iter().any(|s| s.chain.is_some()));
     assert!(noopt.states.iter().all(|s| s.chain.is_none()));
     assert!(opt.states.len() < noopt.states.len());
@@ -444,7 +445,7 @@ fn pattern_reduce_folding_and_safety_guards() {
             ;
     });
     let noopt = build_full(quote! {
-        %nooptim; %tokentype char; %start Root;
+        %optimize none; %tokentype char; %start Root;
         Root(usize)
             : '1' xs='a'+ ';' { xs.len() }
             | '2' xs=$sep('a', ',', +) ';' { xs.len() }
@@ -655,7 +656,7 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
              | '7' $sep(Elem, ',', +) ';' | '8' $sep(Elem, ':', *) ';';
     });
     let noopt = build_full(quote! {
-        %nooptim; %tokentype char; %start Root;
+        %optimize none; %tokentype char; %start Root;
         Elem : '(' 'a' ')';
         Root : '1' 'a'!+ ';' | '2' 'a'!* ';' | '3' Elem+ ';' | '4' Elem* ';'
              | '5' $sep('a'!, ',', +) ';' | '6' $sep('a'!, ':', *) ';'
@@ -831,7 +832,7 @@ fn per_transition_push_and_noop_reduce_deduplication() {
         quote! { %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
     );
     let noopt = build_full(
-        quote! { %nooptim; %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
+        quote! { %optimize none; %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
     );
     let opt_p = collect_a_pushes(&opt);
     assert!(opt_p.contains(&true) && opt_p.contains(&false));
@@ -855,7 +856,7 @@ fn per_transition_push_and_noop_reduce_deduplication() {
 
     // No-op reduce deduplication by RHS length
     let dedup = build_full(quote! {
-        %nooptim; %tokentype u8; %userdata usize; %start Root;
+        %optimize none; %tokentype u8; %userdata usize; %start Root;
         Root : EmptyA | EmptyB | UnitA | UnitB | PairA | PairB | WithAction | Valued;
         EmptyA : ; EmptyB : ; UnitA : b'x'; UnitB : b'y'; PairA : b'a' b'b'; PairB : b'c' b'd';
         WithAction : b'e' b'f' { *userdata += 1; };
@@ -904,7 +905,7 @@ fn conflict_capability_uses_final_action_cells() {
     }));
     // This grammar has no competing shifts, only two reductions at EOF.
     assert!(has_conflicts(quote! {
-        %nooptim; %tokentype char; %start S;
+        %optimize none; %tokentype char; %start S;
         S : A | B; A : 'a'; B : 'a';
     }));
 }
@@ -1043,9 +1044,10 @@ fn table_layout_selection_repr_and_capability_consts() {
 
     assert!(g.sparse_terminal_ranks().is_none());
 
-    let plain = build_full(quote! { %nooptim; %tokentype u8; %start Root; Root : b'a' b'b'; })
-        .emit_compiletime()
-        .to_string();
+    let plain =
+        build_full(quote! { %optimize none; %tokentype u8; %start Root; Root : b'a' b'b'; })
+            .emit_compiletime()
+            .to_string();
     assert!(
         plain.contains("const HAS_CONFLICTS : bool = false")
             && plain.contains("const HAS_CHAINS : bool = false")
@@ -1106,7 +1108,7 @@ fn table_layout_selection_repr_and_capability_consts() {
         }
         alts.extend(quote! { #nt });
     }
-    let large = quote! { %nooptim; %tokentype u8; %start Root; #rules Root : #alts; };
+    let large = quote! { %optimize none; %tokentype u8; %start Root; #rules Root : #alts; };
     assert_eq!(
         build_layout(large.clone(), TableLayout::Dense, 32_768).resolved_layout,
         ResolvedTableLayout::DenseFlat
@@ -1377,7 +1379,7 @@ fn automaton_state_minimization_and_guards() {
         Root : 'a' 'x' 'z' | 'b' 'y' 'z';
     });
     let g_noopt = build_full(quote! {
-        %nooptim; %tokentype char; %start Root;
+        %optimize none; %tokentype char; %start Root;
         Root : 'a' 'x' 'z' | 'b' 'y' 'z';
     });
     assert!(g_opt.states.len() < g_noopt.states.len());
@@ -1389,7 +1391,7 @@ fn automaton_state_minimization_and_guards() {
         Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
     });
     let g_conv_noopt = build_full(quote! {
-        %nooptim; %tokentype char; %start Root;
+        %optimize none; %tokentype char; %start Root;
         Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
     });
     assert!(g_conv.states.len() < g_conv_noopt.states.len());
@@ -1464,7 +1466,7 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
             );
         }
         for body in [
-            quote! {%nooptim; S:'a'!+ ';';},
+            quote! {%optimize none; S:'a'!+ ';';},
             quote! {%location custom::Range<usize>; S:'a'!+ ';';},
             quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
             quote! {S:'a'!+ ';' | 'a' error ';';},
@@ -1511,7 +1513,7 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
             assert!(collect_folds(&g).is_empty(), "{body}");
         }
         for body in [
-            quote! {%nooptim; Item: '(' ')'; S: Item+ ';';},
+            quote! {%optimize none; Item: '(' ')'; S: Item+ ';';},
             quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
             quote! {Item: '(' ')'; S: Item+ Item+ ';';},
             quote! {Item: '(' ')'; S: Item+ ';' | Item error ';';},
@@ -1578,7 +1580,7 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
         for body in [
             quote! { S: 'a'!+ ';'; },
             quote! { S: Item ';'; Item: '(' ')'; },
-            quote! { %nooptim; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { %optimize none; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
             quote! { %location custom::Span; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
             quote! { Item(usize): {0} | '(' ')' {1}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
             // Unit elimination transfers the custom action to the list rule.
@@ -1595,7 +1597,7 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
 #[test]
 fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
     for flags in [quote! {}, quote! {%lalr;}] {
-        for (mode, expected) in [(quote! {}, true), (quote! {%nooptim;}, false)] {
+        for (mode, expected) in [(quote! {}, true), (quote! {%optimize none;}, false)] {
             let grammar = build_full(quote! {
                 #flags #mode %tokentype char; %start S;
                 S(Vec<String>): items=$sep(Item, ',', +) { items };
@@ -1610,7 +1612,7 @@ fn glr_nonterminal_lists_append_in_place_only_with_optimizations() {
 
 #[test]
 fn unproductive_starts_are_invalid_before_optimization() {
-    for opt in [quote! {}, quote! {%nooptim;}] {
+    for opt in [quote! {}, quote! {%optimize none;}] {
         for body in [
             quote! {A:A;},
             quote! {A:B C; B:A; C: ;},
@@ -1632,7 +1634,7 @@ fn unproductive_starts_are_invalid_before_optimization() {
 #[test]
 fn reduction_cycles_require_a_common_lookahead_and_surviving_actions() {
     for layout in [quote! {}, quote! {%lalr;}] {
-        for opt in [quote! {}, quote! {%nooptim;}] {
+        for opt in [quote! {}, quote! {%optimize none;}] {
             let build = |body: proc_macro2::TokenStream| {
                 let mut g = build_grammar_only(quote! {
                     %tokentype char; %start S; #layout #opt #body
@@ -1676,4 +1678,18 @@ fn nullable_prefix_can_force_stack_growth_after_precedence_resolution() {
         g.create_builder(),
         Err(ParseError::GlrNullableReduceCycle { .. })
     ));
+}
+
+#[test]
+fn optimization_policy_in_grammars() {
+    use crate::Optimization;
+    let size = build_full(quote! { %optimize size; %tokentype char; %start Root; Root: 'x'; });
+    assert_eq!(size.optimization, Optimization::Size);
+    assert_eq!(size.resolved_layout, ResolvedTableLayout::SparseFlat);
+    let default = build_grammar_only(quote! { %tokentype char; %start Root; Root: 'x'; });
+    assert_eq!(default.optimization, Optimization::Balanced);
+    assert!(
+        Grammar::parse_args(quote! { %optimize fast; %tokentype char; %start Root; Root: 'x'; })
+            .map_or(true, |args| !args.error_recovered.is_empty())
+    );
 }
