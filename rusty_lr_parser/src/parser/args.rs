@@ -830,6 +830,32 @@ pub enum TableLayout {
     Sparse,
 }
 
+/// Code generation policy. Mandatory grammar checks apply at every level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Optimization {
+    /// Disable optional grammar and table transformations.
+    None,
+    /// Balance parsing speed and generated size.
+    #[default]
+    Balanced,
+    /// Allow specialized code for eligible grammars.
+    Speed,
+    /// Prefer compact tables when layout selection is automatic.
+    Size,
+}
+impl std::str::FromStr for Optimization {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "none" => Ok(Self::None),
+            "balanced" => Ok(Self::Balanced),
+            "speed" => Ok(Self::Speed),
+            "size" => Ok(Self::Size),
+            _ => Err("expected none, balanced, speed or size"),
+        }
+    }
+}
+
 /// parsed arguments for the grammar
 #[derive(Clone)]
 pub struct GrammarArgs {
@@ -849,7 +875,7 @@ pub struct GrammarArgs {
     pub lalr: bool,
     pub deny_conflicts: bool,
     pub deny_ambiguity: bool,
-    pub no_optim: bool,
+    pub optimization: Optimization,
     pub layout: TableLayout,
     pub dense_limit: usize,
     pub location_typename: Vec<(Location, TokenStream)>,
@@ -874,7 +900,7 @@ impl Default for GrammarArgs {
             lalr: false,
             deny_conflicts: false,
             deny_ambiguity: false,
-            no_optim: false,
+            optimization: Optimization::default(),
             layout: TableLayout::Auto,
             dense_limit: 32768, // default 32KB
             location_typename: Vec::new(),

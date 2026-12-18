@@ -236,7 +236,7 @@ mod recovery_and_userdata {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %location std::ops::Range<usize>;
             %userdata Vec<std::ops::Range<usize>>;
@@ -345,7 +345,7 @@ mod reduce_action_errors_and_lifecycle {
         use rusty_lr::lr1;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata Vec<&'static str>;
             %error &'static str;

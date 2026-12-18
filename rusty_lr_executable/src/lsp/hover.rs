@@ -754,7 +754,12 @@ fn hover_word(content: &str, offset: usize) -> Option<String> {
 fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<String> {
     match location_type {
         LocationType::Outside => {
-            if DIRECTIVES.contains(&word) || matches!(word, "conflicts" | "ambiguity") {
+            if DIRECTIVES.contains(&word)
+                || matches!(
+                    word,
+                    "conflicts" | "ambiguity" | "none" | "speed" | "size" | "balanced"
+                )
+            {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {

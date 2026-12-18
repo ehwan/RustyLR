@@ -207,7 +207,7 @@ fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
     assert_eq!(pattern[0].message, "Read '.' or finish this pattern here");
 
     let separate = labels(quote! {
-        %nooptim; %tokentype char; %start S;
+        %optimize none; %tokentype char; %start S;
         S: 'p' 'b' 'x' | A 'b' 'y';
         A: 'p';
     });
@@ -228,7 +228,7 @@ fn shift_reduce_labels_combine_only_actions_at_the_same_source_span() {
 #[test]
 fn shift_reduce_order_stays_in_the_body_even_without_an_example() {
     let grammar = build_full(quote! {
-        %nooptim; %tokentype char; %start S;
+        %optimize none; %tokentype char; %start S;
         S: 'g' 'a'+ 'a'+ | 'l' 'b'+? 'b'+;
     });
     let mut orders = Vec::new();
@@ -256,7 +256,7 @@ fn shift_reduce_order_stays_in_the_body_even_without_an_example() {
 #[test]
 fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
     let grammar = build_full(quote! {
-        %nooptim; %tokentype char; %start S;
+        %optimize none; %tokentype char; %start S;
         S(i32): 'p' {1} | 'p' {2} | 'p' {3};
     });
     let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
@@ -271,7 +271,7 @@ fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
 #[test]
 fn unbounded_lookahead_identifies_the_pair_in_a_larger_group() {
     let grammar = build_full(quote! {
-        %nooptim; %tokentype char; %start S;
+        %optimize none; %tokentype char; %start S;
         S: A 'x' | B 'y' | C 'z';
         A: 'a' A 'b' | 'p';
         B: 'a' B 'b' | 'p';

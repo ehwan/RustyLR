@@ -18,7 +18,7 @@
 //! ```
 
 pub mod output;
-pub use rusty_lr_parser::TableLayout;
+pub use rusty_lr_parser::{Optimization, TableLayout};
 mod split;
 mod utils;
 
@@ -67,6 +67,7 @@ pub struct Builder {
     pub is_executable: bool,
 
     /// if Some, override the settings with these values
+    optimization: Option<Optimization>,
     layout: Option<rusty_lr_parser::TableLayout>,
     dense_limit: Option<usize>,
 }
@@ -83,12 +84,19 @@ impl Builder {
             note_backtrace: true,
             is_executable: false,
 
+            optimization: None,
             layout: None,
             dense_limit: None,
         }
     }
 
     /// override the settings
+    /// Override the grammar's optimization level for this build.
+    pub fn optimization(&mut self, level: Optimization) -> &mut Self {
+        self.optimization = Some(level);
+        self
+    }
+
     /// Set layout strategy (dense, sparse, auto)
     pub fn layout(&mut self, layout: rusty_lr_parser::TableLayout) -> &mut Self {
         self.layout = Some(layout);
@@ -608,6 +616,9 @@ impl Builder {
             }
         };
 
+        if let Some(level) = self.optimization {
+            grammar_args.optimization = level;
+        }
         if let Some(layout) = self.layout {
             grammar_args.layout = layout;
         }

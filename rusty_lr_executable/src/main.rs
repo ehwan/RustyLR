@@ -38,6 +38,9 @@ fn main() {
     if args.no_conflict_resolve {
         builder.note_conflicts_resolving(false);
     }
+    if let Some(level) = args.optimize {
+        builder.optimization(level);
+    }
     if args.no_optimization {
         builder.note_optimization(false);
     }

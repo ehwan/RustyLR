@@ -776,7 +776,8 @@ impl Grammar {
 
             is_char: false,
             is_u8: false,
-            optimize: !grammar_args.no_optim,
+            optimization: grammar_args.optimization,
+            optimize: grammar_args.optimization != crate::Optimization::None,
 
             builder: rusty_lr_core::builder::Grammar::new(),
             states: Vec::new(),

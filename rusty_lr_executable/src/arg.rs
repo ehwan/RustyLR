@@ -54,6 +54,10 @@ pub struct GenerateArgs {
     #[arg(short = 'r', long, default_value = "false")]
     pub no_conflict_resolve: bool,
 
+    /// Override the grammar optimization level (none, balanced, speed, size).
+    #[arg(long)]
+    pub optimize: Option<rusty_lr_parser::Optimization>,
+
     /// Hide optimization reports.
     #[arg(short = 'o', long, default_value = "false")]
     pub no_optimization: bool,

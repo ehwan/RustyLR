@@ -111,7 +111,7 @@ mod delayed_and_nested_backtracking {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata Vec<&'static str>;
         %start S;
@@ -130,7 +130,7 @@ mod delayed_and_nested_backtracking {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata Vec<&'static str>;
             %start S;
@@ -248,7 +248,7 @@ mod clone_counting {
 
     lr1! {
         %left tok_p;
-        %nooptim;
+        %optimize none;
         %tokentype TrackedToken;
         %userdata TrackedUserData;
         %start S;
@@ -425,7 +425,7 @@ mod error_and_recovery {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata &'static str;
             %error &'static str;
@@ -441,7 +441,7 @@ mod error_and_recovery {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata &'static str;
             %error &'static str;
@@ -462,7 +462,7 @@ mod error_and_recovery {
 
         lr1! {
             %allow reduce_reduce_conflict('b');
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata &'static str;
             %error &'static str;
@@ -480,7 +480,7 @@ mod error_and_recovery {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %location std::ops::Range<usize>;
             %userdata Vec<&'static str>;
@@ -499,7 +499,7 @@ mod error_and_recovery {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %error &'static str;
             %start S;
@@ -513,7 +513,7 @@ mod error_and_recovery {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata Vec<&'static str>;
             %error &'static str;
@@ -626,7 +626,7 @@ mod queries_trees_and_starts {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata usize;
         %start S;
@@ -645,7 +645,7 @@ mod queries_trees_and_starts {
         use super::*;
 
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %start S;
 
@@ -842,7 +842,7 @@ mod greedy_and_lazy_quantifiers {
 
         lr1! {
             %allow shift_reduce_conflict('a');
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %userdata Vec<&'static str>;
             %error &'static str;
@@ -1059,7 +1059,7 @@ mod forced_prefix {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %location std::ops::Range<usize>;
         %userdata Vec<&'static str>;
@@ -1103,7 +1103,7 @@ mod compact_linear_plan {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata Vec<&'static str>;
         %start S;
@@ -1150,7 +1150,7 @@ mod forced_lalr_reductions {
 
     lr1! {
         %lalr;
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata Vec<&'static str>;
         %start S;
@@ -1246,7 +1246,7 @@ mod reduce_then_shift {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata usize;
         %error &'static str;
@@ -1290,7 +1290,7 @@ mod planned_error_shift {
     use super::*;
 
     lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata usize;
         %start S;

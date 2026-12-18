@@ -47,7 +47,8 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports. Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |
-| `-o`, `--no-optimization` | Hide optimization reports. Use [`%nooptim;`](../SYNTAX.md#no-optimization) to disable optimizations. |
+| `--optimize LEVEL` | Override the [grammar setting](../SYNTAX.md#optimization-levels) with `none`, `balanced`, `speed` or `size`. |
+| `-o`, `--no-optimization` | Hide optimization reports. Use [`%optimize none;`](../SYNTAX.md#optimization-levels) to disable optimizations. |
 | `--layout MODE` | Choose `auto` (default), `dense` for array lookup or `sparse` for binary search. |
 | `--dense-limit BYTES` | Set the size threshold for automatic layout selection. Defaults to 32768 bytes. |
 | `--no-format` | Skip formatting the generated Rust. |

@@ -1,6 +1,6 @@
 %%
 %lalr;
-%nooptim;
+%optimize none;
 %tokentype char;
 %start S;
 

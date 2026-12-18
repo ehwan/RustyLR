@@ -131,7 +131,7 @@ mod linear_shift_chains {
             };
         }
         def_tok_grammar!(opt,);
-        def_tok_grammar!(noopt, %nooptim;);
+        def_tok_grammar!(noopt, %optimize none;);
 
         #[test]
         fn token_enum_chains_match_nooptim_with_valued_tokens_and_mid_chain_recovery() {
@@ -237,7 +237,7 @@ mod linear_shift_chains {
             };
         }
         def_char!(opt_char,);
-        def_char!(noopt_char, %nooptim;);
+        def_char!(noopt_char, %optimize none;);
 
         macro_rules! def_u8 {
             ($m:ident, $($extra:tt)*) => {
@@ -256,7 +256,7 @@ mod linear_shift_chains {
             };
         }
         def_u8!(opt_u8,);
-        def_u8!(noopt_u8, %nooptim;);
+        def_u8!(noopt_u8, %optimize none;);
 
         #[test]
         fn char_and_u8_literal_chains_match_nooptim() {
@@ -367,7 +367,7 @@ mod linear_shift_chains {
             };
         }
         def_chain_panic!(plain_opt,);
-        def_chain_panic!(plain_noopt, %nooptim;);
+        def_chain_panic!(plain_noopt, %optimize none;);
 
         macro_rules! def_err_then_chain {
             ($m:ident, $($extra:tt)*) => {
@@ -386,7 +386,7 @@ mod linear_shift_chains {
             };
         }
         def_err_then_chain!(etc_opt,);
-        def_err_then_chain!(etc_noopt, %nooptim;);
+        def_err_then_chain!(etc_noopt, %optimize none;);
 
         macro_rules! def_glr_panic {
             ($m:ident, $($extra:tt)*) => {
@@ -411,7 +411,7 @@ mod linear_shift_chains {
             };
         }
         def_glr_panic!(glr_opt,);
-        def_glr_panic!(glr_noopt, %nooptim;);
+        def_glr_panic!(glr_noopt, %optimize none;);
 
         #[test]
         fn mid_chain_and_error_then_chain_panic_recovery_match_nooptim() {
@@ -542,7 +542,7 @@ mod linear_shift_chains {
             };
         }
         def_glr!(opt,);
-        def_glr!(noopt, %nooptim;);
+        def_glr!(noopt, %optimize none;);
 
         #[test]
         fn glr_chains_backtracking_and_mid_chain_restore_match_nooptim() {
@@ -720,7 +720,7 @@ mod pattern_reduce_folding {
         };
     }
     def_pattern_grammar!(pat_opt,);
-    def_pattern_grammar!(pat_noopt, %nooptim;);
+    def_pattern_grammar!(pat_noopt, %optimize none;);
 
     fn assert_pat_match(o: &pat_opt::RootContext, n: &pat_noopt::RootContext) {
         assert_eq!(o.can_accept(), n.can_accept());
@@ -871,7 +871,7 @@ mod pattern_reduce_folding {
             };
         }
         def_nonassoc!(na_opt,);
-        def_nonassoc!(na_noopt, %nooptim;);
+        def_nonassoc!(na_noopt, %optimize none;);
 
         macro_rules! def_reduce_err {
             ($m:ident, $($extra:tt)*) => {
@@ -894,7 +894,7 @@ mod pattern_reduce_folding {
             };
         }
         def_reduce_err!(re_opt,);
-        def_reduce_err!(re_noopt, %nooptim;);
+        def_reduce_err!(re_noopt, %optimize none;);
 
         macro_rules! def_nested_boxed {
             ($m:ident, $($extra:tt)*) => {
@@ -916,7 +916,7 @@ mod pattern_reduce_folding {
             };
         }
         def_nested_boxed!(nb_opt,);
-        def_nested_boxed!(nb_noopt, %nooptim;);
+        def_nested_boxed!(nb_noopt, %optimize none;);
 
         macro_rules! def_recovery_and_chain {
             ($m:ident, $($extra:tt)*) => {
@@ -947,7 +947,7 @@ mod pattern_reduce_folding {
             };
         }
         def_recovery_and_chain!(rc_opt,);
-        def_recovery_and_chain!(rc_noopt, %nooptim;);
+        def_recovery_and_chain!(rc_noopt, %optimize none;);
 
         #[test]
         fn nonassoc_reduce_errors_nested_boxed_recovery_and_chain_coexistence_match_nooptim() {
@@ -1138,7 +1138,7 @@ mod valueless_left_recursion {
         };
     }
     def_valueless!(opt,);
-    def_valueless!(noopt, %nooptim;);
+    def_valueless!(noopt, %optimize none;);
 
     mod stripped_and_recovery {
         macro_rules! def_rec {
@@ -1171,7 +1171,7 @@ mod valueless_left_recursion {
             };
         }
         def_rec!(opt,);
-        def_rec!(noopt, %nooptim;);
+        def_rec!(noopt, %optimize none;);
 
         pub fn check_all() {
             for input in [
@@ -1518,7 +1518,7 @@ mod grammar_ir_unit_and_merge_equivalence {
         use super::CustomSpan;
         use rusty_lr::lr1;
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %location CustomSpan;
             %userdata Vec<String>;
@@ -1595,7 +1595,7 @@ mod state_minimization_equivalence {
     mod plain_noopt {
         use rusty_lr::lr1;
         lr1! {
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %start Root;
             Root(usize)
@@ -1625,7 +1625,7 @@ mod state_minimization_equivalence {
         use rusty_lr::lr1;
         lr1! {
             %allow reduce_reduce_conflict($);
-            %nooptim;
+            %optimize none;
             %tokentype char;
             %start Root;
             Root(usize)
@@ -1796,7 +1796,7 @@ mod glr_repetition_recovery {
         }
     }
     grammar!(optimized,);
-    grammar!(reference, %nooptim;);
+    grammar!(reference, %optimize none;);
 
     #[test]
     fn keep_recovery_points_and_merge_ranges_across_folded_runs() {
@@ -1847,7 +1847,7 @@ mod glr_list_folds {
         }
     }
     grammar!(optimized,);
-    grammar!(reference, %nooptim;);
+    grammar!(reference, %optimize none;);
     #[test]
     fn replay_lists_after_rejected_separator_and_keep_values_and_ranges() {
         for input in [
@@ -1909,7 +1909,7 @@ mod glr_nonterminal_append {
         }
     }
     grammar!(optimized,);
-    grammar!(reference, %nooptim;);
+    grammar!(reference, %optimize none;);
 
     #[test]
     fn preserve_list_values_actions_and_spans_after_replay() {
@@ -2001,7 +2001,7 @@ mod planned_list_folds {
         };
     }
     conflict_after_prefix!(planned,);
-    conflict_after_prefix!(ordinary, %nooptim;);
+    conflict_after_prefix!(ordinary, %optimize none;);
 
     #[test]
     fn conflict_after_forced_reduction_preserves_both_parses() {

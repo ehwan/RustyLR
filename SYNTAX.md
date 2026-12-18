@@ -13,7 +13,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
 | Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
 | Combine alternative subtrees | [`%merge`](#merge) |
-| Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%lalr`](#lalr-parser-generation), [`%nooptim`](#no-optimization), [`box`](#memory-optimization-with-box) |
+| Control generation | [`%allow` and `%deny`](#diagnostic-suppression), [`%lalr`](#lalr-parser-generation), [`%optimize`](#optimization-levels), [`box`](#memory-optimization-with-box) |
 
 ## Grammar files
 
@@ -533,9 +533,18 @@ Unknown names are generation errors.
 
 Use `%lalr;` to merge states with the same core when generating the parser. This can [introduce conflicts](example/diagnostics/README.md#conflicts-introduced-by-lalr-state-merging) that the default construction avoids. It changes the generated table and leaves the depth-first search algorithm in place.
 
-### No optimization
+### Optimization levels
 
-Use `%nooptim;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
+Use `%optimize speed;` to allow larger generated parsers. The default is `balanced`. Use `size` to favor sparse tables under automatic layout selection. An explicit layout still takes precedence. The build script setting `Builder::new().optimization(Optimization::Speed)` and the CLI flag `--optimize speed` override the grammar setting. Inline macros use the grammar setting directly.
+
+```rustylr
+%optimize speed;
+%tokentype char;
+%start Word;
+Word: 'a'+;
+```
+
+Use `%optimize none;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
 
 The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
 
@@ -549,7 +558,7 @@ The generator checks for competing actions, precedence decisions and recovery po
 
 When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
 
-Both optimizations are disabled with [`%nooptim;`](#no-optimization) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+Both optimizations are disabled with [`%optimize none;`](#optimization-levels) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
 ### Memory optimization with `box`
 

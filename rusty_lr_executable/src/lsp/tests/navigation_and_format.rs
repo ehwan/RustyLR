@@ -140,7 +140,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
 
     // Reduce/Reduce conflict counterexample
     let rr_diags = compile_and_get_diagnostics(
-        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%nooptim;\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%optimize none;\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
     );
     let rr = rr_diags
         .iter()
@@ -323,7 +323,7 @@ fn reduction_order_appears_once_in_plain_text() {
 
 fn conflict_message(grammar: &str) -> String {
     let diagnostics = compile_and_get_diagnostics(&format!(
-        "%%\n%nooptim; %tokentype char; %start S; {grammar}"
+        "%%\n%optimize none; %tokentype char; %start S; {grammar}"
     ));
     diagnostics
         .iter()
@@ -468,7 +468,7 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
 
 #[test]
 fn eof_quick_fix_round_trips_without_hiding_other_conflicts() {
-    let source = "%%\n%nooptim; %tokentype char; %start S;
+    let source = "%%\n%optimize none; %tokentype char; %start S;
         S: A | B | C 'q' | D 'q';
         A: 'a'; B: 'a'; C: 'c'; D: 'c';";
     let diagnostics = compile_and_get_diagnostics(source);
@@ -519,7 +519,7 @@ fn productive_tokens_after_shared_shifts() {
 
 #[test]
 fn unexamined_pairs_are_not_classified_as_bounded() {
-    let mut source = "%%\n%nooptim; %tokentype char; %start S; S: ".to_string();
+    let mut source = "%%\n%optimize none; %tokentype char; %start S; S: ".to_string();
     for c in 'A'..='I' {
         if c != 'A' {
             source.push_str(" | ");

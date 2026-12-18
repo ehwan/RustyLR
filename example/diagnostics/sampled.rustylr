@@ -1,5 +1,5 @@
 %%
-%nooptim;
+%optimize none;
 %tokentype char;
 %start S;
 S: A 't' X 'x' | B 't' Y 'y' | C 't' Y 'y' | D 't' 'z';

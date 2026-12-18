@@ -23,7 +23,7 @@ use std::boxed::Box;
 ====================================Grammar=====================================
 
 # of terminal classes: 44
-# of states: 208
+# of states: 209
 
 0: Rule -> ident RuleType colon RuleLines semicolon
 1: Rule -> ident RuleType colon RuleLines error semicolon
@@ -109,8 +109,8 @@ use std::boxed::Box;
 81: Directive -> percent moduleprefix semicolon
 82: Directive -> percent lalr semicolon
 83: Directive -> percent lalr error semicolon
-84: Directive -> percent nooptim semicolon
-85: Directive -> percent nooptim error semicolon
+84: Directive -> percent optimize ident semicolon
+85: Directive -> percent optimize error semicolon
 86: Directive -> percent location [^semicolon]+ semicolon
 87: Directive -> percent location semicolon
 88: Directive -> percent deny ident semicolon
@@ -186,7 +186,7 @@ use std::boxed::Box;
 158: [^semicolon] -> lalr
 159: [^semicolon] -> prec
 160: [^semicolon] -> precedence
-161: [^semicolon] -> nooptim
+161: [^semicolon] -> optimize
 162: [^semicolon] -> dprec
 163: [^semicolon] -> location
 164: [^semicolon] -> allow
@@ -273,7 +273,7 @@ pub enum TerminalClasses {
     lalr,
     prec,
     precedence,
-    nooptim,
+    optimize,
     dprec,
     location,
     allow,
@@ -339,7 +339,7 @@ impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
             TerminalClasses::lalr => "lalr",
             TerminalClasses::prec => "prec",
             TerminalClasses::precedence => "precedence",
-            TerminalClasses::nooptim => "nooptim",
+            TerminalClasses::optimize => "optimize",
             TerminalClasses::dprec => "dprec",
             TerminalClasses::location => "location",
             TerminalClasses::allow => "allow",
@@ -395,7 +395,7 @@ impl ::rusty_lr_core::parser::terminalclass::TerminalClass for TerminalClasses {
             Lexed::Lalr(_) => TerminalClasses::lalr,
             Lexed::Prec(_) => TerminalClasses::prec,
             Lexed::Precedence(_) => TerminalClasses::precedence,
-            Lexed::NoOptim(_) => TerminalClasses::nooptim,
+            Lexed::Optimize(_) => TerminalClasses::optimize,
             Lexed::DPrec(_) => TerminalClasses::dprec,
             Lexed::Location(_) => TerminalClasses::location,
             Lexed::Allow(_) => TerminalClasses::allow,
@@ -5299,7 +5299,7 @@ impl Data {
         __data_stack.push(Self::Empty);
         Ok(())
     }
-    ///Directive -> percent nooptim semicolon
+    ///Directive -> percent optimize ident semicolon
     #[inline]
     fn reduce_Directive_23(
         __data_stack: &mut Vec<Self>,
@@ -5317,24 +5317,54 @@ impl Data {
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_) | & Data::Empty))
+                Data::__terminals(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
                 Data::__terminals(_) | & Data::Empty))
             );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
         }
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 3);
+            __location_stack.pop();
         }
-        __data_stack.truncate(__data_stack.len() - 3);
+        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::std::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        __data_stack.pop();
+        let mut ident = match __data_stack.pop().unwrap() {
+            Data::__terminals(val) => val,
+            _ => unreachable!(),
+        };
+        __data_stack.truncate(__data_stack.len() - 2);
         {
-            data.no_optim = true;
+            let Lexed::Ident(ident) = ident else { unreachable!("OptimizeDef-Ident") };
+            match ident.to_string().parse() {
+                Ok(level) => data.optimization = level,
+                Err(_) => {
+                    data.error_recovered
+                        .push(RecoveredError {
+                            message: "Expected none, balanced, speed or size after %optimize"
+                                .to_string(),
+                            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels"
+                                .to_string(),
+                            location: __rustylr_location_ident,
+                        })
+                }
+            }
         };
         __data_stack.push(Self::Empty);
         Ok(())
     }
-    ///Directive -> percent nooptim error semicolon
+    ///Directive -> percent optimize error semicolon
     #[inline]
     fn reduce_Directive_24(
         __data_stack: &mut Vec<Self>,
@@ -5378,8 +5408,9 @@ impl Data {
         {
             data.error_recovered
                 .push(RecoveredError {
-                    message: "Expected semicolon".to_string(),
-                    link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#no-optimization"
+                    message: "Expected none, balanced, speed or size after %optimize"
+                        .to_string(),
+                    link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#optimization-levels"
                         .to_string(),
                     location: __rustylr_location_error,
                 });
@@ -8199,7 +8230,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     5, 6, 1, 0, 3, 1, 3, 3, 3, 3, 3, 2, 1, 3, 3, 1, 3, 3, 1, 3, 3, 1, 3,
                     3, 4, 4, 1, 1, 2, 3, 2, 3, 2, 3, 2, 1, 3, 3, 1, 1, 1, 1, 3, 8, 10,
                     10, 8, 9, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 5, 4, 4, 4,
-                    4, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 3, 4, 3, 4, 4, 3, 4, 4, 4,
+                    4, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4,
                     7, 7, 4, 3, 1, 1, 1, 1, 2, 1, 0, 1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2,
                     1, 0, 1, 3, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -8236,8 +8267,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2150662188, 2150400000, 2150432779, 2150465549, 2150498348,
                     2150596618, 2150629420, 2850820, 2150826000, 2150858796, 3506214,
                     3604501, 3866646, 4030487, 4358168, 4554777, 4718618, 4849691,
-                    4980764, 5111837, 2152726558, 5373984, 5537825, 2153152547, 5799972,
-                    6422565, 2154070060, 2150400000, 2150432779, 2150465549, 2151120940,
+                    4980764, 5111837, 2152726558, 5373984, 5537825, 2153185315, 5832740,
+                    6455333, 2154102828, 2150400000, 2150432779, 2150465549, 2151120940,
                     3670054, 2150400000, 2150432779, 2150465549, 3833894, 2150400000,
                     2150432779, 2150465549, 2151383084, 3932198, 3997734, 2151546880,
                     2151776300, 2151612416, 2151612417, 2151612418, 2151612419,
@@ -8295,20 +8326,20 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2151612451, 2151612452, 2151612453, 5144614, 2151612455, 2151612456,
                     2151612457, 2151612458, 2151612459, 5210150, 5275686, 2152792108,
                     5341222, 2150400000, 2150432779, 2150465549, 2152890412, 5439526,
-                    5505062, 5570598, 2153087020, 5636134, 2151612416, 2151612417,
-                    2151612418, 2151612419, 2151612420, 2151612421, 2151612422,
-                    2151612423, 2151612424, 2151612425, 2151612426, 2151612427,
-                    2151612428, 2151612429, 2151612430, 2151612431, 2151612432,
-                    2151612433, 2151612434, 2151612435, 2151612436, 2151612437,
-                    2151612438, 2151612439, 2151612440, 2151612441, 2151612442,
-                    2151612443, 2151612444, 2151612445, 2151612446, 2151612447,
-                    2151612448, 2151612449, 2151612450, 2151612451, 2151612452,
-                    2151612453, 5701670, 2151612455, 2151612456, 2151612457, 2151612458,
-                    2151612459, 5767206, 2153316352, 2153840684, 5865489, 6324262,
-                    2153381888, 294919, 5931016, 2153447435, 2153545741, 557075,
-                    2153644076, 5996587, 2153512971, 6094891, 2153611277, 6389798,
-                    2153938944, 2154004524, 6488102, 6553638, 6619174, 2147549184,
-                    3571716, 2154266669,
+                    5505062, 2153054208, 2153119788, 5603366, 5668902, 2151612416,
+                    2151612417, 2151612418, 2151612419, 2151612420, 2151612421,
+                    2151612422, 2151612423, 2151612424, 2151612425, 2151612426,
+                    2151612427, 2151612428, 2151612429, 2151612430, 2151612431,
+                    2151612432, 2151612433, 2151612434, 2151612435, 2151612436,
+                    2151612437, 2151612438, 2151612439, 2151612440, 2151612441,
+                    2151612442, 2151612443, 2151612444, 2151612445, 2151612446,
+                    2151612447, 2151612448, 2151612449, 2151612450, 2151612451,
+                    2151612452, 2151612453, 5734438, 2151612455, 2151612456, 2151612457,
+                    2151612458, 2151612459, 5799974, 2153349120, 2153873452, 5898257,
+                    6357030, 2153414656, 294919, 5963784, 2153480203, 2153578509, 557075,
+                    2153676844, 6029355, 2153545739, 6127659, 2153644045, 6422566,
+                    2153971712, 2154037292, 6520870, 6586406, 6651942, 2147549184,
+                    3571716, 2154299437,
                 ];
                 static SHIFT_TERM_OFFSETS: &[u32] = &[
                     0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45,
@@ -8322,13 +8353,13 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     218, 220, 264, 264, 264, 307, 307, 308, 308, 309, 309, 311, 313, 314,
                     314, 315, 315, 317, 318, 318, 319, 319, 363, 363, 364, 364, 408, 408,
                     409, 409, 453, 453, 454, 454, 498, 498, 499, 499, 501, 501, 502, 502,
-                    506, 507, 507, 508, 508, 510, 510, 511, 511, 555, 555, 556, 556, 558,
-                    560, 567, 567, 567, 568, 569, 569, 570, 571, 571, 571, 571, 571, 571,
-                    571, 571, 572, 572, 574, 575, 575, 576, 576, 577, 577, 577, 579, 579,
-                    580, 580,
+                    506, 507, 507, 508, 508, 510, 511, 511, 512, 512, 556, 556, 557, 557,
+                    559, 561, 568, 568, 568, 569, 570, 570, 571, 572, 572, 572, 572, 572,
+                    572, 572, 572, 573, 573, 575, 576, 576, 577, 577, 578, 578, 578, 580,
+                    580, 581, 581,
                 ];
                 static SHIFT_NONTERM_DATA: &[u32] = &[
-                    2154135552, 6684684, 2154168333, 2154233870, 6750241, 2147614721,
+                    2154168320, 6717452, 2154201101, 2154266638, 6783009, 2147614721,
                     2150072322, 2151022595, 2150170629, 2148761607, 2150203400,
                     2150236175, 2150301712, 2148761607, 2150039560, 2148761607,
                     2148794376, 2148761607, 2148925448, 2149253142, 2149318679,
@@ -8344,8 +8375,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2151677980, 2151907337, 2151612444, 2151645213, 2152267806,
                     2151612444, 2151645213, 2152398878, 2151612444, 2151645213,
                     2152529950, 2151612444, 2151645213, 2152661022, 2151186442,
-                    2151219231, 2152955936, 2151612444, 2151645213, 2153218078,
-                    2153709575, 2153742347, 2154135552, 6684684, 2154168333, 2154201121,
+                    2151219231, 2152955936, 2151612444, 2151645213, 2153250846,
+                    2153742343, 2153775115, 2154168320, 6717452, 2154201101, 2154233889,
                 ];
                 static SHIFT_NONTERM_OFFSETS: &[u32] = &[
                     0, 0, 5, 6, 6, 6, 13, 13, 15, 15, 15, 15, 17, 17, 17, 17, 17, 23, 24,
@@ -8358,9 +8389,9 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     63, 63, 63, 63, 66, 66, 66, 67, 67, 67, 67, 67, 67, 67, 68, 68, 68,
                     68, 68, 68, 68, 68, 68, 68, 71, 71, 71, 71, 74, 74, 74, 74, 77, 77,
                     77, 77, 80, 80, 80, 80, 80, 80, 80, 80, 83, 83, 83, 83, 83, 83, 83,
-                    83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88, 88, 88,
-                    88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 92,
-                    92, 92, 92,
+                    83, 83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88, 88,
+                    88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88,
+                    92, 92, 92, 92,
                 ];
                 static REDUCE_DATA: &[u32] = &[
                     2, 1, 3, 2, 1, 2, 3, 1, 101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44,
@@ -8537,10 +8568,10 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     2718, 2721, 2721, 2730, 2730, 2739, 2739, 2739, 2748, 2748, 2757,
                     2757, 2766, 2766, 2775, 2775, 2784, 2784, 2793, 2793, 2802, 2802,
                     2811, 2811, 2820, 2820, 2829, 2829, 2838, 2838, 2847, 2847, 2847,
-                    2856, 2856, 2865, 2865, 2874, 2874, 2883, 2883, 2892, 2892, 2901,
-                    2901, 2901, 2901, 2904, 2907, 2910, 2910, 2913, 2916, 2916, 2919,
-                    2919, 2928, 2931, 2931, 2940, 2949, 2949, 2958, 2958, 2958, 2967,
-                    2967, 2976, 2976, 2985, 2994, 2997, 3000, 3000, 3000,
+                    2856, 2856, 2865, 2865, 2865, 2874, 2874, 2883, 2883, 2892, 2892,
+                    2901, 2901, 2901, 2901, 2904, 2907, 2910, 2910, 2913, 2916, 2916,
+                    2919, 2919, 2928, 2931, 2931, 2940, 2949, 2949, 2958, 2958, 2958,
+                    2967, 2967, 2976, 2976, 2985, 2994, 2997, 3000, 3000, 3000,
                 ];
                 let num_rules = 175usize;
                 let mut rules = Vec::with_capacity(num_rules);
@@ -8552,7 +8583,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                             len: RULE_LENGTHS[i] as usize,
                         });
                 }
-                let num_states = 208usize;
+                let num_states = 209usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = SHIFT_TERM_OFFSETS[i] as usize;
@@ -8626,7 +8657,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     };
                     state_rows.push(intermediate);
                 }
-                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 188, 189, 2, 191, 192, 2];
+                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 189, 190, 2, 192, 193, 2];
                 static CHAIN_STEPS: &[u16] = &[32768, 17, 18, 38, 18, 38];
                 let mut chain_step_cursor = 0usize;
                 for meta in CHAIN_STATE_META.chunks_exact(3) {
@@ -8648,7 +8679,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                         target,
                     });
                 }
-                static TERM_RANK_OFFSETS: [u16; 208usize] = [
+                static TERM_RANK_OFFSETS: [u16; 209usize] = [
                     0u16, 47u16, 94u16, 141u16, 141u16, 188u16, 235u16, 282u16, 329u16,
                     329u16, 376u16, 423u16, 329u16, 329u16, 329u16, 329u16, 470u16,
                     517u16, 564u16, 564u16, 611u16, 658u16, 705u16, 705u16, 611u16,
@@ -8671,12 +8702,12 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     1645u16, 1692u16, 1645u16, 1833u16, 1645u16, 1692u16, 1645u16,
                     1833u16, 1645u16, 1692u16, 1645u16, 1833u16, 1645u16, 1692u16,
                     1645u16, 1927u16, 1645u16, 1692u16, 1645u16, 1457u16, 1692u16,
-                    1645u16, 1692u16, 1645u16, 1927u16, 1645u16, 1692u16, 1645u16,
-                    1833u16, 1645u16, 1692u16, 1645u16, 658u16, 1974u16, 2021u16, 940u16,
-                    940u16, 2068u16, 2115u16, 940u16, 2068u16, 2162u16, 940u16, 376u16,
-                    1645u16, 940u16, 376u16, 1645u16, 1645u16, 1692u16, 1645u16, 658u16,
-                    1692u16, 1645u16, 1692u16, 1645u16, 1692u16, 1645u16, 1645u16,
-                    1645u16, 2209u16, 2209u16, 376u16,
+                    1645u16, 1692u16, 1645u16, 658u16, 1692u16, 1645u16, 1692u16,
+                    1645u16, 1833u16, 1645u16, 1692u16, 1645u16, 658u16, 1974u16,
+                    2021u16, 940u16, 940u16, 2068u16, 2115u16, 940u16, 2068u16, 2162u16,
+                    940u16, 376u16, 1645u16, 940u16, 376u16, 1645u16, 1645u16, 1692u16,
+                    1645u16, 658u16, 1692u16, 1645u16, 1692u16, 1645u16, 1692u16,
+                    1645u16, 1645u16, 1645u16, 2209u16, 2209u16, 376u16,
                 ];
                 static TERM_RANKS: [u8; 2256usize] = *b"\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\xFF\xFF\xFF\xFF\xFF\r\xFF\xFF\0\xFF\xFF\x01\x02\x03\xFF\x04\x05\xFF\xFF\x06\x07\x08\t\xFF\n\x0B\xFF\x0C\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\r\x0E\x0F\x10\x11\x12\x13\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\t\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\xFF\x06\x07\x08\t\xFF\n\x0B\x0C\r\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0E\x0F\x10\x11\x12\x13\x14\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\x02\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\x03\x04\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\x0C\r\x0E\x0F\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\x03\x04\x05\x06\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\r\x0E\x0F\x10\x11\x12\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\0\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\x04\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\x01\x02\x03\x04\x05\x06\x07\x08\t\xFF\n\x0B\xFF\x0C\r\x0E\xFF\xFF\xFF\xFF\xFF\xFF\x0F\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0B\x0C\r\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F !\"#$%&'()*+\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\xFF\x04\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF";
                 Tables::from(::rusty_lr_core::parser::table::IntermediateTables {

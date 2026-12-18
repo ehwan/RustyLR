@@ -1,6 +1,6 @@
 //! Grammar IR and LR automaton optimization passes.
 //!
-//! Optimizations run in two stages (both disabled by `%nooptim;`, except for
+//! Optimizations run in two stages (both disabled by `%optimize none;`, except for
 //! unconditional terminal push disablement when `data_used == false` and
 //! unreachable state/rule cleanup):
 //!
@@ -132,7 +132,7 @@ impl Grammar {
 
     pub fn optimize(&mut self, max_iter: usize) {
         // Do not prune an invalid entry point. create_builder reports the
-        // original start symbol to the caller, including under %nooptim.
+        // original start symbol to the caller, including under %optimize.
         if !self.optimize || self.validate_starts().is_err() {
             return;
         }

@@ -114,7 +114,7 @@ mod merge_only {
 
 mod recovery {
     rusty_lr::lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %userdata Vec<u8>;
         %start S;
@@ -207,7 +207,7 @@ mod checkpoint_order {
         }
     }
     rusty_lr::lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %start Root;
         %userdata State;
@@ -292,7 +292,7 @@ mod checkpoint_order {
 
 mod separate_prefixes {
     rusty_lr::lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %start S;
         %merge M {lhs+rhs};
@@ -418,7 +418,7 @@ mod singleton_release {
     rusty_lr::lr1! {
         %tokentype char;
         // Keep P and Q distinct so an unrelated checkpoint stays live.
-        %nooptim;
+        %optimize none;
         %userdata (Rc<Cell<usize>>, usize);
         %start S;
         %error &'static str;
@@ -507,7 +507,7 @@ mod forced_suffix {
     use std::{cell::Cell, rc::Rc};
 
     rusty_lr::lr1! {
-        %nooptim;
+        %optimize none;
         %tokentype char;
         %start S;
         %allow reduce_reduce_conflict('u');
@@ -554,7 +554,7 @@ mod forced_suffix {
 mod live_merge_only {
     rusty_lr::lr1! {
         %tokentype char;
-        %nooptim;
+        %optimize none;
         %start S;
         %allow reduce_reduce_conflict('x');
         %userdata Vec<u8>;

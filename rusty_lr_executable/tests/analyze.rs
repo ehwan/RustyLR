@@ -13,7 +13,7 @@ fn analyze_reports_conflicts_without_emitting_parser_code() {
         ("%deny conflicts;", "", false),
         ("", "--no-conflict", true),
     ] {
-        fs::write(&input,format!("%%\n{mode} %nooptim; %tokentype char; %start S; S: A ',' ':' ';' | B ',' ':' '.'; A: 'x' 'y'; B: 'x' 'y';")).unwrap();
+        fs::write(&input,format!("%%\n{mode} %optimize none; %tokentype char; %start S; S: A ',' ':' ';' | B ',' ':' '.'; A: 'x' 'y'; B: 'x' 'y';")).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustylr"));
         cmd.current_dir(&dir)
             .args(["--analyze", "--state", "0"])
@@ -52,7 +52,7 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
         fs::write(
             &input,
             format!(
-                "%%\n%nooptim; %tokentype char; %start S; {allow}
+                "%%\n%optimize none; %tokentype char; %start S; {allow}
             S: A Run 'x' | B Run 'y'; A: 'p'; B: 'p';
             Run: Block Block Block Block Block Block Block Block;
             Block: 'b' 'b' 'b' 'b' 'b' 'b' 'b' 'b';"
