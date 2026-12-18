@@ -5,14 +5,31 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions and let the parser explore ambiguous input.
 
-[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
+[Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
-- **[Lazy backtracking](#how-backtracking-works)** — Feed each token once. Take the first parse or iterate over alternatives on demand.
-- **[Conflict analysis](#understanding-a-conflict)** — See how far ahead the parser needs to look, or why no fixed lookahead can settle a choice.
-- **[Parsing benchmarks](#parsing-benchmarks)** — In speed mode, RustyLR reached **4.31× GNU Bison's throughput** on a JSON string with 1,024 Unicode escapes.
-- **[Diagnostics](example/diagnostics/README.md)** — See the conflicting rule and both parses of `n+n+n` in the order RustyLR tries them.
+## Conflict diagnostics
+
+RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and shows both parses of `n+n+n` in the order it tries them. [Conflict analysis](#understanding-a-conflict) can also explain why no fixed lookahead resolves a choice.
 
 ![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
+
+## Lazy backtracking
+
+Feed each token once. Take the first parse or [explore alternatives on demand](#how-backtracking-works).
+
+After `4+5`, the parser expects `*` but sees `+`. Watch it return to checkpoint **CP2** and try the other branch while keeping the first expression on the stack.
+
+![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
+
+## Parsing benchmarks
+
+With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars. On a JSON string with 1,024 Unicode escapes, RustyLR reached **4.31× Bison's throughput**.
+
+![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
+
+Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
+
+[All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
 ## Your first parser
 
@@ -111,10 +128,6 @@ The `accept_all()` iterator resumes depth-first search on demand and preserves d
 
 RustyLR saves a **checkpoint** at each choice. If a path fails, it returns to the most recent untried choice and replays buffered tokens. With no live checkpoints, it skips replay buffering and stack cloning.
 
-Watch what happens after `4+5`. The parser expects `*`, sees `+` and returns to **CP2** to try the other branch. The first expression stays on the stack.
-
-![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
-
 ### Using Rust to choose a parse
 
 Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the original greedy grammar. Add `%error &'static str;` below `%start Name;` and replace the action with this block.
@@ -186,16 +199,6 @@ assert_eq!(extension, "txt");
 **A returned error ends the parse.** Inspect `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors`. Start another input with `context.reset(userdata)`. Use `can_feed(&token)` to probe a candidate before committing to it.
 
 Batch methods may read past an error. Use `feed_many_with_locations` with `(token, location)` pairs to report source spans and `accept_location(end..end)` to specify the EOF position. Actions may run before failure or be skipped on impossible branches. Keep branch-dependent work in user data.
-
-## Parsing benchmarks
-
-With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars.
-
-![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
-
-Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
-
-[All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
 ## Using RustyLR in a project
 
