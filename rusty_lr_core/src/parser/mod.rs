@@ -102,6 +102,13 @@ pub trait Parser {
             ReduceRules = Self::ReduceRules,
         > + 'static;
 
+    /// Return a state's unique reduction only for lookaheads that enable it.
+    /// Other cells use the ordinary terminal action table.
+    #[inline]
+    fn default_reduction(_state: usize, _class: Self::TermClass) -> Option<usize> {
+        None
+    }
+
     /// Get the decoded runtime parser tables.
     fn get_tables() -> &'static Self::Tables;
 

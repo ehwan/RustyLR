@@ -32,6 +32,7 @@ use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ReduceRules;
 use crate::parser::table::ShiftTarget;
+use crate::parser::table::TermActionRef;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
@@ -60,11 +61,6 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
         remaining_reduces: ArrayVec<usize, MAX_REDUCE_RULES>,
         pending_shift: Option<ShiftTarget<StateIndex>>,
     },
-    /// Branch already materialized at `input_index` before consuming that lookahead.
-    ///
-    /// Created when a failed `feed`/`accept` restores multiple `NoAction` branches so future
-    /// feeds can retry every restored branch without replaying earlier tokens.
-    FreshLookahead,
     /// `NoAction` branch saved for lazy panic-mode recovery at `input_index`.
     PanicRecovery,
     /// Mid-panic-mode choice point while shifting `TerminalSymbol::Error` at `input_index`.
@@ -359,11 +355,7 @@ impl<
     }
 
     /// Returns `true` when no active parse branch remains (the context has been consumed).
-    pub fn is_empty(&self) -> bool {
-        self.active.is_none()
-    }
-
-    fn is_consumed(&self) -> bool {
+    pub fn is_invalid(&self) -> bool {
         self.active.is_none()
     }
 
@@ -475,16 +467,21 @@ impl<
         }
     }
 
-    fn context_consumed_error(
+    fn invalid_context_error(
         &self,
         term: TerminalSymbol<P::Term>,
         location: Data::Location,
     ) -> ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData> {
+        debug_assert!(
+            !self.is_invalid(),
+            "cannot feed or accept an invalid parser context"
+        );
         ParseError {
             term,
             location,
             branch_errors: Vec::new(),
-            context_consumed: true,
+            input_index: self.next_input_index,
+            invalid_context: true,
         }
     }
 
@@ -833,7 +830,7 @@ impl<
                 (rule_index, rule.len, rule.lhs, None)
             }
         };
-        let mut new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+        let new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
             Data::Location::new(std::iter::empty(), 0)
         } else {
             Data::Location::new(pool.location_iter(node), count)
@@ -849,41 +846,57 @@ impl<
                 .expect("missing goto after reduction"),
         };
 
-        let node_mut = pool.node_mut(node_to_shift);
-        #[cfg(feature = "tree")]
-        let trees = node_mut
-            .tree_stack
-            .split_off(node_mut.tree_stack.len() - count);
-
-        match Data::reduce_action(
-            &mut node_mut.data_stack,
-            &mut node_mut.location_stack,
-            next_nonterm_shift.push,
+        match Self::apply_reduction(
+            pool.node_mut(node_to_shift),
             rule_index,
+            next_nonterm_shift,
             term,
             userdata,
-            &mut new_location,
+            new_location,
+            #[cfg(feature = "tree")]
+            (lhs, count),
         ) {
-            Ok(_) => {
-                node_mut.state_stack.push(next_nonterm_shift.state);
-                node_mut.sub_offset = 0;
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    node_mut.location_stack.push(new_location);
-                }
-                #[cfg(feature = "tree")]
-                {
-                    node_mut
-                        .tree_stack
-                        .push(crate::tree::Tree::new_nonterminal(lhs, trees));
-                }
-                Ok(node_to_shift)
-            }
-            Err(err) => {
+            Ok(()) => Ok(node_to_shift),
+            Err(source) => {
                 let state = pool.state(node_to_shift);
                 pool.release_node_recursive(node_to_shift);
-                Err(ReduceFailure { state, source: err })
+                Err(ReduceFailure { state, source })
             }
         }
+    }
+
+    // Both planners pop the RHS states first. Values and locations must
+    // remain available until the generated action has consumed them.
+    #[inline(always)]
+    fn apply_reduction(
+        node: &mut Node<Data, StateIndex>,
+        rule: usize,
+        goto: ShiftTarget<StateIndex>,
+        term: &TerminalSymbol<P::Term>,
+        userdata: &mut Data::UserData,
+        mut location: Data::Location,
+        #[cfg(feature = "tree")] (lhs, count): (P::NonTerm, usize),
+    ) -> Result<(), Data::ReduceActionError> {
+        #[cfg(feature = "tree")]
+        let trees = node.tree_stack.split_off(node.tree_stack.len() - count);
+        Data::reduce_action(
+            &mut node.data_stack,
+            &mut node.location_stack,
+            goto.push,
+            rule,
+            term,
+            userdata,
+            &mut location,
+        )?;
+        node.state_stack.push(goto.state);
+        node.sub_offset = 0;
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            node.location_stack.push(location);
+        }
+        #[cfg(feature = "tree")]
+        node.tree_stack
+            .push(crate::tree::Tree::new_nonterminal(lhs, trees));
+        Ok(())
     }
 
     /// Apply only the forced prefix of a viable CFG plan. Stop before a conflict
@@ -1824,7 +1837,7 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
-        // Recovery and retry only park additional branches after a real fork.
+        // Recovery can only park additional branches after a real fork.
         if !P::HAS_CONFLICTS {
             debug_assert!(self.checkpoints.is_empty());
             return None;
@@ -1834,7 +1847,6 @@ impl<
             let cp_input_index = self.checkpoints[cp_idx].input_index;
 
             enum ResumePlan<UserData, StateIndex, Location> {
-                Fresh(ActiveBranch<UserData>),
                 Action {
                     branch: ActiveBranch<UserData>,
                     entry: StepEntry<StateIndex>,
@@ -1848,14 +1860,6 @@ impl<
             }
 
             let plan = match &mut self.checkpoints[cp_idx].kind {
-                CheckpointKind::FreshLookahead => {
-                    let cp = self.checkpoints.pop().unwrap();
-                    self.pool.unpin_node(cp.node);
-                    ResumePlan::Fresh(ActiveBranch {
-                        node: cp.node,
-                        userdata: cp.userdata,
-                    })
-                }
                 CheckpointKind::PanicRecovery => {
                     let cp = self.checkpoints.pop().unwrap();
                     self.pool.unpin_node(cp.node);
@@ -1933,19 +1937,6 @@ impl<
             };
 
             let maybe_shifted_at_cp = match plan {
-                ResumePlan::Fresh(branch) => {
-                    if let Some(done) = self.replay_from_branch(
-                        branch,
-                        cp_input_index,
-                        target,
-                        no_action_at_target,
-                        reduce_errors_at_target,
-                        feedable_at_target,
-                    ) {
-                        return Some(done);
-                    }
-                    continue;
-                }
                 ResumePlan::Action { branch, entry } => {
                     if cp_input_index == self.next_input_index {
                         let outcome = match target {
@@ -2095,49 +2086,28 @@ impl<
         None
     }
 
-    fn restore_no_action_branches(
+    // Recovery has already had its chance. Move branch data into the
+    // diagnostic without cloning it or creating replay checkpoints.
+    fn finish_failed_branches(
         &mut self,
-        no_action_branches: Vec<ActiveBranch<Data::UserData>>,
-        branch_errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) where
-        Data::UserData: Clone,
-    {
+        branches: Vec<ActiveBranch<Data::UserData>>,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+    ) {
         debug_assert!(self.checkpoints.is_empty());
-        // Record `NoAction` errors for every restored branch while keeping their stacks reusable.
-        for branch in &no_action_branches {
-            branch_errors.push(ParseErrorBranch::no_action(
+        for branch in branches {
+            errors.push(ParseErrorBranch::no_action(
                 self.pool.state(branch.node),
-                branch.userdata.clone(),
+                branch.userdata,
             ));
         }
-
-        // All restored branches are already materialized at `next_input_index`, so older buffered
-        // tokens are no longer needed.
+        self.active = None;
         self.input_buffer.clear();
         self.buffer_start_index = self.next_input_index;
-
-        let mut iter = no_action_branches.into_iter();
-        if let Some(first) = iter.next() {
-            self.active = Some(first);
-            // Push remaining restored branches in reverse so the second branch sits on top of the
-            // DFS checkpoint stack and is tried immediately next.
-            let rest: Vec<_> = iter.collect();
-            for branch in rest.into_iter().rev() {
-                self.pool.pin_node(branch.node);
-                self.checkpoints.push(Checkpoint {
-                    node: branch.node,
-                    userdata: branch.userdata,
-                    input_index: self.next_input_index,
-                    kind: CheckpointKind::FreshLookahead,
-                });
-            }
-        } else {
-            self.active = None;
-            self.pool.clear();
-        }
+        self.pool.clear();
     }
 
-    /// Feed one terminal using `Default::default()` as its location.
+    /// Feed a terminal with its default location, giving up retry on failure.
+    /// See [Self::feed_location] for the action and error semantics.
     #[inline(always)]
     pub fn feed(
         &mut self,
@@ -2153,19 +2123,15 @@ impl<
         self.feed_location(term, Default::default())
     }
 
-    /// Feed one terminal with its location to the parser.
+    /// Feed one terminal and consume the context on any returned error.
     ///
-    /// Advances the single active branch first. If it fails and checkpoints exist, backtracks in
-    /// DFS order and replays buffered inputs until a valid branch succeeds.
-    ///
-    /// # Failure and recovery
-    ///
-    /// - Only branches that reach this token contribute to `ParseError::branch_errors`.
-    /// - Pure syntax failure across all surviving branches enters panic-mode recovery when
-    ///   `error` is used in the grammar.
-    /// - When no branch succeeds, surviving `NoAction` branches are restored (keeping the context
-    ///   reusable); the context is consumed only if every branch reaching this token failed in a
-    ///   reduce action or recovery failed completely.
+    /// For conflict-free grammars without error recovery or merges, a forced
+    /// reduction can run before the parser knows that this token can shift.
+    /// A syntax error may therefore include updated user data, and an action
+    /// error can precede a syntax error. External side effects are not undone.
+    /// Recovery validates the lookahead before running actions. Only a
+    /// returned error terminates the parse. Use [Self::can_feed] for
+    /// speculative syntax checks without running semantic actions.
     #[inline(always)]
     pub fn feed_location(
         &mut self,
@@ -2178,8 +2144,190 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
+        self.feed_batch(std::iter::once((term, location)))
+    }
+
+    #[inline(always)]
+    fn feed_batch(
+        &mut self,
+        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        if P::HAS_CONFLICTS || P::ERROR_USED || Data::HAS_MERGES {
+            for (term, location) in input {
+                if let Err(error) = self.feed_planned(term, location) {
+                    self.active = None;
+                    self.checkpoints.clear();
+                    self.input_buffer.clear();
+                    self.pool.clear();
+                    return Err(error);
+                }
+            }
+            return Ok(());
+        }
+
+        let Some(branch) = self.active.as_mut() else {
+            return match input.into_iter().next() {
+                Some((term, location)) => {
+                    Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location))
+                }
+                None => Ok(()),
+            };
+        };
+        // No checkpoint can refer to this stack. Keep the current LR state
+        // in the loop, including after folds that elide a physical push.
+        let top = self.pool.node_mut(branch.node);
+        debug_assert!(top.is_exclusive() && top.parent.is_none());
+        let mut state = top.state_stack.last().unwrap().into_usize();
+        let mut index = self.next_input_index;
+        for (term, location) in input {
+            let class = P::TermClass::from_term(&term);
+            let term = TerminalSymbol::Terminal(term);
+            let mut previous = None;
+            loop {
+                debug_assert_eq!(state, top.state_stack.last().unwrap().into_usize());
+                let rule = match Self::eager_action(self.tables, state, top.sub_offset, class) {
+                    Some(DirectAction::Reduce(rule)) => rule,
+                    Some(DirectAction::Shift(shift, offset, fold)) => {
+                        top.shift_terminal::<P>(
+                            self.tables,
+                            fold,
+                            shift,
+                            offset,
+                            Some(term),
+                            location,
+                        );
+                        // A discarded repetition stays in the same state. Avoid
+                        // making the next lookup depend on the loaded target.
+                        if !P::HAS_TERMINAL_FOLDS
+                            || !matches!(fold, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })
+                        {
+                            state = shift.state.into_usize();
+                        }
+                        index += 1;
+                        break;
+                    }
+                    None => {
+                        self.next_input_index = index;
+                        return Err(self.eager_error(term, location, state, None));
+                    }
+                };
+                let info = self.tables.rule(rule);
+                let depth = top.state_stack.len() - info.len;
+                // The virtual start remains below every terminal reduction.
+                let base = top.state_stack[depth - 1].into_usize();
+                let goto = self
+                    .tables
+                    .shift_goto_nonterm(base, info.lhs)
+                    .expect("missing goto after reduction");
+                state = goto.state.into_usize();
+                if Data::HAS_LIST_FOLDS {
+                    if let Some(item) = previous.replace(goto) {
+                        let fold = Data::planned_list_fold(rule);
+                        if fold != FoldAction::None
+                            && top.try_fold_list::<P>(self.tables, item, goto, fold)
+                        {
+                            continue;
+                        }
+                    }
+                }
+                let reduced_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+                    Data::Location::new(std::iter::empty(), 0)
+                } else {
+                    Data::Location::new(top.location_stack.iter().rev(), info.len)
+                };
+                top.state_stack.truncate(depth);
+                if let Err(source) = Self::apply_reduction(
+                    top,
+                    rule,
+                    goto,
+                    &term,
+                    &mut branch.userdata,
+                    reduced_location,
+                    #[cfg(feature = "tree")]
+                    (info.lhs, info.len),
+                ) {
+                    self.next_input_index = index;
+                    return Err(self.eager_error(term, location, base, Some(source)));
+                }
+            }
+        }
+        self.next_input_index = index;
+        self.buffer_start_index = index;
+        Ok(())
+    }
+
+    #[inline(always)]
+    fn eager_action(
+        tables: &P::Tables,
+        state: usize,
+        offset: u16,
+        class: P::TermClass,
+    ) -> Option<DirectAction<StateIndex>> {
+        if let Some(rule) = P::default_reduction(state, class) {
+            return Some(DirectAction::Reduce(rule));
+        }
+        match tables.term_action(state, class) {
+            Some(TermActionRef::Reduce(rules)) => Some(DirectAction::Reduce(
+                rules.to_iter().next().unwrap().into_usize(),
+            )),
+            Some(action) => action
+                .shift_with_fold()
+                .map(|(shift, fold)| DirectAction::Shift(shift, 0, fold)),
+            None if P::HAS_CHAINS => {
+                let step = tables.chain_step(state, offset as usize)?;
+                (step.expected.to_usize() == class.to_usize()).then_some(DirectAction::Shift(
+                    step.target,
+                    step.next_offset,
+                    FoldAction::None,
+                ))
+            }
+            None => None,
+        }
+    }
+
+    #[cold]
+    fn eager_error(
+        &mut self,
+        term: TerminalSymbol<P::Term>,
+        location: Data::Location,
+        state: usize,
+        source: Option<Data::ReduceActionError>,
+    ) -> ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData> {
+        let branch = self.active.take().unwrap();
+        self.pool.clear();
+        let failure = match source {
+            Some(source) => ParseErrorBranch::reduce_action(state, source, branch.userdata),
+            None => ParseErrorBranch::no_action(state, branch.userdata),
+        };
+        ParseError {
+            term,
+            location,
+            branch_errors: vec![failure],
+            input_index: self.next_input_index,
+            invalid_context: false,
+        }
+    }
+
+    #[inline]
+    fn feed_planned(
+        &mut self,
+        term: P::Term,
+        location: Data::Location,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
         let Some(active) = self.active.as_ref() else {
-            return Err(self.context_consumed_error(TerminalSymbol::Terminal(term), location));
+            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
         };
         let class = P::TermClass::from_term(&term);
         // With no checkpoint the token can move straight to the stack, even inside a chain.
@@ -2361,13 +2509,14 @@ impl<
         // 3. Every branch reaching `T_k` failed. Check whether panic-mode recovery applies.
         debug_assert!(self.checkpoints.is_empty());
         if !P::ERROR_USED || feedable_at_target || no_action_at_target.is_empty() {
-            self.restore_no_action_branches(no_action_at_target, &mut reduce_errors_at_target);
+            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target);
             let owned = current_input.unwrap();
             return Err(ParseError {
                 term: owned.term,
                 location: owned.location,
                 branch_errors: reduce_errors_at_target,
-                context_consumed: false,
+                input_index: self.next_input_index,
+                invalid_context: false,
             });
         }
 
@@ -2480,7 +2629,8 @@ impl<
                 term: owned.term,
                 location: owned.location,
                 branch_errors: recovery_reduce_errors,
-                context_consumed: false,
+                input_index: self.next_input_index,
+                invalid_context: false,
             })
         }
     }
@@ -2528,7 +2678,7 @@ impl<
     /// End this context by feeding EOF and returning the first successful `(start_value, userdata)`.
     ///
     /// On success, the context is consumed (remaining checkpoints and buffered inputs are freed).
-    /// On failure, `NoAction` branches remain reusable and `ReduceAction` branches are consumed.
+    /// Failure also ends this parse. Use [Self::can_accept] to probe EOF.
     pub fn accept(
         &mut self,
     ) -> Result<
@@ -2553,7 +2703,7 @@ impl<
     /// Return one (start value, user data) pair per successful path in depth-first order.
     ///
     /// Finds the first result just like [Self::accept] so that failure has the same error and
-    /// retry semantics. On success the iterator owns the remaining search. Advancing it may
+    /// termination semantics. On success the iterator owns the remaining search. Advancing it may
     /// replay input and run more reduce actions. Dropping it skips any unvisited alternatives.
     /// Equal results from distinct paths are preserved. For grammars with
     /// `%merge`, visiting a boundary resolves all matching alternatives
@@ -2615,7 +2765,7 @@ impl<
         P::Term: Clone,
     {
         let Some(active_branch) = self.active.take() else {
-            return Err(self.context_consumed_error(
+            return Err(self.invalid_context_error(
                 TerminalSymbol::Eof,
                 Data::Location::new(std::iter::empty(), 0),
             ));
@@ -2655,12 +2805,13 @@ impl<
             }
             Ok(branch)
         } else {
-            self.restore_no_action_branches(no_action_at_target, &mut reduce_errors_at_target);
+            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target);
             Err(ParseError {
                 term: TerminalSymbol::Eof,
                 location: eof_location,
                 branch_errors: reduce_errors_at_target,
-                context_consumed: false,
+                input_index: self.next_input_index,
+                invalid_context: false,
             })
         }
     }
@@ -2819,14 +2970,6 @@ impl<
         let start_replay_idx;
 
         match &cp.kind {
-            CheckpointKind::FreshLookahead => {
-                frontier.insert(SimStack {
-                    node_range: base_range,
-                    extra: Vec::new(),
-                    sub_offset: self.pool.sub_offset(cp.node),
-                });
-                start_replay_idx = cp.input_index;
-            }
             CheckpointKind::PendingActions {
                 remaining_reduces,
                 pending_shift,
@@ -3103,7 +3246,7 @@ impl<
     /// earlier token may temporarily still make `can_feed` return `true`
     /// until replay occurs during `feed()`/`accept()`.
     pub fn can_feed(&self, term: &P::Term) -> bool {
-        !self.is_consumed() && self.can_feed_class(P::TermClass::from_term(term))
+        !self.is_invalid() && self.can_feed_class(P::TermClass::from_term(term))
     }
 
     fn can_feed_class(&self, class: P::TermClass) -> bool {
@@ -3162,14 +3305,14 @@ impl<
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
     pub fn can_accept(&self) -> bool {
-        !self.is_consumed() && self.can_feed_class(P::TermClass::EOF)
+        !self.is_invalid() && self.can_feed_class(P::TermClass::EOF)
     }
 
     /// Check if the current context can enter panic mode according to CFG simulation.
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
     pub fn can_panic(&self) -> bool {
-        if self.is_consumed() || !P::ERROR_USED {
+        if self.is_invalid() || !P::ERROR_USED {
             return false;
         }
         let active = self.active.as_ref().unwrap();
@@ -3817,7 +3960,7 @@ mod tests {
             rf.feed(ch).unwrap();
         }
         let mut rf_results = Vec::new();
-        while !rf.is_empty() {
+        while !rf.is_invalid() {
             let mut probe = rf.clone();
             if let Ok((val, _)) = probe.accept() {
                 rf_results.push(val);
@@ -3860,7 +4003,7 @@ mod tests {
         // Discard the 4-'a' active branch, then verify the remaining branches in exact order:
         sf.discard_branch().unwrap();
         let mut sf_results = Vec::new();
-        while !sf.is_empty() {
+        while !sf.is_invalid() {
             let mut probe = sf.clone();
             sf_results.push(probe.accept().unwrap().0);
             sf.discard_branch();
@@ -3896,20 +4039,18 @@ mod tests {
         assert_eq!(log, vec!["rep_base"]);
 
         // Now test failure on invalid token: feed 'a', 'a', then invalid 'c' (maps to Error -> NoAction).
-        // All branches reaching 'c' fail with NoAction (or ReduceError from rule 7) and reusable
-        // NoAction branches are restored so feeding 'b' afterwards still succeeds!
+        // A failed lookahead discards all saved branches.
         let mut sf_recover =
             Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
         sf_recover.feed('a').unwrap();
         sf_recover.feed('a').unwrap();
         let err = sf_recover.feed('c').unwrap_err();
-        assert!(!err.context_consumed);
+        assert!(!err.invalid_context);
         assert!(!err.branch_errors.is_empty());
 
-        // Restored NoAction branches can still consume 'b' and accept (2, 0).
-        sf_recover.feed('b').unwrap();
-        let (val, _) = sf_recover.accept().unwrap();
-        assert_eq!(val, (2, 0));
+        assert_eq!(err.input_index, 2);
+        assert!(sf_recover.is_invalid());
+        assert_eq!(sf_recover.checkpoint_count(), 0);
     }
 
     #[test]
@@ -3966,7 +4107,7 @@ mod tests {
         }
         rf_discard.debug_check();
         let mut results = Vec::new();
-        while !rf_discard.is_empty() {
+        while !rf_discard.is_invalid() {
             let mut probe = rf_discard.clone();
             if let Ok((pair, _)) = probe.accept() {
                 results.push(pair);
@@ -3988,7 +4129,7 @@ mod tests {
         mr.feed('b').unwrap();
         mr.debug_check();
         let mut mr_results = Vec::new();
-        while !mr.is_empty() {
+        while !mr.is_invalid() {
             let mut probe = mr.clone();
             mr_results.push(probe.accept().unwrap().0);
             let _ = mr.discard_branch();

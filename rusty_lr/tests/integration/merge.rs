@@ -158,7 +158,7 @@ mod rejected {
         let mut ctx = SContext::new(());
         ctx.feed('x').unwrap();
         let err = ctx.accept().unwrap_err();
-        assert!(ctx.is_empty());
+        assert!(ctx.is_invalid());
         assert_eq!(
             err.branch_errors
                 .iter()
@@ -496,7 +496,7 @@ mod singleton_release {
         ctx.feed('n').unwrap();
         ctx.feed('e').unwrap();
         let err = ctx.feed('n').unwrap_err();
-        assert!(ctx.is_empty());
+        assert!(ctx.is_invalid());
         assert_eq!(err.branch_errors.len(), 1);
         assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"forced"));
         assert_eq!(dropped.get(), 1);
@@ -581,7 +581,7 @@ mod live_merge_only {
             assert!(ctx.can_feed(&';'));
             assert_eq!(ctx.userdata(), &[1]);
             if retry {
-                assert!(ctx.feed('!').is_err());
+                assert!(ctx.clone().feed('!').is_err());
                 ctx.debug_check();
             }
             ctx.feed(';').unwrap();

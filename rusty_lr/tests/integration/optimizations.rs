@@ -185,10 +185,10 @@ mod linear_shift_chains {
                         o.expected_token_str().0.collect::<Vec<_>>(),
                         n.expected_token_str().0.collect::<Vec<_>>()
                     );
-                    assert!(o.feed(Tok::Other).is_err());
-                    assert!(n.feed(Tok::Other).is_err());
-                    assert!(o.accept().is_err());
-                    assert!(n.accept().is_err());
+                    assert!(o.clone().feed(Tok::Other).is_err());
+                    assert!(n.clone().feed(Tok::Other).is_err());
+                    assert!(o.clone().accept().is_err());
+                    assert!(n.clone().accept().is_err());
 
                     let mut o_clone = o.clone();
                     let mut n_clone = n.clone();
@@ -578,7 +578,7 @@ mod linear_shift_chains {
                     if let (Ok(bo), Ok(bn)) = (b_opt, b_noopt) {
                         assert_eq!(bo, bn);
                         let mut d_opt = BTreeSet::new();
-                        while !o_dfs.is_empty() {
+                        while !o_dfs.is_invalid() {
                             if let Ok(res) = o_dfs.clone().accept() {
                                 d_opt.insert(res);
                             }
@@ -592,15 +592,15 @@ mod linear_shift_chains {
                 }
             }
 
-            // Mid-chain NoAction restores all branches
+            // Mid-chain NoAction reports all branches
             let mut o_dfs = opt::SDfsContext::new(Vec::new());
             let mut n_dfs = noopt::SDfsContext::new(Vec::new());
             for ch in "xtr".chars() {
                 o_dfs.feed(ch).unwrap();
                 n_dfs.feed(ch).unwrap();
             }
-            assert!(o_dfs.feed('?').is_err());
-            assert!(n_dfs.feed('?').is_err());
+            assert!(o_dfs.clone().feed('?').is_err());
+            assert!(n_dfs.clone().feed('?').is_err());
             for ch in "im".chars() {
                 o_dfs.feed(ch).unwrap();
                 n_dfs.feed(ch).unwrap();
@@ -743,7 +743,7 @@ mod pattern_reduce_folding {
     }
 
     #[test]
-    fn patterns_noaction_retry_and_clone_match_nooptim() {
+    fn patterns_noaction_probe_and_clone_match_nooptim() {
         let cases = [
             "1a;",
             "1abcde;",
@@ -814,7 +814,7 @@ mod pattern_reduce_folding {
             }
         }
 
-        // NoAction retry & mid-fold clone
+        // NoAction probe & mid-fold clone
         let mut o = pat_opt::RootContext::with_default_userdata();
         let mut n = pat_noopt::RootContext::with_default_userdata();
         for (i, &(ch, ok)) in [
@@ -834,6 +834,11 @@ mod pattern_reduce_folding {
         {
             let tok = lex(&ch.to_string()).into_iter().next().unwrap();
             let loc = TraceLoc::Token(i + 1);
+            if !ok {
+                assert!(!o.can_feed(&tok));
+                assert!(!n.can_feed(&tok));
+                continue;
+            }
             assert_eq!(o.feed_location(tok.clone(), loc.clone()).is_ok(), ok);
             assert_eq!(n.feed_location(tok, loc).is_ok(), ok);
             assert_pat_match(&o, &n);
@@ -982,8 +987,10 @@ mod pattern_reduce_folding {
                             assert!(a.reduce_action_error().is_some());
                             assert_eq!(a.reduce_action_error(), b.reduce_action_error());
                             assert_eq!(a.userdata(), b.userdata());
-                            assert!(o.feed(';').unwrap_err().is_consumed_context());
-                            assert!(n.feed(';').unwrap_err().is_consumed_context());
+                            #[cfg(not(debug_assertions))]
+                            assert!(o.feed(';').unwrap_err().is_invalid_context());
+                            #[cfg(not(debug_assertions))]
+                            assert!(n.feed(';').unwrap_err().is_invalid_context());
                             errored = true;
                             break;
                         }
@@ -1369,7 +1376,7 @@ mod valueless_left_recursion {
     }
 
     #[test]
-    fn differential_retry_recovery_and_stripped_patterns() {
+    fn differential_probe_recovery_and_stripped_patterns() {
         let cases = [
             "1a;",
             "1aaaaa;",
@@ -1428,7 +1435,7 @@ mod valueless_left_recursion {
             }
         }
 
-        // NoAction retry matching noopt
+        // NoAction probe matching noopt
         let mut o = opt::RootContext::with_default_userdata();
         let mut n = noopt::RootContext::with_default_userdata();
         let mut pos = 0;
@@ -1447,6 +1454,11 @@ mod valueless_left_recursion {
             (';', true),
         ] {
             let loc = pos..(pos + 1);
+            if !ok {
+                assert!(!o.can_feed(&ch));
+                assert!(!n.can_feed(&ch));
+                continue;
+            }
             assert_eq!(o.feed_location(ch, loc.clone()).is_ok(), ok);
             assert_eq!(n.feed_location(ch, loc.clone()).is_ok(), ok);
             if ok {
@@ -1698,7 +1710,7 @@ mod glr_terminal_repetitions {
                 dfs.feed('a').unwrap();
                 assert!(dfs.state_stack().count() <= 4);
             }
-            assert!(dfs.feed('p').is_err());
+            assert!(!dfs.can_feed(&'p'));
             dfs.feed(';').unwrap();
             assert_eq!(dfs.accept().unwrap().0, expected);
         }
@@ -1854,6 +1866,10 @@ mod glr_list_folds {
                     assert_eq!(d.can_feed(&next), rd.can_feed(&next), "{input} {i} {next}");
                 }
                 let loc = 2 * i..2 * i + 1;
+                if !rd.can_feed(&t) {
+                    assert!(!d.can_feed(&t));
+                    continue;
+                }
                 let ok = rd.feed_location(t, loc.clone()).is_ok();
                 assert_eq!(d.feed_location(t, loc.clone()).is_ok(), ok);
                 if input.starts_with('s') {
@@ -2071,7 +2087,7 @@ mod planned_list_folds {
     }
 
     #[test]
-    fn retry_and_rejection_leave_item_action_timing_unchanged() {
+    fn probe_and_rejection_leave_item_action_timing_unchanged() {
         for last in ['b', 'x'] {
             let mut ctx = fallible::RootContext::with_default_userdata();
             for c in ['(', 'a', ')', '(', last, ')'] {
@@ -2079,7 +2095,7 @@ mod planned_list_folds {
             }
             let before = ctx.state_stack().collect::<Vec<_>>();
             assert!(!ctx.can_feed(&')'));
-            assert!(ctx.feed(')').is_err());
+            assert!(ctx.clone().feed(')').is_err());
             assert_eq!(ctx.state_stack().collect::<Vec<_>>(), before);
             assert_eq!(ctx.userdata(), &['a']);
             if last == 'x' {

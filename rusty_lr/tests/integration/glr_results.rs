@@ -380,27 +380,26 @@ mod error_lifecycle_and_cleanup {
         assert_eq!(val, "recovered");
         assert_eq!(spans, [0..0]);
 
-        // accept() success consumes; feed()/accept() NoAction is reusable
+        // Success and failure both invalidate the context.
         let mut ok = accept_and_noaction::SContext::with_default_userdata();
         ok.feed('x').unwrap();
         assert_eq!(ok.accept().unwrap(), ('x', ()));
-        assert!(ok.feed('x').unwrap_err().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(ok.feed('x').unwrap_err().is_invalid_context());
         assert!(!ok.can_accept());
 
         let mut reuse_feed = accept_and_noaction::SContext::with_default_userdata();
         let err = reuse_feed.feed('y').unwrap_err();
         assert_eq!(err.branch_errors.len(), 1);
         assert!(err.branch_errors[0].reduce_action_error().is_none());
-        assert!(!err.is_consumed_context());
-        reuse_feed.feed('x').unwrap();
-        assert_eq!(reuse_feed.accept().unwrap(), ('x', ()));
+        assert!(!err.is_invalid_context());
+        assert!(reuse_feed.is_invalid());
 
         let mut reuse_acc = accept_and_noaction::SContext::with_default_userdata();
         let err = reuse_acc.accept().unwrap_err();
-        assert!(!err.is_consumed_context());
+        assert!(!err.is_invalid_context());
         assert!(!reuse_acc.can_accept());
-        reuse_acc.feed('x').unwrap();
-        assert_eq!(reuse_acc.accept().unwrap(), ('x', ()));
+        assert!(reuse_acc.is_invalid());
 
         // ReduceAction error does not enter panic-mode recovery
         let mut sem = semantic_error_no_recovery::ItemContext::new(Vec::new());
@@ -413,8 +412,10 @@ mod error_lifecycle_and_cleanup {
         );
         assert_eq!(err.branch_errors[0].userdata(), &vec!["rejected branch"]);
         assert!(sem.userdata_all().all(|u| u.is_empty()));
-        assert!(sem.feed('y').unwrap_err().is_consumed_context());
-        assert!(sem.accept().unwrap_err().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(sem.feed('y').unwrap_err().is_invalid_context());
+        #[cfg(not(debug_assertions))]
+        assert!(sem.accept().unwrap_err().is_invalid_context());
 
         // Multiple branch reduce errors stay grouped per branch
         let mut multi = multi_branch_reduce_errors::SContext::with_default_userdata();
@@ -428,25 +429,27 @@ mod error_lifecycle_and_cleanup {
             .collect();
         msgs.sort();
         assert_eq!(msgs, ["bad a", "bad b"]);
-        assert!(!err.is_consumed_context());
-        assert!(multi.feed('y').unwrap_err().is_consumed_context());
-        assert!(multi.accept().unwrap_err().is_consumed_context());
+        assert!(!err.is_invalid_context());
+        #[cfg(not(debug_assertions))]
+        assert!(multi.feed('y').unwrap_err().is_invalid_context());
+        #[cfg(not(debug_assertions))]
+        assert!(multi.accept().unwrap_err().is_invalid_context());
     }
 
     #[test]
-    fn glr_partial_errors_branch_restoration_and_gss_node_cleanup() {
+    fn glr_partial_errors_branch_diagnostics_and_gss_node_cleanup() {
         // A rejected reduction leaves its sibling shift available.
         let mut partial = partial_errors::SContext::with_default_userdata();
         partial.feed('x').unwrap();
         partial.feed('y').unwrap();
         assert_eq!(partial.accept().unwrap(), ("shift path", ()));
 
-        // Mixed ReduceAction + NoAction restores NoAction branch on feed() and accept()
+        // Mixed ReduceAction + NoAction reports both failures on feed() and accept()
         let mut mf = mixed_failure_reuse::SContext::with_default_userdata();
         mf.feed('x').unwrap();
         mf.feed('p').unwrap();
-        let err = mf.feed('q').unwrap_err();
-        assert!(!err.is_consumed_context());
+        let err = mf.clone().feed('q').unwrap_err();
+        assert!(!err.is_invalid_context());
         assert_eq!(
             err.branch_errors
                 .iter()
@@ -461,8 +464,8 @@ mod error_lifecycle_and_cleanup {
         let mut ma = mixed_accept_reuse::SContext::with_default_userdata();
         ma.feed('x').unwrap();
         ma.feed('p').unwrap();
-        let err = ma.accept_all().err().unwrap();
-        assert!(!err.is_consumed_context());
+        let err = ma.clone().accept_all().err().unwrap();
+        assert!(!err.is_invalid_context());
         assert_eq!(err.branch_errors.len(), 2);
         assert!(ma.can_feed(&'r'));
         ma.feed('r').unwrap();

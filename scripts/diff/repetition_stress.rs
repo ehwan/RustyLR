@@ -2271,6 +2271,38 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = true;
+    #[inline(always)]
+    fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
+        static MASKS: [u64; 65usize] = [
+            0u64, 0u64, 0u64, 0u64, 134217728u64, 0u64, 0u64, 0u64, 0u64, 134217728u64,
+            0u64, 134275072u64, 0u64, 134275072u64, 134258688u64, 0u64, 134258688u64,
+            134217728u64, 0u64, 0u64, 134266880u64, 134250496u64, 0u64, 134250496u64,
+            0u64, 0u64, 134217728u64, 0u64, 134234112u64, 0u64, 0u64, 134234112u64, 0u64,
+            0u64, 134250496u64, 134250496u64, 0u64, 134250496u64, 0u64, 0u64, 0u64,
+            134217728u64, 0u64, 134234112u64, 0u64, 0u64, 134234112u64, 134217728u64,
+            0u64, 0u64, 0u64, 134221824u64, 134221824u64, 0u64, 134221824u64,
+            134217728u64, 0u64, 0u64, 134742016u64, 134742016u64, 0u64, 134742016u64,
+            134217728u64, 0u64, 0u64,
+        ];
+        static RULES: [u16; 65usize] = [
+            0u16, 0u16, 0u16, 0u16, 1u16, 0u16, 0u16, 0u16, 0u16, 3u16, 0u16, 16u16,
+            0u16, 15u16, 34u16, 0u16, 35u16, 8u16, 0u16, 0u16, 13u16, 26u16, 0u16, 27u16,
+            0u16, 0u16, 5u16, 0u16, 30u16, 0u16, 0u16, 31u16, 0u16, 0u16, 14u16, 32u16,
+            0u16, 33u16, 0u16, 0u16, 0u16, 9u16, 0u16, 40u16, 0u16, 0u16, 41u16, 10u16,
+            0u16, 0u16, 0u16, 17u16, 44u16, 0u16, 45u16, 11u16, 0u16, 0u16, 18u16, 47u16,
+            0u16, 48u16, 12u16, 0u16, 0u16,
+        ];
+        let rule = RULES[state];
+        if rule == 0 {
+            return None;
+        }
+        let t = class as usize;
+        if MASKS[state * 1usize + t / 64] & (1 << (t % 64)) != 0 {
+            Some((rule - 1) as usize)
+        } else {
+            None
+        }
+    }
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES
@@ -2472,15 +2504,15 @@ impl ::rusty_lr::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (4, 9, 1)
+        (5, 0, 0)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
-        (1, 40, 0)
+        (2, 0, 0)
     }
     #[doc(hidden)]
     fn __rusty_lr_version() -> (usize, usize, usize) {
-        (4, 9, 0)
+        (5, 0, 0)
     }
 }
 

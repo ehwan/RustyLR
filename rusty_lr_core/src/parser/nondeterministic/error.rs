@@ -8,10 +8,12 @@ pub struct ParseError<Term, Location, ReduceActionError, UserData> {
     pub term: crate::TerminalSymbol<Term>,
     /// Location of the terminal symbol.
     pub location: Location,
+    /// Zero-based logical token position. EOF follows the final token.
+    pub input_index: usize,
     /// Failures from the branches that reached this token.
     pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>>,
     /// Whether this error was produced by using a context after it had already been consumed.
-    pub context_consumed: bool,
+    pub invalid_context: bool,
 }
 
 /// Errors observed while processing one branch for a single lookahead.
@@ -19,14 +21,14 @@ pub struct ParseError<Term, Location, ReduceActionError, UserData> {
 /// A branch failure is either a grammatical `NoAction` at one parser state or one reduce-action
 /// error raised at one parser state. Keeping that pair in a single value makes it explicit that
 /// the state and semantic error came from the same branch. Reusing a context after
-/// every branch has already been consumed is reported by `ParseError::context_consumed`, because no
+/// every branch has already been consumed is reported by `ParseError::invalid_context`, because no
 /// reusable branch remains to attach branch-local state to.
 #[derive(Clone, Debug)]
 pub enum ParseErrorBranch<ReduceActionError, UserData> {
     /// No parser-table action was available for this branch.
     ///
-    /// This branch did not run a reduce action for the lookahead. Its stack and user data remain
-    /// reusable when no branch succeeds and the context restores `NoAction` branches.
+    /// Forced reductions can already have run. The error owns the
+    /// resulting user data and this parse cannot be resumed.
     NoAction {
         /// Parser state associated with this branch's failure.
         state: usize,
@@ -61,8 +63,8 @@ impl<Term, Location, ReduceActionError, UserData>
         self.branch_errors.iter().flat_map(|branch| branch.states())
     }
 
-    pub fn is_consumed_context(&self) -> bool {
-        self.context_consumed
+    pub fn is_invalid_context(&self) -> bool {
+        self.invalid_context
     }
 }
 
@@ -128,10 +130,14 @@ where
     Term: Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.context_consumed {
-            return write!(f, "ConsumedContext: {}", self.term);
+        if self.invalid_context {
+            return write!(f, "InvalidContext: {}", self.term);
         }
         let states: Vec<_> = self.states().collect();
-        write!(f, "ParseError: {}, States: {:?}", self.term, states)
+        write!(
+            f,
+            "ParseError at token {}: {}, States: {:?}",
+            self.input_index, self.term, states
+        )
     }
 }

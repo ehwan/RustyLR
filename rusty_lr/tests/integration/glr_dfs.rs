@@ -23,6 +23,28 @@ mod ambiguous_and_discard_branch {
     }
 
     #[test]
+    fn eager_feeds_keep_alternatives_until_the_token_fails() {
+        let mut eager = EContext::new(Vec::new());
+        let mut regular = EContext::new(Vec::new());
+        for ch in "1+2*3".chars() {
+            eager.feed(ch).unwrap();
+            regular.feed(ch).unwrap();
+        }
+        assert!(eager.checkpoint_count() > 0);
+        let mut failed = eager.clone();
+        assert!(failed.feed('4').is_err());
+        assert!(failed.is_invalid());
+        assert_eq!(failed.checkpoint_count(), 0);
+        failed.debug_check();
+        assert!(
+            eager
+                .accept_all()
+                .unwrap()
+                .eq(regular.accept_all().unwrap())
+        );
+    }
+
+    #[test]
     fn discard_branch_visits_only_valid_results() {
         let input = "1+2*3+4";
 
@@ -41,16 +63,18 @@ mod ambiguous_and_discard_branch {
         }
 
         let mut dfs_results: BTreeSet<(String, Vec<&'static str>)> = BTreeSet::new();
-        while !dfs.is_empty() {
+        while !dfs.is_invalid() {
             let mut fork = dfs.clone();
             dfs_results.insert(fork.accept().unwrap());
             assert!(dfs.discard_branch().is_some());
             dfs.debug_check();
         }
         assert!(dfs.discard_branch().is_none());
-        assert!(dfs.is_empty());
-        assert!(dfs.feed('+').unwrap_err().is_consumed_context());
-        assert!(dfs.accept().unwrap_err().is_consumed_context());
+        assert!(dfs.is_invalid());
+        #[cfg(not(debug_assertions))]
+        assert!(dfs.feed('+').unwrap_err().is_invalid_context());
+        #[cfg(not(debug_assertions))]
+        assert!(dfs.accept().unwrap_err().is_invalid_context());
         for res in &dfs_results {
             assert!(all_results.contains(res), "unexpected DFS result: {res:?}");
         }
@@ -60,7 +84,7 @@ mod ambiguous_and_discard_branch {
             single.feed(ch).unwrap();
         }
         assert!(all_results.contains(&single.accept().unwrap()));
-        assert!(single.is_empty());
+        assert!(single.is_invalid());
         assert!(single.discard_branch().is_none());
     }
 }
@@ -128,7 +152,7 @@ mod delayed_and_nested_backtracking {
             walk.feed(ch).unwrap();
         }
         let mut seen = Vec::new();
-        while !walk.is_empty() {
+        while !walk.is_invalid() {
             seen.push(walk.discard_branch().unwrap());
             walk.debug_check();
         }
@@ -484,15 +508,15 @@ mod error_and_recovery {
     }
 
     #[test]
-    fn no_action_and_reduce_error_branch_restoration() {
-        // Fork + NoAction restores all branches on feed() and accept()
+    fn no_action_and_reduce_error_branch_diagnostics() {
+        // Fork + NoAction reports all branches on feed() and accept()
         let mut dfs = fork_noaction_restore::SDfsContext::new("init");
         for ch in ['a', 'b'] {
             dfs.feed(ch).unwrap();
             dfs.debug_check();
         }
         assert_eq!(dfs.checkpoint_count(), 1);
-        let dfs_err = dfs.feed('+').unwrap_err();
+        let dfs_err = dfs.clone().feed('+').unwrap_err();
         dfs.debug_check();
         let mut dfs_uds: Vec<_> = dfs_err
             .branch_errors
@@ -507,18 +531,18 @@ mod error_and_recovery {
         let mut eof_dfs = fork_noaction_restore::SDfsContext::new("init");
         eof_dfs.feed('a').unwrap();
         eof_dfs.feed('b').unwrap();
-        let err = eof_dfs.accept_all().err().unwrap();
-        assert!(!err.is_consumed_context());
+        let err = eof_dfs.clone().accept_all().err().unwrap();
+        assert!(!err.is_invalid_context());
         assert_eq!(err.branch_errors.len(), 2);
         eof_dfs.feed(';').unwrap();
         assert_eq!(eof_dfs.accept().unwrap(), ("B_ok", "B"));
 
-        // Mixed ReduceAction + NoAction keeps NoAction branch alive
+        // Mixed ReduceAction + NoAction reports both failures
         let mut m_dfs = mixed_reduce_and_noaction::SDfsContext::new("init");
         for ch in ['a', 'b'] {
             m_dfs.feed(ch).unwrap();
         }
-        let err = m_dfs.feed('x').unwrap_err();
+        let err = m_dfs.clone().feed('x').unwrap_err();
         assert_eq!(err.branch_errors.len(), 2);
         assert!(
             err.branch_errors
@@ -539,8 +563,9 @@ mod error_and_recovery {
             a_dfs.feed(ch).unwrap();
         }
         assert_eq!(a_dfs.feed('x').unwrap_err().branch_errors.len(), 2);
-        assert!(a_dfs.is_empty());
-        assert!(a_dfs.feed('x').unwrap_err().is_consumed_context());
+        assert!(a_dfs.is_invalid());
+        #[cfg(not(debug_assertions))]
+        assert!(a_dfs.feed('x').unwrap_err().is_invalid_context());
     }
 
     #[test]
@@ -568,7 +593,7 @@ mod error_and_recovery {
                 .iter()
                 .any(|e| e.reduce_action_error() == Some(&"semantic_err"))
         );
-        assert!(s_dfs.is_empty());
+        assert!(s_dfs.is_invalid());
 
         let mut sh_dfs = rejected_reductions::SDfsContext::new(Vec::new());
         for ch in ['a', 'b', 'z'] {
@@ -981,7 +1006,7 @@ mod greedy_and_lazy_quantifiers {
         dfs.discard_branch().unwrap();
         assert_eq!(dfs.clone().accept().unwrap().0, (1, 3));
         dfs.discard_branch().unwrap();
-        assert!(dfs.is_empty());
+        assert!(dfs.is_invalid());
 
         // ShiftFirst + panic recovery
         let mut p_dfs =
@@ -1034,7 +1059,7 @@ mod forced_prefix {
         let mut dfs = SDfsContext::new(Vec::new());
         dfs.feed_location('a', 0..1).unwrap();
         let before: Vec<_> = dfs.state_stack().collect();
-        assert!(dfs.feed_location('x', 1..2).is_err());
+        assert!(dfs.clone().feed_location('x', 1..2).is_err());
         assert_eq!(dfs.state_stack().collect::<Vec<_>>(), before);
         assert!(dfs.userdata().is_empty());
 
@@ -1074,17 +1099,17 @@ mod compact_linear_plan {
     const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
 
     #[test]
-    fn linear_plan_preserves_empty_reductions_and_retry_order() {
+    fn linear_plan_preserves_empty_reductions_and_probe_order() {
         let mut dfs = SDfsContext::new(Vec::new());
         for ch in "abc".chars() {
             dfs.feed(ch).unwrap();
         }
         let stack = dfs.state_stack().collect::<Vec<_>>();
-        let err = dfs.feed('a').unwrap_err();
+        let err = dfs.clone().feed('a').unwrap_err();
         assert_eq!(err.branch_errors.len(), 1);
         assert!(err.branch_errors[0].reduce_action_error().is_none());
         assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
-        assert!(dfs.accept().is_err());
+        assert!(dfs.clone().accept().is_err());
         assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
         assert_eq!(dfs.checkpoint_count(), 0);
         assert!(dfs.userdata().is_empty());
@@ -1121,7 +1146,26 @@ mod forced_lalr_reductions {
     const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
 
     #[test]
-    fn merged_lookahead_must_validate_the_entire_reduction_chain_before_actions() {
+    fn eager_syntax_failure_keeps_committed_actions_in_the_error() {
+        let mut dfs = SContext::new(Vec::new());
+        dfs.feed('a').unwrap();
+        dfs.feed('c').unwrap();
+        assert!(!dfs.can_feed(&'y'));
+        assert!(dfs.userdata().is_empty());
+
+        let err = dfs.feed('y').unwrap_err();
+        assert!(!err.is_invalid_context());
+        assert_eq!(err.branch_errors.len(), 1);
+        assert!(err.branch_errors[0].reduce_action_error().is_none());
+        assert_eq!(err.branch_errors[0].userdata(), &["item", "empty", "group"]);
+        assert!(dfs.is_invalid());
+        #[cfg(not(debug_assertions))]
+        assert!(dfs.feed('x').unwrap_err().is_invalid_context());
+        dfs.debug_check();
+    }
+
+    #[test]
+    fn can_feed_checks_the_full_lalr_chain_without_running_actions() {
         for (prefix, valid, invalid) in [('a', 'x', 'y'), ('b', 'y', 'x')] {
             let mut dfs = SDfsContext::new(Vec::new());
             dfs.feed(prefix).unwrap();
@@ -1133,10 +1177,6 @@ mod forced_lalr_reductions {
             let class = <Parser as ParserTrait>::TermClass::from_term(&invalid);
             assert!(Parser::get_tables().reduce(dfs.state(), class).is_some());
             assert!(!dfs.can_feed(&invalid));
-            let err = dfs.feed(invalid).unwrap_err();
-            assert_eq!(err.branch_errors.len(), 1);
-            assert!(err.branch_errors[0].reduce_action_error().is_none());
-            assert!(err.branch_errors[0].userdata().is_empty());
             assert!(dfs.userdata().is_empty());
             assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
             dfs.debug_check();
@@ -1182,9 +1222,10 @@ mod reduce_then_shift {
             Some(&"rejected")
         );
         assert_eq!(*err.branch_errors[0].userdata(), 1);
-        assert!(dfs.is_empty());
+        assert!(dfs.is_invalid());
         assert_eq!(dfs.checkpoint_count(), 0);
-        assert!(dfs.feed(';').unwrap_err().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(dfs.feed(';').unwrap_err().is_invalid_context());
 
         let mut accepted = SDfsContext::new(1);
         accepted.feed('a').unwrap();
@@ -1216,9 +1257,10 @@ mod planned_error_shift {
         assert_eq!(err.branch_errors.len(), 1);
         assert_eq!(*err.branch_errors[0].userdata(), 7);
         assert!(err.branch_errors[0].reduce_action_error().is_none());
-        assert!(dfs.is_empty());
+        assert!(dfs.is_invalid());
         assert_eq!(dfs.checkpoint_count(), 0);
-        assert!(dfs.accept().unwrap_err().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(dfs.accept().unwrap_err().is_invalid_context());
     }
 
     #[test]
@@ -1232,7 +1274,7 @@ mod planned_error_shift {
         let mut discarded = dfs.clone();
         assert_eq!(discarded.discard_branch(), Some(1));
         assert_eq!(discarded.discard_branch(), None);
-        assert!(discarded.is_empty());
+        assert!(discarded.is_invalid());
         assert_eq!(dfs.accept().unwrap(), (1, 1));
     }
 }
@@ -1308,4 +1350,18 @@ mod independent_shift {
             assert_eq!(dfs.accept().unwrap(), ('y', reject));
         }
     }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "invalid parser context")]
+fn feeding_after_failure_is_a_programming_error() {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Root;
+        Root: 'a';
+    }
+    let mut ctx = RootContext::with_default_userdata();
+    assert!(ctx.feed('x').is_err());
+    let _ = ctx.feed('a');
 }

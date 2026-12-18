@@ -2245,8 +2245,8 @@ mod tests {
                     vec![T::B]
                 );
 
-                // Invalid mid-chain token leaves contexts reusable.
-                assert!(dfs.feed('c').is_err());
+                // Probe an invalid mid-chain token on a copy.
+                assert!(dfs.clone().feed('c').is_err());
 
                 dfs.feed('b').unwrap();
 

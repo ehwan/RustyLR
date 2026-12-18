@@ -831,6 +831,52 @@ impl Grammar {
                         .is_ok()
                 })
             });
+        // A consistent state has a single default rule and no shifts.
+        // Keep explicit error cells intact, including precedence exclusions.
+        // Only eager feeds use this index. Bound the mask cost on wide alphabets.
+        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+        let defaults = (!has_conflicts
+            && !error_used
+            && width <= 128
+            && self.builder.rules.len() <= u16::MAX as usize)
+            .then(|| {
+                let words = width.div_ceil(64);
+                let mut masks = vec![0u64; num_states * words];
+                let mut defaults = vec![0u16; num_states];
+                for (idx, state) in self.states.iter().enumerate() {
+                    let Some((_, rules)) = state.reduce_map.first() else {
+                        continue;
+                    };
+                    if !state.shift_goto_map_term.is_empty()
+                        || state.reduce_map.iter().any(|(_, r)| r != rules)
+                    {
+                        continue;
+                    }
+                    defaults[idx] = rules[0] as u16 + 1;
+                    for (term, _) in &state.reduce_map {
+                        let t = self.terminal_index(*term);
+                        masks[idx * words + t / 64] |= 1 << (t % 64);
+                    }
+                }
+                let size = masks.len();
+                quote! {
+                    #[inline(always)]
+                    fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
+                        static MASKS: [u64; #size] = [#(#masks),*];
+                        static RULES: [u16; #num_states] = [#(#defaults),*];
+                        let rule = RULES[state];
+                        if rule == 0 {
+                            return None;
+                        }
+                        let t = class as usize;
+                        if MASKS[state * #words + t / 64] & (1 << (t % 64)) != 0 {
+                            Some((rule - 1) as usize)
+                        } else {
+                            None
+                        }
+                    }
+                }
+            });
         let intermediate = quote! {
             #module_prefix::parser::table::IntermediateTables { state_rows, rules }
         };
@@ -873,6 +919,8 @@ impl Grammar {
                 const HAS_CHAINS:bool = #has_chains;
                 const HAS_TERMINAL_FOLDS:bool = #has_term_folds;
 
+
+                #defaults
 
                 // get_tables returns the decoded flat runtime parser tables.
                 // Serialized integer arrays keep the generated source compact while Context keeps the

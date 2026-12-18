@@ -2878,6 +2878,39 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
+    #[inline(always)]
+    fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
+        static MASKS: [u64; 78usize] = [
+            0u64, 0u64, 0u64, 0u64, 0u64, 33792u64, 33792u64, 0u64, 0u64, 33792u64, 0u64,
+            0u64, 0u64, 2048u64, 2048u64, 0u64, 0u64, 0u64, 0u64, 0u64, 524288u64,
+            524288u64, 0u64, 0u64, 0u64, 0u64, 15830016u64, 15830016u64, 0u64, 0u64,
+            0u64, 0u64, 0u64, 15830016u64, 0u64, 15830016u64, 0u64, 0u64, 0u64, 0u64,
+            0u64, 0u64, 15830016u64, 0u64, 15830016u64, 0u64, 5078u64, 0u64, 0u64, 0u64,
+            0u64, 0u64, 5078u64, 5078u64, 0u64, 5078u64, 0u64, 5078u64, 0u64,
+            67113983u64, 0u64, 0u64, 5078u64, 5078u64, 5078u64, 67108897u64, 0u64, 0u64,
+            33554431u64, 0u64, 33554431u64, 0u64, 67108897u64, 0u64, 0u64, 67108897u64,
+            0u64, 67108897u64,
+        ];
+        static RULES: [u16; 78usize] = [
+            0u16, 0u16, 0u16, 0u16, 0u16, 4u16, 22u16, 0u16, 0u16, 23u16, 0u16, 0u16,
+            0u16, 26u16, 27u16, 0u16, 0u16, 0u16, 0u16, 0u16, 60u16, 61u16, 0u16, 0u16,
+            0u16, 0u16, 16u16, 17u16, 0u16, 0u16, 0u16, 0u16, 0u16, 12u16, 0u16, 13u16,
+            0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 14u16, 0u16, 18u16, 0u16, 6u16, 0u16,
+            0u16, 0u16, 0u16, 0u16, 7u16, 56u16, 0u16, 9u16, 0u16, 57u16, 0u16, 5u16,
+            0u16, 0u16, 65u16, 66u16, 8u16, 2u16, 0u16, 0u16, 53u16, 0u16, 54u16, 0u16,
+            3u16, 0u16, 0u16, 19u16, 0u16, 20u16,
+        ];
+        let rule = RULES[state];
+        if rule == 0 {
+            return None;
+        }
+        let t = class as usize;
+        if MASKS[state * 1usize + t / 64] & (1 << (t % 64)) != 0 {
+            Some((rule - 1) as usize)
+        } else {
+            None
+        }
+    }
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES
@@ -3109,15 +3142,15 @@ impl ::rusty_lr::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (4, 9, 1)
+        (5, 0, 0)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
-        (1, 40, 0)
+        (2, 0, 0)
     }
     #[doc(hidden)]
     fn __rusty_lr_version() -> (usize, usize, usize) {
-        (4, 9, 0)
+        (5, 0, 0)
     }
 }
 
