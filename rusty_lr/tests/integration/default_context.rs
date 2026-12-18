@@ -376,14 +376,17 @@ mod reduce_action_errors_and_lifecycle {
         }
         assert!(too_large.accept().is_err());
 
-        // NoAction on accept leaves context reusable; success consumes it.
+        // Even an early EOF ends the parse.
         let mut reuse = NumberContext::with_default_userdata();
         let too_early = reuse.accept().unwrap_err();
         assert_eq!(too_early.branch_errors[0].reduce_action_error(), None);
-        assert!(!too_early.is_consumed_context());
+        assert!(!too_early.is_invalid_context());
+        assert!(reuse.is_invalid());
+        let mut reuse = NumberContext::with_default_userdata();
         reuse.feed('7').unwrap();
         assert_eq!(reuse.accept().unwrap(), (7, ()));
-        assert!(reuse.feed('8').unwrap_err().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(reuse.feed('8').unwrap_err().is_invalid_context());
 
         // ReduceAction error moves userdata out and consumes context.
         let mut ctx = err_userdata::SContext::new(vec!["seed"]);
@@ -398,8 +401,12 @@ mod reduce_action_errors_and_lifecycle {
         assert!(!ctx.can_feed(&'y'));
         assert!(!ctx.can_accept());
 
-        let consumed = ctx.feed('y').unwrap_err();
-        assert!(consumed.is_consumed_context());
-        assert!(consumed.branch_errors.is_empty());
+        assert!(ctx.is_invalid());
+        #[cfg(not(debug_assertions))]
+        {
+            let consumed = ctx.feed('y').unwrap_err();
+            assert!(consumed.is_invalid_context());
+            assert!(consumed.branch_errors.is_empty());
+        }
     }
 }

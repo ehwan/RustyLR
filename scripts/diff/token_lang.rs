@@ -3607,6 +3607,45 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = false;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = true;
+    #[inline(always)]
+    fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
+        static MASKS: [u64; 98usize] = [
+            0u64, 0u64, 0u64, 0u64, 0u64, 34603008u64, 34603008u64, 0u64, 0u64,
+            34603008u64, 0u64, 154618826513u64, 0u64, 154618826513u64, 0u64,
+            17179869440u64, 0u64, 0u64, 154618826513u64, 17179869440u64, 0u64,
+            154618826513u64, 0u64, 17179869440u64, 0u64, 0u64, 0u64, 34603008u64,
+            34603008u64, 0u64, 0u64, 34603008u64, 0u64, 0u64, 0u64, 2097152u64,
+            2097152u64, 0u64, 0u64, 0u64, 0u64, 0u64, 16209936384u64, 0u64, 0u64, 0u64,
+            0u64, 0u64, 16209936384u64, 0u64, 16209936384u64, 0u64, 0u64, 0u64, 0u64,
+            0u64, 0u64, 16209936384u64, 0u64, 16209936384u64, 0u64, 0u64, 0u64, 0u64,
+            0u64, 536870912u64, 536870912u64, 0u64, 0u64, 0u64, 7032864u64, 0u64, 0u64,
+            0u64, 7032864u64, 7032864u64, 7032864u64, 0u64, 7032864u64, 0u64, 7032864u64,
+            0u64, 154625892145u64, 0u64, 0u64, 7032864u64, 7032864u64, 7032864u64,
+            154618826513u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 154618826513u64,
+            137438953472u64,
+        ];
+        static RULES: [u16; 98usize] = [
+            0u16, 0u16, 0u16, 0u16, 0u16, 7u16, 26u16, 0u16, 0u16, 27u16, 0u16, 2u16,
+            0u16, 3u16, 0u16, 6u16, 0u16, 0u16, 23u16, 29u16, 0u16, 24u16, 0u16, 30u16,
+            0u16, 0u16, 0u16, 8u16, 32u16, 0u16, 0u16, 33u16, 0u16, 0u16, 0u16, 36u16,
+            37u16, 0u16, 0u16, 0u16, 0u16, 0u16, 21u16, 0u16, 0u16, 0u16, 0u16, 0u16,
+            17u16, 0u16, 18u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 19u16, 0u16, 22u16,
+            0u16, 0u16, 0u16, 0u16, 0u16, 51u16, 52u16, 0u16, 0u16, 0u16, 10u16, 0u16,
+            0u16, 0u16, 11u16, 14u16, 45u16, 0u16, 13u16, 0u16, 46u16, 0u16, 9u16, 0u16,
+            0u16, 56u16, 57u16, 12u16, 4u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16,
+            5u16, 1u16,
+        ];
+        let rule = RULES[state];
+        if rule == 0 {
+            return None;
+        }
+        let t = class as usize;
+        if MASKS[state * 1usize + t / 64] & (1 << (t % 64)) != 0 {
+            Some((rule - 1) as usize)
+        } else {
+            None
+        }
+    }
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES
@@ -3860,15 +3899,15 @@ impl ::rusty_lr::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (4, 9, 1)
+        (5, 0, 0)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
-        (1, 40, 0)
+        (2, 0, 0)
     }
     #[doc(hidden)]
     fn __rusty_lr_version() -> (usize, usize, usize) {
-        (4, 9, 0)
+        (5, 0, 0)
     }
 }
 

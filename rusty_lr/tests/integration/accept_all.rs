@@ -21,8 +21,9 @@ mod eof_choices {
         assert_eq!(ctx.checkpoint_count(), 0);
         let mut fork = ctx.clone();
         let mut results = ctx.accept_all().unwrap();
-        assert!(ctx.is_empty());
-        assert!(ctx.accept_all().err().unwrap().is_consumed_context());
+        assert!(ctx.is_invalid());
+        #[cfg(not(debug_assertions))]
+        assert!(ctx.accept_all().err().unwrap().is_invalid_context());
         drop(ctx);
         assert_eq!(calls.get(), 1);
         assert_eq!(results.next().unwrap().0, 7);
@@ -67,7 +68,8 @@ mod nested {
                 .iter()
                 .all(|e| e.reduce_action_error() == Some(&"rejected"))
         );
-        assert!(ctx.accept_all().err().unwrap().is_consumed_context());
+        #[cfg(not(debug_assertions))]
+        assert!(ctx.accept_all().err().unwrap().is_invalid_context());
     }
 
     #[test]
@@ -105,13 +107,13 @@ mod recovery {
     }
 
     #[test]
-    fn restored_branches_keep_their_own_data_and_recover() {
+    fn cloned_branches_keep_their_own_data_and_recover() {
         let mut ctx = SContext::new(Vec::new());
         ctx.feed_location('a', 0..1).unwrap();
         ctx.feed_location('b', 1..2).unwrap();
         let active = ctx.userdata()[0];
         ctx.userdata_mut().push('*');
-        let err = ctx.accept_all().err().unwrap();
+        let err = ctx.clone().accept_all().err().unwrap();
         assert_eq!(err.branch_errors.len(), 2);
         ctx.debug_check();
         ctx.feed_location('!', 2..3).unwrap();

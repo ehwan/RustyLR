@@ -212,7 +212,6 @@ where
 
         let error = matches!(cp.kind, CheckpointKind::PendingErrorActions { .. });
         let initial = match &cp.kind {
-            CheckpointKind::FreshLookahead => Cursor::Fresh,
             CheckpointKind::PendingActions {
                 remaining_reduces,
                 pending_shift,

@@ -37,7 +37,7 @@
     "theme": "dark"
   },
   "rustylr": {
-    "requiredServerVersion": "1.40.0"
+    "requiredServerVersion": "2.0.0"
   },
   "main": "./dist/extension.js",
   "scripts": {
