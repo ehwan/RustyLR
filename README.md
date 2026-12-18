@@ -30,9 +30,11 @@ RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and show
 
 ![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
 
+<a name="how-backtracking-works"></a>
+
 ## Lazy backtracking
 
-Feed each token once. Take the first parse or [explore alternatives on demand](#how-backtracking-works).
+Feed each token once. RustyLR explores alternatives depth first, so you can [take the first parse or iterate on demand](#one-result-or-many).
 
 After `4+5`, the parser expects `*` but sees `+`. Watch it return to checkpoint **CP2** and try the other branch while keeping the first expression on the stack.
 
@@ -115,6 +117,8 @@ rustylr src/grammar.rustylr src/parser.rs
 
 Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep extending the stem (shift) or finish the stem here (reduce). The generator finds an input where both choices work and warns about the ambiguity. We want both, so we can use the generated parser as it stands.
 
+<a name="one-result-or-many"></a>
+
 ### 4. See both results
 
 `%start Name;` generates a `NameContext`. Replace `src/main.rs` with the following code.
@@ -144,44 +148,16 @@ archive.tar -> gz
 archive -> tar.gz
 ```
 
-Change `stem=.+` to `stem=.+?`, regenerate the parser and run it again. The two lines swap places. [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) change which choice runs first while keeping the fallback.
+`accept_all()` finds the first parse and returns an iterator that explores the rest on demand. The `_` in the loop ignores each branch's [user data](SYNTAX.md#userdata-type-optional).
 
-## One result or many
-
-Use `accept()` for the first result or `accept_all()` to explore alternatives. Both signal EOF, search for the first success and end the current parse, even on error. Each result pairs the start value with its branch's [user data](SYNTAX.md#userdata-type-optional).
+For just the first result, replace the `accept_all()` loop with these two lines.
 
 ```rust
 let ((stem, extension), _) = context.accept()?;
 println!("{stem} -> {extension}");
 ```
 
-The `accept_all()` iterator resumes depth-first search on demand and preserves duplicates. Use `.take(2)` to check for ambiguity. Dropping the iterator skips the remaining paths.
-
-## How backtracking works
-
-RustyLR saves a **checkpoint** at each choice. If a path fails, it returns to the most recent untried choice and replays buffered tokens. With no live checkpoints, it skips replay buffering and stack cloning.
-
-### Using Rust to choose a parse
-
-Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the original greedy grammar. Add `%error &'static str;` below `%start Name;` and replace the action with this block.
-
-```rust
-{
-    let extension: String = suffix.into_iter().collect();
-    if extension != "tar.gz" && extension != "tar.xz" {
-        return Err("unsupported archive format");
-    }
-    (stem.into_iter().collect(), extension)
-}
-```
-
-The action rejects `gz`, so RustyLR tries the earlier dot and accepts `tar.gz`. The generator still reports the ambiguity because it never runs your actions.
-
-### Keeping state across branches
-
-Declare [`%userdata`](SYNTAX.md#userdata-type-optional) and pass your initial state to `NameContext::new(state)`. Tokens, semantic values and user data must implement `Clone`.
-
-Checkpoints clone user data, so each branch can collect diagnostics in its own `data`. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
+To get `tar.gz` first, change `stem=.+` to [`stem=.+?`](SYNTAX.md#greedy-and-lazy-quantifiers) and regenerate the parser. Both parses are still available.
 
 ## Understanding a conflict
 
@@ -203,27 +179,10 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 | --- | --- |
 | Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
 | Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
-| Decide using information available at runtime | [`return Err(...)` in an action](#using-rust-to-choose-a-parse) |
+| Decide using information available at runtime | [`return Err(...)` in an action](SYNTAX.md#reduce-action-errors) |
 | Keep alternatives inside one subtree and parse the rest once | [`%merge` actions](SYNTAX.md#merge) |
+| Recover from a syntax error and continue parsing | [`error` productions](SYNTAX.md#panic-mode-error-recovery) |
 | Fail the build on any unresolved conflict or only on confirmed ambiguity | [`%deny conflicts;` or `%deny ambiguity;`](SYNTAX.md#diagnostic-suppression) |
-
-## When parsing fails
-
-The filename `notes.` needs an extension. Use `can_accept()` to check whether the grammar allows EOF without running any actions. A Rust action can still reject a syntactically valid path.
-
-```rust
-let mut context = parser::NameContext::with_default_userdata();
-context.feed_many("notes.".chars())?;
-assert!(!context.can_accept());
-let ((_, extension), _) = context.parse("txt".chars())?;
-assert_eq!(extension, "txt");
-```
-
-`feed` first tries [grammar recovery](SYNTAX.md#panic-mode-error-recovery) when every branch reaching the token fails with `NoAction`. Recovery can succeed and parsing can continue. A `ReduceAction` error rejects just that branch. Other branches may still succeed.
-
-**A returned error ends the parse.** Inspect `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors`. Start another input with `context.reset(userdata)`. Use `can_feed(&token)` to probe a candidate before committing to it.
-
-Batch methods may read past an error. Use `feed_many_with_locations` with `(token, location)` pairs to report source spans and `accept_location(end..end)` to specify the EOF position. Actions may run before failure or be skipped on impossible branches. Keep branch-dependent work in user data.
 
 ## Using RustyLR in a project
 
