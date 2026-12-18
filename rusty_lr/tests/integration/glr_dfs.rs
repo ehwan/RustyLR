@@ -1574,3 +1574,48 @@ mod deep_eof_reductions {
         assert_eq!(branch.userdata().last(), Some(&b'x'));
     }
 }
+
+mod pruned_batch {
+    use super::*;
+
+    lr1! {
+        %allow reduce_reduce_conflict('b');
+        %optimize none;
+        %tokentype char;
+        %userdata Rc<Cell<usize>>;
+        %start S;
+
+        S(char): A 'b' 'c' { 'c' } | B 'b' 'd' { 'd' };
+        A(()): 'a' { data.set(data.get() + 1); };
+        B(()): 'a' { data.set(data.get() + 1); };
+    }
+
+    #[test]
+    fn prune_only_when_the_following_token_is_in_this_batch() {
+        for input in ["abc", "abd"] {
+            for split in 0..=input.len() {
+                let calls = Rc::new(Cell::new(0));
+                let mut ctx = SContext::new(calls.clone());
+                ctx.feed_many(input[..split].chars()).unwrap();
+                ctx.debug_check();
+                if split == 2 {
+                    assert_eq!(ctx.checkpoint_count(), 1);
+                }
+                ctx.feed_many(input[split..].chars()).unwrap();
+                ctx.debug_check();
+                let results = ctx.accept_all().unwrap().map(|v| v.0).collect::<Vec<_>>();
+                assert_eq!(results, vec![input.chars().last().unwrap()]);
+                assert_eq!(calls.get(), if split == 2 { 2 } else { 1 });
+            }
+        }
+    }
+
+    #[test]
+    fn failure_consumes_the_context_and_reads_one_extra_token() {
+        let mut ctx = SContext::new(Rc::new(Cell::new(0)));
+        let mut tokens = "abaaa".chars();
+        assert!(ctx.feed_many(&mut tokens).is_err());
+        assert_eq!(tokens.as_str(), "a");
+        assert!(ctx.is_invalid());
+    }
+}

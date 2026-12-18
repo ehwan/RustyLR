@@ -144,3 +144,52 @@ pub mod count {
         }
     }
 }
+
+/// A branch-local value that shares storage until a mutable borrow.
+///
+/// Cloning a checkpoint clones the handle. The first mutable borrow of a
+/// shared value calls `T::clone`. Immutable reads, including lookups in a
+/// symbol table, need no deep copy. Prefer plain values for small Copy types.
+///
+/// Use this only when deferring or skipping clones and drops is acceptable.
+/// Interior mutation through a shared reference is visible to every branch.
+/// Wrap the individual field that benefits from sharing, so that writes to
+/// unrelated fields do not cause a copy.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Shared<T>(std::sync::Arc<T>);
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Self(std::sync::Arc::new(value))
+    }
+}
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn shared_data_detaches_on_write() {
+    let original = Shared::from(vec![1]);
+    let mut branch = original.clone();
+    assert!(std::ptr::eq(&*original, &*branch));
+    branch.push(2);
+    assert_eq!(*original, [1]);
+    assert_eq!(*branch, [1, 2]);
+}
