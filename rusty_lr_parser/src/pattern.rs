@@ -78,6 +78,28 @@ pub struct PatternToToken {
     pub mapto: Option<Located<String>>,
 }
 
+impl PatternToToken {
+    fn terminal(
+        grammar: &Grammar,
+        terminal: Terminal,
+        location: Location,
+        mapto: Option<Located<String>>,
+    ) -> Self {
+        // Quantifiers embed this name inside a Rust identifier. A range's display
+        // text and the r# prefix of a raw identifier cannot appear there.
+        let name = match &grammar.terminals[terminal].name {
+            TerminalName::Ident(s) => crate::utils::ident_fragment(s).to_owned(),
+            TerminalName::CharRange(..) => format!("_Terminal{terminal}"),
+        };
+        Self {
+            name: Located::new(name, location),
+            symbol: Symbol::Terminal(TerminalSymbol::Terminal(terminal)),
+            ruletype: Some(grammar.token_typename.clone()),
+            mapto,
+        }
+    }
+}
+
 impl Pattern {
     /// Cache wrapper for `to_token_impl`.
     pub(crate) fn to_token(
@@ -128,13 +150,12 @@ impl Pattern {
                     .terminals_index
                     .get(&TerminalName::Ident(ident.value().clone()))
                 {
-                    // terminal
-                    Ok(PatternToToken {
-                        name: ident.clone(),
-                        symbol: Symbol::Terminal(TerminalSymbol::Terminal(*term_idx)),
-                        ruletype: Some(grammar.token_typename.clone()),
-                        mapto: Some(ident.clone()),
-                    })
+                    Ok(PatternToToken::terminal(
+                        grammar,
+                        *term_idx,
+                        ident.location(),
+                        Some(ident.clone()),
+                    ))
                 } else if let Some(nonterm_idx) =
                     grammar.nonterminals_index.get(ident.value().as_str())
                 {
@@ -613,14 +634,12 @@ impl Pattern {
                 };
                 if terminals.len() == 1 {
                     let terminal = terminals.into_iter().next().unwrap();
-                    let term_info = &grammar.terminals[terminal];
-                    let name_str = term_info.name.pretty_name(grammar.is_char, grammar.is_u8);
-                    return Ok(PatternToToken {
-                        name: Located::new(name_str, root_location),
-                        symbol: Symbol::Terminal(TerminalSymbol::Terminal(terminal)),
-                        ruletype: Some(grammar.token_typename.clone()),
-                        mapto: None,
-                    });
+                    return Ok(PatternToToken::terminal(
+                        grammar,
+                        terminal,
+                        root_location,
+                        None,
+                    ));
                 }
 
                 let newrule_idx = grammar.nonterminals.len();

@@ -11,8 +11,13 @@ pub static TERMINAL_STACK_NAME: &str = "__rustylr_generated_terminal_stack";
 pub static OTHERS_TERMINAL_NAME: &str = "__rustylr_other_terminals";
 pub static LOOKAHEAD_PARAMETER_NAME: &str = "lookahead";
 
+/// Match quote's handling of an Ident embedded in a longer generated name.
+pub(crate) fn ident_fragment(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
+}
+
 pub(crate) fn location_variable_name(varname: &str) -> String {
-    format!("__rustylr_location_{}", varname)
+    format!("__rustylr_location_{}", ident_fragment(varname))
 }
 
 /// Build an Ident from a string and Location using the SpanManager.
