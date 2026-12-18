@@ -2,7 +2,7 @@
   "name": "rustylr-lsp",
   "displayName": "RustyLR LSP",
   "description": "Write RustyLR grammars in VS Code with conflict diagnostics, quick fixes, completion and navigation.",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "publisher": "ehwan",
   "license": "MIT OR Apache-2.0",
   "preview": true,

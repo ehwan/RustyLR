@@ -29,3 +29,8 @@ All notable changes to the "RustyLR LSP" extension will be documented in this fi
 
 - Security: Updated `vscode-languageclient` to 12.0.0 (`minimatch` 11.0.12, `brace-expansion` 5.1.4) to address CVE-2026-102276, CVE-2026-102277, CVE-2026-102278, CVE-2026-118764, and CVE-2026-140006.
 - Updated minimum VS Code engine requirement to `^1.91.0` to match `vscode-languageclient` 12.0.0.
+
+## 0.2.0
+
+- RustyLR LSP now requires the `rustylr` 2.x CLI for RustyLR 5. Run `cargo install rustylr --version 2.0.0 --locked` to update the language server.
+- Updated the bundled `semver` dependency to 7.8.6.
