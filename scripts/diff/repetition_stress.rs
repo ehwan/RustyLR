@@ -1590,7 +1590,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 2usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             12usize | 30usize => {
@@ -1599,7 +1599,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 3usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             _ => {
@@ -1637,7 +1637,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant2(__res);
             }
             33usize => {
@@ -1658,7 +1663,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant2(__res);
             }
             39usize => {

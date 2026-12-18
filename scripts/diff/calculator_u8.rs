@@ -604,7 +604,12 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant3(__res);
         Ok(())
     }
@@ -657,6 +662,76 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = i32;
+    #[inline]
+    fn repeat_eof(
+        values: &mut Vec<Self>,
+        locations: &mut Vec<Self::Location>,
+        push: bool,
+        rule: usize,
+        data: &mut Self::UserData,
+        count: usize,
+    ) -> Option<Result<(), (usize, Self::ReduceActionError)>> {
+        match rule {
+            5usize => {
+                for completed in 0..count {
+                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
+                        ::std::iter::empty(),
+                        0,
+                    );
+                    if let Err(source) = Self::reduce_E_0(
+                        values,
+                        locations,
+                        push,
+                        &::rusty_lr::TerminalSymbol::Eof,
+                        data,
+                        &mut location,
+                    ) {
+                        return Some(Err((completed, source)));
+                    }
+                }
+                Some(Ok(()))
+            }
+            6usize => {
+                for completed in 0..count {
+                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
+                        ::std::iter::empty(),
+                        0,
+                    );
+                    if let Err(source) = Self::reduce_E_1(
+                        values,
+                        locations,
+                        push,
+                        &::rusty_lr::TerminalSymbol::Eof,
+                        data,
+                        &mut location,
+                    ) {
+                        return Some(Err((completed, source)));
+                    }
+                }
+                Some(Ok(()))
+            }
+            7usize => {
+                for completed in 0..count {
+                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
+                        ::std::iter::empty(),
+                        0,
+                    );
+                    if let Err(source) = Self::reduce_E_2(
+                        values,
+                        locations,
+                        push,
+                        &::rusty_lr::TerminalSymbol::Eof,
+                        data,
+                        &mut location,
+                    ) {
+                        return Some(Err((completed, source)));
+                    }
+                }
+                Some(Ok(()))
+            }
+            _ => None,
+        }
+    }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
@@ -809,7 +884,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant3(__res);
             }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),

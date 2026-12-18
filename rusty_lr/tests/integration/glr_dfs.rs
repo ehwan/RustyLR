@@ -1150,7 +1150,7 @@ mod forced_lalr_reductions {
 
     lr1! {
         %lalr;
-        %optimize none;
+        %optimize balanced;
         %tokentype char;
         %userdata Vec<&'static str>;
         %start S;

@@ -2562,3 +2562,44 @@ mod retained_tokens {
         assert_eq!(Rc::strong_count(&value), 1);
     }
 }
+
+mod speed_batches {
+    mod recursive {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start Expr;
+            %left b'+';
+            Expr([u64; 12]): b'x' { [1; 12] } | l=Expr b'+' r=Expr { [l[0] + r[0]; 12] };
+        }
+    }
+    mod compact {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start Word;
+            Word(usize): xs=b'a'+ b';' { xs.len() };
+        }
+    }
+    #[test]
+    fn stack_and_dispatch_survive_chunk_boundaries_and_failure() {
+        use rusty_lr::parser::semantic_value::SemanticValue;
+        assert!(recursive::Data::TYPED_STACK);
+        assert!(compact::Data::COMPILED_BATCH);
+        let mut ctx = recursive::ExprContext::new(());
+        let tokens = (0..139)
+            .map(|i| if i % 2 == 0 { b'x' } else { b'+' })
+            .collect::<Vec<_>>();
+        for chunk in [1, 31, 32, 55, 139] {
+            ctx.reset(());
+            for part in tokens.chunks(chunk) {
+                ctx.feed_many(part.iter().copied()).unwrap();
+            }
+            assert_eq!(ctx.accept().unwrap().0, [70; 12]);
+        }
+        let mut word = compact::WordContext::new(());
+        assert_eq!(word.parse("aaa;".bytes()).unwrap().0, 3);
+        word.reset(());
+        assert_eq!(word.parse("aaax".bytes()).unwrap_err().input_index, 3);
+    }
+}

@@ -330,8 +330,8 @@ impl<
         self.next_input_index = 0;
         self.linear.clear();
         self.simulated.clear();
-        self.feed_plan_container = Default::default();
-        self.can_feed_plan_container = Default::default();
+        self.feed_plan_container.clear_plans();
+        self.can_feed_plan_container.get_mut().clear_plans();
         let node = self.pool.new_node();
         self.active = Some(ActiveBranch { node, userdata });
         self.init_start_branch(Start::BRANCH_INDEX);
@@ -2649,11 +2649,25 @@ impl<
         let states = &mut top.state_stack;
         let values = &mut top.data_stack;
         let locations = &mut top.location_stack;
+        use crate::parser::semantic_value::PayloadStack;
+        // Keep short feeds on the existing stack. Convert only at batch
+        // boundaries so regular feed, EOF and errors retain their normal API.
+        let split =
+            Data::TYPED_STACK && std::mem::size_of::<Data>() > 64 && input.size_hint().0 >= 32;
+        let mut slots = Data::payloads();
+        if split {
+            states.reserve(32usize.saturating_sub(states.len()));
+            slots.reserve_tags();
+            for value in values.drain(..) {
+                slots.store(value);
+            }
+        }
         // A long batch commonly grows both stacks several times during
         // the first expression. Bound the initial allocation even for
         // arbitrarily long input or unusually large user-defined values.
         const INITIAL_DEPTH: usize = 32;
-        if std::mem::size_of::<Data>() >= 32
+        if !split
+            && std::mem::size_of::<Data>() >= 32
             && std::mem::size_of::<Data>() <= 128
             && values.capacity() < INITIAL_DEPTH
             && input.size_hint().0 >= INITIAL_DEPTH
@@ -2664,34 +2678,115 @@ impl<
         let mut state = states.last().unwrap().into_usize();
         let mut index = self.next_input_index;
         let mut offset = top.sub_offset;
-        for (term, location, class) in input {
-            let term = TerminalSymbol::Terminal(term);
+        let mut input = input;
+        while let Some((token, location, class)) = input.next() {
+            let term = TerminalSymbol::Terminal(token);
+            // The generated enum driver can resume a partial terminal chain.
+            // The typed expression driver enters only at a full LR state.
+            let compiled = Data::COMPILED_BATCH && !split;
+            let runs = slots.has_runs() && split && offset == 0 && !P::BATCH_ACTIONS.is_empty();
+            let (term, location, class) = if (compiled || runs) && Data::ELIDE_NOOP_LOCATION_STACK {
+                let mut look = Some((term, location, class));
+                let cursor = crate::parser::semantic_value::BinaryRun::<Data, _, _> {
+                    states,
+                    tables: direct,
+                    user: &mut branch.userdata,
+                    input: &mut input,
+                    consumed: &mut index,
+                    look: &mut look,
+                };
+                let result = if compiled {
+                    let result = Data::compiled_batch(cursor, values, locations, &mut offset);
+                    top.sub_offset = offset;
+                    result
+                } else {
+                    slots.run(cursor)
+                };
+                if let Err((base, source)) = result {
+                    let (term, location, _) = look.unwrap();
+                    self.next_input_index = index;
+                    return Err(self.eager_error(term, location, base, Some(source)));
+                }
+                state = states.last().unwrap().into_usize();
+                let Some(current) = look else { break };
+                current
+            } else {
+                (term, location, class)
+            };
+            // Only specialized parsers carry a prefetched next action.
+            // Keep the ordinary loop independent of the optional tables.
+            let fused = !P::BATCH_ACTIONS.is_empty();
+            let mut next = if fused {
+                P::BATCH_ACTIONS[state * direct.width + class]
+            } else {
+                0
+            };
+            // Keep the logical height separate until a goto survives. A
+            // nonempty following reduction pops the pending state without
+            // reading it. Epsilon, errors and shifts require a real slot.
+            let mut height = states.len();
             loop {
-                debug_assert_eq!(state, states.last().unwrap().into_usize());
-                let action = direct.actions[state * direct.width + class];
+                let action = if fused {
+                    next
+                } else {
+                    direct.actions[state * direct.width + class]
+                };
+                debug_assert_eq!(
+                    action,
+                    if fused {
+                        P::BATCH_ACTIONS[state * direct.width + class]
+                    } else {
+                        direct.actions[state * direct.width + class]
+                    }
+                );
                 if action & (1 << 31) != 0 {
                     let rule = (action & 0xfff) as usize;
                     let len = (action >> 22 & 0x1ff) as usize;
                     let lhs = (action >> 12 & 0x3ff) as usize;
                     // The virtual start is always below the RHS. A viable
                     // reduction therefore has a goto, even for epsilon.
-                    let depth = states.len() - len;
+                    let depth = height - len;
                     let base = states[depth - 1].into_usize();
-                    let goto = direct.gotos[base * direct.goto_width + lhs];
+                    let goto = if fused {
+                        let row = lhs + base;
+                        let pair = P::CONTINUATIONS[row * direct.width + class];
+                        next = (pair >> 16) as u32;
+                        debug_assert_eq!(
+                            pair as u16,
+                            direct.gotos[base * direct.goto_width
+                                + ((direct.actions[state * direct.width + class] >> 12 & 0x3ff)
+                                    as usize)]
+                        );
+                        pair as u16
+                    } else {
+                        direct.gotos[base * direct.goto_width + lhs]
+                    };
                     let mut reduced = if Data::ELIDE_NOOP_LOCATION_STACK {
                         Data::Location::new(std::iter::empty(), 0)
                     } else {
                         Data::Location::new(locations.iter().rev(), len)
                     };
-                    if let Err(source) = Data::reduce_action(
-                        values,
-                        locations,
-                        goto & 0x8000 != 0,
-                        rule,
-                        &term,
-                        &mut branch.userdata,
-                        &mut reduced,
-                    ) {
+                    let result = if split {
+                        slots.reduce(
+                            locations,
+                            goto & 0x8000 != 0,
+                            rule,
+                            &term,
+                            &mut branch.userdata,
+                            &mut reduced,
+                        )
+                    } else {
+                        Data::reduce_action(
+                            values,
+                            locations,
+                            goto & 0x8000 != 0,
+                            rule,
+                            &term,
+                            &mut branch.userdata,
+                            &mut reduced,
+                        )
+                    };
+                    if let Err(source) = result {
                         self.next_input_index = index;
                         return Err(self.eager_error(term, location, base, Some(source)));
                     }
@@ -2699,10 +2794,22 @@ impl<
                         locations.push(reduced);
                     }
                     state = (goto & 0x7fff) as usize;
+                    height = depth + 1;
+                    // The high bit marks a reduction and bits 22..31
+                    // hold its length. Only a nonempty RHS hides this goto.
+                    if fused && next > ((1_u32 << 31) | ((1 << 22) - 1)) {
+                        offset = 0;
+                        continue;
+                    }
                     let target = StateIndex::from_usize_unchecked(state);
                     // Reuse the first RHS slot without shrinking and
                     // re-growing the state stack. Only epsilon needs space.
-                    if len == 0 {
+                    let grow = if fused {
+                        depth == states.len()
+                    } else {
+                        len == 0
+                    };
+                    if grow {
                         states.push(target);
                     } else {
                         states[depth] = target;
@@ -2758,12 +2865,19 @@ impl<
                 let TerminalSymbol::Terminal(t) = term else {
                     unreachable!()
                 };
-                values.push(if target.push {
-                    Data::new_terminal(t)
+                if split {
+                    slots.shift(t, target.push);
                 } else {
-                    Data::new_empty()
-                });
+                    values.push(if target.push {
+                        Data::new_terminal(t)
+                    } else {
+                        Data::new_empty()
+                    });
+                }
                 if P::HAS_TERMINAL_FOLDS && fold != FoldAction::None {
+                    if split {
+                        slots.load_rhs(values, self.tables.rule(fold.rule().unwrap() as usize).len);
+                    }
                     crate::parser::fold::apply::<P, Data>(
                         states,
                         values,
@@ -2772,6 +2886,9 @@ impl<
                         target,
                         fold,
                     );
+                    if split {
+                        slots.store(values.pop().unwrap());
+                    }
                 } else {
                     states.push(target.state);
                 }
@@ -2779,6 +2896,9 @@ impl<
             }
             index += 1;
             top.sub_offset = offset;
+        }
+        if split {
+            slots.restore(states, values);
         }
         self.next_input_index = index;
         self.buffer_start_index = index;

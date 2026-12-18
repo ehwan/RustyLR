@@ -102,6 +102,17 @@ pub trait Parser {
             ReduceRules = Self::ReduceRules,
         > + 'static;
 
+    /// Optional packed goto and next-action pairs indexed by LHS offset,
+    /// stack base state and lookahead class.
+    #[doc(hidden)]
+    const CONTINUATION_OFFSETS: &'static [u16] = &[];
+    /// Batch-only reduction cells encode the packed column offset in
+    /// place of the LHS. Older generated parsers retain ordinary lookups.
+    #[doc(hidden)]
+    const BATCH_ACTIONS: &'static [u32] = &[];
+    #[doc(hidden)]
+    const CONTINUATIONS: &'static [u64] = &[];
+
     /// Optional dense action and goto tables for eager deterministic feeds.
     #[doc(hidden)]
     const DIRECT: Option<table::DirectTables> = None;

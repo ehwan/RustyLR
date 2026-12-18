@@ -615,7 +615,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 2usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             8usize | 9usize | 12usize | 14usize | 15usize | 16usize | 31usize | 35usize
@@ -625,7 +625,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 3usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             45usize | 47usize => {
@@ -634,7 +634,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 4usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             13usize | 27usize | 46usize => {
@@ -643,7 +643,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 }
                 let new_len = data_stack.len() - 5usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             _ => {

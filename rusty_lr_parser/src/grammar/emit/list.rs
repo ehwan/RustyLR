@@ -71,7 +71,7 @@ pub(super) struct Lists {
     pub actions: BTreeMap<(usize, usize), TokenStream>,
 }
 
-fn integer(name: &str) -> bool {
+pub(super) fn integer(name: &str) -> bool {
     matches!(
         name,
         "u8" | "u16"
@@ -92,7 +92,7 @@ fn primitive(n: &str) -> bool {
     integer(n) || matches!(n, "char" | "bool")
 }
 
-fn name(ty: &Type) -> Option<&Ident> {
+pub(super) fn name(ty: &Type) -> Option<&Ident> {
     let Type::Path(p) = ty else { return None };
     p.path.get_ident()
 }
@@ -122,13 +122,13 @@ fn item_type(ty: &TokenStream, optional: bool) -> Option<Type> {
     inner_type(&ty, "Vec")
 }
 
-fn binding(expr: &Expr, id: &Ident) -> bool {
+pub(super) fn binding(expr: &Expr, id: &Ident) -> bool {
     matches!(expr, Expr::Path(p) if p.attrs.is_empty() && p.path.is_ident(id))
 }
 
 // Only total operations on integers can run before the consuming reduction.
 // In particular, ordinary arithmetic can panic on overflow in debug builds.
-fn pure(expr: &Expr, args: &[&Ident]) -> bool {
+pub(super) fn pure(expr: &Expr, args: &[&Ident]) -> bool {
     match expr {
         Expr::Path(_) => args.iter().any(|a| binding(expr, a)),
         Expr::Lit(l) => l.attrs.is_empty() && matches!(l.lit, syn::Lit::Int(_)),
@@ -229,6 +229,28 @@ fn consumer(
             return None;
         }
         return Some((acc, quote!({ #(#before)* let #pat = #value; #(#after)* })));
+    }
+    // Token count storage preserves the len() method. Leave the entire
+    // receiver chain in place, including the cast and its argument evaluation.
+    if let (false, [Stmt::Expr(expr, None)]) = (optional, block.stmts.as_slice()) {
+        let mut base = expr;
+        while let Expr::MethodCall(call) = base {
+            let args = &call.args;
+            if !call.attrs.is_empty() || call.turbofish.is_some() || !independent(quote!(#args), id)
+            {
+                break;
+            }
+            base = &call.receiver;
+        }
+        if let Expr::Paren(p) = base {
+            if p.attrs.is_empty() {
+                if let Some((acc, _)) = scalar(&p.expr, id, item.clone(), |_, _| false) {
+                    if acc.token_count {
+                        return Some((acc, body.clone()));
+                    }
+                }
+            }
+        }
     }
     // A final method argument can consume a count without a separate
     // local. Require the other expressions to be independent of the list.

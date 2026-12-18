@@ -254,7 +254,17 @@ pub enum __RustyLRData<__RustyLRData0, __RustyLRData1, __RustyLRData2> {
     __variant2(__RustyLRData2),
     Empty,
 }
-pub type Data = __RustyLRData<GlrToken, u64, Vec<GlrToken>>;
+pub type Data = __RustyLRData<
+    GlrToken,
+    u64,
+    <::rusty_lr::parser::semantic_value::count::Select<
+        {
+            #[allow(unused_imports)]
+            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+            ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+        },
+    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List,
+>;
 impl ::std::fmt::Debug for Data {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
@@ -315,7 +325,13 @@ impl Data {
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
         stack: &mut ::std::vec::Vec<Self>,
-    ) -> Vec<GlrToken> {
+    ) -> <::rusty_lr::parser::semantic_value::count::Select<
+        {
+            #[allow(unused_imports)]
+            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+            ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+        },
+    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List {
         let slot = if KEEP {
             ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -650,7 +666,25 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let mut __list: <::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = <<::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<
+                GlrToken,
+            >>::List>::default();
+            __list.push(A);
+            __list
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
@@ -682,8 +716,15 @@ impl Data {
         let mut Ap = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
-            Ap.push(A);
-            Ap
+            let mut __list: <::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = Ap;
+            __list.push(A);
+            __list
         };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
@@ -700,7 +741,15 @@ impl Data {
     ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
         debug_assert!(__push_data);
-        let __res = vec![];
+        let __res = <<::rusty_lr::parser::semantic_value::count::Select<
+            {
+                #[allow(unused_imports)]
+                use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+            },
+        > as ::rusty_lr::parser::semantic_value::count::Storage<
+            GlrToken,
+        >>::List>::default();
         __data_stack.push(Self::__variant2(__res));
         Ok(())
     }
@@ -718,6 +767,57 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = ();
+    #[inline]
+    fn repeat_eof(
+        values: &mut Vec<Self>,
+        locations: &mut Vec<Self::Location>,
+        push: bool,
+        rule: usize,
+        data: &mut Self::UserData,
+        count: usize,
+    ) -> Option<Result<(), (usize, Self::ReduceActionError)>> {
+        match rule {
+            2usize => {
+                for completed in 0..count {
+                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
+                        ::std::iter::empty(),
+                        0,
+                    );
+                    if let Err(source) = Self::reduce_AmbigExpr_0(
+                        values,
+                        locations,
+                        push,
+                        &::rusty_lr::TerminalSymbol::Eof,
+                        data,
+                        &mut location,
+                    ) {
+                        return Some(Err((completed, source)));
+                    }
+                }
+                Some(Ok(()))
+            }
+            3usize => {
+                for completed in 0..count {
+                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
+                        ::std::iter::empty(),
+                        0,
+                    );
+                    if let Err(source) = Self::reduce_AmbigExpr_1(
+                        values,
+                        locations,
+                        push,
+                        &::rusty_lr::TerminalSymbol::Eof,
+                        data,
+                        &mut location,
+                    ) {
+                        return Some(Err((completed, source)));
+                    }
+                }
+                Some(Ok(()))
+            }
+            _ => None,
+        }
+    }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
