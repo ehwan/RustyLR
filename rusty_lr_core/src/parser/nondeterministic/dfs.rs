@@ -168,7 +168,7 @@ enum ReplayTarget<'a, Term, TermClass, Location> {
         input: &'a mut Option<BufferedInput<Term, TermClass, Location>>,
     },
     /// Target is EOF at `next_input_index`.
-    Eof,
+    Eof(Option<&'a Location>),
     /// Target is just reaching `next_input_index` without feeding a new token (used by `discard_branch`).
     None,
 }
@@ -289,19 +289,52 @@ impl<
 {
     /// Create a parsing context initialized with `userdata`.
     pub fn new(userdata: Data::UserData) -> Self {
+        Self::with_stack_capacity(userdata, 0)
+    }
+
+    /// Start with space for at least `capacity` LR states and values in
+    /// the root stack, including the virtual start. The stack can still
+    /// grow. The hint does not reserve storage for ASTs or typed payloads.
+    /// Use a measured stack depth for similar inputs. For untrusted data,
+    /// cap the hint independently of the input length.
+    #[inline]
+    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> Self {
         const {
             assert!(LIST_FOLD_SLOTS <= 1);
             assert!(!Data::HAS_LIST_FOLDS || LIST_FOLD_SLOTS == 1);
         }
         P::__assert_rusty_lr_parser_version_compatible();
         let mut context = Self::empty(P::get_tables());
-        let root_node = context.pool.new_node();
+        let root_node = if capacity == 0 {
+            context.pool.new_node()
+        } else {
+            context.pool.new_node_with_capacity(capacity)
+        };
         context.active = Some(ActiveBranch {
             node: root_node,
             userdata,
         });
         context.init_start_branch(Start::BRANCH_INDEX);
         context
+    }
+
+    /// Begin a new parse at token zero, discarding any pending branches.
+    /// Reuses available stack storage. An iterator returned by [Self::accept_all]
+    /// owns its search buffers and remains usable independently.
+    pub fn reset(&mut self, userdata: Data::UserData) {
+        self.active = None;
+        self.checkpoints.clear();
+        self.input_buffer.clear();
+        self.pool.clear();
+        self.buffer_start_index = 0;
+        self.next_input_index = 0;
+        self.linear.clear();
+        self.simulated.clear();
+        self.feed_plan_container = Default::default();
+        self.can_feed_plan_container = Default::default();
+        let node = self.pool.new_node();
+        self.active = Some(ActiveBranch { node, userdata });
+        self.init_start_branch(Start::BRANCH_INDEX);
     }
 
     fn empty(tables: &'static P::Tables) -> Self {
@@ -1317,6 +1350,7 @@ impl<
     /// Run a single-token DFS step for `TerminalSymbol::Eof` at `input_index`.
     fn run_eof_step(
         &mut self,
+        location: Option<&Data::Location>,
         node: NodeId,
         userdata: Data::UserData,
         input_index: usize,
@@ -1329,7 +1363,9 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
-        let eof_location = if Data::ELIDE_NOOP_LOCATION_STACK {
+        let eof_location = if let Some(location) = location {
+            location.clone()
+        } else if Data::ELIDE_NOOP_LOCATION_STACK {
             Data::Location::new(std::iter::empty(), 0)
         } else {
             Data::Location::new(self.pool.location_iter(node), 0)
@@ -1605,7 +1641,7 @@ impl<
                         errors,
                     )
                 }
-                ReplayTarget::Eof | ReplayTarget::None => {
+                ReplayTarget::Eof(_) | ReplayTarget::None => {
                     unreachable!("panic recovery only runs for concrete terminal feeds")
                 }
             }
@@ -1793,8 +1829,9 @@ impl<
                     }
                 }
             }
-            ReplayTarget::Eof => {
+            ReplayTarget::Eof(location) => {
                 match self.run_eof_step(
+                    *location,
                     branch.node,
                     branch.userdata,
                     target_idx,
@@ -1949,7 +1986,8 @@ impl<
                                 feedable_at_target,
                                 reduce_errors_at_target,
                             ),
-                            ReplayTarget::Eof => self.run_eof_step(
+                            ReplayTarget::Eof(location) => self.run_eof_step(
+                                *location,
                                 branch.node,
                                 branch.userdata,
                                 cp_input_index,
@@ -2145,6 +2183,86 @@ impl<
         Data::UserData: Clone,
     {
         self.feed_batch(std::iter::once((term, location)))
+    }
+
+    /// Feed a chunk without EOF. More chunks may follow.
+    /// Each token gets its default location.
+    /// The iterator may advance past a reported error. Use the error index
+    /// to identify the failing token. An error ends this parse.
+    #[inline(always)]
+    pub fn feed_many(
+        &mut self,
+        input: impl IntoIterator<Item = P::Term>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        Data::Location: Default,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        self.feed_batch(input.into_iter().map(|term| (term, Default::default())))
+    }
+
+    /// Continue the current parse and return its first result at implicit EOF.
+    /// Each token gets its default location.
+    /// The iterator may advance past a reported error. Use the error index
+    /// to identify the failing token. An error ends this parse.
+    pub fn parse(
+        &mut self,
+        input: impl IntoIterator<Item = P::Term>,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data::Location: Default,
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many(input)?;
+        self.accept()
+    }
+
+    /// Feed a chunk without EOF. More chunks may follow.
+    /// Items are (token, location) pairs.
+    /// The iterator may advance past a reported error. Use the error index
+    /// to identify the failing token. An error ends this parse.
+    #[inline(always)]
+    pub fn feed_many_with_locations(
+        &mut self,
+        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        self.feed_batch(input)
+    }
+
+    /// Continue the current parse and return its first result at implicit EOF.
+    /// Items are (token, location) pairs.
+    /// The iterator may advance past a reported error. Use the error index
+    /// to identify the failing token. An error ends this parse.
+    pub fn parse_with_locations(
+        &mut self,
+        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many_with_locations(input)?;
+        self.accept()
     }
 
     #[inline(always)]
@@ -2691,7 +2809,40 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
-        let branch = self.accept_first()?;
+        self.accept_with_eof(None)
+    }
+
+    /// Like [Self::accept], with an explicit EOF location for every branch.
+    pub fn accept_location(
+        &mut self,
+        eof: Data::Location,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.accept_with_eof(Some(eof))
+    }
+
+    fn accept_with_eof(
+        &mut self,
+        eof: Option<Data::Location>,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        let branch = self.accept_first(eof.as_ref())?;
         self.checkpoints.clear();
         let first = self.finish_branch(branch);
         self.pool.clear();
@@ -2721,7 +2872,42 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
-        let branch = self.accept_first()?;
+        self.accept_all_with_eof(None)
+    }
+
+    /// Like [Self::accept_all], with an explicit EOF location for every branch.
+    pub fn accept_all_location(
+        &mut self,
+        eof: Data::Location,
+    ) -> Result<
+        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.accept_all_with_eof(Some(eof))
+    }
+
+    fn accept_all_with_eof(
+        &mut self,
+        eof: Option<Data::Location>,
+    ) -> Result<
+        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        let branch = self.accept_first(eof.as_ref())?;
         let first = self.finish_branch(branch);
         // Keep the iterator small and avoid allocating for the common single-path case.
         let mut search = if self.checkpoints.is_empty() {
@@ -2729,14 +2915,16 @@ impl<
             self.trim_input_buffer();
             None
         } else {
-            let empty = Self::empty(self.tables);
+            let mut empty = Self::empty(self.tables);
+            empty.next_input_index = self.next_input_index;
+            empty.buffer_start_index = self.next_input_index;
             Some(Box::new(std::mem::replace(self, empty)))
         };
         Ok(std::iter::once(first).chain(std::iter::from_fn(move || {
             let ctx = search.as_mut()?;
             let mut rejected = Vec::new();
             let next = ctx.backtrack_until_success(
-                &mut ReplayTarget::Eof,
+                &mut ReplayTarget::Eof(eof.as_ref()),
                 &mut rejected,
                 &mut Vec::new(),
                 &mut false,
@@ -2755,6 +2943,7 @@ impl<
 
     fn accept_first(
         &mut self,
+        eof: Option<&Data::Location>,
     ) -> Result<
         ActiveBranch<Data::UserData>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
@@ -2767,11 +2956,14 @@ impl<
         let Some(active_branch) = self.active.take() else {
             return Err(self.invalid_context_error(
                 TerminalSymbol::Eof,
-                Data::Location::new(std::iter::empty(), 0),
+                eof.cloned()
+                    .unwrap_or_else(|| Data::Location::new(std::iter::empty(), 0)),
             ));
         };
 
-        let eof_location = Data::Location::new(self.pool.location_iter(active_branch.node), 0);
+        let eof_location = eof
+            .cloned()
+            .unwrap_or_else(|| Data::Location::new(self.pool.location_iter(active_branch.node), 0));
         let target_idx = self.next_input_index;
 
         let mut no_action_at_target: Vec<ActiveBranch<Data::UserData>> = Vec::new();
@@ -2780,7 +2972,7 @@ impl<
         > = Vec::new();
         let mut feedable_at_target = false;
 
-        let mut target = ReplayTarget::Eof;
+        let mut target = ReplayTarget::Eof(eof);
         let accepted = self
             .replay_from_branch(
                 active_branch,
