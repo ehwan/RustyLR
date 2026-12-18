@@ -560,6 +560,49 @@ When a list reduction immediately follows an item reduction, RustyLR can combine
 
 Both optimizations are disabled with [`%optimize none;`](#optimization-levels) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
+
+A repetition can also avoid allocating a vector when every use of the same pattern needs only a count or the same simple integer fold. For example, with `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
+
+```rustylr
+Width(usize): ds=Digit+ { ds.len() };
+```
+
+```rustylr
+Number(u64): ds=Digit+ {
+    ds.into_iter().fold(0u64, |n, d| n.wrapping_mul(10).wrapping_add(d as u64))
+};
+```
+
+A count or fold can be the entire action or the initializer of a local binding. The list must have no other uses. A final cast is allowed. For example, the following action sums digits as they are parsed and adds a constant when the production reduces.
+
+```rustylr
+Score(u8): ds=Digit* {
+    let sum = ds.into_iter().fold(0u8, |a, d| a.wrapping_add(d));
+    sum.wrapping_add(10)
+};
+```
+
+The closure may use only its arguments, integer literals, integer casts and wrapping addition, subtraction or multiplication. Use an explicitly suffixed integer seed. When the whole action sums values of the same integer type with wrapping addition, the seed can also come from another nonterminal of that type. An optional nonterminal also works with an integer literal as the fallback, as in `ds.into_iter().fold(initial.unwrap_or(0), |a, d| a.wrapping_add(d))`. RustyLR can accumulate from zero and add the seed at the end, even when different productions use different seeds. For a nonempty list, the first item can serve directly as the running sum.
+
+```rustylr
+Score(u8): initial=Base ds=Digit* {
+    ds.into_iter().fold(initial, |a, d| a.wrapping_add(d))
+};
+Base(u8): b'+' { 10 };
+```
+
+A grouped list inside `?` can also use a count or fold inside `map_or` with an integer literal fallback. In this example, missing parentheses produce 9, empty parentheses produce 0 and a nonempty list produces its sum modulo 256.
+
+```rustylr
+Score(u8): ds=(b'('! $sep(Digit, b',', *) b')'!)? b';' {
+    ds.map_or(9u8, |xs| xs.into_iter().fold(0u8, |a, d| a.wrapping_add(d)))
+};
+```
+
+For token lists used only for their length, RustyLR can store a count when the token implements `Copy`. Tokens without `Copy` stay in the vector so that cloning and dropping a context preserve their lifetimes. The length can also be the sole argument of the final method call in the action, as in `base.wrapping_add(xs.len() as u64)`.
+
+Empty lists produce the seed. Item actions and location merges still run in their original order. RustyLR keeps the vector for other uses, including actions that return it or capture user data in the closure. This optimization is disabled by `%optimize none;` and `%merge`.
+
 ### Memory optimization with `box`
 
 The largest variant of the parser's semantic value enum affects the size of every slot. Use `box` to store a large token or nonterminal value on the heap.

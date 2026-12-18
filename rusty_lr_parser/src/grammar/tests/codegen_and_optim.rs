@@ -1693,3 +1693,149 @@ fn optimization_policy_in_grammars() {
             .map_or(true, |args| !args.error_recovered.is_empty())
     );
 }
+
+#[test]
+fn nonempty_reductions_can_reuse_the_first_semantic_slot() {
+    let generate = |options: proc_macro2::TokenStream| {
+        build_full(quote! {
+            #options
+            %tokentype char;
+            %start Root;
+            Root(String): a='a' b='b' { format!("{}{}", a, b) } | { String::new() };
+        })
+        .emit_compiletime()
+        .to_string()
+    };
+    let code = generate(quote! {});
+    let (_, arms) = code.split_once("fn reduce_Root_0").unwrap();
+    let (pair, empty) = arms.split_once("fn reduce_Root_1").unwrap();
+    assert!(pair.contains("__take__terminals :: < true >"));
+    assert!(!pair.contains("__data_stack . push"));
+    assert!(empty.contains("__data_stack . push"));
+    assert!(!generate(quote! { %optimize none; }).contains("__take__terminals"));
+}
+
+#[test]
+fn private_list_accumulators_require_agreement_and_total_steps() {
+    let emit = |body| {
+        let g = build_full(quote! { %tokentype u8; %start Root; #body });
+        let code = g.emit_compiletime();
+        syn::parse2::<syn::File>(code.clone()).unwrap();
+        code.to_string()
+    };
+    let fold = quote! {
+        Root(u64): xs=b'a'+ { xs.into_iter().fold(9u64, |a,b| a.wrapping_mul(7).wrapping_add(b as u64)) };
+    };
+    let code = emit(fold.clone());
+    assert!(code.contains("__step"));
+    assert!(!code.contains("Vec < u8 >"));
+    assert!(emit(quote!(%optimize none; #fold)).contains("Vec < u8 >"));
+    assert!(
+        !emit(quote! {
+            Root(usize): b'[' Size b']' { Size };
+            Size(usize): xs=b'a'* { xs.len() };
+        })
+        .contains("Vec < u8 >")
+    );
+    for body in [
+        quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a+b)}; },
+        quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a.wrapping_add(data.value))}; },
+        quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a.wrapping_add(f(b)))}; },
+        quote! { Root(usize): b'x' xs=b'a'+ {xs.len()} | b'y' xs=b'a'* {xs.capacity()}; },
+        quote! { Root(u8): b'x' xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a.wrapping_sub(b))}
+        | b'y' xs=b'a'+ {xs.into_iter().fold(1u8,|a,b|a.wrapping_sub(b))}; },
+        quote! { Root(u8): xs=b'a'+ { let n=xs.len(); let h=xs.into_iter().fold(0u8,|a,b|a.wrapping_add(b)); h+n as u8 }; },
+        quote! { Root(usize): xs=b'a'+ { let n=xs.len(); let x=r#xs.capacity(); n+x }; },
+        quote! { Root(usize): xs=b'a'+ { let n=xs.len(); println!("{xs:?}"); n }; },
+        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_mul(b)) }; Seed(u8): b'!' {7}; },
+        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_add(b.wrapping_mul(2))) }; Seed(u8): b'!' {7}; },
+    ] {
+        let code = emit(body.clone());
+        assert!(
+            code.contains("Vec < u8 >") && !code.contains("__step"),
+            "{body}"
+        );
+    }
+    assert!(
+        emit(quote! {
+            Root(usize): xs=Item+ {xs.len()};
+            Item(String): b'a' {String::new()};
+        })
+        .contains("Vec < String >")
+    );
+}
+
+#[test]
+fn scalar_consumers_compose_and_preserve_their_seeds() {
+    for body in [
+        quote! { Root(usize): xs=b'a'+ b',' ys=b'b'* {
+            let x=xs.len(); let y=ys.len(); x+y
+        }; },
+        quote! { Root(u8): xs=b'a'+ b',' ys=b'a'+ {
+            let x=xs.into_iter().fold(1u8, |a,b|a.wrapping_add(b));
+            let y=ys.into_iter().fold(2u8, |a,b|a.wrapping_add(b)); x.wrapping_add(y)
+        }; },
+        quote! { Root(u8): base=Seed xs=b'a'* {
+            xs.into_iter().fold(base, |a,b|a.wrapping_add(b))
+        }; Seed(u8): b'!' {7}; },
+    ] {
+        let g = build_full(quote! { %tokentype u8; %start Root; #body });
+        let code = g.emit_compiletime();
+        syn::parse2::<syn::File>(code.clone()).unwrap();
+        assert!(!code.to_string().contains("Vec < u8 >"), "{body}");
+    }
+}
+
+#[test]
+fn optional_fold_seed_requires_an_unmodified_optional_and_literal_fallback() {
+    for (seed, scalar) in [
+        (quote!(base.unwrap_or(7)), true),
+        (quote!(base.unwrap_or(data.seed)), false),
+        (quote!(base.unwrap_or_else(|| 7)), false),
+        (quote!(base.map(|x| x).unwrap_or(7)), false),
+    ] {
+        let g = build_full(quote! {
+            %tokentype u8; %start Root;
+            Root(u8): base=Seed? xs=Item+ b';' {xs.into_iter().fold(#seed,|a,b|a.wrapping_add(b))};
+            Seed(u8): b'+' b':' {42};
+            Item(u8): x=b'0' {x};
+        });
+        let code = g.emit_compiletime().to_string();
+        assert_eq!(!code.contains("Vec < u8 >"), scalar, "{seed}");
+        if scalar {
+            assert!(code.contains("__step"));
+        }
+    }
+}
+
+#[test]
+fn grouped_optional_accumulators_require_compatible_consumers() {
+    for (body, scalar) in [
+        (quote! {xs.map_or(9usize,|v|v.len())}, true),
+        (quote! {xs.map_or(9usize,|v|v.capacity())}, false),
+        (quote! {xs.map_or(data.seed,|v|v.len())}, false),
+        (
+            quote! {xs.map_or(9usize,|v|v.into_iter().fold(0usize,|a,b|a.wrapping_add(b as usize)))},
+            true,
+        ),
+        (
+            quote! {xs.map_or(9usize,|v|v.into_iter().fold(0usize,|a,b|a.wrapping_add(data.x)))},
+            false,
+        ),
+    ] {
+        let g = build_full(quote! {
+            %tokentype u8; %start S;
+            S(usize): xs=(b'('! b'a'+ b')'!)? b';' { #body };
+        });
+        assert_eq!(
+            !g.emit_compiletime().to_string().contains("Vec < u8 >"),
+            scalar,
+            "{body}"
+        );
+    }
+    let g = build_full(quote! {
+        %tokentype u8; %start S;
+        S(usize): xs=(b'a'+ | b'b'+) b';' { xs.len() };
+    });
+    assert!(g.emit_compiletime().to_string().contains("Vec < u8 >"));
+}

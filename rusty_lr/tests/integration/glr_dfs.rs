@@ -1450,3 +1450,127 @@ mod located_batches {
         );
     }
 }
+
+mod deterministic_recovery {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        %userdata Vec<char>;
+        %error &'static str;
+
+        S(usize): '!' rows=Row+ { rows.len() };
+        Row(u8): Item ';' {data.push(';'); 1} | error ';' {data.push('?'); 0};
+        Item(()): 'a' 'b' c=['c' 'd'] {
+            data.push(c);
+            if c == 'd' {return Err("rejected");}
+        };
+    }
+
+    const _: () = assert!(<Parser as rusty_lr::parser::Parser>::DIRECT.is_some());
+
+    #[test]
+    fn batches_recover_at_the_same_prefix_as_regular_feeds() {
+        for input in [
+            "!abc;axxx;abc;",
+            "!;abc;",
+            "!abxxxx;;",
+            "!abc;x;x;",
+            "!abc;ab;",
+        ] {
+            let mut eager = SContext::new(vec![]);
+            let mut planned = SContext::new(vec![]);
+            for ch in input.chars() {
+                planned.feed(ch).unwrap();
+                eager.feed(ch).unwrap();
+                eager.debug_check();
+                assert!(planned.state_stack().eq(eager.state_stack()));
+                assert_eq!(planned.userdata(), eager.userdata());
+            }
+            let expected = planned.accept().unwrap();
+            assert_eq!(eager.accept().unwrap(), expected);
+            assert_eq!(
+                SContext::new(vec![]).parse(input.chars()).unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn action_errors_do_not_enter_recovery_and_missing_prefix_consumes_eager_context() {
+        for input in ["!abd;", "x"] {
+            let mut eager = SContext::new(vec![]);
+            let mut planned = SContext::new(vec![]);
+            let actual = eager.feed_many(input.chars()).unwrap_err();
+            let expected = input
+                .chars()
+                .try_for_each(|ch| planned.feed(ch))
+                .unwrap_err();
+            assert!(eager.is_invalid());
+            let a = &actual.branch_errors[0];
+            let b = &expected.branch_errors[0];
+            assert_eq!(a.state(), b.state());
+            assert_eq!(a.userdata(), b.userdata());
+            assert_eq!(a.reduce_action_error(), b.reduce_action_error());
+            assert_eq!(a.reduce_action_error().is_some(), input.starts_with('!'));
+        }
+    }
+}
+
+mod deep_eof_reductions {
+    use super::*;
+
+    lr1! {
+        %tokentype u8;
+        %start Start;
+        %userdata Vec<u8>;
+        %error &'static str;
+
+        Start(usize): b'!' x=Chain {x} | b'?' x=Chain b';' {x};
+        Chain(usize): d=[b'a'-b'z'] tail=Chain {
+            data.push(d);
+            if d == b'x' {return Err("rejected");}
+            tail + 1
+        } | d=[b'a'-b'z'] {data.push(d); 1};
+    }
+
+    #[test]
+    fn runs_preserve_action_order_and_invalid_eof_terminates() {
+        for len in [28, 30, 31, 32, 33, 500, 2000] {
+            let input = b"abc".iter().copied().cycle().take(len).collect::<Vec<_>>();
+            let expected = (len, input.iter().copied().rev().collect::<Vec<_>>());
+            let mut ctx = StartContext::new(vec![]);
+            ctx.feed(b'!').unwrap();
+            ctx.feed_many(input.iter().copied()).unwrap();
+            assert_eq!(ctx.clone().accept().unwrap(), expected);
+            assert_eq!(
+                ctx.accept_all().unwrap().collect::<Vec<_>>(),
+                [expected.clone()]
+            );
+            let mut unfinished = StartContext::new(vec![]);
+            unfinished.feed(b'?').unwrap();
+            unfinished.feed_many(input).unwrap();
+            assert!(unfinished.clone().accept().is_err());
+            assert!(unfinished.userdata().is_empty());
+            unfinished.feed(b';').unwrap();
+            assert_eq!(unfinished.accept().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn rejecting_a_run_reports_the_state_under_the_rejected_rhs() {
+        let mut ctx = StartContext::new(vec![]);
+        ctx.feed_many(*b"!aaaa").unwrap();
+        let base = ctx.state();
+        ctx.feed(b'x').unwrap();
+        ctx.feed_many([b'b'; 64]).unwrap();
+        let error = ctx.accept().unwrap_err();
+        assert!(ctx.is_invalid());
+        let branch = &error.branch_errors[0];
+        assert_eq!(branch.reduce_action_error(), Some(&"rejected"));
+        assert_eq!(branch.state(), base);
+        assert_eq!(branch.userdata().len(), 65);
+        assert_eq!(branch.userdata().last(), Some(&b'x'));
+    }
+}

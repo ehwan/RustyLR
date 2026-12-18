@@ -102,6 +102,10 @@ pub trait Parser {
             ReduceRules = Self::ReduceRules,
         > + 'static;
 
+    /// Optional dense action and goto tables for eager deterministic feeds.
+    #[doc(hidden)]
+    const DIRECT: Option<table::DirectTables> = None;
+
     /// Return a state's unique reduction only for lookaheads that enable it.
     /// Other cells use the ordinary terminal action table.
     #[inline]
