@@ -1263,19 +1263,31 @@ impl<
     {
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
-            node,
-            userdata,
-            input_index,
-            entry,
-            class,
-            Lookahead::Buffered(buf_pos),
-            None,
-            &mut false,
-            &mut Vec::new(),
-        ) {
-            Ok(shift) => shift,
-            Err(failure) => return failure,
+        let forced = match entry {
+            StepEntry::ResumeShift(shift, offset, fold) => {
+                Some(DirectAction::Shift(shift, offset, fold))
+            }
+            StepEntry::Fresh if P::HAS_CONFLICTS => {
+                super::plan::direct_action::<P, _>(&self.pool, self.tables, node, class)
+            }
+            _ => None,
+        };
+        let (node, userdata, shift_target, next_sub_offset, fold) = match forced {
+            Some(DirectAction::Shift(shift, offset, fold)) => (node, userdata, shift, offset, fold),
+            _ => match self.run_reductions(
+                node,
+                userdata,
+                input_index,
+                entry,
+                class,
+                Lookahead::Buffered(buf_pos),
+                None,
+                &mut false,
+                &mut Vec::new(),
+            ) {
+                Ok(shift) => shift,
+                Err(failure) => return failure,
+            },
         };
 
         let can_move_from_front =
@@ -2283,6 +2295,11 @@ impl<
     /// Recovery validates the lookahead before running actions. Only a
     /// returned error terminates the parse. Use [Self::can_feed] for
     /// speculative syntax checks without running semantic actions.
+    ///
+    /// Parsing may skip impossible branches, including their actions and
+    /// external effects. Surviving branches must not depend on those effects.
+    /// With batch input, extra lookahead can change which failures are reported.
+    /// The relative drop order of semantic values is unspecified.
     #[inline(always)]
     pub fn feed_location(
         &mut self,
@@ -2389,6 +2406,21 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
+        if P::HAS_CONFLICTS && !P::ERROR_USED && !Data::HAS_MERGES {
+            // A chunk boundary supplies no evidence about the next token.
+            // Classify each input once and retain the original location for replay.
+            let mut tokens = input.into_iter().map(|(term, location)| {
+                let class = P::TermClass::from_term(&term);
+                (term, location, class)
+            });
+            let mut current = tokens.next();
+            while let Some((term, location, class)) = current {
+                current = tokens.next();
+                let following = current.as_ref().map(|item| item.2);
+                self.feed_classified(term, location, class, following)?;
+            }
+            return Ok(());
+        }
         if P::HAS_CONFLICTS || P::ERROR_USED || Data::HAS_MERGES {
             for (term, location) in input {
                 #[cfg(not(feature = "tree"))]
@@ -2542,7 +2574,7 @@ impl<
         while action & (1 << 31) != 0 {
             let len = (action >> 22 & 0x1ff) as usize;
             if len == 0 {
-                return self.feed_with_plan(term, terminal, location, None);
+                return self.feed_with_plan(term, terminal, location, None, None);
             }
             depth -= len - 1;
             let base = top.state_stack[depth - 2].into_usize();
@@ -2593,7 +2625,7 @@ impl<
                 return Ok(());
             }
         }
-        self.feed_with_plan(term, terminal, location, None)
+        self.feed_with_plan(term, terminal, location, None, None)
     }
 
     // With recovery the caller already proved that this token can shift.
@@ -2817,34 +2849,124 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
+        if self.active.is_none() {
+            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
+        }
+        let class = P::TermClass::from_term(&term);
+        self.feed_classified(term, location, class, None)
+    }
+
+    // A missing action *and* a mismatched chain step prove that a shift
+    // cannot consume the following token. Reductions may reject semantically,
+    // so keep the ordinary DFS order whenever more than one path remains.
+    fn prune_conflict(&self, id: usize, following: P::TermClass) -> StepEntry<StateIndex> {
+        let plans = &self.feed_plan_container;
+        let viable = |target: ShiftTarget<StateIndex>, offset: u16| {
+            let state = target.state.into_usize();
+            self.tables.term_action(state, following).is_some()
+                || (P::HAS_CHAINS
+                    && self
+                        .tables
+                        .chain_step(state, offset as usize)
+                        .is_some_and(|step| step.expected.to_usize() == following.to_usize()))
+        };
+        let plan = plans.plans[id];
+        let mut survivor = plan
+            .shift
+            .filter(|&target| viable(target, plan.next_sub_offset))
+            .map(|target| StepEntry::ResumeShift(target, plan.next_sub_offset, plan.fold()));
+        let mut cursor = plan.first_reduction();
+        while let Some(index) = cursor {
+            let red = plans.reductions[index];
+            cursor = red.next_sibling;
+            let mut next = plans.plans[red.next_plan];
+            // At a nested conflict, conservatively retain this alternative.
+            while let Some(index) = next.first_reduction() {
+                let step = plans.reductions[index];
+                if next.shift.is_some() || step.next_sibling.is_some() {
+                    break;
+                }
+                next = plans.plans[step.next_plan];
+            }
+            if next.first_reduction().is_none()
+                && !viable(next.shift.unwrap(), next.next_sub_offset)
+            {
+                continue;
+            }
+            if survivor.is_some() {
+                return StepEntry::Planned(id);
+            }
+            survivor = Some(StepEntry::Reduce {
+                rule_index: red.rule_index,
+                can_reuse_node: true,
+                next_plan: Some(red.next_plan),
+            });
+        }
+        survivor.unwrap_or(StepEntry::Planned(id))
+    }
+
+    #[inline(always)]
+    fn feed_classified(
+        &mut self,
+        term: P::Term,
+        location: Data::Location,
+        class: P::TermClass,
+        following: Option<P::TermClass>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
         let Some(active) = self.active.as_ref() else {
             return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
         };
-        let class = P::TermClass::from_term(&term);
-        // With no checkpoint the token can move straight to the stack, even inside a chain.
-        if !P::HAS_CONFLICTS || self.checkpoints.is_empty() {
-            match super::plan::direct_action::<P, _>(&self.pool, self.tables, active.node, class) {
-                Some(DirectAction::Reduce(rule)) => {
-                    return self.feed_with_plan(term, class, location, Some(rule));
-                }
-                None => (),
-                Some(DirectAction::Shift(shift, offset, fold)) => {
-                    let node = self.shift_node_for_terminal(
-                        active.node,
+        // A forced shift needs no speculative reductions. While a
+        // checkpoint is live, retain the original token for replay and
+        // clone only the payload that the current shift will keep.
+        match super::plan::direct_action::<P, _>(&self.pool, self.tables, active.node, class) {
+            Some(DirectAction::Reduce(rule)) => {
+                return self.feed_with_plan(term, class, location, Some(rule), following);
+            }
+            None => (),
+            Some(DirectAction::Shift(shift, offset, fold)) => {
+                let node = active.node;
+                let next = if P::HAS_CONFLICTS && !self.checkpoints.is_empty() {
+                    let input = BufferedInput {
+                        term: TerminalSymbol::Terminal(term),
+                        class,
+                        location,
+                    };
+                    let payload =
+                        (shift.push || cfg!(feature = "tree")).then(|| input.term.clone());
+                    let next = self.shift_node_for_terminal(
+                        node,
+                        fold,
+                        shift,
+                        offset,
+                        payload,
+                        input.location.clone(),
+                    );
+                    self.push_accepted_input_if_needed(input, self.next_input_index);
+                    next
+                } else {
+                    self.buffer_start_index = self.next_input_index + 1;
+                    self.shift_node_for_terminal(
+                        node,
                         fold,
                         shift,
                         offset,
                         Some(TerminalSymbol::Terminal(term)),
                         location,
-                    );
-                    self.active.as_mut().unwrap().node = node;
-                    self.next_input_index += 1;
-                    self.buffer_start_index = self.next_input_index;
-                    return Ok(());
-                }
+                    )
+                };
+                self.active.as_mut().unwrap().node = next;
+                self.next_input_index += 1;
+                return Ok(());
             }
         }
-        self.feed_with_plan(term, class, location, None)
+        self.feed_with_plan(term, class, location, None, following)
     }
 
     #[inline(never)]
@@ -2854,6 +2976,7 @@ impl<
         class: P::TermClass,
         location: Data::Location,
         first_rule: Option<usize>,
+        following: Option<P::TermClass>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
@@ -2907,7 +3030,8 @@ impl<
                     FeedPath::Shift(target, offset, fold) => {
                         StepEntry::ResumeShift(target, offset, fold)
                     }
-                    FeedPath::Plan(id) => StepEntry::Planned(id),
+                    FeedPath::Plan(id) => following
+                        .map_or(StepEntry::Planned(id), |next| self.prune_conflict(id, next)),
                 };
                 self.run_owned_terminal_step(
                     branch.node,

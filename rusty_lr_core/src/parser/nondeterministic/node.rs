@@ -606,6 +606,64 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         )
     }
 
+    // A checkpoint keeps its node ID across a split. Borrow both slots
+    // together to transfer stacks without replacing recycled Vec buffers.
+    #[inline]
+    fn pair_mut(
+        &mut self,
+        a: NodeId,
+        b: NodeId,
+    ) -> (&mut Node<Data, StateIndex>, &mut Node<Data, StateIndex>) {
+        debug_assert!(self.node_is_live(a) && self.node_is_live(b));
+        if a.index() < b.index() {
+            let (left, right) = self.nodes.split_at_mut(b.index());
+            (&mut left[a.index()], &mut right[0])
+        } else {
+            let (left, right) = self.nodes.split_at_mut(a.index());
+            (&mut right[0], &mut left[b.index()])
+        }
+    }
+
+    fn clone_inputs(&mut self, from: NodeId, capacity: usize) -> NodeId
+    where
+        Data: Clone,
+        Data::Term: Clone,
+        Data::NonTerm: Clone,
+    {
+        let dst = self.new_node_with_capacity(capacity);
+        let (src, out) = self.pair_mut(from, dst);
+        out.data_stack.extend_from_slice(&src.data_stack);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            out.location_stack.extend_from_slice(&src.location_stack);
+        }
+        #[cfg(feature = "tree")]
+        out.tree_stack.extend_from_slice(&src.tree_stack);
+        dst
+    }
+
+    // Retain the original allocation for the usually longer shared prefix.
+    // Drain only the suffix into the spare buffer that came from the pool.
+    fn split_shared(&mut self, node: NodeId, at: usize) -> NodeId {
+        fn split<T>(prefix: &mut Vec<T>, suffix: &mut Vec<T>, at: usize) {
+            std::mem::swap(prefix, suffix);
+            suffix.extend(prefix.drain(at..));
+        }
+        let prefix = self.new_node();
+        let (src, out) = self.pair_mut(node, prefix);
+        split(&mut out.data_stack, &mut src.data_stack, at);
+        split(&mut out.state_stack, &mut src.state_stack, at);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            split(&mut out.location_stack, &mut src.location_stack, at);
+        }
+        #[cfg(feature = "tree")]
+        split(&mut out.tree_stack, &mut src.tree_stack, at);
+        if let Some(parent) = self.detach_from_parent(node) {
+            self.add_child(parent, prefix);
+        }
+        self.add_child(prefix, node);
+        prefix
+    }
+
     #[inline(never)]
     fn prepare_shared_or_spanning_reduce(
         &mut self,
@@ -620,169 +678,51 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         Data::NonTerm: Clone,
     {
         let node = self.node(node_idx);
-        if reduce_token_count <= node.len() {
-            let i = node.len() - reduce_token_count;
-
-            let parent = node.parent;
-
-            if i == 0 {
-                let node_data_stack = node.data_stack.clone();
-                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Vec::new()
-                } else {
-                    node.location_stack.clone()
-                };
-                #[cfg(feature = "tree")]
-                let node_tree_stack = node.tree_stack.clone();
-
-                let new_node_idx = self.new_node_with_capacity(capacity);
-                if let Some(parent) = parent {
-                    self.add_child(parent, new_node_idx);
-                }
-                let new_node = self.node_mut(new_node_idx);
-                new_node.data_stack = node_data_stack;
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    new_node.location_stack = node_location_stack;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    new_node.tree_stack = node_tree_stack;
-                }
-
-                new_node_idx
-            } else if i == node.len() {
-                let new_node_idx = self.new_node_with_capacity(capacity);
-                self.add_child(node_idx, new_node_idx);
-                new_node_idx
-            } else {
-                // Split `node_idx` into `new_parent[..i] <- node_idx[i..]` so existing
-                // children and checkpoints pointing to `node_idx` keep seeing the full
-                // logical stack while `new_node` clones only the popped `[i..]` suffix.
-                let new_parent = self.new_node();
-                let node = self.node_mut(node_idx);
-
-                let mut parent_data_stack = node.data_stack.split_off(i);
-                let mut parent_state_stack = node.state_stack.split_off(i);
-                let mut parent_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Vec::new()
-                } else {
-                    node.location_stack.split_off(i)
-                };
-                #[cfg(feature = "tree")]
-                let mut parent_tree_stack = node.tree_stack.split_off(i);
-
-                std::mem::swap(&mut parent_data_stack, &mut node.data_stack);
-                std::mem::swap(&mut parent_state_stack, &mut node.state_stack);
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    std::mem::swap(&mut parent_location_stack, &mut node.location_stack);
-                }
-                #[cfg(feature = "tree")]
-                std::mem::swap(&mut parent_tree_stack, &mut node.tree_stack);
-
-                let node_data_stack = node.data_stack.clone();
-                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Vec::new()
-                } else {
-                    node.location_stack.clone()
-                };
-                #[cfg(feature = "tree")]
-                let node_tree_stack = node.tree_stack.clone();
-
-                let parent_node = self.node_mut(new_parent);
-                parent_node.data_stack = parent_data_stack;
-                parent_node.state_stack = parent_state_stack;
-                if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    parent_node.location_stack = parent_location_stack;
-                }
-                #[cfg(feature = "tree")]
-                {
-                    parent_node.tree_stack = parent_tree_stack;
-                }
-
-                if let Some(parent) = self.detach_from_parent(node_idx) {
-                    self.add_child(parent, new_parent);
-                }
-                self.add_child(new_parent, node_idx);
-
-                let new_node = self.new_node_with_capacity(capacity);
-                self.add_child(new_parent, new_node);
-                {
-                    let new_node = self.node_mut(new_node);
-                    new_node.data_stack = node_data_stack;
-                    if !Data::ELIDE_NOOP_LOCATION_STACK {
-                        new_node.location_stack = node_location_stack;
-                    }
-                    #[cfg(feature = "tree")]
-                    {
-                        new_node.tree_stack = node_tree_stack;
-                    }
-                }
-
-                new_node
+        let len = node.len();
+        let parent = node.parent;
+        if reduce_token_count <= len {
+            let prefix = len - reduce_token_count;
+            if reduce_token_count == 0 && len != 0 {
+                let dst = self.new_node_with_capacity(capacity);
+                self.add_child(node_idx, dst);
+                return dst;
             }
-        } else {
-            let len = node.len();
-            let parent = node.parent;
-            let node_stack = if can_reuse_node_for_reduce && node.is_exclusive() {
-                let node = self.node_mut(node_idx);
-                let node_data_stack = std::mem::take(&mut node.data_stack);
-                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Vec::new()
-                } else {
-                    std::mem::take(&mut node.location_stack)
-                };
-                #[cfg(feature = "tree")]
-                let node_tree_stack = std::mem::take(&mut node.tree_stack);
-
-                self.free_exclusive_node(node_idx);
-
-                #[cfg(feature = "tree")]
-                let ret = (node_data_stack, node_location_stack, node_tree_stack);
-
-                #[cfg(not(feature = "tree"))]
-                let ret = (node_data_stack, node_location_stack);
-
-                ret
+            let shared = if prefix == 0 {
+                parent
             } else {
-                let node_data_stack = node.data_stack.clone();
-                let node_location_stack = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Vec::new()
-                } else {
-                    node.location_stack.clone()
-                };
-                #[cfg(feature = "tree")]
-                let node_tree_stack = node.tree_stack.clone();
-
-                #[cfg(feature = "tree")]
-                let ret = (node_data_stack, node_location_stack, node_tree_stack);
-
-                #[cfg(not(feature = "tree"))]
-                let ret = (node_data_stack, node_location_stack);
-
-                ret
+                Some(self.split_shared(node_idx, prefix))
             };
-
-            #[cfg(feature = "tree")]
-            let (mut node_data_stack, mut node_location_stack, mut node_tree_stack) = node_stack;
-            #[cfg(not(feature = "tree"))]
-            let (mut node_data_stack, mut node_location_stack) = node_stack;
-
-            let reduce_node_idx = self.prepare_reduce_node(
-                parent.unwrap(),
-                reduce_token_count - len,
-                capacity,
-                can_reuse_node_for_reduce,
-            );
-            let reduce_node = self.node_mut(reduce_node_idx);
-            reduce_node.data_stack.append(&mut node_data_stack);
-            if !Data::ELIDE_NOOP_LOCATION_STACK {
-                reduce_node.location_stack.append(&mut node_location_stack);
+            let dst = self.clone_inputs(node_idx, capacity);
+            if let Some(parent) = shared {
+                self.add_child(parent, dst);
             }
-            #[cfg(feature = "tree")]
-            reduce_node.tree_stack.append(&mut node_tree_stack);
-
-            reduce_node_idx
+            return dst;
         }
+
+        // Detach before recursing so the parent can become exclusive. The
+        // suffix stays live until its inputs have moved in left-to-right
+        // order. A shared suffix must still be cloned before its ancestors.
+        let suffix = if can_reuse_node_for_reduce && node.is_exclusive() {
+            self.detach_from_parent(node_idx);
+            node_idx
+        } else {
+            self.clone_inputs(node_idx, len)
+        };
+        let dst = self.prepare_reduce_node(
+            parent.unwrap(),
+            reduce_token_count - len,
+            capacity,
+            can_reuse_node_for_reduce,
+        );
+        let (out, src) = self.pair_mut(dst, suffix);
+        out.data_stack.append(&mut src.data_stack);
+        if !Data::ELIDE_NOOP_LOCATION_STACK {
+            out.location_stack.append(&mut src.location_stack);
+        }
+        #[cfg(feature = "tree")]
+        out.tree_stack.append(&mut src.tree_stack);
+        self.recycle_node(suffix);
+        dst
     }
 
     /// Verify that all live nodes are reachable from `roots`, no freed node is reachable,
@@ -1121,6 +1061,44 @@ mod tests {
         assert_eq!(top.location_stack.len(), 2);
         #[cfg(feature = "tree")]
         assert_eq!(top.tree_stack.len(), 2);
+    }
+
+    #[test]
+    fn spanning_reduction_moves_only_exclusive_inputs_and_reuses_buffers() {
+        for shared in [false, true] {
+            let mut pool = NodePool::<DummyData, u16>::default();
+            let root = pool.new_node();
+            let leaf = pool.new_node_with_capacity(8);
+            pool.add_child(root, leaf);
+            push_entry(&mut pool, root, 1, 10);
+            push_entry(&mut pool, root, 2, 20);
+            push_entry(&mut pool, leaf, 3, 30);
+            let original = pool.node(leaf).data_stack.as_ptr();
+            if shared {
+                pool.pin_node(leaf);
+            }
+            let dst = pool.prepare_reduce_node(leaf, 2, 2, true);
+            let out = pool.node(dst);
+            assert_eq!(out.location_stack.len(), out.data_stack.len());
+            #[cfg(feature = "tree")]
+            assert_eq!(out.tree_stack.len(), out.data_stack.len());
+            if shared {
+                assert_eq!(out.data_stack, [DummyData(20), DummyData(30)]);
+                assert_eq!(pool.node(leaf).data_stack, [DummyData(30)]);
+                assert_eq!(pool.node(leaf).data_stack.as_ptr(), original);
+                pool.debug_check([leaf, dst], [leaf]);
+            } else {
+                assert_eq!(out.state_stack, [1]);
+                assert_eq!(
+                    out.data_stack,
+                    [DummyData(10), DummyData(20), DummyData(30)]
+                );
+                assert!(!pool.node_is_live(leaf));
+                let recycled = pool.new_node();
+                assert_eq!(pool.node(recycled).data_stack.as_ptr(), original);
+                pool.debug_check([dst, recycled], []);
+            }
+        }
     }
 
     #[test]
