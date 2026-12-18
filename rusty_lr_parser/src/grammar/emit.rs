@@ -122,8 +122,7 @@ impl Grammar {
             } else {
                 if class_def.terminals.len() == 1 {
                     let term_idx = class_def.terminals[0];
-                    let term_str = self.terminals[term_idx].name.ident_str().unwrap();
-                    let term = Ident::new(term_str, Span::call_site());
+                    let term = self.terminals[term_idx].name.name_ident(Span::call_site());
                     (term.clone(), term.to_string())
                 } else {
                     let name = format_ident!("TermClass{}", class_id);
@@ -530,8 +529,7 @@ impl Grammar {
             } else {
                 if class_def.terminals.len() == 1 {
                     let term_idx = class_def.terminals[0];
-                    let term_str = self.terminals[term_idx].name.ident_str().unwrap();
-                    Ident::new(term_str, Span::call_site())
+                    self.terminals[term_idx].name.name_ident(Span::call_site())
                 } else {
                     let name = format_ident!("TermClass{}", class_id);
                     name
@@ -1336,17 +1334,15 @@ impl Grammar {
                                 rule.reduce_action_contains_ident(&location_index_varname_str);
 
                             if let Some(mapto) = &token.mapto {
-                                let location_varname =
-                                    format_ident!("__rustylr_location_{}", mapto.value());
                                 let location_varname_str =
-                                    format!("__rustylr_location_{}", mapto.value());
+                                    utils::location_variable_name(mapto.value());
                                 let mapto_used =
                                     rule.reduce_action_contains_ident(&location_varname_str);
 
                                 if index_var_used {
                                     Some(format_ident!("__rustylr_location_{}", token_idx))
                                 } else if mapto_used {
-                                    Some(location_varname)
+                                    Some(format_ident!("{}", location_varname_str))
                                 } else {
                                     None
                                 }
@@ -1569,7 +1565,7 @@ impl Grammar {
                                 }
 
                                 let location_varname_str =
-                                    format!("__rustylr_location_{}", mapto.value());
+                                    utils::location_variable_name(mapto.value());
                                 let location_mapto_used =
                                     rule.reduce_action_contains_ident(&location_varname_str);
                                 let location_index_varname_str =
@@ -1596,8 +1592,7 @@ impl Grammar {
                         let data_varname = format_ident!("__rustylr_data_{}", token_idx);
                         let location_varname = format_ident!("__rustylr_location_{}", token_idx);
                         let location_used_in_this_action = if let Some(mapto) = &token.mapto {
-                            let location_mapto_str =
-                                format!("__rustylr_location_{}", mapto.value());
+                            let location_mapto_str = utils::location_variable_name(mapto.value());
                             rule.reduce_action_contains_ident(&location_mapto_str)
                         } else {
                             false
@@ -1652,12 +1647,11 @@ impl Grammar {
                                     let mut #mapto_ident = #data_varname;
                                 });
                             }
-                            let location_mapto_varname =
-                                format_ident!("__rustylr_location_{}", mapto.value());
-                            let location_mapto_str =
-                                format!("__rustylr_location_{}", mapto.value());
+                            let location_mapto_str = utils::location_variable_name(mapto.value());
 
                             if rule.reduce_action_contains_ident(&location_mapto_str) {
+                                let location_mapto_varname =
+                                    format_ident!("{}", location_mapto_str);
                                 custom_reduce_action_stream.extend(quote! {
                                     let mut #location_mapto_varname = #location_varname;
                                 });

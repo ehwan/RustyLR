@@ -4,3 +4,4 @@ mod glr_dfs;
 mod glr_results;
 mod merge;
 mod optimizations;
+mod terminal_patterns;
