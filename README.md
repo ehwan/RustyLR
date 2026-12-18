@@ -3,17 +3,13 @@
 [![crates.io](https://img.shields.io/crates/v/rusty_lr.svg)](https://crates.io/crates/rusty_lr)
 [![docs.rs](https://docs.rs/rusty_lr/badge.svg)](https://docs.rs/rusty_lr)
 
-**RustyLR is a parser generator for Rust with lazy, depth-first backtracking.** Write a grammar with typed Rust actions. Feed each token once and take the first successful parse or iterate over as many as you need.
+**RustyLR generates Rust parsers with lazy, depth-first backtracking.** Write typed Rust actions, feed each token once, and take the first parse or iterate over all of them.
 
 [Get started](#your-first-parser) · [Parsing benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [Conflict diagnostics](example/diagnostics/README.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
 
-**See why a grammar branches.** The [example grammar](example/diagnostics/multiple.rustylr) allows two ways to group the expression `n+n+n`. RustyLR points to the rule, shows both parses and tells you which one runs first.
+**See both parses of `n+n+n`.** RustyLR pinpoints the [conflicting rule](example/diagnostics/multiple.rustylr) and shows which grouping it tries first.
 
 ![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
-
-**Watch the parser backtrack.** In this animation, the parser tries the same rule for `1+2*3` and `4+5+6`. After `4+5`, it expects `*`. When it sees `+`, the parser returns to checkpoint **CP2** and replays `+5` on the other branch. The first expression stays on the stack.
-
-![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
 
 ## Your first parser
 
@@ -99,22 +95,22 @@ Change `stem=.+` to `stem=.+?`, regenerate the parser and run it again. The two 
 
 ## One result or many
 
-If you only want the first answer, replace the result loop with these lines.
+Use `accept()` for the first result or `accept_all()` to explore alternatives. Both signal EOF, search for the first success and end the current parse, even on error. Each result pairs the start value with its branch's [user data](SYNTAX.md#userdata-type-optional).
 
 ```rust
 let ((stem, extension), _) = context.accept()?;
 println!("{stem} -> {extension}");
 ```
 
-Both calls signal end of input and look for the first success immediately. They can discover new choices even at that point. Either call ends the current parse, including on failure. Each result is a pair of the value returned by the start rule and that branch's [user data](SYNTAX.md#userdata-type-optional). The example ignores the user data with `_`.
-
-`accept_all()` hands the rest of the search to an iterator. Asking for the next result resumes depth-first search (DFS). Equal values from distinct paths are preserved. Use `.take(2)` to check for a second parse, or stop as soon as you have what you need. Dropping the iterator skips the unexplored alternatives.
+The `accept_all()` iterator resumes depth-first search on demand and preserves duplicates. Use `.take(2)` to check for ambiguity. Dropping the iterator skips the remaining paths.
 
 ## How backtracking works
 
-Consider `notes.txt`. The greedy stem can consume the whole string, leaving no dot for the separator. When that path fails, RustyLR returns to the choice it saved at the dot, finishes the stem as `notes` and replays the remaining input to match `txt`. Your code feeds each character just once.
+RustyLR saves a **checkpoint** at each choice. If a path fails, it returns to the most recent untried choice and replays buffered tokens. With no live checkpoints, it skips replay buffering and stack cloning.
 
-The parser saves a **checkpoint** at a choice and returns to the most recent untried choice first. With no live checkpoints, it moves tokens directly through the parser without buffering input for replay or cloning the stack. A late failure can require replaying a long suffix. Asking for one more success can mean trying many failing paths.
+Watch what happens after `4+5`. The parser expects `*`, sees `+` and returns to **CP2** to try the other branch. The first expression stays on the stack.
+
+![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
 
 ### Using Rust to choose a parse
 
@@ -130,15 +126,13 @@ Suppose the archive tool supports only `.tar.gz` and `.tar.xz`. Start with the o
 }
 ```
 
-With the greedy stem, the first action rejects `gz`. RustyLR then tries the earlier dot and succeeds with `tar.gz`. The ambiguity warning still makes sense. The generator checks the grammar without executing your Rust code.
+The action rejects `gz`, so RustyLR tries the earlier dot and accepts `tar.gz`. The generator still reports the ambiguity because it never runs your actions.
 
 ### Keeping state across branches
 
-Use `NameContext::new(state)` with [`%userdata`](SYNTAX.md#userdata-type-optional) to give actions access to a symbol table or a list of diagnostics. Tokens, stored semantic values and user data must implement `Clone`.
+Declare [`%userdata`](SYNTAX.md#userdata-type-optional) and pass your initial state to `NameContext::new(state)`. Tokens, semantic values and user data must implement `Clone`.
 
-A checkpoint saves a clone of the user data. Each branch can update its own `Vec<String>` through `data`. Shared objects such as `Rc<Cell<_>>` stay shared, and backtracking cannot undo a file write. Collect messages in user data and print them after choosing a parse.
-
-For large branch-local values, `rusty_lr::parser::semantic_value::Shared<T>` shares storage until a branch takes a mutable reference. The first write to a shared value clones it. Interior mutation through a shared reference remains visible to other branches.
+Checkpoints clone user data, so each branch can collect diagnostics in its own `data`. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
 
 ### Keeping two readings in one subtree
 
@@ -146,7 +140,7 @@ Suppose `x` in `f(x);` can name a variable or a type. You need a symbol table to
 
 ![DFS saves the type reading at CP1, reduces x as a variable, then combines both Name values before shifting the closing parenthesis](images/glr_merge.svg)
 
-Watch the closing parenthesis. It stays under the input cursor while RustyLR checks CP1. Both reductions produce `Name` for the same `x` above the same stack prefix. In this example, the [merge action](SYNTAX.md#merge) returns `["variable", "type"]`, and the parser shifts `)` and `;` just once. RustyLR does not guarantee the order of the alternatives.
+The [merge action](SYNTAX.md#merge) combines the two readings of `x` before the parser shifts `)` and `;` once. Alternative order is unspecified.
 
 ## Understanding a conflict
 
@@ -192,15 +186,13 @@ Batch methods may read past an error. Use `feed_many_with_locations` with `(toke
 
 ## Parsing benchmarks
 
-With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed a JSON string containing 1,024 Unicode escapes in **18.2 µs**, compared with **78.3 µs** for GNU Bison. That's **4.31× the throughput**, the best relative result for this configuration.
+RustyLR hit **4.31× GNU Bison's throughput** on a JSON string with 1,024 Unicode escapes.
 
-![Time per parse in microseconds for six selected inputs. Each pair shows Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
+![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
 
-Across **54 inputs from 11 grammars**, RustyLR took **79.2%** of Bison's time at the median and **94.0%** by geometric mean. The 35 deterministic cases averaged **64.2%** by geometric mean. Results varied most on ambiguous inputs, where the two parsers use different strategies to produce all answers.
+Across 54 inputs and 11 grammars, RustyLR batch parsing with [`%optimize speed;`](SYNTAX.md#optimization-levels) took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
 
-We timed parsers generated by RustyLR 5 and GNU Bison 3.8.2 (C output) on one CPU at a time. The timer includes semantic actions and result construction. Input preparation and compilation happen before timing.
-
-[All 54 results, including boundary cases and GLR](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
+[All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
 ## Using RustyLR in a project
 
