@@ -2684,7 +2684,7 @@ impl<
             // The generated enum driver can resume a partial terminal chain.
             // The typed expression driver enters only at a full LR state.
             let compiled = Data::COMPILED_BATCH && !split;
-            let runs = slots.has_runs() && split && offset == 0 && !P::BATCH_ACTIONS.is_empty();
+            let runs = slots.has_runs() && split && offset == 0;
             let (term, location, class) = if (compiled || runs) && Data::ELIDE_NOOP_LOCATION_STACK {
                 let mut look = Some((term, location, class));
                 let cursor = crate::parser::semantic_value::BinaryRun::<Data, _, _> {

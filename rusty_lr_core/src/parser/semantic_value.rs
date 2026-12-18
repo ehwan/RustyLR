@@ -70,20 +70,6 @@ pub trait SemanticValue: Sized {
     /// Release values needed only during the fold, even for a singleton.
     fn finish_merge(_lhs: Self::NonTerm, _value: &mut Self) {}
 
-    /// Optional dispatcher for a validated run of identical EOF reductions.
-    /// An error includes the number of successful reductions before it.
-    #[doc(hidden)]
-    fn repeat_eof(
-        _values: &mut Vec<Self>,
-        _locations: &mut Vec<Self::Location>,
-        _push: bool,
-        _rule: usize,
-        _data: &mut Self::UserData,
-        _count: usize,
-    ) -> Option<Result<(), (usize, Self::ReduceActionError)>> {
-        None
-    }
-
     fn new_empty() -> Self;
     fn new_terminal(term: Self::Term) -> Self;
 
@@ -255,30 +241,6 @@ pub trait PayloadStack<D: SemanticValue> {
     fn has_runs(&self) -> bool {
         false
     }
-    /// Only a generated driver covering all real terminals can interpret
-    /// an unconsumed lookahead as rejection instead of a request to resume.
-    fn complete_runs(&self) -> bool {
-        false
-    }
-
-    /// Try a statically proven EOF plan on a private stack. Outer None
-    /// requests normal planning before any action has run. Inner None
-    /// reports rejection and must never replay a partially executed plan.
-    #[inline(always)]
-    fn finish_path<I: crate::parser::table::Index>(
-        &mut self,
-        _states: &[I],
-        _user: &mut D::UserData,
-    ) -> Option<Option<D>> {
-        None
-    }
-
-    /// Pop the accepted start payload for a complete run without restoring
-    /// the entire enum stack. Only called for implicit tags without chains.
-    fn finish(&mut self, _state: usize) -> Option<D> {
-        self.take()
-    }
-
     /// Consume a proven cycle and leave the first unhandled lookahead
     /// for ordinary dispatch. None means that the iterator ended.
     #[inline(always)]

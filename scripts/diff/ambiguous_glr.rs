@@ -767,57 +767,6 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = ();
-    #[inline]
-    fn repeat_eof(
-        values: &mut Vec<Self>,
-        locations: &mut Vec<Self::Location>,
-        push: bool,
-        rule: usize,
-        data: &mut Self::UserData,
-        count: usize,
-    ) -> Option<Result<(), (usize, Self::ReduceActionError)>> {
-        match rule {
-            2usize => {
-                for completed in 0..count {
-                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
-                        ::std::iter::empty(),
-                        0,
-                    );
-                    if let Err(source) = Self::reduce_AmbigExpr_0(
-                        values,
-                        locations,
-                        push,
-                        &::rusty_lr::TerminalSymbol::Eof,
-                        data,
-                        &mut location,
-                    ) {
-                        return Some(Err((completed, source)));
-                    }
-                }
-                Some(Ok(()))
-            }
-            3usize => {
-                for completed in 0..count {
-                    let mut location = <Self::Location as ::rusty_lr::Location>::new(
-                        ::std::iter::empty(),
-                        0,
-                    );
-                    if let Err(source) = Self::reduce_AmbigExpr_1(
-                        values,
-                        locations,
-                        push,
-                        &::rusty_lr::TerminalSymbol::Eof,
-                        data,
-                        &mut location,
-                    ) {
-                        return Some(Err((completed, source)));
-                    }
-                }
-                Some(Ok(()))
-            }
-            _ => None,
-        }
-    }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {

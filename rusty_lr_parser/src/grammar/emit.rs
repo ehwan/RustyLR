@@ -1637,16 +1637,6 @@ impl Grammar {
             Symbol::NonTerminal(nonterm_idx) => &variant_names_for_nonterm[nonterm_idx],
         };
 
-        // Specialize only rules actually reachable under EOF after
-        // precedence resolution. Other rules use ordinary dispatch.
-        let eof_rules: std::collections::BTreeSet<_> = self
-            .states
-            .iter()
-            .flat_map(|state| &state.reduce_map)
-            .filter(|(term, _)| matches!(term, TerminalSymbol::Eof))
-            .flat_map(|(_, ids)| ids.iter().copied())
-            .collect();
-        let mut repeat_cases = TokenStream::new();
         let mut reduce_action_case_streams = quote! {};
         let mut empty_noop_rules_by_len: std::collections::BTreeMap<usize, Vec<usize>> =
             std::collections::BTreeMap::new();
@@ -2381,27 +2371,6 @@ impl Grammar {
                         }
                     }
 
-                    // Dispatch once for right recursion. The runtime first
-                    // proves that each predecessor has the same goto and
-                    // push bit. Actions still run once per reduction.
-                    if !split
-                        && self.optimize
-                        && eof_rules.contains(&rule_index)
-                        && rule.tokens.len() > 1
-                        && rule.tokens.last().unwrap().symbol == Symbol::NonTerminal(nonterm_idx)
-                    {
-                        repeat_cases.extend(quote! {
-                            #rule_index => {
-                                for completed in 0..count {
-                                    let mut location=<Self::Location as #module_prefix::Location>::new(::std::iter::empty(),0);
-                                    if let Err(source)=Self::#reduce_fn_ident(values,locations,push,&#module_prefix::TerminalSymbol::Eof,data,&mut location) {
-                                        return Some(Err((completed,source)));
-                                    }
-                                }
-                                Some(Ok(()))
-                            }
-                        });
-                    }
                     reduce_action_case_streams.extend(quote! {
                         #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, lookahead, user_data, location0 ),
                     });
@@ -3188,10 +3157,6 @@ impl Grammar {
                         fn take(&mut self)->Option<#data_enum_typename>{
                             unreachable!("implicit payloads require the state stack")
                         }
-                        fn finish(&mut self,state:usize)->Option<#data_enum_typename>{
-                            let kinds:&[u16]=&[#(#kinds),*];
-                            Some(match kinds[state] as u8{#takes 0=>#data_enum_typename::Empty,_=>unreachable!()})
-                        }
                         fn restore<I:#module_prefix::parser::table::Index>(&mut self,states:&[I],values:&mut Vec<#data_enum_typename>){
                             let kinds:&[u16]=&[#(#kinds),*];
                             for i in (0..states.len()).rev(){
@@ -3298,16 +3263,6 @@ impl Grammar {
                 }
             }
         });
-        let repeat_method = (!repeat_cases.is_empty()).then(|| {
-            quote! {
-                #[inline]
-                fn repeat_eof(values:&mut Vec<Self>,locations:&mut Vec<Self::Location>,
-                    push:bool,rule:usize,data:&mut Self::UserData,count:usize)
-                    ->Option<Result<(),(usize,Self::ReduceActionError)>> {
-                    match rule {#repeat_cases _=>None}
-                }
-            }
-        });
         let merge_methods = self.emit_merges(&variant_names_for_nonterm);
         stream.extend(quote! {
 
@@ -3331,7 +3286,6 @@ impl Grammar {
             type UserData = #user_data_typename;
             #typed_stack
             #compiled_batch
-            #repeat_method
             #merge_methods
             type Location = #location_typename;
             const ELIDE_NOOP_LOCATION_STACK: bool = <#location_typename as #module_prefix::Location>::IS_NOOP;

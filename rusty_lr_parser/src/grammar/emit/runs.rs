@@ -830,7 +830,6 @@ impl Grammar {
             };
         }
         let code = self.emit_batch_states(direct_terms, appended, terminal_lists)?;
-        let endings = self.typed_endings();
         let methods = helpers.into_values();
         Some((
             quote! {
@@ -958,8 +957,6 @@ impl Grammar {
             quote! {
                 #[inline(always)]
                 fn has_runs(&self)->bool {true}
-                fn complete_runs(&self)->bool{true}
-                #endings
                 #[inline(always)]
                 fn run<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                     &mut self,cursor:#module::parser::semantic_value::BinaryRun<'_,Data,I,T>
@@ -994,118 +991,6 @@ impl Grammar {
                 }
             },
         ))
-    }
-
-    // Specialize short, non-nullable EOF paths. Replacing a nonempty RHS
-    // exposes either the same predecessor or a deeper one in the original
-    // stack. No state needs to be written back on a complete owned input.
-    fn typed_endings(&self) -> TokenStream {
-        use rusty_lr_core::TerminalSymbol::Eof;
-        let module = &self.module_prefix;
-        let user = &self.userdata_typename;
-        let mut paths = TokenStream::new();
-        let mut budget = 96usize;
-        // Each candidate records the predecessor indices needed to prove
-        // every goto before running any action, including a rejecting one.
-        for top in 0..self.states.len() {
-            let mut pending = vec![(
-                top,
-                0usize,
-                Vec::<(usize, usize)>::new(),
-                Vec::<(usize, bool)>::new(),
-            )];
-            let mut visits = 64usize;
-            while let Some((id, depth, tests, steps)) = pending.pop() {
-                if visits == 0 || budget == 0 {
-                    break;
-                }
-                visits -= 1;
-                let state = &self.states[id];
-                if state.chain.is_some() {
-                    continue;
-                }
-                if state.shift_goto_map_term.iter().any(|(t, _)| *t == Eof) {
-                    if steps.is_empty() || steps.len() > budget {
-                        continue;
-                    }
-                    budget -= steps.len();
-                    // Only specialize stacks ending with the virtual
-                    // start and one result. Other shapes use the planner.
-                    let last = depth + 1;
-                    let size = last + 1;
-                    let checks = tests.iter().map(|&(offset, origin)| {
-                        let idx = last - offset;
-                        quote!( && states[#idx].into_usize()==#origin)
-                    });
-                    let actions=steps.iter().map(|&(rule,push)|quote! {
-                        if Data::__dispatch(self,&mut loc,#push,#rule,&#module::TerminalSymbol::Eof,user,&mut Default::default()).is_err(){
-                            return Some(None);
-                        }
-                    });
-                    paths.extend(quote! {
-                        if states.len()==#size && states[#last].into_usize()==#top #(#checks)* {
-                            let mut loc=Vec::new();
-                            #(#actions)*
-                            return Some(self.finish(#id));
-                        }
-                    });
-                    continue;
-                }
-                if steps.len() >= 8 {
-                    continue;
-                }
-                let Some((_, rules)) = state.reduce_map.iter().find(|(t, _)| *t == Eof) else {
-                    continue;
-                };
-                let [rule] = rules.as_slice() else { continue };
-                let (lhs, r) = self.rule_id_to_indices(*rule).unwrap();
-                let len = self.nonterminals[lhs].rules[r].tokens.len();
-                if len == 0 || depth + len > 32 {
-                    continue;
-                }
-                // All but the first reduction consume the preceding
-                // result. A reduction of length n therefore decreases
-                // the simulated stack height by n - 1. Each predecessor
-                // still refers to the original stack, counting from its top.
-                let offset = depth + len;
-                for (origin, source) in self.states.iter().enumerate() {
-                    if pending.len() >= 64 {
-                        break;
-                    }
-                    let Some((_, goto)) = source
-                        .shift_goto_map_nonterm
-                        .iter()
-                        .find(|(n, _)| *n == lhs)
-                    else {
-                        continue;
-                    };
-                    // A unary reduction exposes the previous origin again.
-                    if tests
-                        .last()
-                        .is_some_and(|&(k, i)| k == offset && i != origin)
-                    {
-                        continue;
-                    }
-                    let mut next = tests.clone();
-                    if next.last() != Some(&(offset, origin)) {
-                        next.push((offset, origin));
-                    }
-                    let mut actions = steps.clone();
-                    actions.push((*rule, goto.push));
-                    pending.push((goto.state, offset - 1, next, actions));
-                }
-            }
-        }
-        if paths.is_empty() {
-            return paths;
-        }
-        quote! {
-            #[inline(never)]
-            fn finish_path<I:#module::parser::table::Index>(&mut self,states:&[I],user:&mut #user)->Option<Option<Data>>{
-                #paths
-                None
-            }
-        }
     }
 
     // Keep the lookahead in a local across reductions. Only emit real
