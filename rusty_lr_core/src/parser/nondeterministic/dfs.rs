@@ -15,6 +15,7 @@ use super::NodeId;
 use super::ParseError;
 use super::ParseErrorBranch;
 use super::node::NodePool;
+use super::plan::DirectAction;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
 use super::plan::PlannedGlrReduction;
@@ -537,6 +538,7 @@ impl<
         &mut self,
         node: NodeId,
         class: P::TermClass,
+        first_rule: Option<usize>,
     ) -> Option<FeedPath<StateIndex>> {
         let mut range =
             FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
@@ -545,7 +547,53 @@ impl<
         self.linear.clear();
         let mut state =
             FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(&self.pool, extra, range);
+        // A direct lookup can supply the first rule. Replay and EOF start
+        // with a fresh lookup. In either case, the stack stays speculative.
+        let mut pending = first_rule;
         loop {
+            if let Some(rule) = pending {
+                if !Data::HAS_LIST_FOLDS {
+                    let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
+                        &self.pool,
+                        self.tables,
+                        extra,
+                        range,
+                        rule,
+                    );
+                    self.linear.push(LinearReduction {
+                        rule,
+                        goto,
+                        fold: [FoldAction::None; LIST_FOLD_SLOTS],
+                    });
+                    state = goto.state.into_usize();
+                    range = next;
+                } else {
+                    // The next non-empty reduction consumes this goto immediately.
+                    // Keep it in the plan and materialize it only for epsilon or a conflict.
+                    let info = self.tables.rule(rule);
+                    let pop = match (self.linear.last(), info.len) {
+                        (Some(last), 0) => {
+                            extra.push(last.goto.state);
+                            0
+                        }
+                        (Some(_), len) => len - 1,
+                        (None, len) => len,
+                    };
+                    range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                        &self.pool, extra, range, pop,
+                    );
+                    let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                        &self.pool, extra, range,
+                    );
+                    let goto = self
+                        .tables
+                        .shift_goto_nonterm(base, info.lhs)
+                        .expect("missing goto after reduction");
+                    let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
+                    self.linear.push(LinearReduction { rule, goto, fold });
+                    state = goto.state.into_usize();
+                }
+            }
             let Some(action) = self.tables.term_action(state, class) else {
                 if P::HAS_CHAINS {
                     let offset = if self.linear.is_empty() {
@@ -590,47 +638,7 @@ impl<
                     .plan_feed(&self.pool, self.tables, extra, range, 0, class)
                     .map(FeedPath::Plan);
             };
-            if !Data::HAS_LIST_FOLDS {
-                let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
-                    &self.pool,
-                    self.tables,
-                    extra,
-                    range,
-                    rule,
-                );
-                self.linear.push(LinearReduction {
-                    rule,
-                    goto,
-                    fold: [FoldAction::None; LIST_FOLD_SLOTS],
-                });
-                state = goto.state.into_usize();
-                range = next;
-                continue;
-            }
-            // The next non-empty reduction consumes this goto immediately.
-            // Keep it in the plan and materialize it only for epsilon or a conflict.
-            let info = self.tables.rule(rule);
-            let pop = match (self.linear.last(), info.len) {
-                (Some(last), 0) => {
-                    extra.push(last.goto.state);
-                    0
-                }
-                (Some(_), len) => len - 1,
-                (None, len) => len,
-            };
-            range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
-                &self.pool, extra, range, pop,
-            );
-            let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
-                &self.pool, extra, range,
-            );
-            let goto = self
-                .tables
-                .shift_goto_nonterm(base, info.lhs)
-                .expect("missing goto after reduction");
-            let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
-            self.linear.push(LinearReduction { rule, goto, fold });
-            state = goto.state.into_usize();
+            pending = Some(rule);
         }
     }
 
@@ -711,6 +719,7 @@ impl<
         class: P::TermClass,
         lookahead: &Lookahead<P::Term>,
         feedable: &mut bool,
+        first_rule: Option<usize>,
     ) -> Result<
         (ActiveBranch<Data::UserData>, FeedPath<StateIndex>),
         StepOutcome<Data::UserData, Data::ReduceActionError>,
@@ -719,7 +728,7 @@ impl<
         Data: Clone,
         P::Term: Clone,
     {
-        let Some(path) = self.plan_feed_for_node(branch.node, class) else {
+        let Some(path) = self.plan_feed_for_node(branch.node, class, first_rule) else {
             return Err(StepOutcome::NoAction(branch));
         };
         *feedable = true;
@@ -1050,6 +1059,7 @@ impl<
                             class,
                             &lookahead,
                             feedable_flag,
+                            None,
                         )?;
                         node = branch.node;
                         userdata = branch.userdata;
@@ -2156,7 +2166,7 @@ impl<
     /// - When no branch succeeds, surviving `NoAction` branches are restored (keeping the context
     ///   reusable); the context is consumed only if every branch reaching this token failed in a
     ///   reduce action or recovery failed completely.
-    #[inline]
+    #[inline(always)]
     pub fn feed_location(
         &mut self,
         term: P::Term,
@@ -2174,31 +2184,37 @@ impl<
         let class = P::TermClass::from_term(&term);
         // With no checkpoint the token can move straight to the stack, even inside a chain.
         if !P::HAS_CONFLICTS || self.checkpoints.is_empty() {
-            if let Some((shift, offset, fold)) =
-                super::plan::direct_shift::<P, _>(&self.pool, self.tables, active.node, class)
-            {
-                let node = self.shift_node_for_terminal(
-                    active.node,
-                    fold,
-                    shift,
-                    offset,
-                    Some(TerminalSymbol::Terminal(term)),
-                    location,
-                );
-                self.active.as_mut().unwrap().node = node;
-                self.next_input_index += 1;
-                self.buffer_start_index = self.next_input_index;
-                return Ok(());
+            match super::plan::direct_action::<P, _>(&self.pool, self.tables, active.node, class) {
+                Some(DirectAction::Reduce(rule)) => {
+                    return self.feed_with_plan(term, class, location, Some(rule));
+                }
+                None => (),
+                Some(DirectAction::Shift(shift, offset, fold)) => {
+                    let node = self.shift_node_for_terminal(
+                        active.node,
+                        fold,
+                        shift,
+                        offset,
+                        Some(TerminalSymbol::Terminal(term)),
+                        location,
+                    );
+                    self.active.as_mut().unwrap().node = node;
+                    self.next_input_index += 1;
+                    self.buffer_start_index = self.next_input_index;
+                    return Ok(());
+                }
             }
         }
-        self.feed_with_plan(term, class, location)
+        self.feed_with_plan(term, class, location, None)
     }
 
+    #[inline(never)]
     fn feed_with_plan(
         &mut self,
         term: P::Term,
         class: P::TermClass,
         location: Data::Location,
+        first_rule: Option<usize>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
@@ -2214,7 +2230,6 @@ impl<
             location,
         });
 
-        let mut no_action_at_target: Vec<ActiveBranch<Data::UserData>> = Vec::new();
         let mut reduce_errors_at_target: Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
         > = Vec::new();
@@ -2226,6 +2241,7 @@ impl<
             class,
             &Lookahead::Borrowed(&current_input.as_ref().unwrap().term),
             &mut feedable_at_target,
+            first_rule,
         );
         let outcome = match first {
             Err(failure) => failure,
@@ -2265,6 +2281,32 @@ impl<
                 )
             }
         };
+        self.finish_feed(
+            outcome,
+            current_input,
+            feedable_at_target,
+            reduce_errors_at_target,
+        )
+    }
+
+    // Keep the bookkeeping for buffered shifts, backtracking and errors
+    // out of the common path that reduces and shifts on a single branch.
+    #[inline(never)]
+    fn finish_feed(
+        &mut self,
+        outcome: StepOutcome<Data::UserData, Data::ReduceActionError>,
+        mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
+        mut feedable_at_target: bool,
+        mut reduce_errors_at_target: Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        let target_idx = self.next_input_index;
+        let mut no_action_at_target = Vec::new();
         match outcome {
             StepOutcome::Shifted(next_active) => {
                 if let Some(input) = current_input {
