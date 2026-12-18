@@ -9,7 +9,11 @@ fn invalid_grammar_fails_without_overwriting_output() {
     let output = dir.join("out.rs");
     fs::write(&output, "original").unwrap();
     for (rule, message) in [
-        ("%glr; A: 'x';", "Expected directive"),
+        ("%glr; A: 'x';", "Unknown directive %glr"),
+        (
+            "%nooptim; A: 'x';",
+            "Replace %nooptim; with %optimize none;",
+        ),
         (
             "%allow shift_reduce_conflict_glr; A: 'x';",
             "unknown diagnostic name",

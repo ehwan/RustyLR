@@ -1359,7 +1359,12 @@ impl Data {
         }
         let mut A = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
@@ -1420,7 +1425,12 @@ impl Data {
         }
         let mut __token0 = Self::__take__variant3::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![__token0];
+        let __res = {
+            let __first = __token0;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant7(__res);
         Ok(())
     }
@@ -1575,7 +1585,12 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant9(__res);
         Ok(())
     }
@@ -1636,7 +1651,12 @@ impl Data {
         }
         let mut A = Self::__take__variant5::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant4(__res);
         Ok(())
     }
@@ -1901,7 +1921,12 @@ impl Data {
         }
         let mut __token0 = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![__token0];
+        let __res = {
+            let __first = __token0;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
     }
@@ -2444,7 +2469,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__variant2(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant1(__res);
             }
             21usize => {
@@ -2453,7 +2483,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__variant3(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant7(__res);
             }
             52usize => {
@@ -2462,7 +2497,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant9(__res);
             }
             55usize => {
@@ -2471,7 +2511,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__variant5(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant4(__res);
             }
             67usize => {
@@ -2480,7 +2525,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__variant6(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant12(__res);
             }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),

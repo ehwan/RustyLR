@@ -4,6 +4,33 @@
 /// non-terminal, and empty semantic values. Parser contexts store these values
 /// directly in `Vec<Self>`.
 pub trait SemanticValue: Sized {
+    #[doc(hidden)]
+    const COMPILED_BATCH: bool = false;
+
+    /// Execute real lookaheads on an exclusive deterministic stack.
+    /// A pending lookahead belongs to the caller on a miss or rejection.
+    /// Never synthesize EOF at the end of a batch.
+    #[doc(hidden)]
+    fn compiled_batch<
+        I: crate::parser::table::Index,
+        T: Iterator<Item = (Self::Term, Self::Location, usize)>,
+    >(
+        _cursor: BinaryRun<'_, Self, I, T>,
+        _values: &mut Vec<Self>,
+        _loc: &mut Vec<Self::Location>,
+        _offset: &mut u16,
+    ) -> Result<(), (usize, Self::ReduceActionError)> {
+        Ok(())
+    }
+
+    /// Opt into a generated stack of separate typed payloads.
+    #[doc(hidden)]
+    const TYPED_STACK: bool = false;
+
+    #[doc(hidden)]
+    fn payloads() -> impl PayloadStack<Self> {
+        Vec::new()
+    }
     /// Type for terminal symbols.
     type Term: 'static;
     /// Type for non-terminal symbols.
@@ -183,6 +210,206 @@ impl<T: Clone> std::ops::DerefMut for Shared<T> {
     }
 }
 
+/// A borrowed view of the deterministic loop. The lookahead is always
+/// the next unshifted token, including on a rejected semantic action.
+#[doc(hidden)]
+pub struct BinaryRun<'a, D: SemanticValue, I, T> {
+    pub states: &'a mut Vec<I>,
+    pub tables: &'a crate::parser::table::DirectTables,
+    pub user: &'a mut D::UserData,
+    pub input: &'a mut T,
+    pub consumed: &'a mut usize,
+    pub look: &'a mut Option<(crate::TerminalSymbol<D::Term>, D::Location, usize)>,
+}
+
+/// Split the logical value stack into typed LIFO payloads. Tags can
+/// be explicit or recovered from the LR state path at batch boundaries.
+/// A tag's most recent live occurrence always owns the last payload of
+/// that type, so an explicit offset per occurrence is unnecessary.
+#[doc(hidden)]
+pub trait PayloadStack<D: SemanticValue> {
+    fn reduce(
+        &mut self,
+        loc: &mut Vec<D::Location>,
+        push: bool,
+        id: usize,
+        t: &crate::TerminalSymbol<D::Term>,
+        u: &mut D::UserData,
+        l: &mut D::Location,
+    ) -> Result<(), D::ReduceActionError>;
+    #[inline(always)]
+    fn has_runs(&self) -> bool {
+        false
+    }
+    /// Consume a proven cycle and leave the first unhandled lookahead
+    /// for ordinary dispatch. None means that the iterator ended.
+    #[inline(always)]
+    fn run<I: crate::parser::table::Index, T: Iterator<Item = (D::Term, D::Location, usize)>>(
+        &mut self,
+        _cursor: BinaryRun<'_, D, I, T>,
+    ) -> Result<(), (usize, D::ReduceActionError)> {
+        Ok(())
+    }
+    fn reserve_tags(&mut self) {}
+    #[inline(always)]
+    fn shift(&mut self, term: D::Term, push: bool) {
+        self.store(if push {
+            D::new_terminal(term)
+        } else {
+            D::new_empty()
+        });
+    }
+    fn store(&mut self, value: D);
+    fn take(&mut self) -> Option<D>;
+    /// Reconstitute the ordinary value stack for incremental feeds and EOF.
+    #[inline(always)]
+    fn restore<I: crate::parser::table::Index>(&mut self, _states: &[I], values: &mut Vec<D>) {
+        while let Some(x) = self.take() {
+            values.push(x);
+        }
+        values.reverse();
+    }
+    #[inline(always)]
+    fn load_rhs(&mut self, values: &mut Vec<D>, count: usize) {
+        debug_assert!(values.is_empty());
+        for _ in 0..count {
+            values.push(self.take().unwrap());
+        }
+        values.reverse();
+    }
+}
+impl<D: SemanticValue> PayloadStack<D> for Vec<D> {
+    fn reduce(
+        &mut self,
+        loc: &mut Vec<D::Location>,
+        push: bool,
+        id: usize,
+        t: &crate::TerminalSymbol<D::Term>,
+        u: &mut D::UserData,
+        l: &mut D::Location,
+    ) -> Result<(), D::ReduceActionError> {
+        D::reduce_action(self, loc, push, id, t, u, l)
+    }
+    fn store(&mut self, value: D) {
+        self.push(value);
+    }
+    fn take(&mut self) -> Option<D> {
+        self.pop()
+    }
+}
+
+/// Select a bounded, inline slot only for small payloads. Large payloads
+/// retain the usual demand-allocated storage.
+#[doc(hidden)]
+pub struct Slot<const INLINE: bool>;
+#[doc(hidden)]
+pub trait PayloadStorage<T, const N: usize = 1> {
+    type Stack;
+}
+impl<T, const N: usize> PayloadStorage<T, N> for Slot<false> {
+    type Stack = Vec<T>;
+}
+impl<T, const N: usize> PayloadStorage<T, N> for Slot<true> {
+    type Stack = arrayvec::ArrayVec<T, N>;
+}
+
+/// Storage for payloads that can nest. Keep the most recent
+/// values inline. Move full chunks to a single growable buffer in
+/// insertion order, so a pop can check the inline part first.
+#[doc(hidden)]
+pub trait RecursiveStorage<T, const N: usize> {
+    type Stack;
+}
+impl<T, const N: usize> RecursiveStorage<T, N> for Slot<false> {
+    type Stack = Vec<T>;
+}
+impl<T, const N: usize> RecursiveStorage<T, N> for Slot<true> {
+    type Stack = PayloadColumn<T, N>;
+}
+
+#[doc(hidden)]
+pub struct PayloadColumn<T, const N: usize> {
+    older: Vec<T>,
+    recent: arrayvec::ArrayVec<T, N>,
+}
+
+impl<T, const N: usize> Default for PayloadColumn<T, N> {
+    fn default() -> Self {
+        Self {
+            older: Vec::new(),
+            recent: arrayvec::ArrayVec::new(),
+        }
+    }
+}
+
+impl<T, const N: usize> PayloadColumn<T, N> {
+    #[inline(always)]
+    pub fn push(&mut self, value: T) {
+        if self.recent.is_full() {
+            self.spill(value);
+        } else {
+            self.recent.push(value);
+        }
+    }
+
+    #[cold]
+    fn spill(&mut self, value: T) {
+        self.older.extend(self.recent.drain(..));
+        self.recent.push(value);
+    }
+
+    #[inline(always)]
+    pub fn pop(&mut self) -> Option<T> {
+        self.recent.pop().or_else(|| self.pop_older())
+    }
+    #[cold]
+    fn pop_older(&mut self) -> Option<T> {
+        self.older.pop()
+    }
+
+    #[inline(always)]
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        if self.recent.is_empty() {
+            self.last_older()
+        } else {
+            self.recent.last_mut()
+        }
+    }
+    #[cold]
+    fn last_older(&mut self) -> Option<&mut T> {
+        self.older.last_mut()
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::PayloadColumn;
+    #[test]
+    fn nested_payloads_match_vec_across_spills_and_reuse() {
+        // Use non-Copy values and exercise last_mut on both sides of
+        // each boundary. Reuse the same column after draining it.
+        let mut column = PayloadColumn::<String, 2>::default();
+        let mut reference = Vec::new();
+        for n in [1, 2, 3, 4, 17, 2049, 5, 1] {
+            for i in 0..n {
+                column.push(i.to_string());
+                reference.push(i.to_string());
+            }
+            for i in 0..n {
+                column.last_mut().unwrap().push('!');
+                reference.last_mut().unwrap().push('!');
+                if i % 3 == 1 {
+                    column.push("extra".to_owned());
+                    reference.push("extra".to_owned());
+                    assert_eq!(column.pop(), reference.pop());
+                }
+                assert_eq!(column.pop(), reference.pop());
+            }
+            assert!(column.pop().is_none());
+            assert!(column.last_mut().is_none());
+        }
+    }
+}
 #[cfg(test)]
 #[test]
 fn shared_data_detaches_on_write() {

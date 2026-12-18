@@ -84,7 +84,7 @@
 //! Use `userdata_mut()` to edit the active branch. Put updates that need to run
 //! again during replay in a reduce action. To abandon the current branch, call
 //! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).
-//! It returns the discarded user data. Check `is_empty()` to see if another
+//! It returns the discarded user data. Check `!context.is_invalid()` to see if another
 //! branch survived.
 //!
 //! ## Checking a grammar

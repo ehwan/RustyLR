@@ -49,7 +49,11 @@ impl Grammar {
         resolved[nt_id] = Some(ResolveState::Resolving);
 
         let (final_sym, mut chain) = match totoken {
-            Symbol::NonTerminal(next_nt) if candidates[next_nt].is_some() => {
+            // Resolving a sibling consumes the candidate but leaves its expansion cached.
+            // Reuse it before pruning the intermediate nonterminal.
+            Symbol::NonTerminal(next_nt)
+                if candidates[next_nt].is_some() || resolved[next_nt].is_some() =>
+            {
                 match self.resolve_unit_chain(next_nt, candidates, resolved) {
                     Some(res) => res,
                     None => {

@@ -1839,3 +1839,31 @@ fn grouped_optional_accumulators_require_compatible_consumers() {
     });
     assert!(g.emit_compiletime().to_string().contains("Vec < u8 >"));
 }
+
+#[test]
+fn compact_modes_skip_optional_dispatch_tables() {
+    for (directive, enabled) in [
+        (quote!(%optimize none;), false),
+        (quote!(%optimize size;), false),
+        (quote!(%optimize balanced;), true),
+        (quote!(%optimize speed;), true),
+    ] {
+        let g = build_full(
+            quote! {#directive %tokentype char; %start Root; Root(usize): xs='x'+ '!' { xs.len() }; },
+        );
+        let code = g.emit_compiletime().to_string();
+        assert_eq!(code.contains("fn default_reduction"), enabled);
+        assert_eq!(code.contains("const DIRECT "), enabled);
+    }
+}
+
+#[test]
+fn removed_optimization_spelling_points_to_replacement() {
+    let args =
+        Grammar::parse_args(quote! { %nooptim; %tokentype char; %start Root; Root: 'a'; }).unwrap();
+    assert!(
+        args.error_recovered
+            .iter()
+            .any(|error| error.message.contains("%optimize none;"))
+    );
+}

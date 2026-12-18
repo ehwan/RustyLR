@@ -254,7 +254,17 @@ pub enum __RustyLRData<__RustyLRData0, __RustyLRData1, __RustyLRData2> {
     __variant2(__RustyLRData2),
     Empty,
 }
-pub type Data = __RustyLRData<GlrToken, u64, Vec<GlrToken>>;
+pub type Data = __RustyLRData<
+    GlrToken,
+    u64,
+    <::rusty_lr::parser::semantic_value::count::Select<
+        {
+            #[allow(unused_imports)]
+            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+            ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+        },
+    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List,
+>;
 impl ::std::fmt::Debug for Data {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
@@ -315,7 +325,13 @@ impl Data {
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
         stack: &mut ::std::vec::Vec<Self>,
-    ) -> Vec<GlrToken> {
+    ) -> <::rusty_lr::parser::semantic_value::count::Select<
+        {
+            #[allow(unused_imports)]
+            use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+            ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+        },
+    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List {
         let slot = if KEEP {
             ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -650,7 +666,25 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let mut __list: <::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = <<::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<
+                GlrToken,
+            >>::List>::default();
+            __list.push(A);
+            __list
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
@@ -682,8 +716,15 @@ impl Data {
         let mut Ap = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
-            Ap.push(A);
-            Ap
+            let mut __list: <::rusty_lr::parser::semantic_value::count::Select<
+                {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                    ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+                },
+            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = Ap;
+            __list.push(A);
+            __list
         };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
@@ -700,7 +741,15 @@ impl Data {
     ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
         #[cfg(debug_assertions)] {}
         debug_assert!(__push_data);
-        let __res = vec![];
+        let __res = <<::rusty_lr::parser::semantic_value::count::Select<
+            {
+                #[allow(unused_imports)]
+                use ::rusty_lr::parser::semantic_value::count::Fallback as _;
+                ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
+            },
+        > as ::rusty_lr::parser::semantic_value::count::Storage<
+            GlrToken,
+        >>::List>::default();
         __data_stack.push(Self::__variant2(__res));
         Ok(())
     }

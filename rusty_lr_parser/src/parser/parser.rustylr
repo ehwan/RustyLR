@@ -804,6 +804,19 @@ Directive
             location: @error,
         });
     }
+    | percent ident semicolon {
+        let $ident = ident else { unreachable!("unknown directive") };
+        let (message, section) = if ident == "nooptim" {
+            ("Replace %nooptim; with %optimize none;".to_string(), "optimization-levels")
+        } else {
+            (format!("Unknown directive %{}", ident), "syntax")
+        };
+        data.error_recovered.push(RecoveredError {
+            message,
+            link: format!("https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#{}", section),
+            location: @ident,
+        });
+    }
     | percent error semicolon {
         data.error_recovered.push( RecoveredError {
             message: "Expected directive, e.g. %token, %start, ...".to_string(),

@@ -132,7 +132,7 @@ impl Grammar {
 
     pub fn optimize(&mut self, max_iter: usize) {
         // Do not prune an invalid entry point. create_builder reports the
-        // original start symbol to the caller, including under %optimize.
+        // original start symbol to the caller, including under %optimize none.
         if !self.optimize || self.validate_starts().is_err() {
             return;
         }

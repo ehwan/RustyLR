@@ -23,7 +23,7 @@ use std::boxed::Box;
 ====================================Grammar=====================================
 
 # of terminal classes: 44
-# of states: 209
+# of states: 211
 
 0: Rule -> ident RuleType colon RuleLines semicolon
 1: Rule -> ident RuleType colon RuleLines error semicolon
@@ -119,87 +119,88 @@ use std::boxed::Box;
 91: Directive -> percent allow ident lparen AllowTarget rparen semicolon
 92: Directive -> percent allow ident lparen error rparen semicolon
 93: Directive -> percent allow error semicolon
-94: Directive -> percent error semicolon
-95: GrammarLine -> Rule
-96: GrammarLine -> Directive
-97: Grammar -> GrammarLine+
-98: MappedSymbol+ -> MappedSymbol
-99: MappedSymbol+ -> MappedSymbol+ MappedSymbol
-100: MappedSymbol* -> MappedSymbol+
-101: MappedSymbol* ->
-102: PrecDef+ -> PrecDef
-103: PrecDef+ -> PrecDef+ PrecDef
-104: PrecDef* -> PrecDef+
-105: PrecDef* ->
-106: caret? -> caret
-107: caret? ->
-108: TerminalSetItem+ -> TerminalSetItem
-109: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
-110: TerminalSetItem* -> TerminalSetItem+
-111: TerminalSetItem* ->
-112: Pattern+ -> Pattern
-113: Pattern+ -> Pattern+ Pattern
-114: Pattern* -> Pattern+
-115: Pattern* ->
-116: $sep(Pattern*, pipe, +) -> Pattern*
-117: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
-118: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
-119: comma? -> comma
-120: comma? ->
-121: question? -> question
-122: question? ->
-123: [^semicolon] -> ident
-124: [^semicolon] -> colon
-125: [^semicolon] -> pipe
-126: [^semicolon] -> percent
-127: [^semicolon] -> equal
-128: [^semicolon] -> plus
-129: [^semicolon] -> star
-130: [^semicolon] -> question
-131: [^semicolon] -> caret
-132: [^semicolon] -> minus
-133: [^semicolon] -> exclamation
-134: [^semicolon] -> dot
-135: [^semicolon] -> dollar
-136: [^semicolon] -> comma
-137: [^semicolon] -> int_literal
-138: [^semicolon] -> byte_literal
-139: [^semicolon] -> byte_str_literal
-140: [^semicolon] -> char_literal
-141: [^semicolon] -> str_literal
-142: [^semicolon] -> [other_literal, <Others>]
-143: [^semicolon] -> parengroup
-144: [^semicolon] -> bracegroup
-145: [^semicolon] -> lparen
-146: [^semicolon] -> rparen
-147: [^semicolon] -> lbracket
-148: [^semicolon] -> rbracket
-149: [^semicolon] -> left
-150: [^semicolon] -> right
-151: [^semicolon] -> token
-152: [^semicolon] -> merge
-153: [^semicolon] -> start
-154: [^semicolon] -> tokentype
-155: [^semicolon] -> userdata
-156: [^semicolon] -> errortype
-157: [^semicolon] -> moduleprefix
-158: [^semicolon] -> lalr
-159: [^semicolon] -> prec
-160: [^semicolon] -> precedence
-161: [^semicolon] -> optimize
-162: [^semicolon] -> dprec
-163: [^semicolon] -> location
-164: [^semicolon] -> allow
-165: [^semicolon] -> deny
-166: [^semicolon]+ -> [^semicolon]
-167: [^semicolon]+ -> [^semicolon]+ [^semicolon]
-168: [^semicolon]+ -> [^semicolon]+
-169: IdentOrLiteral+ -> IdentOrLiteral
-170: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
-171: IdentOrLiteral+ -> IdentOrLiteral+
-172: GrammarLine+ -> GrammarLine
-173: GrammarLine+ -> GrammarLine GrammarLine+
-174: Augmented -> VirtualStart(0) Grammar eof
+94: Directive -> percent ident semicolon
+95: Directive -> percent error semicolon
+96: GrammarLine -> Rule
+97: GrammarLine -> Directive
+98: Grammar -> GrammarLine+
+99: MappedSymbol+ -> MappedSymbol
+100: MappedSymbol+ -> MappedSymbol+ MappedSymbol
+101: MappedSymbol* -> MappedSymbol+
+102: MappedSymbol* ->
+103: PrecDef+ -> PrecDef
+104: PrecDef+ -> PrecDef+ PrecDef
+105: PrecDef* -> PrecDef+
+106: PrecDef* ->
+107: caret? -> caret
+108: caret? ->
+109: TerminalSetItem+ -> TerminalSetItem
+110: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
+111: TerminalSetItem* -> TerminalSetItem+
+112: TerminalSetItem* ->
+113: Pattern+ -> Pattern
+114: Pattern+ -> Pattern+ Pattern
+115: Pattern* -> Pattern+
+116: Pattern* ->
+117: $sep(Pattern*, pipe, +) -> Pattern*
+118: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
+119: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
+120: comma? -> comma
+121: comma? ->
+122: question? -> question
+123: question? ->
+124: [^semicolon] -> ident
+125: [^semicolon] -> colon
+126: [^semicolon] -> pipe
+127: [^semicolon] -> percent
+128: [^semicolon] -> equal
+129: [^semicolon] -> plus
+130: [^semicolon] -> star
+131: [^semicolon] -> question
+132: [^semicolon] -> caret
+133: [^semicolon] -> minus
+134: [^semicolon] -> exclamation
+135: [^semicolon] -> dot
+136: [^semicolon] -> dollar
+137: [^semicolon] -> comma
+138: [^semicolon] -> int_literal
+139: [^semicolon] -> byte_literal
+140: [^semicolon] -> byte_str_literal
+141: [^semicolon] -> char_literal
+142: [^semicolon] -> str_literal
+143: [^semicolon] -> [other_literal, <Others>]
+144: [^semicolon] -> parengroup
+145: [^semicolon] -> bracegroup
+146: [^semicolon] -> lparen
+147: [^semicolon] -> rparen
+148: [^semicolon] -> lbracket
+149: [^semicolon] -> rbracket
+150: [^semicolon] -> left
+151: [^semicolon] -> right
+152: [^semicolon] -> token
+153: [^semicolon] -> merge
+154: [^semicolon] -> start
+155: [^semicolon] -> tokentype
+156: [^semicolon] -> userdata
+157: [^semicolon] -> errortype
+158: [^semicolon] -> moduleprefix
+159: [^semicolon] -> lalr
+160: [^semicolon] -> prec
+161: [^semicolon] -> precedence
+162: [^semicolon] -> optimize
+163: [^semicolon] -> dprec
+164: [^semicolon] -> location
+165: [^semicolon] -> allow
+166: [^semicolon] -> deny
+167: [^semicolon]+ -> [^semicolon]
+168: [^semicolon]+ -> [^semicolon]+ [^semicolon]
+169: [^semicolon]+ -> [^semicolon]+
+170: IdentOrLiteral+ -> IdentOrLiteral
+171: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
+172: IdentOrLiteral+ -> IdentOrLiteral+
+173: GrammarLine+ -> GrammarLine
+174: GrammarLine+ -> GrammarLine GrammarLine+
+175: Augmented -> VirtualStart(0) Grammar eof
 
 */
 // =============================Generated Codes Begin==============================
@@ -5674,9 +5675,71 @@ impl Data {
         __data_stack.push(Self::Empty);
         Ok(())
     }
-    ///Directive -> percent error semicolon
+    ///Directive -> percent ident semicolon
     #[inline]
     fn reduce_Directive_33(
+        __data_stack: &mut Vec<Self>,
+        __location_stack: &mut Vec<Location>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<(), ::rusty_lr_core::DefaultReduceActionError> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                Data::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                Data::__terminals(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                Data::__terminals(_) | & Data::Empty))
+            );
+        }
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::std::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        __data_stack.truncate(__data_stack.len() - 1);
+        let mut ident = Self::__take__terminals::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        {
+            let Lexed::Ident(ident) = ident else { unreachable!("unknown directive") };
+            let (message, section) = if ident == "nooptim" {
+                (
+                    "Replace %nooptim; with %optimize none;".to_string(),
+                    "optimization-levels",
+                )
+            } else {
+                (format!("Unknown directive %{}", ident), "syntax")
+            };
+            data.error_recovered
+                .push(RecoveredError {
+                    message,
+                    link: format!(
+                        "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#{}",
+                        section
+                    ),
+                    location: __rustylr_location_ident,
+                });
+        };
+        __data_stack.push(Self::Empty);
+        Ok(())
+    }
+    ///Directive -> percent error semicolon
+    #[inline]
+    fn reduce_Directive_34(
         __data_stack: &mut Vec<Self>,
         __location_stack: &mut Vec<Location>,
         __push_data: bool,
@@ -5771,7 +5834,12 @@ impl Data {
         }
         let mut A = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
     }
@@ -5848,7 +5916,12 @@ impl Data {
         }
         let mut A = Self::__take__variant5::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
@@ -5967,7 +6040,12 @@ impl Data {
         }
         let mut A = Self::__take__variant7::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant15(__res);
         Ok(())
     }
@@ -6044,7 +6122,12 @@ impl Data {
         }
         let mut A = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant16(__res);
         Ok(())
     }
@@ -6121,7 +6204,12 @@ impl Data {
         }
         let mut __token0 = Self::__take__variant16::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![__token0];
+        let __res = {
+            let __first = __token0;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant17(__res);
         Ok(())
     }
@@ -6229,7 +6317,12 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant18(__res);
         Ok(())
     }
@@ -6290,7 +6383,12 @@ impl Data {
         }
         let mut A = Self::__take__variant10::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant19(__res);
         Ok(())
     }
@@ -7313,6 +7411,16 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                 )
             }
             95usize => {
+                Self::reduce_Directive_34(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            96usize => {
                 Self::reduce_GrammarLine_0(
                     data_stack,
                     location_stack,
@@ -7322,7 +7430,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            98usize => {
+            99usize => {
                 Self::reduce__MappedSymbolPlusInner16_0(
                     data_stack,
                     location_stack,
@@ -7332,7 +7440,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            99usize => {
+            100usize => {
                 Self::reduce__MappedSymbolPlusInner16_1(
                     data_stack,
                     location_stack,
@@ -7342,7 +7450,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            101usize => {
+            102usize => {
                 Self::reduce__MappedSymbolStar17_1(
                     data_stack,
                     location_stack,
@@ -7352,7 +7460,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            102usize => {
+            103usize => {
                 Self::reduce__PrecDefPlusInner18_0(
                     data_stack,
                     location_stack,
@@ -7362,7 +7470,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            103usize => {
+            104usize => {
                 Self::reduce__PrecDefPlusInner18_1(
                     data_stack,
                     location_stack,
@@ -7372,7 +7480,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            105usize => {
+            106usize => {
                 Self::reduce__PrecDefStar19_1(
                     data_stack,
                     location_stack,
@@ -7382,7 +7490,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            106usize => {
+            107usize => {
                 Self::reduce__caretQuestion20_0(
                     data_stack,
                     location_stack,
@@ -7392,7 +7500,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            107usize => {
+            108usize => {
                 Self::reduce__caretQuestion20_1(
                     data_stack,
                     location_stack,
@@ -7402,7 +7510,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            108usize => {
+            109usize => {
                 Self::reduce__TerminalSetItemPlusInner21_0(
                     data_stack,
                     location_stack,
@@ -7412,7 +7520,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            109usize => {
+            110usize => {
                 Self::reduce__TerminalSetItemPlusInner21_1(
                     data_stack,
                     location_stack,
@@ -7422,7 +7530,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            111usize => {
+            112usize => {
                 Self::reduce__TerminalSetItemStar22_1(
                     data_stack,
                     location_stack,
@@ -7432,7 +7540,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            112usize => {
+            113usize => {
                 Self::reduce__PatternPlusInner23_0(
                     data_stack,
                     location_stack,
@@ -7442,7 +7550,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            113usize => {
+            114usize => {
                 Self::reduce__PatternPlusInner23_1(
                     data_stack,
                     location_stack,
@@ -7452,7 +7560,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            115usize => {
+            116usize => {
                 Self::reduce__PatternStar24_1(
                     data_stack,
                     location_stack,
@@ -7462,7 +7570,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            116usize => {
+            117usize => {
                 Self::reduce___PatternStar24SepPlusInner25_0(
                     data_stack,
                     location_stack,
@@ -7472,7 +7580,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            117usize => {
+            118usize => {
                 Self::reduce___PatternStar24SepPlusInner25_1(
                     data_stack,
                     location_stack,
@@ -7482,7 +7590,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            121usize => {
+            122usize => {
                 Self::reduce__questionQuestion28_0(
                     data_stack,
                     location_stack,
@@ -7492,7 +7600,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            122usize => {
+            123usize => {
                 Self::reduce__questionQuestion28_1(
                     data_stack,
                     location_stack,
@@ -7502,7 +7610,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            166usize => {
+            167usize => {
                 Self::reduce___TermSet29PlusInner30_0(
                     data_stack,
                     location_stack,
@@ -7512,7 +7620,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            167usize => {
+            168usize => {
                 Self::reduce___TermSet29PlusInner30_1(
                     data_stack,
                     location_stack,
@@ -7522,7 +7630,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            169usize => {
+            170usize => {
                 Self::reduce__IdentOrLiteralPlusInner32_0(
                     data_stack,
                     location_stack,
@@ -7532,7 +7640,7 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            170usize => {
+            171usize => {
                 Self::reduce__IdentOrLiteralPlusInner32_1(
                     data_stack,
                     location_stack,
@@ -7542,8 +7650,8 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                     location0,
                 )
             }
-            100usize | 104usize | 110usize | 114usize | 118usize | 168usize
-            | 171usize => {
+            101usize | 105usize | 111usize | 115usize | 119usize | 169usize
+            | 172usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
@@ -7552,24 +7660,24 @@ impl ::rusty_lr_core::parser::semantic_value::SemanticValue for Data {
                 }
                 Ok(())
             }
-            120usize => {
+            121usize => {
                 data_stack.push(Self::Empty);
                 Ok(())
             }
-            119usize | 172usize => {
+            120usize | 173usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
-            173usize => {
+            174usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
                 let new_len = data_stack.len() - 2usize;
                 data_stack.truncate(new_len + 1);
-                data_stack[new_len] = Self::Empty;
+                *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
             _ => {
@@ -7601,20 +7709,20 @@ impl Parser {
             7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9,
             10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12,
             12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
-            12, 12, 12, 12, 12, 12, 13, 13, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
-            20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 26, 26, 27, 27, 28, 28, 28, 28,
+            12, 12, 12, 12, 12, 12, 12, 13, 13, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19,
+            19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 26, 26, 27, 27, 28, 28, 28,
             28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
             28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
-            28, 29, 29, 30, 31, 31, 32, 33, 33, 34,
+            28, 28, 29, 29, 30, 31, 31, 32, 33, 33, 34,
         ],
         rule_lengths: &[
             5, 6, 1, 0, 3, 1, 3, 3, 3, 3, 3, 2, 1, 3, 3, 1, 3, 3, 1, 3, 3, 1, 3, 3, 4, 4,
             1, 1, 2, 3, 2, 3, 2, 3, 2, 1, 3, 3, 1, 1, 1, 1, 3, 8, 10, 10, 8, 9, 1, 1, 0,
             1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 4, 4,
-            4, 4, 3, 4, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4, 7, 7, 4, 3, 1, 1, 1, 1, 2, 1, 0, 1,
-            2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 3, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1,
+            4, 4, 3, 4, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4, 7, 7, 4, 3, 3, 1, 1, 1, 1, 2, 1, 0,
+            1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 3, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 3,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 3,
         ],
         shift_term_data: &[
             2147516462, 2147549184, 3571716, 2147581967, 163842, 2147680256, 294919,
@@ -7642,71 +7750,71 @@ impl Parser {
             2148958247, 1540136, 1605673, 1671210, 1703979, 2147680256, 294919, 327688,
             2147876875, 2147909644, 2147942413, 2147975182, 524305, 557075, 2850820,
             2883615, 3080226, 2150662188, 2150400000, 2150432779, 2150465549, 2150498348,
-            2150596618, 2150629420, 2850820, 2150826000, 2150858796, 3506214, 3604501,
-            3866646, 4030487, 4358168, 4554777, 4718618, 4849691, 4980764, 5111837,
-            2152726558, 5373984, 5537825, 2153185315, 5832740, 6455333, 2154102828,
-            2150400000, 2150432779, 2150465549, 2151120940, 3670054, 2150400000,
-            2150432779, 2150465549, 3833894, 2150400000, 2150432779, 2150465549,
-            2151383084, 3932198, 3997734, 2151546880, 2151776300, 2151612416, 2151612417,
-            2151612418, 2151612419, 2151612420, 2151612421, 2151612422, 2151612423,
-            2151612424, 2151612425, 2151612426, 2151612427, 2151612428, 2151612429,
-            2151612430, 2151612431, 2151612432, 2151612433, 2151612434, 2151612435,
-            2151612436, 2151612437, 2151612438, 2151612439, 2151612440, 2151612441,
-            2151612442, 2151612443, 2151612444, 2151612445, 2151612446, 2151612447,
-            2151612448, 2151612449, 2151612450, 2151612451, 2151612452, 2151612453,
-            4096038, 2151612455, 2151612456, 2151612457, 2151612458, 2151612459,
+            2150596618, 2150629420, 2850820, 2150826000, 2150858796, 3506214, 2151088128,
+            3670037, 3932182, 4096023, 4423704, 4620313, 4784154, 4915227, 5046300,
+            5177373, 2152792094, 5439520, 5603361, 2153250851, 5898276, 6520869,
+            2154168364, 3637286, 2150400000, 2150432779, 2150465549, 2151186476, 3735590,
+            2150400000, 2150432779, 2150465549, 3899430, 2150400000, 2150432779,
+            2150465549, 2151448620, 3997734, 4063270, 2151612416, 2151841836, 2151677952,
+            2151677953, 2151677954, 2151677955, 2151677956, 2151677957, 2151677958,
+            2151677959, 2151677960, 2151677961, 2151677962, 2151677963, 2151677964,
+            2151677965, 2151677966, 2151677967, 2151677968, 2151677969, 2151677970,
+            2151677971, 2151677972, 2151677973, 2151677974, 2151677975, 2151677976,
+            2151677977, 2151677978, 2151677979, 2151677980, 2151677981, 2151677982,
+            2151677983, 2151677984, 2151677985, 2151677986, 2151677987, 2151677988,
+            2151677989, 4161574, 2151677991, 2151677992, 2151677993, 2151677994,
+            2151677995, 2151743488, 2151743489, 2151743490, 2151743491, 2151743492,
+            2151743493, 2151743494, 2151743495, 2151743496, 2151743497, 2151743498,
+            2151743499, 2151743500, 2151743501, 2151743502, 2151743503, 2151743504,
+            2151743505, 2151743506, 2151743507, 2151743508, 2151743509, 2151743510,
+            2151743511, 2151743512, 2151743513, 2151743514, 2151743515, 2151743516,
+            2151743517, 2151743518, 2151743519, 2151743520, 2151743521, 2151743522,
+            2151743523, 2151743524, 2151743525, 2151743527, 2151743528, 2151743529,
+            2151743530, 2151743531, 4325414, 4390950, 2151940096, 2152038444, 2150826000,
+            2150858796, 4522022, 4587558, 2152136704, 2152202284, 4685862, 4751398,
             2151677952, 2151677953, 2151677954, 2151677955, 2151677956, 2151677957,
             2151677958, 2151677959, 2151677960, 2151677961, 2151677962, 2151677963,
             2151677964, 2151677965, 2151677966, 2151677967, 2151677968, 2151677969,
             2151677970, 2151677971, 2151677972, 2151677973, 2151677974, 2151677975,
             2151677976, 2151677977, 2151677978, 2151677979, 2151677980, 2151677981,
             2151677982, 2151677983, 2151677984, 2151677985, 2151677986, 2151677987,
-            2151677988, 2151677989, 2151677991, 2151677992, 2151677993, 2151677994,
-            2151677995, 4259878, 4325414, 2151874560, 2151972908, 2150826000, 2150858796,
-            4456486, 4522022, 2152071168, 2152136748, 4620326, 4685862, 2151612416,
-            2151612417, 2151612418, 2151612419, 2151612420, 2151612421, 2151612422,
-            2151612423, 2151612424, 2151612425, 2151612426, 2151612427, 2151612428,
-            2151612429, 2151612430, 2151612431, 2151612432, 2151612433, 2151612434,
-            2151612435, 2151612436, 2151612437, 2151612438, 2151612439, 2151612440,
-            2151612441, 2151612442, 2151612443, 2151612444, 2151612445, 2151612446,
-            2151612447, 2151612448, 2151612449, 2151612450, 2151612451, 2151612452,
-            2151612453, 4751398, 2151612455, 2151612456, 2151612457, 2151612458,
-            2151612459, 4816934, 2151612416, 2151612417, 2151612418, 2151612419,
-            2151612420, 2151612421, 2151612422, 2151612423, 2151612424, 2151612425,
-            2151612426, 2151612427, 2151612428, 2151612429, 2151612430, 2151612431,
-            2151612432, 2151612433, 2151612434, 2151612435, 2151612436, 2151612437,
-            2151612438, 2151612439, 2151612440, 2151612441, 2151612442, 2151612443,
-            2151612444, 2151612445, 2151612446, 2151612447, 2151612448, 2151612449,
-            2151612450, 2151612451, 2151612452, 2151612453, 4882470, 2151612455,
-            2151612456, 2151612457, 2151612458, 2151612459, 4948006, 2151612416,
-            2151612417, 2151612418, 2151612419, 2151612420, 2151612421, 2151612422,
-            2151612423, 2151612424, 2151612425, 2151612426, 2151612427, 2151612428,
-            2151612429, 2151612430, 2151612431, 2151612432, 2151612433, 2151612434,
-            2151612435, 2151612436, 2151612437, 2151612438, 2151612439, 2151612440,
-            2151612441, 2151612442, 2151612443, 2151612444, 2151612445, 2151612446,
-            2151612447, 2151612448, 2151612449, 2151612450, 2151612451, 2151612452,
-            2151612453, 5013542, 2151612455, 2151612456, 2151612457, 2151612458,
-            2151612459, 5079078, 2151612416, 2151612417, 2151612418, 2151612419,
-            2151612420, 2151612421, 2151612422, 2151612423, 2151612424, 2151612425,
-            2151612426, 2151612427, 2151612428, 2151612429, 2151612430, 2151612431,
-            2151612432, 2151612433, 2151612434, 2151612435, 2151612436, 2151612437,
-            2151612438, 2151612439, 2151612440, 2151612441, 2151612442, 2151612443,
-            2151612444, 2151612445, 2151612446, 2151612447, 2151612448, 2151612449,
-            2151612450, 2151612451, 2151612452, 2151612453, 5144614, 2151612455,
-            2151612456, 2151612457, 2151612458, 2151612459, 5210150, 5275686, 2152792108,
-            5341222, 2150400000, 2150432779, 2150465549, 2152890412, 5439526, 5505062,
-            2153054208, 2153119788, 5603366, 5668902, 2151612416, 2151612417, 2151612418,
-            2151612419, 2151612420, 2151612421, 2151612422, 2151612423, 2151612424,
-            2151612425, 2151612426, 2151612427, 2151612428, 2151612429, 2151612430,
-            2151612431, 2151612432, 2151612433, 2151612434, 2151612435, 2151612436,
-            2151612437, 2151612438, 2151612439, 2151612440, 2151612441, 2151612442,
-            2151612443, 2151612444, 2151612445, 2151612446, 2151612447, 2151612448,
-            2151612449, 2151612450, 2151612451, 2151612452, 2151612453, 5734438,
-            2151612455, 2151612456, 2151612457, 2151612458, 2151612459, 5799974,
-            2153349120, 2153873452, 5898257, 6357030, 2153414656, 294919, 5963784,
-            2153480203, 2153578509, 557075, 2153676844, 6029355, 2153545739, 6127659,
-            2153644045, 6422566, 2153971712, 2154037292, 6520870, 6586406, 6651942,
-            2147549184, 3571716, 2154299437,
+            2151677988, 2151677989, 4816934, 2151677991, 2151677992, 2151677993,
+            2151677994, 2151677995, 4882470, 2151677952, 2151677953, 2151677954,
+            2151677955, 2151677956, 2151677957, 2151677958, 2151677959, 2151677960,
+            2151677961, 2151677962, 2151677963, 2151677964, 2151677965, 2151677966,
+            2151677967, 2151677968, 2151677969, 2151677970, 2151677971, 2151677972,
+            2151677973, 2151677974, 2151677975, 2151677976, 2151677977, 2151677978,
+            2151677979, 2151677980, 2151677981, 2151677982, 2151677983, 2151677984,
+            2151677985, 2151677986, 2151677987, 2151677988, 2151677989, 4948006,
+            2151677991, 2151677992, 2151677993, 2151677994, 2151677995, 5013542,
+            2151677952, 2151677953, 2151677954, 2151677955, 2151677956, 2151677957,
+            2151677958, 2151677959, 2151677960, 2151677961, 2151677962, 2151677963,
+            2151677964, 2151677965, 2151677966, 2151677967, 2151677968, 2151677969,
+            2151677970, 2151677971, 2151677972, 2151677973, 2151677974, 2151677975,
+            2151677976, 2151677977, 2151677978, 2151677979, 2151677980, 2151677981,
+            2151677982, 2151677983, 2151677984, 2151677985, 2151677986, 2151677987,
+            2151677988, 2151677989, 5079078, 2151677991, 2151677992, 2151677993,
+            2151677994, 2151677995, 5144614, 2151677952, 2151677953, 2151677954,
+            2151677955, 2151677956, 2151677957, 2151677958, 2151677959, 2151677960,
+            2151677961, 2151677962, 2151677963, 2151677964, 2151677965, 2151677966,
+            2151677967, 2151677968, 2151677969, 2151677970, 2151677971, 2151677972,
+            2151677973, 2151677974, 2151677975, 2151677976, 2151677977, 2151677978,
+            2151677979, 2151677980, 2151677981, 2151677982, 2151677983, 2151677984,
+            2151677985, 2151677986, 2151677987, 2151677988, 2151677989, 5210150,
+            2151677991, 2151677992, 2151677993, 2151677994, 2151677995, 5275686, 5341222,
+            2152857644, 5406758, 2150400000, 2150432779, 2150465549, 2152955948, 5505062,
+            5570598, 2153119744, 2153185324, 5668902, 5734438, 2151677952, 2151677953,
+            2151677954, 2151677955, 2151677956, 2151677957, 2151677958, 2151677959,
+            2151677960, 2151677961, 2151677962, 2151677963, 2151677964, 2151677965,
+            2151677966, 2151677967, 2151677968, 2151677969, 2151677970, 2151677971,
+            2151677972, 2151677973, 2151677974, 2151677975, 2151677976, 2151677977,
+            2151677978, 2151677979, 2151677980, 2151677981, 2151677982, 2151677983,
+            2151677984, 2151677985, 2151677986, 2151677987, 2151677988, 2151677989,
+            5799974, 2151677991, 2151677992, 2151677993, 2151677994, 2151677995, 5865510,
+            2153414656, 2153938988, 5963793, 6422566, 2153480192, 294919, 6029320,
+            2153545739, 2153644045, 557075, 2153742380, 6094891, 2153611275, 6193195,
+            2153709581, 6488102, 2154037248, 2154102828, 6586406, 6651942, 6717478,
+            2147549184, 3571716, 2154364973,
         ],
         shift_term_offsets: &[
             0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45, 45, 49,
@@ -7715,18 +7823,18 @@ impl Parser {
             115, 124, 124, 125, 125, 132, 135, 136, 136, 137, 137, 138, 139, 139, 140,
             140, 141, 141, 142, 142, 142, 147, 150, 159, 159, 159, 164, 173, 173, 174,
             177, 181, 181, 181, 181, 181, 181, 183, 183, 183, 183, 183, 184, 184, 186,
-            186, 186, 186, 186, 187, 187, 187, 203, 207, 208, 208, 208, 211, 211, 212,
-            212, 216, 217, 217, 218, 218, 220, 264, 264, 264, 307, 307, 308, 308, 309,
-            309, 311, 313, 314, 314, 315, 315, 317, 318, 318, 319, 319, 363, 363, 364,
-            364, 408, 408, 409, 409, 453, 453, 454, 454, 498, 498, 499, 499, 501, 501,
-            502, 502, 506, 507, 507, 508, 508, 510, 511, 511, 512, 512, 556, 556, 557,
-            557, 559, 561, 568, 568, 568, 569, 570, 570, 571, 572, 572, 572, 572, 572,
-            572, 572, 572, 573, 573, 575, 576, 576, 577, 577, 578, 578, 578, 580, 580,
-            581, 581,
+            186, 186, 186, 186, 187, 187, 187, 204, 205, 205, 209, 210, 210, 210, 213,
+            213, 214, 214, 218, 219, 219, 220, 220, 222, 266, 266, 266, 309, 309, 310,
+            310, 311, 311, 313, 315, 316, 316, 317, 317, 319, 320, 320, 321, 321, 365,
+            365, 366, 366, 410, 410, 411, 411, 455, 455, 456, 456, 500, 500, 501, 501,
+            503, 503, 504, 504, 508, 509, 509, 510, 510, 512, 513, 513, 514, 514, 558,
+            558, 559, 559, 561, 563, 570, 570, 570, 571, 572, 572, 573, 574, 574, 574,
+            574, 574, 574, 574, 574, 575, 575, 577, 578, 578, 579, 579, 580, 580, 580,
+            582, 582, 583, 583,
         ],
         shift_term_folds: &[],
         shift_nonterm_data: &[
-            2154168320, 6717452, 2154201101, 2154266638, 6783009, 2147614721, 2150072322,
+            2154233856, 6782988, 2154266637, 2154332174, 6848545, 2147614721, 2150072322,
             2151022595, 2150170629, 2148761607, 2150203400, 2150236175, 2150301712,
             2148761607, 2150039560, 2148761607, 2148794376, 2148761607, 2148925448,
             2149253142, 2149318679, 2149351448, 2149449753, 2148106259, 2148597766,
@@ -7735,13 +7843,13 @@ impl Parser {
             2149416983, 2149941274, 2149646363, 2149744667, 2150137859, 2150170629,
             2148761607, 2150203400, 2150236175, 2150301712, 2150268933, 2148761607,
             2150203400, 2150694916, 2150727697, 2150793234, 2150531082, 2150760452,
-            2150891529, 2151186442, 2151219231, 2151284768, 2151251978, 2151186442,
-            2151219231, 2151448608, 2151612444, 2151645213, 2151710750, 2151677980,
-            2151907337, 2151612444, 2151645213, 2152267806, 2151612444, 2151645213,
-            2152398878, 2151612444, 2151645213, 2152529950, 2151612444, 2151645213,
-            2152661022, 2151186442, 2151219231, 2152955936, 2151612444, 2151645213,
-            2153250846, 2153742343, 2153775115, 2154168320, 6717452, 2154201101,
-            2154233889,
+            2150891529, 2151251978, 2151284767, 2151350304, 2151317514, 2151251978,
+            2151284767, 2151514144, 2151677980, 2151710749, 2151776286, 2151743516,
+            2151972873, 2151677980, 2151710749, 2152333342, 2151677980, 2151710749,
+            2152464414, 2151677980, 2151710749, 2152595486, 2151677980, 2151710749,
+            2152726558, 2151251978, 2151284767, 2153021472, 2151677980, 2151710749,
+            2153316382, 2153807879, 2153840651, 2154233856, 6782988, 2154266637,
+            2154299425,
         ],
         shift_nonterm_offsets: &[
             0, 0, 5, 6, 6, 6, 13, 13, 15, 15, 15, 15, 17, 17, 17, 17, 17, 23, 24, 24, 27,
@@ -7749,15 +7857,16 @@ impl Parser {
             28, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 32, 32, 34, 34, 34, 34,
             38, 38, 38, 38, 39, 39, 40, 40, 40, 40, 41, 41, 41, 41, 41, 41, 41, 41, 41,
             41, 41, 41, 47, 47, 47, 47, 50, 50, 53, 53, 54, 54, 54, 54, 54, 54, 54, 54,
-            54, 54, 54, 55, 55, 56, 56, 56, 56, 56, 56, 56, 56, 56, 59, 59, 59, 59, 60,
-            60, 60, 60, 63, 63, 63, 63, 63, 63, 66, 66, 66, 67, 67, 67, 67, 67, 67, 67,
-            68, 68, 68, 68, 68, 68, 68, 68, 68, 68, 71, 71, 71, 71, 74, 74, 74, 74, 77,
-            77, 77, 77, 80, 80, 80, 80, 80, 80, 80, 80, 83, 83, 83, 83, 83, 83, 83, 83,
-            83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88,
-            88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 92, 92, 92, 92,
+            54, 54, 54, 55, 55, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 59, 59, 59,
+            59, 60, 60, 60, 60, 63, 63, 63, 63, 63, 63, 66, 66, 66, 67, 67, 67, 67, 67,
+            67, 67, 68, 68, 68, 68, 68, 68, 68, 68, 68, 68, 71, 71, 71, 71, 74, 74, 74,
+            74, 77, 77, 77, 77, 80, 80, 80, 80, 80, 80, 80, 80, 83, 83, 83, 83, 83, 83,
+            83, 83, 83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88, 88, 88,
+            88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 92, 92, 92,
+            92,
         ],
         reduce_data: &[
-            2, 1, 3, 2, 1, 2, 3, 1, 101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44, 1, 101,
+            2, 1, 3, 2, 1, 2, 3, 1, 102, 4, 1, 102, 16, 1, 102, 38, 1, 102, 44, 1, 102,
             0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 11, 1, 27, 12, 1, 27, 13,
             1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 19, 1, 27, 38, 1, 27, 39, 1, 27, 40,
             1, 27, 41, 1, 27, 42, 1, 27, 43, 1, 27, 44, 1, 27, 0, 1, 27, 3, 1, 27, 4, 1,
@@ -7778,9 +7887,9 @@ impl Parser {
             40, 43, 1, 40, 44, 1, 40, 0, 1, 41, 3, 1, 41, 4, 1, 41, 7, 1, 41, 8, 1, 41,
             9, 1, 41, 11, 1, 41, 12, 1, 41, 13, 1, 41, 14, 1, 41, 16, 1, 41, 17, 1, 41,
             18, 1, 41, 19, 1, 41, 38, 1, 41, 39, 1, 41, 40, 1, 41, 41, 1, 41, 42, 1, 41,
-            43, 1, 41, 44, 1, 41, 3, 1, 115, 18, 1, 115, 0, 1, 107, 11, 1, 107, 13, 1,
-            107, 20, 1, 107, 44, 1, 107, 0, 1, 106, 11, 1, 106, 13, 1, 106, 20, 1, 106,
-            44, 1, 106, 20, 1, 111, 0, 1, 15, 11, 1, 15, 13, 1, 15, 20, 1, 15, 0, 1, 16,
+            43, 1, 41, 44, 1, 41, 3, 1, 116, 18, 1, 116, 0, 1, 108, 11, 1, 108, 13, 1,
+            108, 20, 1, 108, 44, 1, 108, 0, 1, 107, 11, 1, 107, 13, 1, 107, 20, 1, 107,
+            44, 1, 107, 20, 1, 112, 0, 1, 15, 11, 1, 15, 13, 1, 15, 20, 1, 15, 0, 1, 16,
             11, 1, 16, 13, 1, 16, 20, 1, 16, 0, 1, 17, 11, 1, 17, 13, 1, 17, 20, 1, 17,
             0, 1, 21, 11, 1, 21, 13, 1, 21, 20, 1, 21, 0, 1, 22, 11, 1, 22, 13, 1, 22,
             20, 1, 22, 0, 1, 23, 11, 1, 23, 13, 1, 23, 20, 1, 23, 0, 1, 18, 11, 1, 18,
@@ -7788,8 +7897,8 @@ impl Parser {
             11, 1, 20, 13, 1, 20, 20, 1, 20, 0, 1, 25, 3, 1, 25, 4, 1, 25, 7, 1, 25, 8,
             1, 25, 9, 1, 25, 11, 1, 25, 12, 1, 25, 13, 1, 25, 14, 1, 25, 16, 1, 25, 17,
             1, 25, 18, 1, 25, 19, 1, 25, 38, 1, 25, 39, 1, 25, 40, 1, 25, 41, 1, 25, 42,
-            1, 25, 43, 1, 25, 44, 1, 25, 0, 1, 108, 11, 1, 108, 13, 1, 108, 20, 1, 108,
-            20, 1, 110, 0, 1, 109, 11, 1, 109, 13, 1, 109, 20, 1, 109, 0, 1, 24, 3, 1,
+            1, 25, 43, 1, 25, 44, 1, 25, 0, 1, 109, 11, 1, 109, 13, 1, 109, 20, 1, 109,
+            20, 1, 111, 0, 1, 110, 11, 1, 110, 13, 1, 110, 20, 1, 110, 0, 1, 24, 3, 1,
             24, 4, 1, 24, 7, 1, 24, 8, 1, 24, 9, 1, 24, 11, 1, 24, 12, 1, 24, 13, 1, 24,
             14, 1, 24, 16, 1, 24, 17, 1, 24, 18, 1, 24, 19, 1, 24, 38, 1, 24, 39, 1, 24,
             40, 1, 24, 41, 1, 24, 42, 1, 24, 43, 1, 24, 44, 1, 24, 0, 1, 35, 3, 1, 35, 4,
@@ -7798,9 +7907,9 @@ impl Parser {
             35, 41, 1, 35, 42, 1, 35, 43, 1, 35, 44, 1, 35, 0, 1, 37, 3, 1, 37, 4, 1, 37,
             7, 1, 37, 8, 1, 37, 9, 1, 37, 11, 1, 37, 12, 1, 37, 13, 1, 37, 14, 1, 37, 16,
             1, 37, 17, 1, 37, 18, 1, 37, 19, 1, 37, 38, 1, 37, 39, 1, 37, 40, 1, 37, 41,
-            1, 37, 42, 1, 37, 43, 1, 37, 44, 1, 37, 0, 1, 112, 3, 1, 112, 7, 1, 112, 8,
-            1, 112, 11, 1, 112, 12, 1, 112, 13, 1, 112, 14, 1, 112, 17, 1, 112, 18, 1,
-            112, 19, 1, 112, 0, 1, 28, 3, 1, 28, 4, 1, 28, 7, 1, 28, 8, 1, 28, 9, 1, 28,
+            1, 37, 42, 1, 37, 43, 1, 37, 44, 1, 37, 0, 1, 113, 3, 1, 113, 7, 1, 113, 8,
+            1, 113, 11, 1, 113, 12, 1, 113, 13, 1, 113, 14, 1, 113, 17, 1, 113, 18, 1,
+            113, 19, 1, 113, 0, 1, 28, 3, 1, 28, 4, 1, 28, 7, 1, 28, 8, 1, 28, 9, 1, 28,
             11, 1, 28, 12, 1, 28, 13, 1, 28, 14, 1, 28, 16, 1, 28, 17, 1, 28, 18, 1, 28,
             19, 1, 28, 38, 1, 28, 39, 1, 28, 40, 1, 28, 42, 1, 28, 43, 1, 28, 44, 1, 28,
             0, 1, 29, 3, 1, 29, 4, 1, 29, 7, 1, 29, 8, 1, 29, 9, 1, 29, 11, 1, 29, 12, 1,
@@ -7822,17 +7931,17 @@ impl Parser {
             18, 1, 34, 19, 1, 34, 38, 1, 34, 39, 1, 34, 40, 1, 34, 41, 1, 34, 42, 1, 34,
             43, 1, 34, 44, 1, 34, 0, 1, 42, 3, 1, 42, 4, 1, 42, 7, 1, 42, 8, 1, 42, 9, 1,
             42, 11, 1, 42, 12, 1, 42, 13, 1, 42, 14, 1, 42, 16, 1, 42, 17, 1, 42, 18, 1,
-            42, 19, 1, 42, 38, 1, 42, 43, 1, 42, 44, 1, 42, 3, 1, 114, 18, 1, 114, 0, 1,
-            113, 3, 1, 113, 7, 1, 113, 8, 1, 113, 11, 1, 113, 12, 1, 113, 13, 1, 113, 14,
-            1, 113, 17, 1, 113, 18, 1, 113, 19, 1, 113, 3, 1, 116, 18, 1, 116, 18, 1,
-            118, 3, 1, 115, 18, 1, 115, 3, 1, 117, 18, 1, 117, 0, 1, 36, 3, 1, 36, 4, 1,
+            42, 19, 1, 42, 38, 1, 42, 43, 1, 42, 44, 1, 42, 3, 1, 115, 18, 1, 115, 0, 1,
+            114, 3, 1, 114, 7, 1, 114, 8, 1, 114, 11, 1, 114, 12, 1, 114, 13, 1, 114, 14,
+            1, 114, 17, 1, 114, 18, 1, 114, 19, 1, 114, 3, 1, 117, 18, 1, 117, 18, 1,
+            119, 3, 1, 116, 18, 1, 116, 3, 1, 118, 18, 1, 118, 0, 1, 36, 3, 1, 36, 4, 1,
             36, 7, 1, 36, 8, 1, 36, 9, 1, 36, 11, 1, 36, 12, 1, 36, 13, 1, 36, 14, 1, 36,
             16, 1, 36, 17, 1, 36, 18, 1, 36, 19, 1, 36, 38, 1, 36, 39, 1, 36, 40, 1, 36,
-            41, 1, 36, 42, 1, 36, 43, 1, 36, 44, 1, 36, 18, 1, 120, 18, 1, 119, 18, 1,
-            122, 18, 1, 121, 0, 1, 44, 3, 1, 44, 4, 1, 44, 7, 1, 44, 8, 1, 44, 9, 1, 44,
+            41, 1, 36, 42, 1, 36, 43, 1, 36, 44, 1, 36, 18, 1, 121, 18, 1, 120, 18, 1,
+            123, 18, 1, 122, 0, 1, 44, 3, 1, 44, 4, 1, 44, 7, 1, 44, 8, 1, 44, 9, 1, 44,
             11, 1, 44, 12, 1, 44, 13, 1, 44, 14, 1, 44, 16, 1, 44, 17, 1, 44, 18, 1, 44,
             19, 1, 44, 38, 1, 44, 39, 1, 44, 40, 1, 44, 41, 1, 44, 42, 1, 44, 43, 1, 44,
-            44, 1, 44, 18, 1, 122, 0, 1, 45, 3, 1, 45, 4, 1, 45, 7, 1, 45, 8, 1, 45, 9,
+            44, 1, 44, 18, 1, 123, 0, 1, 45, 3, 1, 45, 4, 1, 45, 7, 1, 45, 8, 1, 45, 9,
             1, 45, 11, 1, 45, 12, 1, 45, 13, 1, 45, 14, 1, 45, 16, 1, 45, 17, 1, 45, 18,
             1, 45, 19, 1, 45, 38, 1, 45, 39, 1, 45, 40, 1, 45, 41, 1, 45, 42, 1, 45, 43,
             1, 45, 44, 1, 45, 0, 1, 47, 3, 1, 47, 4, 1, 47, 7, 1, 47, 8, 1, 47, 9, 1, 47,
@@ -7848,57 +7957,57 @@ impl Parser {
             1, 14, 14, 1, 14, 16, 1, 14, 17, 1, 14, 19, 1, 14, 38, 1, 14, 44, 1, 14, 0,
             1, 13, 3, 1, 13, 4, 1, 13, 7, 1, 13, 8, 1, 13, 11, 1, 13, 12, 1, 13, 13, 1,
             13, 14, 1, 13, 16, 1, 13, 17, 1, 13, 19, 1, 13, 38, 1, 13, 44, 1, 13, 3, 1,
-            101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44, 1, 101, 3, 1, 4, 38, 1, 4, 44, 1,
-            4, 0, 1, 98, 3, 1, 98, 4, 1, 98, 7, 1, 98, 8, 1, 98, 11, 1, 98, 12, 1, 98,
-            13, 1, 98, 14, 1, 98, 16, 1, 98, 17, 1, 98, 19, 1, 98, 38, 1, 98, 44, 1, 98,
+            102, 4, 1, 102, 16, 1, 102, 38, 1, 102, 44, 1, 102, 3, 1, 4, 38, 1, 4, 44, 1,
+            4, 0, 1, 99, 3, 1, 99, 4, 1, 99, 7, 1, 99, 8, 1, 99, 11, 1, 99, 12, 1, 99,
+            13, 1, 99, 14, 1, 99, 16, 1, 99, 17, 1, 99, 19, 1, 99, 38, 1, 99, 44, 1, 99,
             0, 1, 12, 3, 1, 12, 4, 1, 12, 7, 1, 12, 8, 1, 12, 11, 1, 12, 12, 1, 12, 13,
             1, 12, 14, 1, 12, 16, 1, 12, 17, 1, 12, 19, 1, 12, 38, 1, 12, 44, 1, 12, 3,
-            1, 100, 4, 1, 100, 16, 1, 100, 38, 1, 100, 44, 1, 100, 0, 1, 99, 3, 1, 99, 4,
-            1, 99, 7, 1, 99, 8, 1, 99, 11, 1, 99, 12, 1, 99, 13, 1, 99, 14, 1, 99, 16, 1,
-            99, 17, 1, 99, 19, 1, 99, 38, 1, 99, 44, 1, 99, 3, 1, 105, 16, 1, 105, 38, 1,
-            105, 44, 1, 105, 0, 1, 51, 3, 1, 51, 4, 1, 51, 11, 1, 51, 13, 1, 51, 16, 1,
-            51, 38, 1, 51, 44, 1, 51, 0, 1, 52, 3, 1, 52, 4, 1, 52, 11, 1, 52, 13, 1, 52,
-            16, 1, 52, 38, 1, 52, 44, 1, 52, 0, 1, 53, 3, 1, 53, 4, 1, 53, 11, 1, 53, 13,
-            1, 53, 16, 1, 53, 38, 1, 53, 44, 1, 53, 3, 1, 8, 4, 1, 8, 16, 1, 8, 38, 1, 8,
-            44, 1, 8, 3, 1, 7, 4, 1, 7, 16, 1, 7, 38, 1, 7, 44, 1, 7, 3, 1, 9, 4, 1, 9,
-            16, 1, 9, 38, 1, 9, 44, 1, 9, 3, 1, 10, 4, 1, 10, 16, 1, 10, 38, 1, 10, 44,
-            1, 10, 3, 1, 11, 4, 1, 11, 16, 1, 11, 38, 1, 11, 44, 1, 11, 3, 1, 102, 4, 1,
-            102, 16, 1, 102, 38, 1, 102, 44, 1, 102, 3, 1, 104, 16, 1, 104, 38, 1, 104,
-            44, 1, 104, 3, 1, 103, 4, 1, 103, 16, 1, 103, 38, 1, 103, 44, 1, 103, 3, 1,
-            50, 38, 1, 50, 3, 1, 48, 38, 1, 48, 44, 1, 48, 3, 1, 49, 38, 1, 49, 44, 1,
-            49, 3, 1, 6, 38, 1, 6, 44, 1, 6, 0, 1, 0, 4, 1, 0, 45, 1, 0, 0, 1, 1, 4, 1,
-            1, 45, 1, 1, 3, 1, 5, 38, 1, 5, 44, 1, 5, 0, 1, 73, 4, 1, 73, 45, 1, 73, 0,
-            1, 169, 11, 1, 169, 13, 1, 169, 38, 1, 169, 38, 1, 171, 0, 1, 170, 11, 1,
-            170, 13, 1, 170, 38, 1, 170, 0, 1, 72, 4, 1, 72, 45, 1, 72, 0, 1, 75, 4, 1,
-            75, 45, 1, 75, 0, 1, 74, 4, 1, 74, 45, 1, 74, 0, 1, 62, 4, 1, 62, 45, 1, 62,
-            0, 1, 166, 1, 1, 166, 2, 1, 166, 3, 1, 166, 4, 1, 166, 5, 1, 166, 6, 1, 166,
-            7, 1, 166, 8, 1, 166, 9, 1, 166, 10, 1, 166, 11, 1, 166, 12, 1, 166, 13, 1,
-            166, 14, 1, 166, 15, 1, 166, 16, 1, 166, 17, 1, 166, 18, 1, 166, 19, 1, 166,
-            20, 1, 166, 21, 1, 166, 22, 1, 166, 23, 1, 166, 24, 1, 166, 25, 1, 166, 26,
-            1, 166, 27, 1, 166, 28, 1, 166, 29, 1, 166, 30, 1, 166, 31, 1, 166, 32, 1,
-            166, 33, 1, 166, 34, 1, 166, 35, 1, 166, 36, 1, 166, 37, 1, 166, 38, 1, 166,
-            39, 1, 166, 40, 1, 166, 41, 1, 166, 42, 1, 166, 43, 1, 166, 38, 1, 168, 0, 1,
-            167, 1, 1, 167, 2, 1, 167, 3, 1, 167, 4, 1, 167, 5, 1, 167, 6, 1, 167, 7, 1,
-            167, 8, 1, 167, 9, 1, 167, 10, 1, 167, 11, 1, 167, 12, 1, 167, 13, 1, 167,
-            14, 1, 167, 15, 1, 167, 16, 1, 167, 17, 1, 167, 18, 1, 167, 19, 1, 167, 20,
-            1, 167, 21, 1, 167, 22, 1, 167, 23, 1, 167, 24, 1, 167, 25, 1, 167, 26, 1,
-            167, 27, 1, 167, 28, 1, 167, 29, 1, 167, 30, 1, 167, 31, 1, 167, 32, 1, 167,
-            33, 1, 167, 34, 1, 167, 35, 1, 167, 36, 1, 167, 37, 1, 167, 38, 1, 167, 39,
-            1, 167, 40, 1, 167, 41, 1, 167, 42, 1, 167, 43, 1, 167, 0, 1, 61, 4, 1, 61,
-            45, 1, 61, 0, 1, 63, 4, 1, 63, 45, 1, 63, 38, 1, 50, 0, 1, 64, 4, 1, 64, 45,
-            1, 64, 0, 1, 65, 4, 1, 65, 45, 1, 65, 0, 1, 66, 4, 1, 66, 45, 1, 66, 0, 1,
-            67, 4, 1, 67, 45, 1, 67, 0, 1, 69, 4, 1, 69, 45, 1, 69, 0, 1, 68, 4, 1, 68,
-            45, 1, 68, 0, 1, 71, 4, 1, 71, 45, 1, 71, 0, 1, 70, 4, 1, 70, 45, 1, 70, 0,
-            1, 79, 4, 1, 79, 45, 1, 79, 0, 1, 78, 4, 1, 78, 45, 1, 78, 0, 1, 81, 4, 1,
-            81, 45, 1, 81, 0, 1, 80, 4, 1, 80, 45, 1, 80, 0, 1, 82, 4, 1, 82, 45, 1, 82,
-            0, 1, 83, 4, 1, 83, 45, 1, 83, 0, 1, 77, 4, 1, 77, 45, 1, 77, 0, 1, 76, 4, 1,
-            76, 45, 1, 76, 0, 1, 84, 4, 1, 84, 45, 1, 84, 0, 1, 85, 4, 1, 85, 45, 1, 85,
-            0, 1, 87, 4, 1, 87, 45, 1, 87, 0, 1, 86, 4, 1, 86, 45, 1, 86, 18, 1, 54, 18,
-            1, 55, 18, 1, 56, 18, 1, 59, 18, 1, 57, 18, 1, 58, 0, 1, 92, 4, 1, 92, 45, 1,
-            92, 18, 1, 60, 0, 1, 91, 4, 1, 91, 45, 1, 91, 0, 1, 90, 4, 1, 90, 45, 1, 90,
-            0, 1, 93, 4, 1, 93, 45, 1, 93, 0, 1, 88, 4, 1, 88, 45, 1, 88, 0, 1, 89, 4, 1,
-            89, 45, 1, 89, 0, 1, 94, 4, 1, 94, 45, 1, 94, 0, 1, 95, 4, 1, 95, 45, 1, 95,
-            45, 1, 172, 45, 1, 173,
+            1, 101, 4, 1, 101, 16, 1, 101, 38, 1, 101, 44, 1, 101, 0, 1, 100, 3, 1, 100,
+            4, 1, 100, 7, 1, 100, 8, 1, 100, 11, 1, 100, 12, 1, 100, 13, 1, 100, 14, 1,
+            100, 16, 1, 100, 17, 1, 100, 19, 1, 100, 38, 1, 100, 44, 1, 100, 3, 1, 106,
+            16, 1, 106, 38, 1, 106, 44, 1, 106, 0, 1, 51, 3, 1, 51, 4, 1, 51, 11, 1, 51,
+            13, 1, 51, 16, 1, 51, 38, 1, 51, 44, 1, 51, 0, 1, 52, 3, 1, 52, 4, 1, 52, 11,
+            1, 52, 13, 1, 52, 16, 1, 52, 38, 1, 52, 44, 1, 52, 0, 1, 53, 3, 1, 53, 4, 1,
+            53, 11, 1, 53, 13, 1, 53, 16, 1, 53, 38, 1, 53, 44, 1, 53, 3, 1, 8, 4, 1, 8,
+            16, 1, 8, 38, 1, 8, 44, 1, 8, 3, 1, 7, 4, 1, 7, 16, 1, 7, 38, 1, 7, 44, 1, 7,
+            3, 1, 9, 4, 1, 9, 16, 1, 9, 38, 1, 9, 44, 1, 9, 3, 1, 10, 4, 1, 10, 16, 1,
+            10, 38, 1, 10, 44, 1, 10, 3, 1, 11, 4, 1, 11, 16, 1, 11, 38, 1, 11, 44, 1,
+            11, 3, 1, 103, 4, 1, 103, 16, 1, 103, 38, 1, 103, 44, 1, 103, 3, 1, 105, 16,
+            1, 105, 38, 1, 105, 44, 1, 105, 3, 1, 104, 4, 1, 104, 16, 1, 104, 38, 1, 104,
+            44, 1, 104, 3, 1, 50, 38, 1, 50, 3, 1, 48, 38, 1, 48, 44, 1, 48, 3, 1, 49,
+            38, 1, 49, 44, 1, 49, 3, 1, 6, 38, 1, 6, 44, 1, 6, 0, 1, 0, 4, 1, 0, 45, 1,
+            0, 0, 1, 1, 4, 1, 1, 45, 1, 1, 3, 1, 5, 38, 1, 5, 44, 1, 5, 0, 1, 94, 4, 1,
+            94, 45, 1, 94, 0, 1, 73, 4, 1, 73, 45, 1, 73, 0, 1, 170, 11, 1, 170, 13, 1,
+            170, 38, 1, 170, 38, 1, 172, 0, 1, 171, 11, 1, 171, 13, 1, 171, 38, 1, 171,
+            0, 1, 72, 4, 1, 72, 45, 1, 72, 0, 1, 75, 4, 1, 75, 45, 1, 75, 0, 1, 74, 4, 1,
+            74, 45, 1, 74, 0, 1, 62, 4, 1, 62, 45, 1, 62, 0, 1, 167, 1, 1, 167, 2, 1,
+            167, 3, 1, 167, 4, 1, 167, 5, 1, 167, 6, 1, 167, 7, 1, 167, 8, 1, 167, 9, 1,
+            167, 10, 1, 167, 11, 1, 167, 12, 1, 167, 13, 1, 167, 14, 1, 167, 15, 1, 167,
+            16, 1, 167, 17, 1, 167, 18, 1, 167, 19, 1, 167, 20, 1, 167, 21, 1, 167, 22,
+            1, 167, 23, 1, 167, 24, 1, 167, 25, 1, 167, 26, 1, 167, 27, 1, 167, 28, 1,
+            167, 29, 1, 167, 30, 1, 167, 31, 1, 167, 32, 1, 167, 33, 1, 167, 34, 1, 167,
+            35, 1, 167, 36, 1, 167, 37, 1, 167, 38, 1, 167, 39, 1, 167, 40, 1, 167, 41,
+            1, 167, 42, 1, 167, 43, 1, 167, 38, 1, 169, 0, 1, 168, 1, 1, 168, 2, 1, 168,
+            3, 1, 168, 4, 1, 168, 5, 1, 168, 6, 1, 168, 7, 1, 168, 8, 1, 168, 9, 1, 168,
+            10, 1, 168, 11, 1, 168, 12, 1, 168, 13, 1, 168, 14, 1, 168, 15, 1, 168, 16,
+            1, 168, 17, 1, 168, 18, 1, 168, 19, 1, 168, 20, 1, 168, 21, 1, 168, 22, 1,
+            168, 23, 1, 168, 24, 1, 168, 25, 1, 168, 26, 1, 168, 27, 1, 168, 28, 1, 168,
+            29, 1, 168, 30, 1, 168, 31, 1, 168, 32, 1, 168, 33, 1, 168, 34, 1, 168, 35,
+            1, 168, 36, 1, 168, 37, 1, 168, 38, 1, 168, 39, 1, 168, 40, 1, 168, 41, 1,
+            168, 42, 1, 168, 43, 1, 168, 0, 1, 61, 4, 1, 61, 45, 1, 61, 0, 1, 63, 4, 1,
+            63, 45, 1, 63, 38, 1, 50, 0, 1, 64, 4, 1, 64, 45, 1, 64, 0, 1, 65, 4, 1, 65,
+            45, 1, 65, 0, 1, 66, 4, 1, 66, 45, 1, 66, 0, 1, 67, 4, 1, 67, 45, 1, 67, 0,
+            1, 69, 4, 1, 69, 45, 1, 69, 0, 1, 68, 4, 1, 68, 45, 1, 68, 0, 1, 71, 4, 1,
+            71, 45, 1, 71, 0, 1, 70, 4, 1, 70, 45, 1, 70, 0, 1, 79, 4, 1, 79, 45, 1, 79,
+            0, 1, 78, 4, 1, 78, 45, 1, 78, 0, 1, 81, 4, 1, 81, 45, 1, 81, 0, 1, 80, 4, 1,
+            80, 45, 1, 80, 0, 1, 82, 4, 1, 82, 45, 1, 82, 0, 1, 83, 4, 1, 83, 45, 1, 83,
+            0, 1, 77, 4, 1, 77, 45, 1, 77, 0, 1, 76, 4, 1, 76, 45, 1, 76, 0, 1, 84, 4, 1,
+            84, 45, 1, 84, 0, 1, 85, 4, 1, 85, 45, 1, 85, 0, 1, 87, 4, 1, 87, 45, 1, 87,
+            0, 1, 86, 4, 1, 86, 45, 1, 86, 18, 1, 54, 18, 1, 55, 18, 1, 56, 18, 1, 59,
+            18, 1, 57, 18, 1, 58, 0, 1, 92, 4, 1, 92, 45, 1, 92, 18, 1, 60, 0, 1, 91, 4,
+            1, 91, 45, 1, 91, 0, 1, 90, 4, 1, 90, 45, 1, 90, 0, 1, 93, 4, 1, 93, 45, 1,
+            93, 0, 1, 88, 4, 1, 88, 45, 1, 88, 0, 1, 89, 4, 1, 89, 45, 1, 89, 0, 1, 95,
+            4, 1, 95, 45, 1, 95, 0, 1, 96, 4, 1, 96, 45, 1, 96, 45, 1, 173, 45, 1, 174,
         ],
         reduce_offsets: &[
             0, 0, 0, 3, 6, 6, 21, 78, 78, 141, 204, 204, 204, 267, 330, 393, 456, 462,
@@ -7908,15 +8017,15 @@ impl Parser {
             1458, 1521, 1524, 1527, 1530, 1533, 1533, 1596, 1599, 1599, 1662, 1662, 1725,
             1725, 1788, 1788, 1851, 1893, 1935, 1935, 1950, 1959, 2001, 2043, 2058, 2100,
             2112, 2112, 2112, 2136, 2160, 2184, 2199, 2214, 2214, 2229, 2244, 2259, 2274,
-            2286, 2301, 2307, 2316, 2325, 2334, 2343, 2343, 2352, 2361, 2361, 2361, 2361,
-            2370, 2382, 2385, 2397, 2397, 2406, 2406, 2406, 2415, 2415, 2424, 2424, 2424,
-            2433, 2565, 2568, 2700, 2700, 2709, 2709, 2718, 2718, 2721, 2721, 2730, 2730,
-            2739, 2739, 2739, 2748, 2748, 2757, 2757, 2766, 2766, 2775, 2775, 2784, 2784,
+            2286, 2301, 2307, 2316, 2325, 2334, 2343, 2343, 2352, 2361, 2361, 2361, 2370,
+            2370, 2370, 2379, 2391, 2394, 2406, 2406, 2415, 2415, 2415, 2424, 2424, 2433,
+            2433, 2433, 2442, 2574, 2577, 2709, 2709, 2718, 2718, 2727, 2727, 2730, 2730,
+            2739, 2739, 2748, 2748, 2748, 2757, 2757, 2766, 2766, 2775, 2775, 2784, 2784,
             2793, 2793, 2802, 2802, 2811, 2811, 2820, 2820, 2829, 2829, 2838, 2838, 2847,
-            2847, 2847, 2856, 2856, 2865, 2865, 2865, 2874, 2874, 2883, 2883, 2892, 2892,
-            2901, 2901, 2901, 2901, 2904, 2907, 2910, 2910, 2913, 2916, 2916, 2919, 2919,
-            2928, 2931, 2931, 2940, 2949, 2949, 2958, 2958, 2958, 2967, 2967, 2976, 2976,
-            2985, 2994, 2997, 3000, 3000, 3000,
+            2847, 2856, 2856, 2856, 2865, 2865, 2874, 2874, 2874, 2883, 2883, 2892, 2892,
+            2901, 2901, 2910, 2910, 2910, 2910, 2913, 2916, 2919, 2919, 2922, 2925, 2925,
+            2928, 2928, 2937, 2940, 2940, 2949, 2958, 2958, 2967, 2967, 2967, 2976, 2976,
+            2985, 2985, 2994, 3003, 3006, 3009, 3009, 3009,
         ],
     };
 }
@@ -7933,8 +8042,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
     const DIRECT: Option<::rusty_lr_core::parser::table::DirectTables> = {
-        static ACTIONS: [u32; 9823usize] = Parser::__ROWS.actions::<9823usize>(47usize);
-        static GOTOS: [u16; 7315usize] = Parser::__ROWS.gotos::<7315usize>(35usize);
+        static ACTIONS: [u32; 9917usize] = Parser::__ROWS.actions::<9917usize>(47usize);
+        static GOTOS: [u16; 7385usize] = Parser::__ROWS.gotos::<7385usize>(35usize);
         Some(::rusty_lr_core::parser::table::DirectTables {
             width: 47usize,
             goto_width: 35usize,
@@ -7948,7 +8057,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
         TABLES
             .get_or_init(|| {
                 let rows = &Self::__ROWS;
-                let num_rules = 175usize;
+                let num_rules = 176usize;
                 let mut rules = Vec::with_capacity(num_rules);
                 for i in 0..num_rules {
                     let lhs = NonTerminals::from_usize(rows.rule_names[i] as usize);
@@ -7958,7 +8067,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                             len: rows.rule_lengths[i] as usize,
                         });
                 }
-                let num_states = 209usize;
+                let num_states = 211usize;
                 let mut state_rows = Vec::with_capacity(num_states);
                 for i in 0..num_states {
                     let term_start = rows.shift_term_offsets[i] as usize;
@@ -8032,7 +8141,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     };
                     state_rows.push(intermediate);
                 }
-                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 189, 190, 2, 192, 193, 2];
+                static CHAIN_STATE_META: &[u16] = &[10, 11, 2, 191, 192, 2, 194, 195, 2];
                 static CHAIN_STEPS: &[u16] = &[32768, 17, 18, 38, 18, 38];
                 let mut chain_step_cursor = 0usize;
                 for meta in CHAIN_STATE_META.chunks_exact(3) {
@@ -8054,7 +8163,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                         target,
                     });
                 }
-                static TERM_RANK_OFFSETS: [u16; 209usize] = [
+                static TERM_RANK_OFFSETS: [u16; 211usize] = [
                     0u16, 47u16, 94u16, 141u16, 141u16, 188u16, 235u16, 282u16, 329u16,
                     329u16, 376u16, 423u16, 329u16, 329u16, 329u16, 329u16, 470u16,
                     517u16, 564u16, 564u16, 611u16, 658u16, 705u16, 705u16, 611u16,
@@ -8069,22 +8178,22 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     1504u16, 1504u16, 1504u16, 1363u16, 1363u16, 1551u16, 1363u16,
                     1363u16, 1363u16, 1363u16, 1363u16, 1363u16, 1598u16, 1316u16,
                     1316u16, 1316u16, 1645u16, 1692u16, 1645u16, 1316u16, 1739u16,
-                    1457u16, 1692u16, 1645u16, 1786u16, 1786u16, 1786u16, 1692u16,
-                    1645u16, 1457u16, 1692u16, 1645u16, 1692u16, 1645u16, 658u16,
-                    1833u16, 1645u16, 1833u16, 1833u16, 1833u16, 1692u16, 1645u16,
-                    1692u16, 1645u16, 658u16, 1880u16, 1692u16, 1645u16, 1692u16,
-                    1645u16, 658u16, 1692u16, 1645u16, 1692u16, 1645u16, 1833u16,
-                    1645u16, 1692u16, 1645u16, 1833u16, 1645u16, 1692u16, 1645u16,
-                    1833u16, 1645u16, 1692u16, 1645u16, 1833u16, 1645u16, 1692u16,
-                    1645u16, 1927u16, 1645u16, 1692u16, 1645u16, 1457u16, 1692u16,
+                    1692u16, 1645u16, 1457u16, 1692u16, 1645u16, 1786u16, 1786u16,
+                    1786u16, 1692u16, 1645u16, 1457u16, 1692u16, 1645u16, 1692u16,
+                    1645u16, 658u16, 1833u16, 1645u16, 1833u16, 1833u16, 1833u16,
+                    1692u16, 1645u16, 1692u16, 1645u16, 658u16, 1880u16, 1692u16,
                     1645u16, 1692u16, 1645u16, 658u16, 1692u16, 1645u16, 1692u16,
-                    1645u16, 1833u16, 1645u16, 1692u16, 1645u16, 658u16, 1974u16,
-                    2021u16, 940u16, 940u16, 2068u16, 2115u16, 940u16, 2068u16, 2162u16,
-                    940u16, 376u16, 1645u16, 940u16, 376u16, 1645u16, 1645u16, 1692u16,
-                    1645u16, 658u16, 1692u16, 1645u16, 1692u16, 1645u16, 1692u16,
-                    1645u16, 1645u16, 1645u16, 2209u16, 2209u16, 376u16,
+                    1645u16, 1833u16, 1645u16, 1692u16, 1645u16, 1833u16, 1645u16,
+                    1692u16, 1645u16, 1833u16, 1645u16, 1692u16, 1645u16, 1833u16,
+                    1645u16, 1692u16, 1645u16, 1927u16, 1645u16, 1692u16, 1645u16,
+                    1457u16, 1692u16, 1645u16, 1692u16, 1645u16, 658u16, 1692u16,
+                    1645u16, 1692u16, 1645u16, 1833u16, 1645u16, 1692u16, 1645u16,
+                    658u16, 1974u16, 2021u16, 940u16, 940u16, 2068u16, 2115u16, 940u16,
+                    2068u16, 2162u16, 940u16, 376u16, 1645u16, 940u16, 376u16, 1645u16,
+                    1645u16, 1692u16, 1645u16, 658u16, 1692u16, 1645u16, 1692u16,
+                    1645u16, 1692u16, 1645u16, 1645u16, 1645u16, 2209u16, 2209u16, 376u16,
                 ];
-                static TERM_RANKS: [u8; 2256usize] = *b"\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\xFF\xFF\xFF\xFF\xFF\r\xFF\xFF\0\xFF\xFF\x01\x02\x03\xFF\x04\x05\xFF\xFF\x06\x07\x08\t\xFF\n\x0B\xFF\x0C\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\r\x0E\x0F\x10\x11\x12\x13\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\t\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\xFF\x06\x07\x08\t\xFF\n\x0B\x0C\r\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0E\x0F\x10\x11\x12\x13\x14\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\x02\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\x03\x04\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\x0C\r\x0E\x0F\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\x03\x04\x05\x06\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\r\x0E\x0F\x10\x11\x12\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\0\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\x04\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\x01\x02\x03\x04\x05\x06\x07\x08\t\xFF\n\x0B\xFF\x0C\r\x0E\xFF\xFF\xFF\xFF\xFF\xFF\x0F\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0B\x0C\r\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F !\"#$%&'()*+\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\xFF\x04\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF";
+                static TERM_RANKS: [u8; 2256usize] = *b"\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\xFF\xFF\xFF\xFF\xFF\r\xFF\xFF\0\xFF\xFF\x01\x02\x03\xFF\x04\x05\xFF\xFF\x06\x07\x08\t\xFF\n\x0B\xFF\x0C\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\r\x0E\x0F\x10\x11\x12\x13\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\t\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\xFF\x06\x07\x08\t\xFF\n\x0B\x0C\r\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0E\x0F\x10\x11\x12\x13\x14\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\x04\x05\x06\xFF\xFF\x07\xFF\x08\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\x02\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\x03\x04\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0B\x0C\r\x0E\x0F\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\x02\x03\xFF\xFF\x04\x05\x06\x07\xFF\xFF\x08\t\n\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\x03\x04\x05\x06\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\x03\x04\xFF\xFF\x05\x06\x07\x08\xFF\t\n\xFF\x0B\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x0C\r\x0E\x0F\x10\x11\x12\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\0\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\x04\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\x01\x02\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\x04\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\x07\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\0\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\x03\x04\x05\x06\x07\x08\t\n\xFF\x0B\x0C\xFF\r\x0E\x0F\xFF\xFF\xFF\xFF\xFF\xFF\x10\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x03\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0B\x0C\r\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F !\"#$%&'()*+\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\x02\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\x01\x02\xFF\xFF\x03\xFF\x04\xFF\xFF\xFF\xFF\xFF\x05\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x06\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\xFF";
                 Tables::from(::rusty_lr_core::parser::table::IntermediateTables {
                         state_rows,
                         rules,

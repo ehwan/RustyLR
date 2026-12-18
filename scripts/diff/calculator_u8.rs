@@ -604,7 +604,12 @@ impl Data {
         }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = vec![A];
+        let __res = {
+            let __first = A;
+            let mut __items = ::std::vec::Vec::new();
+            __items.push(__first);
+            __items
+        };
         *__data_stack.last_mut().unwrap() = Self::__variant3(__res);
         Ok(())
     }
@@ -809,7 +814,12 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
-                let __res = vec![__elem];
+                let __res = {
+                    let __first = __elem;
+                    let mut __items = ::std::vec::Vec::new();
+                    __items.push(__first);
+                    __items
+                };
                 *slot = Self::__variant3(__res);
             }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),

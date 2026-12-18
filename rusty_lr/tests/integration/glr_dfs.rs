@@ -1150,7 +1150,7 @@ mod forced_lalr_reductions {
 
     lr1! {
         %lalr;
-        %optimize none;
+        %optimize balanced;
         %tokentype char;
         %userdata Vec<&'static str>;
         %start S;
@@ -1617,5 +1617,60 @@ mod pruned_batch {
         assert!(ctx.feed_many(&mut tokens).is_err());
         assert_eq!(tokens.as_str(), "a");
         assert!(ctx.is_invalid());
+    }
+}
+
+mod batch_chain_lookahead {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %allow reduce_reduce_conflict('b');
+        %location std::ops::Range<usize>;
+        S(char): A "bxyz" { 'x' } | B "buvw" { 'u' };
+        A: 'a';
+        B: 'a';
+    }
+    #[test]
+    fn chain_offsets_and_locations_match_single_feeds() {
+        for input in ["abxyz", "abuvw"] {
+            let mut batch = SContext::new(());
+            let mut single = SContext::new(());
+            for t in input.chars() {
+                single.feed(t).unwrap();
+            }
+            batch
+                .feed_many_with_locations(input.chars().enumerate().map(|(i, t)| (t, i..i + 1)))
+                .unwrap();
+            assert_eq!(batch.accept().unwrap(), single.accept().unwrap());
+        }
+    }
+}
+
+mod nested_batch_choices {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %optimize none;
+        %allow reduce_reduce_conflict('b');
+        S(u8): X 'b' 'c' { 1 } | Y 'b' 'c' { 2 } | B 'b' 'd' { 3 };
+        X: A;
+        Y: A;
+        A: 'a';
+        B: 'a';
+    }
+    #[test]
+    fn retain_nested_choices_and_lazy_replay_across_reset() {
+        let mut ctx = SContext::new(());
+        ctx.feed_many("abc".chars()).unwrap();
+        let results = ctx.accept_all().unwrap();
+        ctx.reset(());
+        assert_eq!(ctx.parse("abd".chars()).unwrap().0, 3);
+        let mut single = SContext::new(());
+        for t in "abc".chars() {
+            single.feed(t).unwrap();
+        }
+        let expected = single.accept_all().unwrap().collect::<Vec<_>>();
+        assert_eq!(expected, [(1, ()), (2, ())]);
+        assert!(results.eq(expected));
     }
 }

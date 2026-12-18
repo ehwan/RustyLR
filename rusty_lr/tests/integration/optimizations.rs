@@ -2562,3 +2562,124 @@ mod retained_tokens {
         assert_eq!(Rc::strong_count(&value), 1);
     }
 }
+
+mod speed_batches {
+    mod recursive {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start Expr;
+            %left b'+';
+            Expr([u64; 12]): b'x' { [1; 12] } | l=Expr b'+' r=Expr { [l[0] + r[0]; 12] };
+        }
+    }
+    mod compact {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start Word;
+            Word(usize): xs=b'a'+ b';' { xs.len() };
+        }
+    }
+    #[test]
+    fn stack_and_dispatch_survive_chunk_boundaries_and_failure() {
+        use rusty_lr::parser::semantic_value::SemanticValue;
+        assert!(recursive::Data::TYPED_STACK);
+        assert!(compact::Data::COMPILED_BATCH);
+        let mut ctx = recursive::ExprContext::new(());
+        let tokens = (0..139)
+            .map(|i| if i % 2 == 0 { b'x' } else { b'+' })
+            .collect::<Vec<_>>();
+        for chunk in [1, 31, 32, 55, 139] {
+            ctx.reset(());
+            for part in tokens.chunks(chunk) {
+                ctx.feed_many(part.iter().copied()).unwrap();
+            }
+            assert_eq!(ctx.accept().unwrap().0, [70; 12]);
+        }
+        let mut word = compact::WordContext::new(());
+        assert_eq!(word.parse("aaa;".bytes()).unwrap().0, 3);
+        word.reset(());
+        assert_eq!(word.parse("aaax".bytes()).unwrap_err().input_index, 3);
+    }
+}
+
+mod shared_unit_tail {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Root;
+        %allow reduce_reduce_conflict($);
+        Root(u8): X 'b' 'c' { 1 } | Y 'b' 'c' { 2 };
+        X: A;
+        Y: A;
+        A: 'a';
+    }
+    #[test]
+    fn resolving_a_shared_unit_chain_preserves_both_alternatives() {
+        let mut ctx = RootContext::new(());
+        ctx.feed_many("abc".chars()).unwrap();
+        assert_eq!(
+            ctx.accept_all().unwrap().collect::<Vec<_>>(),
+            [(1, ()), (2, ())]
+        );
+    }
+}
+
+mod speed_replay_boundaries {
+    rusty_lr::lr1! {
+        %optimize speed;
+        %tokentype u8;
+        %start Expr;
+        %left b'+';
+        %error &'static str;
+        Expr([u64; 12]): b'x' { [1; 12] }
+            | b'(' v=Expr b')' { v }
+            | l=Expr b'+' r=Expr {
+                if l[0] + r[0] == 37 { return Err("limit"); }
+                [l[0] + r[0]; 12]
+            };
+    }
+    #[test]
+    fn group_boundaries_and_rejected_reductions_match_single_steps() {
+        let good = "x+".repeat(20) + "(x+x)";
+        let bad = "x+".repeat(37) + "x";
+        for (text, valid) in [(good, true), (bad, false)] {
+            for split in [1, 32, 40, 41, 42, 43, text.len()] {
+                let mut ctx = ExprContext::new(());
+                let mut single = ExprContext::new(());
+                let expected = text.bytes().try_for_each(|t| single.feed(t));
+                let actual = ctx
+                    .feed_many(text[..split].bytes())
+                    .and_then(|_| ctx.feed_many(text[split..].bytes()));
+                if valid {
+                    expected.unwrap();
+                    actual.unwrap();
+                    assert_eq!(ctx.accept().unwrap(), single.accept().unwrap());
+                } else {
+                    let (a, b) = (actual.unwrap_err(), expected.unwrap_err());
+                    assert_eq!(a.input_index, b.input_index);
+                    assert_eq!(a.branch_errors[0].state(), b.branch_errors[0].state());
+                    assert_eq!(a.branch_errors[0].reduce_action_error(), Some(&"limit"));
+                }
+            }
+        }
+    }
+}
+mod speed_chain_chunks {
+    rusty_lr::lr1! {
+        %optimize speed;
+        %tokentype char;
+        %start Word;
+        Word(u8): "abcdef" {1} | "az" {2};
+    }
+    #[test]
+    fn resume_each_literal_offset() {
+        for (text, expected) in [("abcdef", 1), ("az", 2)] {
+            for split in 0..=text.len() {
+                let mut ctx = WordContext::new(());
+                ctx.feed_many(text[..split].chars()).unwrap();
+                assert_eq!(ctx.parse(text[split..].chars()).unwrap().0, expected);
+            }
+        }
+    }
+}
