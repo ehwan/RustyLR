@@ -825,6 +825,31 @@ impl<TermClass, NonTerm, RuleContainer, StateIndex>
         self.term_ranks = Some((offsets, ranks));
         self
     }
+
+    // Generated rank maps bypass both searches. Keep the fallback out of
+    // line so each parser loop can inline the indexed lookup on its own.
+    #[inline(never)]
+    fn find_unranked(
+        &self,
+        meta: SparseRowMeta,
+        class: TermClass,
+    ) -> Option<TermActionRef<'_, RuleContainer, StateIndex>>
+    where
+        TermClass: TerminalClass + Ord,
+        StateIndex: Copy,
+    {
+        let start = meta.offset as usize;
+        let row = &self.term_actions[start..start + meta.len as usize];
+        if row.len() <= 8 {
+            row.iter()
+                .find(|(term, _)| *term == class)
+                .map(|(_, action)| action.as_ref(&self.term_fold_targets))
+        } else {
+            row.binary_search_by_key(&class, |(term, _)| *term)
+                .ok()
+                .map(|idx| row[idx].1.as_ref(&self.term_fold_targets))
+        }
+    }
 }
 
 impl<TermClass, NonTerm, RuleContainer, StateIndex> ParserTables
@@ -840,7 +865,7 @@ where
     type ReduceRules = RuleContainer;
     type StateIndex = StateIndex;
 
-    #[inline]
+    #[inline(always)]
     fn term_action(
         &self,
         state: usize,
@@ -861,16 +886,7 @@ where
             debug_assert_eq!(key.to_usize(), class.to_usize());
             return Some(action.as_ref(&self.term_fold_targets));
         }
-        let row = &self.term_actions[start..start + meta.len as usize];
-        if row.len() <= 8 {
-            row.iter()
-                .find(|(term, _)| *term == class)
-                .map(|(_, action)| action.as_ref(&self.term_fold_targets))
-        } else {
-            row.binary_search_by_key(&class, |(term, _)| *term)
-                .ok()
-                .map(|idx| row[idx].1.as_ref(&self.term_fold_targets))
-        }
+        self.find_unranked(meta, class)
     }
 
     #[inline]
@@ -1864,6 +1880,35 @@ mod tests {
     }
 
     #[test]
+    fn unranked_sparse_rows_search_both_sides_of_the_cutoff() {
+        // Exercise linear and binary search with gaps between keys and
+        // a nonzero starting offset for the second row.
+        let row = |len| IntermediateState {
+            shift_goto_map_term: (0..len)
+                .map(|i| (TestTerm(2 * i), IntermediateShift::new(1, true)))
+                .collect(),
+            shift_goto_map_nonterm: vec![],
+            reduce_map: vec![],
+            shift_first_terms: vec![],
+            chain: None,
+            ruleset: vec![],
+        };
+        let tables: SparseFlatTables<TestTerm, TestNonTerm, u8, u8> = IntermediateTables {
+            state_rows: vec![row(8), row(9)],
+            rules: vec![],
+        }
+        .into();
+        for (state, len) in [(0, 8), (1, 9)] {
+            for key in 0..=18 {
+                assert_eq!(
+                    tables.shift_goto_class(state, TestTerm(key)),
+                    (key % 2 == 0 && key / 2 < len).then_some(ShiftTarget::new(1, true))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn ranked_sparse_rows_preserve_local_actions_and_misses() {
         let row = |target, rule| IntermediateState {
             shift_goto_map_term: vec![
@@ -2366,6 +2411,13 @@ mod tests {
         }
 
         verify(&sparse, fold_init, fold_append);
+        let ranked = sparse.with_terminal_ranks(
+            &[0, 5, 10],
+            &[
+                0, 1, 2, 3, 4, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+            ],
+        );
+        verify(&ranked, fold_init, fold_append);
         verify(&dense, fold_init, fold_append);
         verify(&direct, fold_init, fold_append);
     }

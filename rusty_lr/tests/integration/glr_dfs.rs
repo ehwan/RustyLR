@@ -1099,6 +1099,58 @@ mod compact_linear_plan {
     }
 }
 
+mod forced_lalr_reductions {
+    use super::*;
+    use rusty_lr::parser::Parser as ParserTrait;
+    use rusty_lr::parser::table::ParserTables;
+    use rusty_lr::parser::terminalclass::TerminalClass;
+
+    lr1! {
+        %lalr;
+        %nooptim;
+        %tokentype char;
+        %userdata Vec<&'static str>;
+        %start S;
+
+        S(char): 'a' Group 'x' { 'x' } | 'b' Group 'y' { 'y' };
+        Group(()): Item Empty { data.push("group"); };
+        Item(()): 'c' { data.push("item"); };
+        Empty(()): "" { data.push("empty"); };
+    }
+
+    const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
+
+    #[test]
+    fn merged_lookahead_must_validate_the_entire_reduction_chain_before_actions() {
+        for (prefix, valid, invalid) in [('a', 'x', 'y'), ('b', 'y', 'x')] {
+            let mut dfs = SDfsContext::new(Vec::new());
+            dfs.feed(prefix).unwrap();
+            dfs.feed('c').unwrap();
+            let stack = dfs.state_stack().collect::<Vec<_>>();
+
+            // The merged LALR state permits either lookahead on Item. Only
+            // the goto after Group reveals which terminal can actually shift.
+            let class = <Parser as ParserTrait>::TermClass::from_term(&invalid);
+            assert!(Parser::get_tables().reduce(dfs.state(), class).is_some());
+            assert!(!dfs.can_feed(&invalid));
+            let err = dfs.feed(invalid).unwrap_err();
+            assert_eq!(err.branch_errors.len(), 1);
+            assert!(err.branch_errors[0].reduce_action_error().is_none());
+            assert!(err.branch_errors[0].userdata().is_empty());
+            assert!(dfs.userdata().is_empty());
+            assert_eq!(dfs.state_stack().collect::<Vec<_>>(), stack);
+            dfs.debug_check();
+
+            dfs.feed(valid).unwrap();
+            dfs.debug_check();
+            assert_eq!(
+                dfs.accept().unwrap(),
+                (valid, vec!["item", "empty", "group"])
+            );
+        }
+    }
+}
+
 mod reduce_then_shift {
     use super::*;
 

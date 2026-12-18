@@ -13,14 +13,20 @@ use crate::parser::table::{FoldAction, Index};
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
-/// A shift with no competing reduction needs no speculative CFG simulation.
-#[inline]
-pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
+pub(super) enum DirectAction<I> {
+    Shift(ShiftTarget<I>, u16, FoldAction),
+    Reduce(usize),
+}
+
+/// Preserve the first forced reduction so the planner can skip a second
+/// lookup of the same state and lookahead.
+#[inline(always)]
+pub(super) fn direct_action<P: crate::parser::Parser, Data: SemanticValue>(
     pool: &NodePool<Data, P::StateIndex>,
     tables: &P::Tables,
     node: NodeId,
     class: P::TermClass,
-) -> Option<(ShiftTarget<P::StateIndex>, u16, FoldAction)> {
+) -> Option<DirectAction<P::StateIndex>> {
     let top = pool.node(node);
     let state = top
         .state_stack
@@ -30,7 +36,11 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
     match tables.term_action(state, class) {
         Some(action) if action.reduce().is_none() => action
             .shift_with_fold()
-            .map(|(target, fold)| (target, 0, fold)),
+            .map(|(target, fold)| DirectAction::Shift(target, 0, fold)),
+        Some(action) if !P::HAS_CONFLICTS => {
+            let rule = action.reduce()?.to_iter().next()?.into_usize();
+            Some(DirectAction::Reduce(rule))
+        }
         None if P::HAS_CHAINS => {
             let offset = if top.state_stack.is_empty() {
                 pool.sub_offset(node)
@@ -38,7 +48,7 @@ pub(super) fn direct_shift<P: crate::parser::Parser, Data: SemanticValue>(
                 top.sub_offset
             };
             let step = tables.chain_step(state, offset as usize)?;
-            (class.to_usize() == step.expected.to_usize()).then_some((
+            (class.to_usize() == step.expected.to_usize()).then_some(DirectAction::Shift(
                 step.target,
                 step.next_offset,
                 FoldAction::None,
