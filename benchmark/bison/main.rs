@@ -110,45 +110,70 @@ macro_rules! batch {
         }
     };
 }
+// Keep the same result checks and output conversion in all modes. The
+// complete-input API can specialize borrowed bytes but custom tokens still
+// arrive as an iterator, just as they do in a lexer.
 #[cfg(feature = "batch")]
-macro_rules! batch {
-    (location, $ctx:ident, $input:ident) => {
-        $ctx.feed_many_with_locations(
+macro_rules! parse_input {
+    (bytes, copy, $input:ident) => {
+        $input
+    };
+    (tokens, copy, $input:ident) => {
+        $input.iter().copied()
+    };
+    (tokens, owned, $input:ident) => {
+        $input
+    };
+}
+#[cfg(feature = "batch")]
+macro_rules! parse_result {
+    ($kind:ident,location,single,$ctx:ident,$input:ident) => {
+        $ctx.parse_with_locations(
             $input
                 .iter()
                 .copied()
                 .enumerate()
                 .map(|(i, t)| (t, i..i + 1)),
         )
-        .unwrap()
     };
-    (owned, $ctx:ident, $input:ident) => {
-        $ctx.feed_many($input).unwrap()
+    ($kind:ident,$feed:ident,all,$ctx:ident,$input:ident) => {
+        $ctx.parse_all(parse_input!($kind, $feed, $input))
     };
-    (copy, $ctx:ident, $input:ident) => {
-        $ctx.feed_many($input.iter().copied()).unwrap()
+    ($kind:ident,$feed:ident,$mode:ident,$ctx:ident,$input:ident) => {
+        $ctx.parse(parse_input!($kind, $feed, $input))
     };
 }
+#[cfg(not(feature = "batch"))]
+macro_rules! parse_result {
+    ($kind:ident,$feed:ident,all,$ctx:ident,$input:ident) => {{
+        batch!($feed, $ctx, $input);
+        $ctx.accept_all()
+    }};
+    ($kind:ident,$feed:ident,$mode:ident,$ctx:ident,$input:ident) => {{
+        batch!($feed, $ctx, $input);
+        $ctx.accept()
+    }};
+}
 macro_rules! finish {
-    (single, $ctx:ident, $out:ident) => {{
-        $out[0] = $ctx.accept().unwrap().0 as u64;
+    (single, $result:ident, $out:ident) => {{
+        $out[0] = $result.unwrap().0 as u64;
         1
     }};
-    (reject, $ctx:ident, $out:ident) => {{
+    (reject, $result:ident, $out:ident) => {{
         let _ = $out;
-        let err = $ctx.accept().unwrap_err();
+        let err = $result.unwrap_err();
         assert!(matches!(err.term, rusty_lr::TerminalSymbol::Eof));
         0
     }};
-    (tree, $ctx:ident, $out:ident) => {{
-        $out[0] = $ctx.accept().unwrap().0.iter().fold(0u64, |h, item| {
+    (tree, $result:ident, $out:ident) => {{
+        $out[0] = $result.unwrap().0.iter().fold(0u64, |h, item| {
             h.wrapping_mul(31).wrapping_add(item.checksum())
         });
         1
     }};
-    (all, $ctx:ident, $out:ident) => {{
+    (all, $result:ident, $out:ident) => {{
         let mut n = 0;
-        for (value, _) in $ctx.accept_all().unwrap() {
+        for (value, _) in $result.unwrap() {
             $out[n] = value;
             n += 1;
         }
@@ -194,10 +219,10 @@ fn suite(verify_only: bool) {
         };
     }
     macro_rules! parse {
-        ($feed:ident,$mode:ident,$input:ident,$out:ident,$name:ident,$ctx:tt) => {{
+        ($kind:ident,$feed:ident,$mode:ident,$input:ident,$out:ident,$name:ident,$ctx:tt) => {{
             let mut ctx = make!($name, $ctx);
-            batch!($feed, ctx, $input);
-            finish!($mode, ctx, $out)
+            let result = parse_result!($kind, $feed, $mode, ctx, $input);
+            finish!($mode, result, $out)
         }};
     }
     macro_rules! case {
@@ -225,7 +250,7 @@ fn suite(verify_only: bool) {
             measure(
                 &label,
                 prepare,
-                |input, out| parse!($feed, $mode, input, out, $name, $ctx),
+                |input, out| parse!($kind, $feed, $mode, input, out, $name, $ctx),
                 |(), out| {
                     // Each grammar gets its own C token layout. Keep the backing C strings
                     // alive and call the non-reentrant pull parsers only on this thread.

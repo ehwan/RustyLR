@@ -9,10 +9,10 @@ We generated both parsers ahead of time. Each timed call parses an existing toke
 | Mode | RustyLR entry points | Optimization level |
 | --- | --- | --- |
 | Stream | `feed` or `feed_location` per token, then finish | Balanced |
-| Batch | `feed_many` or `feed_many_with_locations`, then finish | Balanced |
+| Batch | `parse()`, `parse_with_locations()` or `parse_all()` | Balanced |
 | Speed | Same batch API with [speed code generation](../../SYNTAX.md#optimization-levels) | Speed |
 
-Each parse starts with a fresh context. Deterministic cases request the first result with `accept()`. The two ambiguity grammars drain `accept_all()`. Before timing, the driver checks the result count and compares sorted outputs including duplicates. The three truncated JSON cases must fail at EOF. Error messages and parse order are outside this comparison.
+Each parse starts with a fresh context. Stream finishes with `accept()` or `accept_all()`. Batch and Speed pass borrowed byte slices directly to `parse()` for JSON and arithmetic. The location benchmark supplies token and span pairs to `parse_with_locations()`. Other grammars pass tokens from the prepared input. The two ambiguity grammars enumerate every result with `parse_all()` in both batch modes. Before timing, the driver checks the result count and compares sorted outputs including duplicates. The three truncated JSON cases must fail at EOF. Error messages and parse order are outside this comparison.
 
 The implementations make different trade-offs.
 
@@ -51,7 +51,7 @@ The implementations make different trade-offs.
 | Program AST | `ast_lang` | `ast_program` |
 | 429 results | `ambiguous_glr` | `ambig_expr_medium` |
 
-The last pair measures all 429 groupings of an arithmetic expression. RustyLR took 85.264 µs and Bison took 89.547 µs. The largest slowdown occurred on a different GLR input, [`ambig_decls_8`](../src/inputs.rs). Each of eight statements like `T * x;` admits two readings, giving 256 results. RustyLR enumerates the paths with `accept_all()`. The [Bison grammar](c_ambig_glr.y) uses `%merge` and [combines the values](alternatives.h) at statement boundaries. The complete parse took 105.113 µs for RustyLR and 3.324 µs for Bison. This 31.62× ratio describes that workload and its semantic actions.
+The last pair measures all 429 groupings of an arithmetic expression. In Speed mode RustyLR took 83.847 µs and Bison took 87.537 µs. The largest slowdown occurred on [`ambig_decls_8`](../src/inputs.rs). Each of eight statements like `T * x;` admits two readings, giving 256 results. RustyLR enumerates the paths with `parse_all()`. The [Bison grammar](c_ambig_glr.y) uses `%merge` and [combines the values](alternatives.h) at statement boundaries. The complete parse took 107.800 µs for RustyLR and 3.343 µs for Bison. This 32.25× ratio describes that workload and its semantic actions.
 
 ## Reproduce
 
@@ -67,6 +67,6 @@ python3 chart.py /tmp/rustylr-compare/medians.tsv
 
 To rebuild the published table and chart without timing, run `python3 report.py medians.tsv` and `python3 chart.py medians.tsv`. The run script writes all raw samples to the chosen output directory. The C helpers are single-threaded fixtures for these inputs, limited to 1,024 results and eight operands for ambiguous arithmetic.
 
-The published run used Rust 1.100.1 release mode, GNU Bison 3.8.2 C LALR for deterministic grammars and GLR for the two conflict grammars, GCC 11.4 with `-O3`, the default glibc allocator and a Ryzen 5 7500F running Ubuntu 22.04 under WSL2. The host load was uncontrolled. Binaries ran serially, pinned to logical CPU 4 and then 10. Each configuration ran in 12 processes on each CPU. We rotated configuration order, reversed it on the second CPU and alternated Rust and C within each process. Each input used six warmups and 30 timed samples per process. For inputs of at most two tokens, each sample averages 512 parses to reduce clock overhead. Longer inputs use one parse per sample.
+The published run used Rust 1.100.1 release mode, GNU Bison 3.8.2 C LALR for deterministic grammars and GLR for the two conflict grammars, GCC 11.4 with `-O3`, the default glibc allocator and a Ryzen 5 7500F running Ubuntu 22.04 under WSL2. The host load was uncontrolled. Binaries ran serially, pinned to logical CPUs 4 and 10 in each round. Each configuration ran in 12 processes on each CPU. We rotated configuration order, reversed it on the second CPU and alternated Rust and C within each process. Each input used six warmups and 30 timed samples per process. For inputs of at most two tokens, each sample averages 512 parses to reduce clock overhead. Longer inputs use one parse per sample.
 
 [report.py](report.py) takes the median within each process and then across processes for each CPU, input and mode. For each input and CPU, the median of the three C medians provides a common denominator. We combine CPU times geometrically, divide Rust time by C time per input and summarize those ratios. The minimum, median and maximum describe variation across inputs.

@@ -67,11 +67,11 @@ In `f(x);`, `x` could be a variable or a type. Use [`%merge Name`](SYNTAX.md#mer
 
 ## Parsing benchmarks
 
-With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars. On a JSON string with 1,024 Unicode escapes, RustyLR reached **4.31× Bison's throughput**.
+Across 11 grammars, RustyLR took at least 2% less time than GNU Bison on **28 of 54 inputs** with the default settings and **35 of 54** with [`%optimize speed;`](SYNTAX.md#optimization-levels). The JSON benchmark passes a byte slice directly to `parse()`. On whitespace-heavy JSON, speed mode reached **12.91× Bison's throughput**.
 
 ![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
 
-Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
+In speed mode, RustyLR took **78.2% of Bison's time** at the median and **87.6%** by geometric mean. The [measurement notes](benchmark/bison/README.md#reading-the-results) explain how enumerating ambiguous parses affects these numbers.
 
 [All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
