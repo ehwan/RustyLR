@@ -108,6 +108,23 @@ impl Grammar {
             });
     }
 
+    // Lookup tables and fast scans must agree on overlapping ranges and
+    // the implicit class for terminals left out of every explicit range.
+    fn terminal_lut(&self) -> Vec<usize> {
+        let limit = if self.is_char { 127 } else { 255 };
+        let mut lut = vec![self.other_terminal_class_id; limit + 1];
+        for (class, def) in self.terminal_classes.iter().enumerate().rev() {
+            if class != self.other_terminal_class_id {
+                for &(lo, hi) in &def.ranges {
+                    if lo as usize <= limit {
+                        lut[lo as usize..=(hi as usize).min(limit)].fill(class);
+                    }
+                }
+            }
+        }
+        lut
+    }
+
     fn emit_termclass_enum(&self, stream: &mut TokenStream) {
         let termclass_typename = Ident::new("TerminalClasses", Span::call_site());
         let module_prefix = &self.module_prefix;
@@ -146,19 +163,7 @@ impl Grammar {
         let other_class_id = self.other_terminal_class_id;
 
         let from_term_body = if self.is_u8 {
-            let mut byte_lut = vec![other_class_id; 256];
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate().rev() {
-                if class_id == other_class_id {
-                    continue;
-                }
-                for &(s, e) in &class_def.ranges {
-                    let start = (s as u8) as usize;
-                    let end = (e as u8) as usize;
-                    for b in start..=end {
-                        byte_lut[b] = class_id;
-                    }
-                }
-            }
+            let byte_lut = self.terminal_lut();
             if self.terminal_classes.len() <= (u8::MAX as usize) + 1 {
                 let lut_u8: Vec<u8> = byte_lut.into_iter().map(|id| id as u8).collect();
                 quote! {
@@ -175,21 +180,7 @@ impl Grammar {
         } else if self.is_char {
             // 128-byte ASCII fast-path LUT (= 2 cache lines on all modern CPUs) with range match
             // fallback only for non-ASCII Unicode codepoints (>= 0x80).
-            let mut ascii_lut = vec![other_class_id; 128];
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate().rev() {
-                if class_id == other_class_id {
-                    continue;
-                }
-                for &(s, e) in &class_def.ranges {
-                    if s < 128 {
-                        let start = s as usize;
-                        let end = (e.min(127)) as usize;
-                        for b in start..=end {
-                            ascii_lut[b] = class_id;
-                        }
-                    }
-                }
-            }
+            let ascii_lut = self.terminal_lut();
             let lut_decl = if self.terminal_classes.len() <= (u8::MAX as usize) + 1 {
                 let lut_u8: Vec<u8> = ascii_lut.into_iter().map(|id| id as u8).collect();
                 quote! {
@@ -3052,6 +3043,7 @@ impl Grammar {
         };
 
         let mut direct_appends = std::collections::BTreeMap::new();
+        let mut run_appends = std::collections::BTreeMap::new();
         let fold_append_method = if fold_append_rules.is_empty() {
             TokenStream::new()
         } else {
@@ -3084,9 +3076,29 @@ impl Grammar {
                 } else {
                     quote!(__vec.push(__elem))
                 };
+                // Batch only generated list updates. Replay the same push
+                // or accumulator update, preserving order and Vec growth.
+                if (self.is_u8 || self.is_char)
+                    && matches!(elem_symbol, Symbol::Terminal(_))
+                    && !elem_is_boxed
+                    && !nonterm.ruletype_boxed
+                {
+                    run_appends.insert(
+                        rule_index,
+                        quote! {
+                            match values.last_mut().unwrap() {
+                                Self::#lhs_variant(__vec) => {
+                                    for __elem in __iter { #append }
+                                }
+                                _ => unreachable!(),
+                            }
+                        },
+                    );
+                }
                 // A terminal append already owns the element. Avoid
                 // pushing an enum just to destructure it immediately.
-                if (self.optimization == crate::Optimization::Speed)
+                if (self.optimization == crate::Optimization::Speed
+                    || run_appends.contains_key(&rule_index))
                     && matches!(elem_symbol, Symbol::Terminal(_))
                     && !elem_is_boxed
                 {
@@ -3131,7 +3143,8 @@ impl Grammar {
 
         // Make the dispatcher available to the downstream parser loop.
         // Let the compiler decide whether a large match is worth duplicating.
-        let compiled_batch = self.emit_compiled_batch(&direct_appends);
+        let byte_runs = self.emit_byte_runs(&run_appends);
+        let compiled_batch = self.emit_compiled_batch(&direct_appends, !byte_runs.is_empty());
         let inline_dispatch = if !compiled_batch.is_empty()
             || ((self.optimization == crate::Optimization::Speed)
                 && (self.error_used || self.states.len() > 256))
@@ -3279,6 +3292,7 @@ impl Grammar {
             type ReduceActionError = #reduce_error_typename;
             type UserData = #user_data_typename;
             #typed_stack
+            #byte_runs
             #compiled_batch
             #merge_methods
             type Location = #location_typename;

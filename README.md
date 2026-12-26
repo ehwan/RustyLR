@@ -24,6 +24,15 @@ Word(String) : letters=Letter+ { letters.into_iter().collect() };
 Letter(char) : ['a'-'z'];
 ```
 
+The generated `CallContext` accepts the whole string in one call.
+
+```rust
+let mut context = parser::CallContext::with_default_userdata();
+let ((name, args), _) = context.parse("add(x,y);")?;
+assert_eq!(name, "add");
+assert_eq!(args, ["x", "y"]);
+```
+
 ## Conflict diagnostics
 
 RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and shows both parses of `n+n+n` in the order it tries them. [Conflict analysis](#understanding-a-conflict) can also explain why no fixed lookahead resolves a choice.
@@ -34,7 +43,7 @@ RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and show
 
 ## Lazy backtracking
 
-Feed each token once. RustyLR explores alternatives depth first, so you can [take the first parse or iterate on demand](#one-result-or-many).
+Pass the input to `parse()`. RustyLR explores alternatives depth first, so you can [take the first parse or iterate on demand](#one-result-or-many).
 
 After `4+5`, the parser expects `*` but sees `+`. Watch it return to checkpoint **CP2** and try the other branch while keeping the first expression on the stack.
 
@@ -58,11 +67,11 @@ In `f(x);`, `x` could be a variable or a type. Use [`%merge Name`](SYNTAX.md#mer
 
 ## Parsing benchmarks
 
-With [`%optimize speed;`](SYNTAX.md#optimization-levels) and batch input, RustyLR parsed **36 of 54 inputs** faster than GNU Bison across 11 grammars. On a JSON string with 1,024 Unicode escapes, RustyLR reached **4.31× Bison's throughput**.
+Across 11 grammars, RustyLR took at least 2% less time than GNU Bison on **28 of 54 inputs** with the default settings and **35 of 54** with [`%optimize speed;`](SYNTAX.md#optimization-levels). The JSON benchmark passes a byte slice directly to `parse()`. On whitespace-heavy JSON, speed mode reached **12.91× Bison's throughput**.
 
 ![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
 
-Across all inputs, RustyLR took **79.2% of Bison's time** at the median and **94.0%** by geometric mean.
+In speed mode, RustyLR took **78.2% of Bison's time** at the median and **87.6%** by geometric mean. The [measurement notes](benchmark/bison/README.md#reading-the-results) explain how enumerating ambiguous parses affects these numbers.
 
 [All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
@@ -119,9 +128,9 @@ Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep exten
 
 <a name="one-result-or-many"></a>
 
-### 4. See both results
+### 4. Parse the filename
 
-`%start Name;` generates a `NameContext`. Replace `src/main.rs` with the following code.
+`%start Name;` generates a `NameContext`. `parse()` reads through the end of input and returns the first successful result. Replace `src/main.rs` with the following code.
 
 <!-- source: main -->
 ```rust
@@ -129,13 +138,8 @@ mod parser;
 
 fn main() -> Result<(), parser::ParseError> {
     let mut context = parser::NameContext::with_default_userdata();
-    for ch in "archive.tar.gz".chars() {
-        context.feed(ch)?;
-    }
-
-    for ((stem, extension), _) in context.accept_all()? {
-        println!("{stem} -> {extension}");
-    }
+    let ((stem, extension), _) = context.parse("archive.tar.gz")?;
+    println!("{stem} -> {extension}");
     Ok(())
 }
 ```
@@ -145,19 +149,28 @@ Run `cargo run`.
 <!-- generated: extensions -->
 ```text
 archive.tar -> gz
+```
+
+The `_` ignores the successful branch's [user data](SYNTAX.md#userdata-type-optional). To see both results, replace the call to `parse()` and the `println!` with this loop.
+
+```rust
+for ((stem, extension), _) in context.parse_all("archive.tar.gz")? {
+    println!("{stem} -> {extension}");
+}
+```
+
+```text
+archive.tar -> gz
 archive -> tar.gz
 ```
 
-`accept_all()` finds the first parse and returns an iterator that explores the rest on demand. The `_` in the loop ignores each branch's [user data](SYNTAX.md#userdata-type-optional).
-
-For just the first result, replace the `accept_all()` loop with these two lines.
-
-```rust
-let ((stem, extension), _) = context.accept()?;
-println!("{stem} -> {extension}");
-```
+`parse_all()` finds the same first result as `parse()`. Its iterator explores the remaining branches on demand. Stopping early skips any unexplored branches.
 
 To get `tar.gz` first, change `stem=.+` to [`stem=.+?`](SYNTAX.md#greedy-and-lazy-quantifiers) and regenerate the parser. Both parses are still available.
+
+Both methods accept token iterators. Pass a string directly to parse it as Unicode scalar values with `%tokentype char;` or as UTF-8 bytes with `%tokentype u8;`. A byte parser also accepts `&[u8]`. For tokens with source spans, use [`parse_with_locations()` or `parse_all_with_locations()`](SYNTAX.md#location-tracking).
+
+If input arrives in chunks or you need to inspect the parser between tokens, use `feed_many()` or `feed()` and finish with `accept()` or `accept_all()`.
 
 ## Understanding a conflict
 

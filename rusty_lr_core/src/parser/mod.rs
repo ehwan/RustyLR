@@ -1,6 +1,8 @@
 /// Depth-first parsing contexts and branch errors.
 pub mod nondeterministic;
 
+pub mod input;
+
 pub mod semantic_value;
 
 /// module for auto-generated types of non-terminals representation

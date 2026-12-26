@@ -7,13 +7,38 @@ pub trait SemanticValue: Sized {
     #[doc(hidden)]
     const COMPILED_BATCH: bool = false;
 
+    /// A direct parser can consume runs without replaying individual shifts.
+    #[doc(hidden)]
+    const HAS_BYTE_RUNS: bool = false;
+    #[doc(hidden)]
+    fn byte_run(_state: usize) -> &'static [(u8, u8)] {
+        &[]
+    }
+
+    /// Apply verified terminal appends to the current list in input order.
+    #[doc(hidden)]
+    fn append_run<T: super::input::BatchInput>(
+        _state: usize,
+        _rule: usize,
+        _values: &mut [Self],
+        _input: &mut T,
+    ) -> usize {
+        0
+    }
+
+    #[doc(hidden)]
+    #[inline(always)]
+    fn skip_ignored<T: super::input::BatchInput>(state: usize, input: &mut T) -> usize {
+        input.skip_run(Self::byte_run(state))
+    }
+
     /// Execute real lookaheads on an exclusive deterministic stack.
     /// A pending lookahead belongs to the caller on a miss or rejection.
     /// Never synthesize EOF at the end of a batch.
     #[doc(hidden)]
     fn compiled_batch<
         I: crate::parser::table::Index,
-        T: Iterator<Item = (Self::Term, Self::Location, usize)>,
+        T: super::input::BatchInput<Item = (Self::Term, Self::Location, usize)>,
     >(
         _cursor: BinaryRun<'_, Self, I, T>,
         _values: &mut Vec<Self>,

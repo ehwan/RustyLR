@@ -14,6 +14,21 @@ mod eof_choices {
     }
 
     #[test]
+    fn parse_all_owns_the_lazy_search_across_reset() {
+        let calls = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new(calls.clone());
+        let mut results = ctx.parse_all("x").unwrap();
+        assert!(ctx.is_invalid());
+        assert_eq!(calls.get(), 1);
+        ctx.reset(Rc::default());
+        assert_eq!(results.next().unwrap().0, ctx.parse(['x']).unwrap().0);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(results.next().unwrap().0, 7);
+        drop(results);
+        assert_eq!(calls.get(), 2);
+    }
+
+    #[test]
     fn eof_alternatives_are_lazy_and_preserve_duplicates() {
         let calls = Rc::new(Cell::new(0));
         let mut ctx = SContext::new(calls.clone());
@@ -104,6 +119,26 @@ mod recovery {
         S(std::ops::Range<usize>): A 'b' error ';' { @error } | B 'b' error ';' { @error };
         A(()): 'a' { data.push('A'); };
         B(()): 'a' { data.push('B'); };
+    }
+
+    #[test]
+    fn parse_all_with_locations_preserves_spans_and_branch_order() {
+        let input = [('a', 1..2), ('b', 2..3), ('!', 3..6), (';', 6..7)];
+        let mut ctx = SContext::new(Vec::new());
+        let first = ctx.parse_with_locations(input.clone()).unwrap();
+        ctx.reset(Vec::new());
+        ctx.feed_location('a', 1..2).unwrap();
+        let results: Vec<_> = ctx
+            .parse_all_with_locations(input.into_iter().skip(1))
+            .unwrap()
+            .collect();
+        assert_eq!(results[0], first);
+        assert_eq!(results, [(3..6, vec!['A']), (3..6, vec!['B'])]);
+
+        ctx.reset(Vec::new());
+        let error = ctx.parse_all_with_locations([('x', 8..9)]).err().unwrap();
+        assert_eq!((error.input_index, error.location), (0, 8..9));
+        assert!(ctx.is_invalid());
     }
 
     #[test]

@@ -189,7 +189,7 @@ def generate():
     diagnostics = HERE / "README.md"
     return {
         images / "ambiguity.svg": terminal(
-            EXAMPLES, excerpt(multiple, "warning[shift_reduce_conflict]: Shift/Reduce conflict on '+'", "`accept()`"),
+            EXAMPLES, excerpt(multiple, "warning[shift_reduce_conflict]: Shift/Reduce conflict on '+'", "`parse()`"),
             "AMBIGUITY", "Two ways to parse a chain of additions",
             "RustyLR marks the conflicting rule and shows the two groupings in search order."),
         images / "lookahead.svg": terminal(

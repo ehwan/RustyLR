@@ -25,6 +25,7 @@ use crate::parser::table::FoldAction;
 use crate::Location;
 use crate::TerminalSymbol;
 use crate::parser::Parser;
+use crate::parser::input::FeedInput;
 use crate::parser::nonterminal::NonTerminal;
 use crate::parser::semantic_value::SemanticValue;
 use crate::parser::semantic_value::StartExtractor;
@@ -209,6 +210,12 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 
 /// Parsing context with lazy depth-first backtracking.
 ///
+/// Pass the input to [Self::parse] for the first successful result or
+/// [Self::parse_all] to iterate over all results. If tokens carry source spans,
+/// use [Self::parse_with_locations] or [Self::parse_all_with_locations].
+/// For incremental input, use [Self::feed] or [Self::feed_many] and finish with
+/// [Self::accept] or [Self::accept_all].
+///
 /// This context advances only one active parse branch at a time and records choice points as checkpoints
 /// whenever a lookahead encounters multiple valid CFG actions. If the active branch fails on a
 /// later token (or is explicitly discarded via [`Context::discard_branch`]), the context backtracks
@@ -319,8 +326,8 @@ impl<
     }
 
     /// Begin a new parse at token zero, discarding any pending branches.
-    /// Reuses available stack storage. An iterator returned by [Self::accept_all]
-    /// owns its search buffers and remains usable independently.
+    /// Reuses available stack storage. Iterators from [Self::parse_all] and
+    /// [Self::accept_all] own their search buffers and remain usable independently.
     pub fn reset(&mut self, userdata: Data::UserData) {
         self.active = None;
         self.checkpoints.clear();
@@ -2269,6 +2276,111 @@ impl<
         self.pool.clear();
     }
 
+    /// Parse the input through EOF and return the first successful `(start_value, userdata)`.
+    ///
+    /// Pass a token iterator, a `&[u8]` for `u8` tokens, or a `&str` for either
+    /// `char` or `u8`. A string supplies Unicode scalar values to a `char` parser
+    /// and UTF-8 bytes to a `u8` parser. Error indices count tokens in those units.
+    /// Deterministic parsers can scan contiguous runs of repeated terminals,
+    /// including collected values and simple separator lists. They can also match
+    /// literal chains, batch repeated reductions and skip ignored right-recursive
+    /// runs when the following token proves the reductions. For `char`, scanning
+    /// across UTF-8 is possible when the run accepts every non-ASCII scalar.
+    /// Other character classes resume normal parsing at the first non-ASCII byte.
+    ///
+    /// Each token gets its default location. If you already supplied a prefix with
+    /// [Self::feed] or [Self::feed_many], pass only the remaining tokens.
+    /// Both success and failure end the parse. Call [Self::reset] before reusing
+    /// this context. The iterator may advance past a failing token, so use
+    /// [ParseError::input_index] to locate it.
+    ///
+    /// Use [Self::parse_all] to explore alternatives or [Self::parse_with_locations]
+    /// to supply source locations. See [Self::feed_location] for action semantics.
+    pub fn parse<K, I: FeedInput<P::Term, K>>(
+        &mut self,
+        input: I,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data::Location: Default,
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many(input)?;
+        self.accept()
+    }
+
+    /// Parse through EOF and iterate over successful results in depth-first order.
+    ///
+    /// Reads the input and finds the same first result or error as [Self::parse]
+    /// before returning. The iterator owns the remaining search, so you can reset
+    /// the context immediately. Dropping the iterator skips unvisited alternatives.
+    /// See [Self::accept_all] for details on duplicate results and `%merge`.
+    pub fn parse_all<K, I: FeedInput<P::Term, K>>(
+        &mut self,
+        input: I,
+    ) -> Result<
+        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        + use<P, Data, Start, StateIndex, K, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data::Location: Default,
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many(input)?;
+        self.accept_all()
+    }
+
+    /// Like [Self::parse], with a `(token, location)` pair for each token.
+    /// To set the EOF location explicitly, use [Self::feed_many_with_locations]
+    /// followed by [Self::accept_location].
+    pub fn parse_with_locations(
+        &mut self,
+        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many_with_locations(input)?;
+        self.accept()
+    }
+
+    /// Like [Self::parse_all], with a `(token, location)` pair for each token.
+    /// To set the EOF location explicitly, use [Self::feed_many_with_locations]
+    /// followed by [Self::accept_all_location].
+    pub fn parse_all_with_locations<I>(
+        &mut self,
+        input: I,
+    ) -> Result<
+        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        + use<P, Data, Start, StateIndex, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+    >
+    where
+        I: IntoIterator<Item = (P::Term, Data::Location)>,
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+    {
+        self.feed_many_with_locations(input)?;
+        self.accept_all()
+    }
+
     /// Feed a terminal with its default location. A returned error ends the parse.
     /// See [Self::feed_location] for the action and error semantics.
     #[inline(always)]
@@ -2316,13 +2428,18 @@ impl<
     }
 
     /// Feed a chunk without EOF. More chunks may follow.
-    /// Each token gets its default location.
+    ///
+    /// Accepts the same input as [Self::parse], including token iterators,
+    /// byte slices and strings. Each token gets its default location.
+    /// The same repetition optimizations apply within each chunk.
+    /// Iterator inputs retain their normal consumption order.
+    ///
     /// The iterator may advance past a reported error. Use the error index
     /// to identify the failing token. An error ends this parse.
     #[inline(always)]
-    pub fn feed_many(
+    pub fn feed_many<K, I: FeedInput<P::Term, K>>(
         &mut self,
-        input: impl IntoIterator<Item = P::Term>,
+        input: I,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         Data::Location: Default,
@@ -2331,29 +2448,34 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        self.feed_batch(input.into_iter().map(|term| (term, Default::default())))
-    }
-
-    /// Continue the current parse and return its first result at implicit EOF.
-    /// Each token gets its default location.
-    /// The iterator may advance past a reported error. Use the error index
-    /// to identify the failing token. An error ends this parse.
-    pub fn parse(
-        &mut self,
-        input: impl IntoIterator<Item = P::Term>,
-    ) -> Result<
-        (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
-    >
-    where
-        Data::Location: Default,
-        Data: Clone,
-        Data::UserData: Clone,
-        P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
-    {
-        self.feed_many(input)?;
-        self.accept()
+        let tokens = input.into_tokens();
+        // Only the exclusive direct driver can skip shifts. Replay, recovery
+        // and tree construction need the individual tokens.
+        #[cfg(not(feature = "tree"))]
+        if I::CONTIGUOUS
+            && Data::HAS_BYTE_RUNS
+            && Data::ELIDE_NOOP_LOCATION_STACK
+            && !P::HAS_CONFLICTS
+            && !P::ERROR_USED
+            && !Data::HAS_MERGES
+            && self.active.is_some()
+        {
+            if let Some(direct) = P::DIRECT {
+                return self.feed_direct(
+                    crate::parser::input::Classified {
+                        iter: tokens,
+                        classify: |term| {
+                            let class = P::TermClass::from_term(&term).to_usize();
+                            (term, Default::default(), class)
+                        },
+                        skip: I::take_run,
+                        probe: I::skip_prefix,
+                    },
+                    &direct,
+                );
+            }
+        }
+        self.feed_batch(tokens.map(|term| (term, Default::default())))
     }
 
     /// Feed a chunk without EOF. More chunks may follow.
@@ -2372,27 +2494,6 @@ impl<
         Data::UserData: Clone,
     {
         self.feed_batch(input)
-    }
-
-    /// Continue the current parse and return its first result at implicit EOF.
-    /// Items are (token, location) pairs.
-    /// The iterator may advance past a reported error. Use the error index
-    /// to identify the failing token. An error ends this parse.
-    pub fn parse_with_locations(
-        &mut self,
-        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
-    ) -> Result<
-        (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
-    >
-    where
-        Data: Clone,
-        Data::UserData: Clone,
-        P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
-    {
-        self.feed_many_with_locations(input)?;
-        self.accept()
     }
 
     #[inline(always)]
@@ -2634,7 +2735,7 @@ impl<
     #[inline(always)]
     fn feed_direct(
         &mut self,
-        input: impl Iterator<Item = (P::Term, Data::Location, usize)>,
+        input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
         direct: &crate::parser::table::DirectTables,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
@@ -2855,6 +2956,8 @@ impl<
                     if !Data::ELIDE_NOOP_LOCATION_STACK {
                         let old = locations.last_mut().unwrap();
                         *old = Data::Location::new([&location, &*old].into_iter(), 2);
+                    } else if Data::HAS_BYTE_RUNS {
+                        index += Data::skip_ignored(state, &mut input);
                     }
                     break;
                 }
@@ -2888,6 +2991,16 @@ impl<
                     );
                     if split {
                         slots.store(values.pop().unwrap());
+                    } else if Data::HAS_BYTE_RUNS && Data::ELIDE_NOOP_LOCATION_STACK {
+                        match fold {
+                            FoldAction::InitEmpty { .. } => {
+                                index += Data::skip_ignored(state, &mut input)
+                            }
+                            FoldAction::AppendLoop { rule, .. } => {
+                                index += Data::append_run(state, rule as usize, values, &mut input)
+                            }
+                            _ => {}
+                        }
                     }
                 } else {
                     states.push(target.state);

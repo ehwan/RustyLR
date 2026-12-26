@@ -1,8 +1,8 @@
 //! # RustyLR
 //!
-//! RustyLR generates Rust parsers with lazy, depth-first backtracking. Feed each
-//! token once. When more than one interpretation fits, later input or a Rust
-//! action can rule out a branch. You can also keep every successful parse.
+//! RustyLR generates Rust parsers with lazy, depth-first backtracking. Pass the
+//! input to `parse()`. When more than one interpretation fits, later input or a
+//! Rust action can rule out a branch. You can also keep every successful parse.
 //!
 //! ## Generate a parser
 //!
@@ -56,24 +56,31 @@
 //! # }
 //! # }
 //! let mut context = parser::ExprContext::with_default_userdata();
-//! for ch in "7-3-1".chars() {
-//!     context.feed(ch).unwrap();
-//! }
-//! let mut values: Vec<_> = context.accept_all().unwrap().map(|(n, _)| n).collect();
+//! let (first, _) = context.parse("7-3-1").unwrap();
+//!
+//! context.reset(());
+//! let results = context.parse_all("7-3-1").unwrap();
+//! let mut values: Vec<_> = results.map(|(n, _)| n).collect();
+//! assert_eq!(values[0], first);
 //! values.sort_unstable();
 //! assert_eq!(values, [3, 5]);
 //! ```
 //!
-//! Each `%start` generates a context, here `ExprContext`. Use
-//! [`accept()`](parser::nondeterministic::Context::accept) for the first successful
-//! `(value, userdata)` pair. [`accept_all()`](parser::nondeterministic::Context::accept_all)
-//! finds that same pair immediately and returns an iterator that searches for
-//! more results on demand. Dropping it skips any unexplored branches.
+//! Each `%start` generates a context, here `ExprContext`.
+//! [`parse()`](parser::nondeterministic::Context::parse) reads through EOF and returns
+//! the first successful `(value, userdata)` pair. Call `reset(userdata)` to reuse
+//! the context for a new parse.
+//! [`parse_all()`](parser::nondeterministic::Context::parse_all) finds that same
+//! pair immediately and returns an iterator that searches for more results on
+//! demand. Dropping it skips any unexplored branches.
 //!
 //! To choose left associativity, replace `%allow shift_reduce_conflict('-');`
 //! with `%left '-';`. The parser then returns only `3`.
 //!
 //! ## Working with a partially parsed input
+//!
+//! When input arrives incrementally, call `feed()` for a token or `feed_many()`
+//! for a chunk. Finish with `accept()` or `accept_all()` at EOF.
 //!
 //! The generated context exposes the methods of [`Context`](parser::nondeterministic::Context).
 //! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider

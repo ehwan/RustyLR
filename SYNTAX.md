@@ -51,7 +51,7 @@ Most examples below show just the part of a grammar you would change.
 
 ### Token type
 
-`%tokentype Token;` tells the parser what you pass to `feed`. The type must be in scope in the generated module. Tokens, stored semantic values and user data must implement `Clone`.
+`%tokentype Token;` sets the type of tokens consumed by `parse()`. The type must be in scope in the generated module. Tokens, stored semantic values and user data must implement `Clone`.
 
 For character or byte input, use `%tokentype char;` or `%tokentype u8;`. Write literals and ranges directly in rules. RustyLR rejects `%token` declarations for these two types.
 
@@ -313,7 +313,7 @@ Unrelated alternatives keep their DFS positions. The merged result occupies the 
 
 For `n` successful candidates the action runs `n - 1` times, even if the parent [discards the result with `!`](#discarding-values). A single candidate needs no call. Fold order is unspecified. Use an associative, commutative operation when the result must be independent of order.
 
-Side effects can occur during `feed` or before `accept_all()` yields its first result. Dropping that iterator skips only unexplored alternatives. Queries such as `can_feed` run no user actions.
+Actions can have side effects during `parse()` and before `parse_all()` returns its iterator. Dropping that iterator skips only unexplored alternatives. Queries such as `can_feed` run no user actions.
 
 If a branch consumes the current token normally, the parser discards failures for that token. [Panic-mode recovery](#panic-mode-error-recovery) starts only when every branch reaching the token fails syntactically.
 
@@ -366,12 +366,11 @@ If a context method returns a parse error, start a new parse with `context.reset
 Use `%location std::ops::Range<usize>;` for byte spans. For character input, pass each character with the range of bytes it occupies in the original string.
 
 ```rust
-for (start, ch) in input.char_indices() {
-    context.feed_location(ch, start..start + ch.len_utf8())?;
-}
+let tokens = input.char_indices().map(|(start, ch)| (ch, start..start + ch.len_utf8()));
+let (value, userdata) = context.parse_with_locations(tokens)?;
 ```
 
-For batch input, pass `(token, location)` pairs to `feed_many_with_locations`. Use `accept_location(end..end)` to specify the EOF position.
+Use `parse_all_with_locations()` for all results. Both methods take `(token, location)` pairs and infer the EOF location. To specify it explicitly, pass the pairs to `feed_many_with_locations()` and finish with `accept_location(end..end)` or `accept_all_location(end..end)`.
 
 In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction.
 
@@ -618,4 +617,4 @@ The largest variant of the parser's semantic value enum affects the size of ever
 Expr(box AstNode) : Atom;
 ```
 
-RustyLR handles boxing and unboxing. Pass `Token` to `feed` and use `AstNode` directly in actions. The trade-off is an allocation for each boxed value.
+RustyLR handles boxing and unboxing. Pass an iterator of `Token` values to `parse()` and use `AstNode` directly in actions. The trade-off is an allocation for each boxed value.
