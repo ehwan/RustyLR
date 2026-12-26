@@ -1514,7 +1514,7 @@ fn is_placeholder_type(ruletype: &Option<TokenStream>) -> bool {
 // Rotation changes the grouping of Location::new calls. The built-in Range
 // keeps only the first start and last end. Do not infer that law for aliases
 // or custom implementations, including user types named Range.
-fn is_integer_range(ty: &TokenStream) -> bool {
+pub(super) fn is_integer_range(ty: &TokenStream) -> bool {
     let Ok(path) = syn::parse2::<syn::Path>(ty.clone()) else {
         return false;
     };

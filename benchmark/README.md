@@ -40,6 +40,24 @@ cargo run --release -p rusty_lr_bench -- --mode enumerate --filter ambig
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 ```
 
+## Contiguous input
+
+Run `cargo run --release -p rusty_lr_bench --example contiguous` to compare
+`parse()` and `parse_all()` on borrowed input and equivalent iterators.
+The [example](examples/contiguous.rs) parses 256 rows per input. It varies
+mixed ASCII whitespace from 0 to 1,024 tokens and tests digit counts,
+comma-separated digits, lines and quoted UTF-8 text with runs of 1 to 256 items.
+The run length excludes delimiters. Token counts include them and count
+Unicode scalar values for char parsers. Each pair shares one parser and its tables. The `u8` parser compares `&[u8]` with
+`.bytes()`, and the `char` parser compares `&str` with `.chars()`.
+
+The example verifies both result modes and measures peak stack depth outside
+the timer. It alternates the order of the two inputs and reports median
+nanoseconds for 30 samples after six warmups. Speedup is iterator time divided
+by borrowed input time. This measures the whole batch path, including the
+scalar scan and any SIMD acceleration. The regular suite still measures
+incremental input.
+
 ## Comparing Two Branches / PRs
 
 1. Save a baseline on `main`:
