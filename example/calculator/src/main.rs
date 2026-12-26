@@ -17,26 +17,7 @@ fn main() {
     ];
 
     let mut context = parser::EContext::new(0);
-    for token in input {
-        match context.feed(token) {
-            // feed token
-            Ok(_) => {}
-            Err(e) => {
-                println!("{:?}", e);
-                return;
-            }
-        }
-
-        let (terms, nonterms) = context.expected_token_str();
-        let terms = terms.map(String::from).collect::<Vec<_>>().join(", ");
-        let nonterms = nonterms.map(String::from).collect::<Vec<_>>().join(", ");
-        println!(
-            "Expected tokens: [{}], non-terminals: [{}]",
-            terms, nonterms
-        );
-    }
-    // res = value of start symbol ( E(i32) )
-    let (res, userdata) = context.accept().unwrap();
+    let (res, userdata) = context.parse(input).expect("Invalid expression");
     println!("{}", res);
     println!("userdata: {}", userdata);
 }
@@ -61,10 +42,7 @@ mod tests {
         ];
 
         let mut context = parser::EContext::new(0);
-        for token in input {
-            context.feed(token).expect("Failed to feed token");
-        }
-        let (res, userdata) = context.accept().expect("Failed to accept");
+        let (res, userdata) = context.parse(input).unwrap();
         assert_eq!(res, 15);
         assert_eq!(userdata, 2);
     }

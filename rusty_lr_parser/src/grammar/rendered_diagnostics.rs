@@ -747,7 +747,7 @@ impl Grammar {
                 lines.push("Each example compares two actions. Another branch may succeed before either one.".into());
             }
             lines.push(
-                "`accept()` returns the first successful parse. `accept_all()` iterates over all successful parses.".into(),
+                "`parse()` returns the first successful parse. `parse_all()` iterates over all successful parses.".into(),
             );
         }
 

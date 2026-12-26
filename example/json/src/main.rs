@@ -45,25 +45,22 @@ const TEST_JSON: &'static str = r#"
 }
 "#;
 
+fn tokens(input: &str) -> impl Iterator<Item = (char, std::ops::Range<usize>)> {
+    input
+        .char_indices()
+        .map(|(start, ch)| (ch, start..start + ch.len_utf8()))
+}
+
 fn main() {
     println!("#rules: {}", parser::Parser::get_tables().rule_count());
     println!("#states: {}", parser::Parser::get_tables().state_count());
 
-    fn try_once() {
-        let mut context = parser::JsonContext::new(Vec::new());
-        let mut range_start = 0;
-        for ch in TEST_JSON.chars() {
-            let range_end = range_start + ch.len_utf8();
-            context
-                .feed_location(ch, range_start..range_end)
-                .expect("Error parsing character");
-            range_start = range_end;
-        }
-    }
-
     let start = Instant::now();
     for _ in 0..1000 {
-        try_once();
+        let mut context = parser::JsonContext::new(Vec::new());
+        context
+            .parse_with_locations(tokens(TEST_JSON))
+            .expect("Failed to parse JSON");
     }
     let duration = start.elapsed();
     println!("Parsed 1000 times in {:?}", duration);
@@ -78,21 +75,7 @@ mod tests {
         let mut context = parser::JsonContext::new(Vec::new());
         let input = r#"{"name": "test", "active": true}"#;
 
-        let mut range_start = 0;
-        for ch in input.chars() {
-            let range_end = range_start + ch.len_utf8();
-            context
-                .feed_location(ch, range_start..range_end)
-                .expect("Failed to feed character");
-            range_start = range_end;
-        }
-
-        // Verify accept yields Ok(()) - start data of Json (empty type)
-        let result = context.accept();
-        assert!(result.is_ok(), "Accept failed: {:?}", result.err());
-        let (_, userdata) = result.unwrap();
-
-        // No errors should have occurred
+        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
         assert!(userdata.is_empty());
     }
 
@@ -103,28 +86,9 @@ mod tests {
         // "invalid" causes syntax error inside { }
         let input = r#"{"name": "test", invalid}"#;
 
-        let mut range_start = 0;
-        for ch in input.chars() {
-            let range_end = range_start + ch.len_utf8();
-            // We ignore individual feed errors here, as panic mode / recovery will proceed
-            let _ = context.feed_location(ch, range_start..range_end);
-            range_start = range_end;
-        }
-
-        // Trigger accept (which feeds EOF and resolves recovery)
-        let (_, userdata) = context.accept().expect("Failed to accept recovered JSON");
-
-        // Verify that the error recovery action successfully captured the exact range of the error token
-        // In an LR parser, the 'error' token location spans the entire popped/unwound region:
-        // from right after '{' (index 1) to right before '}' (index 24)
-        assert!(
-            !userdata.is_empty(),
-            "Error recovery action did not write location to userdata"
-        );
-
-        let recovered_range = &userdata[0];
-        assert_eq!(recovered_range.start, 1);
-        assert_eq!(recovered_range.end, 24);
+        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
+        // The error production spans the entire unwound region between the braces.
+        assert_eq!(userdata, [1..24]);
     }
 
     #[test]
@@ -132,24 +96,7 @@ mod tests {
         let mut context = parser::JsonContext::new(Vec::new());
         let input = r#"{"name": "test""#; // unclosed {
 
-        let mut range_start = 0;
-        for ch in input.chars() {
-            let range_end = range_start + ch.len_utf8();
-            context
-                .feed_location(ch, range_start..range_end)
-                .expect("Failed to feed character");
-            range_start = range_end;
-        }
-
-        // Accept should fail because of EOF while parsing object
-        let result = context.accept();
-        assert!(result.is_err());
-
-        let err = result.err().unwrap();
-        // Since we refine 0-length EOF location generation,
-        // the error location should point to the end of input as a 0-length range
-        let err_location = err.location();
-        assert_eq!(err_location.start, input.len());
-        assert_eq!(err_location.end, input.len());
+        let error = context.parse_with_locations(tokens(input)).unwrap_err();
+        assert_eq!(error.location, input.len()..input.len());
     }
 }
