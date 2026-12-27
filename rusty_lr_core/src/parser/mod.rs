@@ -164,6 +164,8 @@ pub trait Parser {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::{String, ToString};
+
     fn assert_compatible(
         emitted_parser: (usize, usize, usize),
         emitted_rustylr: (usize, usize, usize),

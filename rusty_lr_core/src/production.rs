@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
 
-use std::fmt::Debug;
-use std::fmt::Display;
+use core::fmt::Debug;
+use core::fmt::Display;
 
 use crate::symbol::Symbol;
 
@@ -27,8 +28,8 @@ pub enum Associativity {
     /// reduce to the right, i.e. shift first
     Right,
 }
-impl std::fmt::Display for Associativity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Associativity {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Associativity::Left => write!(f, "Left"),
             Associativity::Right => write!(f, "Right"),
@@ -66,7 +67,7 @@ pub struct Production<Term, NonTerm> {
     pub precedence: Precedence,
 }
 impl<Term: Display, NonTerm: Display> Display for Production<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{} -> ", self.lhs)?;
         for (id, symbol) in self.rhs.iter().enumerate() {
             write!(f, "{}", symbol)?;
@@ -78,7 +79,7 @@ impl<Term: Display, NonTerm: Display> Display for Production<Term, NonTerm> {
     }
 }
 impl<Term: Debug, NonTerm: Debug> Debug for Production<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{:?} -> ", self.lhs)?;
         for (id, symbol) in self.rhs.iter().enumerate() {
             write!(f, "{:?}", symbol)?;
@@ -149,7 +150,7 @@ pub struct LR0Item<Term, NonTerm> {
     pub dot: usize,
 }
 impl<Term: Display, NonTerm: Display> Display for LR0Item<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{} -> ", self.production.lhs)?;
         for (id, symbol) in self.production.rhs.iter().enumerate() {
             if id == self.dot {
@@ -171,7 +172,7 @@ impl<Term: Display, NonTerm: Display> Display for LR0Item<Term, NonTerm> {
     }
 }
 impl<Term: Debug, NonTerm: Debug> Debug for LR0Item<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{:?} -> ", self.production.lhs)?;
         for (id, symbol) in self.production.rhs.iter().enumerate() {
             if id == self.dot {
@@ -203,7 +204,7 @@ pub struct LR1Item<Term, NonTerm> {
     pub lookaheads: BTreeSet<Term>,
 }
 impl<Term: Display, NonTerm: Display> Display for LR1Item<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{} / ", self.item)?;
         for (id, lookahead) in self.lookaheads.iter().enumerate() {
             write!(f, "{}", lookahead)?;
@@ -215,7 +216,7 @@ impl<Term: Display, NonTerm: Display> Display for LR1Item<Term, NonTerm> {
     }
 }
 impl<Term: Debug, NonTerm: Debug> Debug for LR1Item<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{:?} / ", self.item)?;
         for (id, lookahead) in self.lookaheads.iter().enumerate() {
             write!(f, "{:?}", lookahead)?;

@@ -1,5 +1,8 @@
 //! Input dispatch for default-location batches.
 
+use alloc::string::String;
+use alloc::vec::Vec;
+
 /// Input accepted by [`parse`](super::nondeterministic::Context::parse),
 /// [`parse_all`](super::nondeterministic::Context::parse_all) and
 /// [`feed_many`](super::nondeterministic::Context::feed_many).
@@ -109,7 +112,7 @@ impl<'a, B: ByteSource + ?Sized> FeedInput<u8, ByteInput> for &'a B {
 }
 
 impl<'a, S: TextSource + ?Sized> FeedInput<char, TextInput> for &'a S {
-    type Tokens = std::str::Chars<'a>;
+    type Tokens = core::str::Chars<'a>;
     const CONTIGUOUS: bool = true;
 
     #[inline]
@@ -196,8 +199,8 @@ pub trait BatchInput: Iterator {
     }
 }
 
-impl<T> BatchInput for std::iter::Once<T> {}
-impl<I, F> BatchInput for std::iter::Map<I, F> where Self: Iterator {}
+impl<T> BatchInput for core::iter::Once<T> {}
+impl<I, F> BatchInput for core::iter::Map<I, F> where Self: Iterator {}
 
 #[cfg(not(feature = "tree"))]
 pub(super) struct Classified<I, F, S, P> {
@@ -301,7 +304,7 @@ fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N]) -> usize {
     let mut i = 0;
     #[cfg(target_arch = "x86_64")]
     {
-        use std::arch::x86_64::*;
+        use core::arch::x86_64::*;
         // Most separators are short. Finish them before setting up a
         // vector comparison or introducing a dependency on its mask.
         while i < 6 {
@@ -340,6 +343,7 @@ fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
 
     #[test]
     fn vector_prefix_matches_scalar_across_boundaries() {

@@ -1,6 +1,8 @@
 //! Read-only tables emitted by the parser generator. Both representations
 //! share rule, chain and acceptance metadata.
 
+use alloc::vec::Vec;
+
 use super::{
     ChainStep, DirectTables, FoldAction, Index, NonTerminal, ParserTables, ReduceRules, RuleInfo,
     ShiftTarget, TermAction, TermActionRef, TerminalClass,
@@ -184,7 +186,7 @@ impl<R: Index, S: Index, const W: usize, const N: usize> StaticActions<S>
 #[derive(Clone, Copy)]
 pub struct StaticRules<I, const CAP: usize>(pub [I; CAP], pub u32);
 
-impl<I, const CAP: usize> std::ops::Deref for StaticRules<I, CAP> {
+impl<I, const CAP: usize> core::ops::Deref for StaticRules<I, CAP> {
     type Target = [I];
 
     fn deref(&self) -> &[I] {
@@ -192,8 +194,8 @@ impl<I, const CAP: usize> std::ops::Deref for StaticRules<I, CAP> {
     }
 }
 
-impl<I: std::fmt::Debug, const CAP: usize> std::fmt::Debug for StaticRules<I, CAP> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<I: core::fmt::Debug, const CAP: usize> core::fmt::Debug for StaticRules<I, CAP> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self[..].fmt(f)
     }
 }

@@ -1,0 +1,12 @@
+[package]
+name = "no_std_parser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr", default-features = false, features = ["derive"] }
+
+[build-dependencies]
+rusty_lr = { path = "../../rusty_lr", features = ["build"] }

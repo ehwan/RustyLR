@@ -1,4 +1,6 @@
-use std::num::NonZeroUsize;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::num::NonZeroUsize;
 
 use crate::parser::semantic_value::SemanticValue;
 use crate::parser::table::{FoldAction, Index};
@@ -337,27 +339,59 @@ impl<Data: SemanticValue + 'static, I: 'static> SpareStack<Data, I> {
     // The generated slot has a concrete state index. Hand-written contexts
     // using another index type must not reinterpret the saved vector.
     #[inline(always)]
+    #[cfg(feature = "std")]
     pub fn exchange<J: 'static>(
         &mut self,
-        key: &'static std::thread::LocalKey<std::cell::Cell<SpareStack<Data, J>>>,
+        key: &'static std::thread::LocalKey<core::cell::Cell<SpareStack<Data, J>>>,
     ) {
-        let Some(stack) = (self as &mut dyn std::any::Any).downcast_mut::<SpareStack<Data, J>>()
+        let Some(stack) = (self as &mut dyn core::any::Any).downcast_mut::<SpareStack<Data, J>>()
         else {
             return;
         };
         // Take sole ownership before any user action. A nested parse can
         // use the empty slot, and thread teardown can skip it altogether.
-        let _ = key.try_with(|slot| slot.swap(std::cell::Cell::from_mut(stack)));
+        let _ = key.try_with(|slot| slot.swap(core::cell::Cell::from_mut(stack)));
     }
+}
+
+// Expand in the parser's crate so each concrete parser gets its own slot.
+// Select the implementation here, where `std` describes the target runtime.
+// A build script or proc macro is compiled separately for the host.
+#[cfg(feature = "std")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __rusty_lr_spare_stack {
+    ($data:ty, $index:ty) => {
+        #[inline(always)]
+        fn exchange_spare<I: 'static>(
+            slot: &mut $crate::parser::nondeterministic::SpareStack<Self, I>,
+        ) {
+            extern crate std;
+            type Stack = $crate::parser::nondeterministic::SpareStack<$data, $index>;
+            std::thread_local! {
+                static SPARE: ::core::cell::Cell<Stack> =
+                    const { ::core::cell::Cell::new(Stack::empty()) };
+            }
+            slot.exchange(&SPARE);
+        }
+    };
+}
+
+#[cfg(not(feature = "std"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __rusty_lr_spare_stack {
+    ($data:ty, $index:ty) => {};
 }
 
 // Keep at most one small empty root per parser and thread. Address the
 // state type through Parser so it has the static lifetime required by TLS.
 const fn reuse_root<Data: SemanticValue>() -> bool {
-    !cfg!(feature = "tree")
+    cfg!(feature = "std")
+        && !cfg!(feature = "tree")
         && Data::COMPILED_BATCH
         && Data::ELIDE_NOOP_LOCATION_STACK
-        && std::mem::size_of::<Data>() <= 64
+        && core::mem::size_of::<Data>() <= 64
 }
 
 #[inline(always)]
@@ -394,11 +428,11 @@ pub(super) fn store_spare<P: crate::parser::Parser, Data: SemanticValue>(
         && node
             .data_stack
             .capacity()
-            .saturating_mul(std::mem::size_of::<Data>())
+            .saturating_mul(core::mem::size_of::<Data>())
             <= 4096
     {
         pool.free_head = None;
-        let mut stack = SpareStack(std::mem::take(&mut pool.nodes));
+        let mut stack = SpareStack(core::mem::take(&mut pool.nodes));
         Data::exchange_spare(&mut stack);
     }
 }
@@ -483,8 +517,8 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             let idx = NodeId::new(self.nodes.len());
             // The first shift or reduction in a new branch is typically
             // followed by another push before we recycle the segment.
-            let capacity = if std::mem::size_of::<Data>() <= 128
-                && std::mem::size_of::<Data::Location>() <= 32
+            let capacity = if core::mem::size_of::<Data>() <= 128
+                && core::mem::size_of::<Data::Location>() <= 32
             {
                 capacity.max(4)
             } else {
@@ -766,7 +800,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     // Drain only the suffix into the spare buffer that came from the pool.
     fn split_shared(&mut self, node: NodeId, at: usize) -> NodeId {
         fn split<T>(prefix: &mut Vec<T>, suffix: &mut Vec<T>, at: usize) {
-            std::mem::swap(prefix, suffix);
+            core::mem::swap(prefix, suffix);
             suffix.extend(prefix.drain(at..));
         }
         let prefix = self.new_node();
@@ -854,7 +888,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         roots: impl IntoIterator<Item = NodeId>,
         checkpoint_nodes: impl IntoIterator<Item = NodeId>,
     ) {
-        let mut active_nodes = std::collections::BTreeSet::new();
+        let mut active_nodes = alloc::collections::BTreeSet::new();
 
         for tail_node in roots {
             let mut node = tail_node;
@@ -1166,11 +1200,12 @@ mod tests {
             .push(crate::tree::Tree::Terminal(crate::TerminalSymbol::Error));
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn spare_stack_requires_the_original_state_type() {
         std::thread_local! {
-            static SLOT: std::cell::Cell<SpareStack<DummyData, u16>> =
-                const { std::cell::Cell::new(SpareStack::empty()) };
+            static SLOT: core::cell::Cell<SpareStack<DummyData, u16>> =
+                const { core::cell::Cell::new(SpareStack::empty()) };
         }
         let mut pool = NodePool::<DummyData, u16>::default();
         pool.new_node();

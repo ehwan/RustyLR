@@ -53,7 +53,7 @@ impl Grammar {
             let ctx_name = format_ident!("{}Context", start_rule_name.value());
             let stream_storage = (self.use_payload_stack()
                 && !super::input::is_integer_range(&self.location_typename))
-            .then(|| quote!(, ::std::option::Option<::std::boxed::Box<__Payloads>>));
+            .then(|| quote!(, ::core::option::Option<#module_prefix::__prelude::Box<__Payloads>>));
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
             let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
@@ -293,7 +293,7 @@ impl Grammar {
         stream.extend(quote! {
             /// A enum that represents terminal classes
             #[allow(non_camel_case_types, dead_code)]
-            #[derive(Clone, Copy, std::hash::Hash, std::cmp::PartialEq, std::cmp::Eq, std::cmp::PartialOrd, std::cmp::Ord)]
+            #[derive(Clone, Copy, ::core::hash::Hash, ::core::cmp::PartialEq, ::core::cmp::Eq, ::core::cmp::PartialOrd, ::core::cmp::Ord)]
             #[repr(#repr_ty)]
             pub enum #termclass_typename {
                 #(#class_variants,)*
@@ -308,7 +308,7 @@ impl Grammar {
                 #[inline]
                 pub const fn from_usize(value: usize) -> Self {
                     assert!(value < #max_variants, "Terminal class index out of bounds");
-                    unsafe { ::std::mem::transmute(value as #repr_ty) }
+                    unsafe { ::core::mem::transmute(value as #repr_ty) }
                 }
             }
 
@@ -343,14 +343,14 @@ impl Grammar {
                 }
             }
 
-            impl std::fmt::Display for #termclass_typename {
-                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            impl ::core::fmt::Display for #termclass_typename {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     use #module_prefix::parser::terminalclass::TerminalClass;
                     write!(f, "{}", self.as_str())
                 }
             }
-            impl std::fmt::Debug for #termclass_typename {
-                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            impl ::core::fmt::Debug for #termclass_typename {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     use #module_prefix::parser::terminalclass::TerminalClass;
                     write!(f, "{}", self.as_str())
                 }
@@ -417,7 +417,7 @@ impl Grammar {
     quote! {
             /// An enum that represents non-terminal symbols
             #[allow(non_camel_case_types, dead_code)]
-            #[derive(Clone, Copy, std::hash::Hash, std::cmp::PartialEq, std::cmp::Eq, std::cmp::PartialOrd, std::cmp::Ord)]
+            #[derive(Clone, Copy, ::core::hash::Hash, ::core::cmp::PartialEq, ::core::cmp::Eq, ::core::cmp::PartialOrd, ::core::cmp::Ord)]
             #[repr(#repr_ty)]
             pub enum #enum_typename {
                 #comma_separated_variants
@@ -429,17 +429,17 @@ impl Grammar {
                 #[inline]
                 pub const fn from_usize(value: usize) -> Self {
                     assert!(value < #max_variants, "Non-terminal index out of bounds");
-                    unsafe { ::std::mem::transmute(value as #repr_ty) }
+                    unsafe { ::core::mem::transmute(value as #repr_ty) }
                 }
             }
-            impl std::fmt::Display for #enum_typename {
-                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            impl ::core::fmt::Display for #enum_typename {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     use #module_prefix::parser::nonterminal::NonTerminal;
                     write!(f, "{}", self.as_str())
                 }
             }
-            impl std::fmt::Debug for #enum_typename {
-                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            impl ::core::fmt::Debug for #enum_typename {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     use #module_prefix::parser::nonterminal::NonTerminal;
                     write!(f, "{}", self.as_str())
                 }
@@ -1009,8 +1009,8 @@ impl Grammar {
             #[derive(Clone, Copy)]
             pub struct #parser_struct_name;
 
-            unsafe impl ::std::marker::Send for #parser_struct_name {}
-            unsafe impl ::std::marker::Sync for #parser_struct_name {}
+            unsafe impl ::core::marker::Send for #parser_struct_name {}
+            unsafe impl ::core::marker::Sync for #parser_struct_name {}
             #serialized
             #[rustfmt::skip]
             impl #module_prefix::parser::Parser for #parser_struct_name {
@@ -1164,7 +1164,7 @@ impl Grammar {
                     .ruletype_boxed
                     .then(|| quote! {let (lhs,rhs)=(*lhs,*rhs);});
                 let value = if nt.ruletype_boxed {
-                    quote! {::std::boxed::Box::new(__value)}
+                    quote! {#module::__prelude::Box::new(__value)}
                 } else {
                     quote! {__value}
                 };
@@ -1448,6 +1448,7 @@ impl Grammar {
         }
     }
     fn emit_stack_kind(&self, stream: &mut TokenStream, split: bool) {
+        let module_prefix = &self.module_prefix;
         let stack = if split {
             quote!(__Payloads)
         } else {
@@ -1464,17 +1465,17 @@ impl Grammar {
                     let __first=#first;
                     // Make the first allocation explicit for common element sizes.
                     // Keep amortized growth for bytes and very large values.
-                    let size=::std::mem::size_of_val(&__first);
+                    let size=::core::mem::size_of_val(&__first);
                     let mut __items=if (2..=1024).contains(&size){
-                        ::std::vec::Vec::with_capacity(4)
-                    }else{::std::vec::Vec::new()};
+                        #module_prefix::__prelude::Vec::with_capacity(4)
+                    }else{#module_prefix::__prelude::Vec::new()};
                     __items.push(__first);
                     __items
                 }}
             } else if self.optimize {
                 quote! {{
                     let __first = #first;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = #module_prefix::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 }}
@@ -1483,7 +1484,6 @@ impl Grammar {
             }
         };
 
-        let module_prefix = &self.module_prefix;
         let nonterminals_enum_name = format_ident!("NonTerminals");
         let reduce_error_typename = &self.error_typename;
         let data_enum_typename = format_ident!("Data");
@@ -1655,9 +1655,9 @@ impl Grammar {
                 // the user action unwinds. Move the payload exactly once.
                 fn_reduce_for_each_rule_stream.extend(quote! {
                     #[inline(always)]
-                    fn #take<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> #ty {
+                    fn #take<const KEEP: bool>(stack: &mut #module_prefix::__prelude::Vec<Self>) -> #ty {
                         let slot = if KEEP {
-                            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+                            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
                         } else {
                             stack.pop().unwrap()
                         };
@@ -2036,7 +2036,7 @@ impl Grammar {
                                 }
                                 extract_data_stream.extend(quote! {
                                     let mut #loc_mapto = if <Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                                        <#location_typename as #module_prefix::Location>::new(::std::iter::empty(), 0)
+                                        <#location_typename as #module_prefix::Location>::new(::core::iter::empty(), 0)
                                     } else {
                                         __location_stack.pop().unwrap()
                                     };
@@ -2381,7 +2381,7 @@ impl Grammar {
                             quote! { #reduce_action_body }
                         };
                         let push_val = if nonterm.ruletype_boxed {
-                            quote! { ::std::boxed::Box::new(__res) }
+                            quote! { #module_prefix::__prelude::Box::new(__res) }
                         } else {
                             quote! { __res }
                         };
@@ -2739,7 +2739,7 @@ impl Grammar {
 
         let push_terminal_body_stream = if terminal_data_used {
             let push_val = if self.is_tokentype_boxed {
-                quote! { ::std::boxed::Box::new(term) }
+                quote! { #module_prefix::__prelude::Box::new(term) }
             } else {
                 quote! { term }
             };
@@ -2802,7 +2802,7 @@ impl Grammar {
             {
                 let storage_type_param = format_ident!("__RustyLRData{}", idx);
                 let storage_type_arg = if *boxed {
-                    quote! { ::std::boxed::Box<#typename> }
+                    quote! { #module_prefix::__prelude::Box<#typename> }
                 } else {
                     quote! { #typename }
                 };
@@ -2822,7 +2822,7 @@ impl Grammar {
                         && self.singleton_payload(variant_name, &variant_names_for_nonterm)
                     {
                         quote! {<#module_prefix::parser::semantic_value::Slot<{
-                            ::std::mem::size_of::<#storage_type_arg>()<=128
+                            ::core::mem::size_of::<#storage_type_arg>()<=128
                         }> as #module_prefix::parser::semantic_value::PayloadStorage<#storage_type_arg>>::Stack}
                     } else if let Some(tags) = batch_tags.filter(|_| columns_left > 0) {
                         // A proven bound permits ArrayVec without a spill
@@ -2842,7 +2842,7 @@ impl Grammar {
                         if let Some(storage) = storage {
                             columns_left -= 1;
                             quote! {<#module_prefix::parser::semantic_value::Slot<{
-                                ::std::mem::size_of::<#storage_type_arg>()<=64
+                                ::core::mem::size_of::<#storage_type_arg>()<=64
                             }> as #module_prefix::parser::semantic_value::#storage>::Stack}
                         } else {
                             quote!(Vec<#storage_type_arg>)
@@ -2890,8 +2890,8 @@ impl Grammar {
 
                 pub type #data_enum_typename = #data_storage_enum_typename #data_storage_type_args;
 
-                impl ::std::fmt::Debug for #data_enum_typename {
-                    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                impl ::core::fmt::Debug for #data_enum_typename {
+                    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                         match self {
                             #debug_arms
                         }
@@ -2980,14 +2980,14 @@ impl Grammar {
                     _ => unreachable!("unexpected fold_init reduce action"),
                 };
                 let lhs_val = if nonterm.ruletype_boxed {
-                    quote! { ::std::boxed::Box::new(__res) }
+                    quote! { #module_prefix::__prelude::Box::new(__res) }
                 } else {
                     quote! { __res }
                 };
                 arms.extend(quote! {
                     #rule_index => {
                         let slot = data_stack.last_mut().unwrap();
-                        let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                        let __elem = match ::core::mem::replace(slot, Self::Empty) {
                             Self::#elem_variant(val) => #elem_extracted,
                             _ => unreachable!(),
                         };
@@ -3111,15 +3111,11 @@ impl Grammar {
         // Let the compiler decide whether a large match is worth duplicating.
         let byte_runs = self.emit_byte_runs(&run_appends);
         let compiled_batch = self.emit_compiled_batch(&direct_appends, !byte_runs.is_empty());
-        let spare = (!compiled_batch.is_empty()).then(|| quote! {
-            #[inline(always)]
-            fn exchange_spare<I: 'static>(slot: &mut #module_prefix::parser::nondeterministic::SpareStack<Self,I>) {
-                type Stack = #module_prefix::parser::nondeterministic::SpareStack<#data_enum_typename,
-                    <Parser as #module_prefix::parser::Parser>::StateIndex>;
-                ::std::thread_local! {
-                    static SPARE: ::std::cell::Cell<Stack> = const { ::std::cell::Cell::new(Stack::empty()) };
-                }
-                slot.exchange(&SPARE);
+        let spare = (!compiled_batch.is_empty()).then(|| {
+            quote! {
+                #module_prefix::__rusty_lr_spare_stack!(
+                    #data_enum_typename, <Parser as #module_prefix::parser::Parser>::StateIndex
+                );
             }
         });
         let inline_dispatch = if !compiled_batch.is_empty()
@@ -3200,7 +3196,7 @@ impl Grammar {
             let record_empty = tracked.then(|| quote!(self.tags.push(0);));
             let shift = if terminal_data_used {
                 let value = if self.is_tokentype_boxed {
-                    quote!(::std::boxed::Box::new(term))
+                    quote!(#module_prefix::__prelude::Box::new(term))
                 } else {
                     quote!(term)
                 };
@@ -3331,6 +3327,13 @@ impl Grammar {
 
     pub fn emit_compiletime(&self) -> TokenStream {
         let mut stream = TokenStream::new();
+        // Repetition types also appear in synthesized productions. A glob lets
+        // explicit imports in the grammar take precedence over the prelude.
+        let module_prefix = &self.module_prefix;
+        stream.extend(quote! {
+            #[allow(unused_imports)]
+            use #module_prefix::__prelude::*;
+        });
         self.emit_type_aliases(&mut stream);
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);

@@ -1,6 +1,6 @@
-use std::fmt::Debug;
-use std::fmt::Display;
-use std::hash::Hash;
+use core::fmt::Debug;
+use core::fmt::Display;
+use core::hash::Hash;
 
 /// A type for terminal symbols in the grammar.
 /// just because we have to take care of the `error` token specially,
@@ -41,8 +41,8 @@ impl<Term> TerminalSymbol<Term> {
     }
 }
 
-impl<Term: Display> std::fmt::Display for TerminalSymbol<Term> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<Term: Display> core::fmt::Display for TerminalSymbol<Term> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             TerminalSymbol::Terminal(term) => write!(f, "{}", term),
             TerminalSymbol::Error => write!(f, "error"),
@@ -59,7 +59,7 @@ pub enum Symbol<Term, NonTerm> {
     NonTerminal(NonTerm),
 }
 impl<Term: Display, NonTerm: Display> Display for Symbol<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Symbol::Terminal(term) => write!(f, "{}", term),
             Symbol::NonTerminal(nonterm) => write!(f, "{}", nonterm),
@@ -67,7 +67,7 @@ impl<Term: Display, NonTerm: Display> Display for Symbol<Term, NonTerm> {
     }
 }
 impl<Term: Debug, NonTerm: Debug> Debug for Symbol<Term, NonTerm> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Symbol::Terminal(term) => write!(f, "{:?}", term),
             Symbol::NonTerminal(nonterm) => write!(f, "{:?}", nonterm),
