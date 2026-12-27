@@ -11,11 +11,13 @@ keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing"]
 
 [dependencies]
-rustc-hash = "2.1"
+rustc-hash = { version = "2.1", default-features = false }
+hashbrown = { version = "0.17", default-features = false }
 termtree = { version = "1.0", optional = true }
-arrayvec = "0.7"
+arrayvec = { version = "0.7", default-features = false }
 
 [features]
-default = []
-builder = []
-tree = ["dep:termtree"]
+default = ["std"]
+std = ["arrayvec/std", "rustc-hash/std"]
+builder = ["std"]
+tree = ["std", "dep:termtree"]

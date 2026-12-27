@@ -11,15 +11,16 @@ keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing", "compilers", "parser-implementations"]
 
 [dependencies]
-rusty_lr_core = { version = "5.0.0", path = "../rusty_lr_core" }
+rusty_lr_core = { version = "5.0.0", path = "../rusty_lr_core", default-features = false }
 rusty_lr_derive = { version = "3.0.0", path = "../rusty_lr_derive", optional = true }
 rusty_lr_buildscript = { version = "0.75.0", path = "../rusty_lr_buildscript", optional = true }
 
 [features]
-default = []
-build = ["dep:rusty_lr_buildscript"]
+default = ["std"]
+std = ["rusty_lr_core/std"]
+build = ["std", "dep:rusty_lr_buildscript"]
 derive = ["dep:rusty_lr_derive"]
-tree = ["rusty_lr_core/tree"]
+tree = ["std", "rusty_lr_core/tree"]
 
 [[test]]
 name = "integration"

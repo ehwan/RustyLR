@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use super::Parser;
 use super::semantic_value::SemanticValue;
 #[cfg(feature = "tree")]

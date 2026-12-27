@@ -84,6 +84,8 @@ use crate::tokens::{AstExpr, AstItem, AstStmt, AstToken};
 
 */
 // =============================Generated Codes Begin==============================
+#[allow(unused_imports)]
+use ::rusty_lr::__prelude::*;
 ///Alias of [`ModuleDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ModuleContext = ModuleDfsContext;
@@ -98,7 +100,7 @@ pub type ModuleDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
         <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
             as usize
     },
-    ::std::option::Option<::std::boxed::Box<__Payloads>>,
+    ::core::option::Option<::rusty_lr::__prelude::Box<__Payloads>>,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -114,11 +116,11 @@ pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum TerminalClasses {
@@ -155,7 +157,7 @@ impl TerminalClasses {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 28usize, "Terminal class index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
 impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -236,14 +238,14 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
         }
     }
 }
-impl std::fmt::Display for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
@@ -253,11 +255,11 @@ impl std::fmt::Debug for TerminalClasses {
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum NonTerminals {
@@ -291,17 +293,17 @@ impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 25usize, "Non-terminal index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
-impl std::fmt::Display for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
@@ -457,8 +459,8 @@ pub type Data = __RustyLRData<
     Option<Vec<AstStmt>>,
     Vec<AstExpr>,
 >;
-impl ::std::fmt::Debug for Data {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+impl ::core::fmt::Debug for Data {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
@@ -504,10 +506,10 @@ impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for ModuleExtracte
 impl Data {
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> AstToken {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -516,10 +518,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant1<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<AstItem> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -527,9 +529,11 @@ impl Data {
         value
     }
     #[inline(always)]
-    fn __take__variant2<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> AstItem {
+    fn __take__variant2<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+    ) -> AstItem {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -538,10 +542,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant3<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> (String, String) {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -550,10 +554,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant4<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<AstStmt> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -561,9 +565,11 @@ impl Data {
         value
     }
     #[inline(always)]
-    fn __take__variant5<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> AstStmt {
+    fn __take__variant5<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+    ) -> AstStmt {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -571,9 +577,11 @@ impl Data {
         value
     }
     #[inline(always)]
-    fn __take__variant6<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> AstExpr {
+    fn __take__variant6<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+    ) -> AstExpr {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -582,10 +590,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant7<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<(String, String)> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -594,10 +602,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant8<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<AstToken> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -606,10 +614,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant9<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<AstToken> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -618,10 +626,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant10<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<AstExpr> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -630,10 +638,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant11<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<Vec<AstStmt>> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -642,10 +650,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant12<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<AstExpr> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1349,7 +1357,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -1415,7 +1423,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -1575,7 +1583,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -1641,7 +1649,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -1911,7 +1919,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -2458,13 +2466,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         match rule_index {
             18usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant2(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2472,13 +2480,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             21usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant3(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2486,13 +2494,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             52usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2500,13 +2508,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             55usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant5(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2514,13 +2522,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             67usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant6(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2641,51 +2649,51 @@ pub struct __Columns<
 #[doc(hidden)]
 pub type __Payloads = __Columns<
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<AstToken>() <= 64 },
+        { ::core::mem::size_of::<AstToken>() <= 64 },
     > as ::rusty_lr::parser::semantic_value::RecursiveStorage<AstToken, 4usize>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Vec<AstItem>>() <= 128 },
+        { ::core::mem::size_of::<Vec<AstItem>>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<Vec<AstItem>>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<AstItem>() <= 128 },
+        { ::core::mem::size_of::<AstItem>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<AstItem>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<(String, String)>() <= 128 },
+        { ::core::mem::size_of::<(String, String)>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<(String, String)>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Vec<AstStmt>>() <= 64 },
+        { ::core::mem::size_of::<Vec<AstStmt>>() <= 64 },
     > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
         Vec<AstStmt>,
         2usize,
     >>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<AstStmt>() <= 128 },
+        { ::core::mem::size_of::<AstStmt>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<AstStmt>>::Stack,
     Vec<AstExpr>,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Vec<(String, String)>>() <= 128 },
+        { ::core::mem::size_of::<Vec<(String, String)>>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<
         Vec<(String, String)>,
     >>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Option<AstToken>>() <= 64 },
+        { ::core::mem::size_of::<Option<AstToken>>() <= 64 },
     > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
         Option<AstToken>,
         2usize,
     >>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Vec<AstToken>>() <= 128 },
+        { ::core::mem::size_of::<Vec<AstToken>>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<Vec<AstToken>>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Option<AstExpr>>() <= 128 },
+        { ::core::mem::size_of::<Option<AstExpr>>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<Option<AstExpr>>>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Option<Vec<AstStmt>>>() <= 128 },
+        { ::core::mem::size_of::<Option<Vec<AstStmt>>>() <= 128 },
     > as ::rusty_lr::parser::semantic_value::PayloadStorage<
         Option<Vec<AstStmt>>,
     >>::Stack,
     <::rusty_lr::parser::semantic_value::Slot<
-        { ::std::mem::size_of::<Vec<AstExpr>>() <= 64 },
+        { ::core::mem::size_of::<Vec<AstExpr>>() <= 64 },
     > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
         Vec<AstExpr>,
         2usize,
@@ -7275,7 +7283,7 @@ impl Data {
             loop {
                 if !tight(op) {
                     while tight(next) {
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         let (x, after) = match input.next() {
                             Some((t, _, 7usize)) => {
@@ -7316,7 +7324,7 @@ impl Data {
                                 (value, *after)
                             }
                             Some((delimiter, _, 9usize)) if GROUP => {
-                                ::std::mem::drop(delimiter);
+                                ::core::mem::drop(delimiter);
                                 *consumed += 1;
                                 let pair = input.next();
                                 let Some((t, _, 7usize)) = pair else {
@@ -7369,7 +7377,7 @@ impl Data {
                                         &mut Default::default(),
                                     )
                                     .map_err(|e| (28usize, e))?;
-                                ::std::mem::drop(look.take());
+                                ::core::mem::drop(look.take());
                                 *consumed += 1;
                                 let pair = input.next();
                                 let Some((t, _, 7usize)) = pair else {
@@ -7424,7 +7432,7 @@ impl Data {
                                     )
                                     .map_err(|e| (shift(inner).0, e))?;
                                 let child = Data::__binary_dispatch(inner, lhs, rhs);
-                                ::std::mem::drop(look.take());
+                                ::core::mem::drop(look.take());
                                 *consumed += 1;
                                 *look = input
                                     .next()
@@ -7484,7 +7492,7 @@ impl Data {
                 }
                 op = next;
                 *consumed += 1;
-                ::std::mem::drop(look.take());
+                ::core::mem::drop(look.take());
                 (b, next) = match input.next() {
                     Some((t, _, 7usize)) => {
                         *consumed += 1;
@@ -7518,7 +7526,7 @@ impl Data {
                         (value, *after)
                     }
                     Some((delimiter, _, 9usize)) if GROUP => {
-                        ::std::mem::drop(delimiter);
+                        ::core::mem::drop(delimiter);
                         *consumed += 1;
                         let pair = input.next();
                         let Some((t, _, 7usize)) = pair else {
@@ -7554,7 +7562,7 @@ impl Data {
                         let inner = *inner;
                         let lhs = Data::__atom_15(t, term, user, &mut Default::default())
                             .map_err(|e| (28usize, e))?;
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         let pair = input.next();
                         let Some((t, _, 7usize)) = pair else {
@@ -7592,7 +7600,7 @@ impl Data {
                         let rhs = Data::__atom_15(t, term, user, &mut Default::default())
                             .map_err(|e| (shift(inner).0, e))?;
                         let child = Data::__binary_dispatch(inner, lhs, rhs);
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         *look = input
                             .next()
@@ -7680,7 +7688,7 @@ impl Data {
             loop {
                 if !tight(op) {
                     while tight(next) {
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         let (x, after) = match input.next() {
                             Some((t, _, 8usize)) => {
@@ -7721,7 +7729,7 @@ impl Data {
                                 (value, *after)
                             }
                             Some((delimiter, _, 9usize)) if GROUP => {
-                                ::std::mem::drop(delimiter);
+                                ::core::mem::drop(delimiter);
                                 *consumed += 1;
                                 let pair = input.next();
                                 let Some((t, _, 8usize)) = pair else {
@@ -7774,7 +7782,7 @@ impl Data {
                                         &mut Default::default(),
                                     )
                                     .map_err(|e| (28usize, e))?;
-                                ::std::mem::drop(look.take());
+                                ::core::mem::drop(look.take());
                                 *consumed += 1;
                                 let pair = input.next();
                                 let Some((t, _, 8usize)) = pair else {
@@ -7829,7 +7837,7 @@ impl Data {
                                     )
                                     .map_err(|e| (shift(inner).0, e))?;
                                 let child = Data::__binary_dispatch(inner, lhs, rhs);
-                                ::std::mem::drop(look.take());
+                                ::core::mem::drop(look.take());
                                 *consumed += 1;
                                 *look = input
                                     .next()
@@ -7889,7 +7897,7 @@ impl Data {
                 }
                 op = next;
                 *consumed += 1;
-                ::std::mem::drop(look.take());
+                ::core::mem::drop(look.take());
                 (b, next) = match input.next() {
                     Some((t, _, 8usize)) => {
                         *consumed += 1;
@@ -7923,7 +7931,7 @@ impl Data {
                         (value, *after)
                     }
                     Some((delimiter, _, 9usize)) if GROUP => {
-                        ::std::mem::drop(delimiter);
+                        ::core::mem::drop(delimiter);
                         *consumed += 1;
                         let pair = input.next();
                         let Some((t, _, 8usize)) = pair else {
@@ -7959,7 +7967,7 @@ impl Data {
                         let inner = *inner;
                         let lhs = Data::__atom_16(t, term, user, &mut Default::default())
                             .map_err(|e| (28usize, e))?;
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         let pair = input.next();
                         let Some((t, _, 8usize)) = pair else {
@@ -7997,7 +8005,7 @@ impl Data {
                         let rhs = Data::__atom_16(t, term, user, &mut Default::default())
                             .map_err(|e| (shift(inner).0, e))?;
                         let child = Data::__binary_dispatch(inner, lhs, rhs);
-                        ::std::mem::drop(look.take());
+                        ::core::mem::drop(look.take());
                         *consumed += 1;
                         *look = input
                             .next()
@@ -9081,11 +9089,11 @@ impl Data {
             .__variant1
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9179,11 +9187,11 @@ impl Data {
             .__variant1
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9251,11 +9259,11 @@ impl Data {
             .__variant7
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9286,11 +9294,11 @@ impl Data {
             .__variant7
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9386,11 +9394,11 @@ impl Data {
             .__variant4
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9472,11 +9480,11 @@ impl Data {
             .__variant4
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9546,11 +9554,11 @@ impl Data {
             .__variant4
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9628,11 +9636,11 @@ impl Data {
             .__variant4
             .push({
                 let __first = __res;
-                let size = ::std::mem::size_of_val(&__first);
+                let size = ::core::mem::size_of_val(&__first);
                 let mut __items = if (2..=1024).contains(&size) {
-                    ::std::vec::Vec::with_capacity(4)
+                    ::rusty_lr::__prelude::Vec::with_capacity(4)
                 } else {
-                    ::std::vec::Vec::new()
+                    ::rusty_lr::__prelude::Vec::new()
                 };
                 __items.push(__first);
                 __items
@@ -9871,11 +9879,11 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let size = ::std::mem::size_of_val(&__first);
+            let size = ::core::mem::size_of_val(&__first);
             let mut __items = if (2..=1024).contains(&size) {
-                ::std::vec::Vec::with_capacity(4)
+                ::rusty_lr::__prelude::Vec::with_capacity(4)
             } else {
-                ::std::vec::Vec::new()
+                ::rusty_lr::__prelude::Vec::new()
             };
             __items.push(__first);
             __items
@@ -9921,11 +9929,11 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            let size = ::std::mem::size_of_val(&__first);
+            let size = ::core::mem::size_of_val(&__first);
             let mut __items = if (2..=1024).contains(&size) {
-                ::std::vec::Vec::with_capacity(4)
+                ::rusty_lr::__prelude::Vec::with_capacity(4)
             } else {
-                ::std::vec::Vec::new()
+                ::rusty_lr::__prelude::Vec::new()
             };
             __items.push(__first);
             __items
@@ -10023,11 +10031,11 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let size = ::std::mem::size_of_val(&__first);
+            let size = ::core::mem::size_of_val(&__first);
             let mut __items = if (2..=1024).contains(&size) {
-                ::std::vec::Vec::with_capacity(4)
+                ::rusty_lr::__prelude::Vec::with_capacity(4)
             } else {
-                ::std::vec::Vec::new()
+                ::rusty_lr::__prelude::Vec::new()
             };
             __items.push(__first);
             __items
@@ -10073,11 +10081,11 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let size = ::std::mem::size_of_val(&__first);
+            let size = ::core::mem::size_of_val(&__first);
             let mut __items = if (2..=1024).contains(&size) {
-                ::std::vec::Vec::with_capacity(4)
+                ::rusty_lr::__prelude::Vec::with_capacity(4)
             } else {
-                ::std::vec::Vec::new()
+                ::rusty_lr::__prelude::Vec::new()
             };
             __items.push(__first);
             __items
@@ -10247,11 +10255,11 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            let size = ::std::mem::size_of_val(&__first);
+            let size = ::core::mem::size_of_val(&__first);
             let mut __items = if (2..=1024).contains(&size) {
-                ::std::vec::Vec::with_capacity(4)
+                ::rusty_lr::__prelude::Vec::with_capacity(4)
             } else {
-                ::std::vec::Vec::new()
+                ::rusty_lr::__prelude::Vec::new()
             };
             __items.push(__first);
             __items
@@ -10754,8 +10762,8 @@ pub type Tables = ::rusty_lr::parser::table::StaticTables<
 #[allow(unused_braces, unused_parens, unused_variables, non_snake_case, unused_mut)]
 #[derive(Clone, Copy)]
 pub struct Parser;
-unsafe impl ::std::marker::Send for Parser {}
-unsafe impl ::std::marker::Sync for Parser {}
+unsafe impl ::core::marker::Send for Parser {}
+unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {

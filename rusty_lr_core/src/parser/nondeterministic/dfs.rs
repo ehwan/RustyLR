@@ -2,15 +2,18 @@
 mod direct;
 mod merge;
 
-use std::cell::RefCell;
-use std::collections::BTreeSet;
-use std::collections::VecDeque;
-use std::hash::Hash;
-use std::hash::Hasher;
-use std::num::NonZeroUsize;
+use alloc::boxed::Box;
+use alloc::collections::BTreeSet;
+use alloc::collections::VecDeque;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::cell::RefCell;
+use core::hash::Hash;
+use core::hash::Hasher;
+use core::num::NonZeroUsize;
 
+use crate::hash::HashSet as FxHashSet;
 use arrayvec::ArrayVec;
-use rustc_hash::FxHashSet;
 
 use super::Node;
 use super::NodeId;
@@ -306,7 +309,7 @@ pub struct Context<
 
     /// Decoded parser tables shared across all branches.
     tables: &'static P::Tables,
-    _phantom: std::marker::PhantomData<(P, Start)>,
+    _phantom: core::marker::PhantomData<(P, Start)>,
 }
 
 // A caller may reset a consumed context. Its reservation remains its
@@ -363,7 +366,7 @@ impl<
         // without making the same reservation for each branch segment.
         let capacity = if capacity != 0 {
             capacity
-        } else if std::mem::size_of::<Data>() > 64 || std::mem::size_of::<Data::Location>() > 32 {
+        } else if core::mem::size_of::<Data>() > 64 || core::mem::size_of::<Data::Location>() > 32 {
             1
         } else if P::HAS_CONFLICTS {
             8
@@ -413,7 +416,7 @@ impl<
             feed_plan_container: Default::default(),
             can_feed_plan_container: Default::default(),
             tables,
-            _phantom: std::marker::PhantomData,
+            _phantom: core::marker::PhantomData,
         }
     }
 
@@ -447,7 +450,7 @@ impl<
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             root_node
                 .location_stack
-                .push(Data::Location::new(std::iter::empty(), 0));
+                .push(Data::Location::new(core::iter::empty(), 0));
         }
         #[cfg(feature = "tree")]
         {
@@ -806,7 +809,7 @@ impl<
                 break;
             }
             depth -= count;
-            let mut location = Data::Location::new(std::iter::empty(), 0);
+            let mut location = Data::Location::new(core::iter::empty(), 0);
             if let Err(source) = Data::reduce_action(
                 &mut top.data_stack,
                 &mut top.location_stack,
@@ -983,7 +986,7 @@ impl<
             }
         };
         let new_location = if Data::ELIDE_NOOP_LOCATION_STACK {
-            Data::Location::new(std::iter::empty(), 0)
+            Data::Location::new(core::iter::empty(), 0)
         } else {
             Data::Location::new(pool.location_iter(node), count)
         };
@@ -1544,7 +1547,7 @@ impl<
         for run in runs {
             for _ in 0..run.count {
                 remaining -= run.len - 1;
-                let mut location = Data::Location::new(std::iter::empty(), 0);
+                let mut location = Data::Location::new(core::iter::empty(), 0);
                 if let Err(source) = Data::reduce_action(
                     &mut top.data_stack,
                     &mut top.location_stack,
@@ -1587,7 +1590,7 @@ impl<
         let eof_location = if let Some(location) = location {
             location.clone()
         } else if Data::ELIDE_NOOP_LOCATION_STACK {
-            Data::Location::new(std::iter::empty(), 0)
+            Data::Location::new(core::iter::empty(), 0)
         } else {
             Data::Location::new(self.pool.location_iter(node), 0)
         };
@@ -1794,13 +1797,13 @@ impl<
             #[cfg(feature = "tree")]
             let mut parent_tree = node_.tree_stack.split_off(retained_len);
 
-            std::mem::swap(&mut parent_data, &mut node_.data_stack);
-            std::mem::swap(&mut parent_state, &mut node_.state_stack);
+            core::mem::swap(&mut parent_data, &mut node_.data_stack);
+            core::mem::swap(&mut parent_state, &mut node_.state_stack);
             if !Data::ELIDE_NOOP_LOCATION_STACK {
-                std::mem::swap(&mut parent_loc, &mut node_.location_stack);
+                core::mem::swap(&mut parent_loc, &mut node_.location_stack);
             }
             #[cfg(feature = "tree")]
-            std::mem::swap(&mut parent_tree, &mut node_.tree_stack);
+            core::mem::swap(&mut parent_tree, &mut node_.tree_stack);
 
             let parent_node = self.pool.node_mut(new_parent);
             parent_node.data_stack = parent_data;
@@ -1891,7 +1894,7 @@ impl<
                     };
 
                     let new_location = Data::Location::new(
-                        std::iter::once(loc_ref).chain(self.pool.location_iter(branch.node)),
+                        core::iter::once(loc_ref).chain(self.pool.location_iter(branch.node)),
                         2,
                     );
                     // If `branch.node` is exclusive (standard case right after shifting `error`),
@@ -2445,7 +2448,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.feed_many(input)?;
         self.accept()
@@ -2470,7 +2473,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.feed_many(input)?;
         self.accept_all()
@@ -2490,7 +2493,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.feed_many_with_locations(input)?;
         self.accept()
@@ -2512,7 +2515,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.feed_many_with_locations(input)?;
         self.accept_all()
@@ -2537,7 +2540,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
         Data::Location: Default,
@@ -2567,14 +2570,14 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
         #[cfg(not(feature = "tree"))]
         if Store::ENABLED
             && Data::TYPED_STACK
-            && std::mem::size_of::<Data>() > 64
+            && core::mem::size_of::<Data>() > 64
             && !P::HAS_CONFLICTS
             && !Data::HAS_MERGES
             && !P::ERROR_USED
@@ -2604,7 +2607,7 @@ impl<
                 });
                 let class = P::TermClass::from_term(&term).to_usize();
                 self.drive_direct::<true, true, Store::Columns>(
-                    std::iter::once((term, location, class)),
+                    core::iter::once((term, location, class)),
                     direct,
                     &mut *columns,
                 )?;
@@ -2626,7 +2629,7 @@ impl<
                 return match self.compiled_prefix(
                     term,
                     location,
-                    &mut std::iter::empty(),
+                    &mut core::iter::empty(),
                     direct,
                 )? {
                     Some((term, location)) => self.feed_planned(term, location),
@@ -2634,7 +2637,7 @@ impl<
                 };
             }
         }
-        self.feed_batch::<true>(std::iter::once((term, location)))
+        self.feed_batch::<true>(core::iter::once((term, location)))
     }
 
     /// Feed a chunk without EOF. More chunks may follow.
@@ -2654,7 +2657,7 @@ impl<
     where
         Data::Location: Default,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -2700,7 +2703,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -2715,7 +2718,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -2855,7 +2858,7 @@ impl<
                     }
                 }
                 let reduced_location = if Data::ELIDE_NOOP_LOCATION_STACK {
-                    Data::Location::new(std::iter::empty(), 0)
+                    Data::Location::new(core::iter::empty(), 0)
                 } else {
                     Data::Location::new(top.location_stack.iter().rev(), info.len)
                 };
@@ -2894,7 +2897,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -2928,7 +2931,7 @@ impl<
                     .chain_step(state, offset as usize)
                     .is_some_and(|step| step.expected.to_usize() == class))
         {
-            return self.feed_direct::<true>(std::iter::once((term, location, class)), direct);
+            return self.feed_direct::<true>(core::iter::once((term, location, class)), direct);
         }
 
         if Data::ELIDE_NOOP_LOCATION_STACK {
@@ -3012,7 +3015,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3031,11 +3034,11 @@ impl<
         &mut self,
         input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
         direct: &crate::parser::table::DirectTables,
-        mut storage: impl std::borrow::BorrowMut<S>,
+        mut storage: impl core::borrow::BorrowMut<S>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3053,7 +3056,7 @@ impl<
         let split = STREAM
             || !SINGLE
                 && Data::TYPED_STACK
-                && std::mem::size_of::<Data>() > 64
+                && core::mem::size_of::<Data>() > 64
                 && input.size_hint().0 >= 32;
         if split && !STREAM {
             states.reserve(32usize.saturating_sub(states.len()));
@@ -3067,8 +3070,8 @@ impl<
         // arbitrarily long input or unusually large user-defined values.
         const INITIAL_DEPTH: usize = 32;
         if !split
-            && std::mem::size_of::<Data>() >= 32
-            && std::mem::size_of::<Data>() <= 128
+            && core::mem::size_of::<Data>() >= 32
+            && core::mem::size_of::<Data>() <= 128
             && values.capacity() < INITIAL_DEPTH
             && input.size_hint().0 >= INITIAL_DEPTH
         {
@@ -3181,7 +3184,7 @@ impl<
                         direct.gotos[base * direct.goto_width + lhs]
                     };
                     let mut reduced = if Data::ELIDE_NOOP_LOCATION_STACK {
-                        Data::Location::new(std::iter::empty(), 0)
+                        Data::Location::new(core::iter::empty(), 0)
                     } else {
                         Data::Location::new(locations.iter().rev(), len)
                     };
@@ -3396,7 +3399,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3559,7 +3562,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3730,7 +3733,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3814,7 +3817,7 @@ impl<
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -3896,12 +3899,12 @@ impl<
     fn recover_terminal(
         &mut self,
         first_candidate: ActiveBranch<Data::UserData>,
-        candidates: std::vec::IntoIter<ActiveBranch<Data::UserData>>,
+        candidates: alloc::vec::IntoIter<ActiveBranch<Data::UserData>>,
         mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
@@ -4055,7 +4058,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.accept_with_eof(None)
     }
@@ -4072,7 +4075,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.accept_with_eof(Some(eof))
     }
@@ -4088,7 +4091,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.restore_columns();
         #[cfg(not(feature = "tree"))]
@@ -4107,7 +4110,7 @@ impl<
                         Some(Err((state, source))) => {
                             return Err(self.eager_error(
                                 TerminalSymbol::Eof,
-                                eof.unwrap_or_else(|| Data::Location::new(std::iter::empty(), 0)),
+                                eof.unwrap_or_else(|| Data::Location::new(core::iter::empty(), 0)),
                                 state,
                                 source,
                             ));
@@ -4145,7 +4148,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.accept_all_with_eof(None)
     }
@@ -4163,7 +4166,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.accept_all_with_eof(Some(eof))
     }
@@ -4180,7 +4183,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
-        P::NonTerm: std::fmt::Debug,
+        P::NonTerm: core::fmt::Debug,
     {
         self.restore_columns();
         let branch = self.accept_first(eof.as_ref())?;
@@ -4194,9 +4197,9 @@ impl<
             let mut empty = Self::empty(self.tables);
             empty.next_input_index = self.next_input_index;
             empty.buffer_start_index = self.next_input_index;
-            Some(Box::new(std::mem::replace(self, empty)))
+            Some(Box::new(core::mem::replace(self, empty)))
         };
-        Ok(std::iter::once(first).chain(std::iter::from_fn(move || {
+        Ok(core::iter::once(first).chain(core::iter::from_fn(move || {
             let ctx = search.as_mut()?;
             if !P::ERROR_USED && !Data::HAS_MERGES {
                 let result = ctx.next_accepted(eof.as_ref());
@@ -4240,7 +4243,7 @@ impl<
             return Err(self.invalid_context_error(
                 TerminalSymbol::Eof,
                 eof.cloned()
-                    .unwrap_or_else(|| Data::Location::new(std::iter::empty(), 0)),
+                    .unwrap_or_else(|| Data::Location::new(core::iter::empty(), 0)),
             ));
         };
 
@@ -4940,7 +4943,7 @@ where
             feed_plan_container: Default::default(),
             can_feed_plan_container: Default::default(),
             tables: self.tables,
-            _phantom: std::marker::PhantomData,
+            _phantom: core::marker::PhantomData,
         }
     }
 }
@@ -4953,12 +4956,12 @@ impl<
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize,
     Store: StreamStorage<Data>,
-> std::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
+> core::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
-    Data: std::fmt::Debug,
-    Data::UserData: std::fmt::Debug,
+    Data: core::fmt::Debug,
+    Data::UserData: core::fmt::Debug,
 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let mut s = f.debug_struct("DfsContext");
         s.field("checkpoint_count", &self.checkpoints.len())
             .field("buffered_inputs", &self.input_buffer.len());
@@ -4969,8 +4972,8 @@ where
                 .field("state_stack", &state_stack);
             if let Some(columns) = self.columns.columns() {
                 struct Variant(&'static str);
-                impl std::fmt::Debug for Variant {
-                    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                impl core::fmt::Debug for Variant {
+                    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                         f.write_str(self.0)
                     }
                 }
@@ -4992,7 +4995,7 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builder"))]
 mod tests {
     use std::sync::OnceLock;
 
@@ -5016,7 +5019,7 @@ mod tests {
             },
             fold: [],
         };
-        assert_eq!(std::mem::size_of_val(&step.fold), 0);
+        assert_eq!(core::mem::size_of_val(&step.fold), 0);
         assert_eq!(step.list_fold(), FoldAction::None);
         let action = FoldAction::InitEmpty { rule: 7 };
         let folded = LinearReduction {

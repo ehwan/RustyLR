@@ -1,3 +1,6 @@
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+
 /// A trait for semantic values stored on the parser data stack.
 ///
 /// Generated parsers implement this trait for the enum that represents terminal,
@@ -167,7 +170,7 @@ pub mod count {
     // The generator sees a concrete Rust type but cannot inspect its trait
     // implementations. At the use site the inherent constant takes precedence
     // over the fallback trait only if the concrete type implements Copy.
-    pub struct Probe<T>(std::marker::PhantomData<T>);
+    pub struct Probe<T>(core::marker::PhantomData<T>);
     pub trait Fallback {
         const IS_COPY: bool = false;
     }
@@ -181,7 +184,7 @@ pub mod count {
         type List;
     }
     impl<T> Storage<T> for Select<false> {
-        type List = Vec<T>;
+        type List = alloc::vec::Vec<T>;
     }
     impl<T: Copy> Storage<T> for Select<true> {
         type List = Count;
@@ -201,6 +204,11 @@ pub mod count {
     }
 }
 
+#[cfg(not(target_has_atomic = "ptr"))]
+use alloc::rc::Rc as SharedPtr;
+#[cfg(target_has_atomic = "ptr")]
+use alloc::sync::Arc as SharedPtr;
+
 /// A branch-local value that shares storage until a mutable borrow.
 ///
 /// Cloning a checkpoint clones the handle. The first mutable borrow of a
@@ -211,12 +219,15 @@ pub mod count {
 /// Interior mutation through a shared reference is visible to every branch.
 /// Wrap the individual field that benefits from sharing, so that writes to
 /// unrelated fields do not cause a copy.
+///
+/// This uses `Arc` on targets with pointer-width atomic operations. On targets
+/// without them it uses `Rc`, so the handle cannot be sent or shared between threads.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Shared<T>(std::sync::Arc<T>);
+pub struct Shared<T>(SharedPtr<T>);
 
 impl<T> From<T> for Shared<T> {
     fn from(value: T) -> Self {
-        Self(std::sync::Arc::new(value))
+        Self(SharedPtr::new(value))
     }
 }
 
@@ -226,16 +237,16 @@ impl<T> Clone for Shared<T> {
     }
 }
 
-impl<T> std::ops::Deref for Shared<T> {
+impl<T> core::ops::Deref for Shared<T> {
     type Target = T;
     fn deref(&self) -> &T {
         &self.0
     }
 }
 
-impl<T: Clone> std::ops::DerefMut for Shared<T> {
+impl<T: Clone> core::ops::DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
-        std::sync::Arc::make_mut(&mut self.0)
+        SharedPtr::make_mut(&mut self.0)
     }
 }
 
@@ -458,6 +469,9 @@ impl<T, const N: usize> PayloadColumn<T, N> {
 #[cfg(test)]
 mod column_tests {
     use super::PayloadColumn;
+    use alloc::borrow::ToOwned;
+    use alloc::string::{String, ToString};
+    use alloc::vec::Vec;
     #[test]
     fn nested_payloads_match_vec_across_spills_and_reuse() {
         // Use non-Copy values and exercise last_mut on both sides of
@@ -487,9 +501,9 @@ mod column_tests {
 #[cfg(test)]
 #[test]
 fn shared_data_detaches_on_write() {
-    let original = Shared::from(vec![1]);
+    let original = Shared::from(alloc::vec![1]);
     let mut branch = original.clone();
-    assert!(std::ptr::eq(&*original, &*branch));
+    assert!(core::ptr::eq(&*original, &*branch));
     branch.push(2);
     assert_eq!(*original, [1]);
     assert_eq!(*branch, [1, 2]);

@@ -1,11 +1,10 @@
-// #[cfg(feature = "fxhash")]
-pub use rustc_hash::FxHashMap as HashMap;
+#[cfg(feature = "std")]
+pub use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
-// #[cfg(feature = "fxhash")]
-pub use rustc_hash::FxHashSet as HashSet;
-
-// #[cfg(not(feature = "fxhash"))]
-// pub use std::collections::HashMap;
-
-// #[cfg(not(feature = "fxhash"))]
-// pub use std::collections::HashSet;
+// rustc-hash only supplies the hasher when std is unavailable.
+#[cfg(not(feature = "std"))]
+type BuildHasher = core::hash::BuildHasherDefault<rustc_hash::FxHasher>;
+#[cfg(not(feature = "std"))]
+pub type HashMap<K, V> = hashbrown::HashMap<K, V, BuildHasher>;
+#[cfg(not(feature = "std"))]
+pub type HashSet<T> = hashbrown::HashSet<T, BuildHasher>;

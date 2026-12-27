@@ -28,6 +28,8 @@ use crate::tokens::ErrToken;
 
 */
 // =============================Generated Codes Begin==============================
+#[allow(unused_imports)]
+use ::rusty_lr::__prelude::*;
 ///Alias of [`ProgramDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ProgramContext = ProgramDfsContext;
@@ -57,11 +59,11 @@ pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum TerminalClasses {
@@ -86,7 +88,7 @@ impl TerminalClasses {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 16usize, "Terminal class index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
 impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -143,14 +145,14 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
         }
     }
 }
-impl std::fmt::Display for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
@@ -160,11 +162,11 @@ impl std::fmt::Debug for TerminalClasses {
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum NonTerminals {
@@ -180,17 +182,17 @@ impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 7usize, "Non-terminal index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
-impl std::fmt::Display for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
@@ -242,8 +244,8 @@ pub enum __RustyLRData<__RustyLRData0, __RustyLRData1, __RustyLRData2> {
     Empty,
 }
 pub type Data = __RustyLRData<ErrToken, u64, Vec<u64>>;
-impl ::std::fmt::Debug for Data {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+impl ::core::fmt::Debug for Data {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
@@ -279,10 +281,10 @@ impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for ProgramExtract
 impl Data {
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> ErrToken {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -290,9 +292,11 @@ impl Data {
         value
     }
     #[inline(always)]
-    fn __take__variant1<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> u64 {
+    fn __take__variant1<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+    ) -> u64 {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -301,10 +305,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Vec<u64> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -678,7 +682,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let mut __items = ::std::vec::Vec::new();
+            let mut __items = ::rusty_lr::__prelude::Vec::new();
             __items.push(__first);
             __items
         };
@@ -750,20 +754,9 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = ();
-    #[inline(always)]
-    fn exchange_spare<I: 'static>(
-        slot: &mut ::rusty_lr::parser::nondeterministic::SpareStack<Self, I>,
-    ) {
-        type Stack = ::rusty_lr::parser::nondeterministic::SpareStack<
-            Data,
-            <Parser as ::rusty_lr::parser::Parser>::StateIndex,
-        >;
-        ::std::thread_local! {
-            static SPARE : ::std::cell::Cell < Stack > = const {
-            ::std::cell::Cell::new(Stack::empty()) };
-        }
-        slot.exchange(&SPARE);
-    }
+    ::rusty_lr::__rusty_lr_spare_stack!(
+        Data, < Parser as ::rusty_lr::parser::Parser > ::StateIndex
+    );
     const COMPILED_BATCH: bool = true;
     #[inline(always)]
     #[allow(unreachable_code, unused_assignments)]
@@ -956,7 +949,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1032,7 +1025,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1194,7 +1187,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1314,7 +1307,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1425,7 +1418,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 2usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1514,7 +1507,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 1usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1638,7 +1631,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 1usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1714,7 +1707,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32792usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1796,7 +1789,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 1usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1842,7 +1835,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     32796usize
                                 });
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1902,7 +1895,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32792usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -1951,7 +1944,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     32796usize
                                 });
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -2022,7 +2015,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let cell = tables.gotos[base * tables.goto_width + 1usize]
                                     as usize;
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::std::iter::empty(),
+                                    ::core::iter::empty(),
                                     0,
                                 );
                                 if let Err(e) = Self::reduce_action(
@@ -2273,13 +2266,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         match rule_index {
             10usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::std::vec::Vec::new();
+                    let mut __items = ::rusty_lr::__prelude::Vec::new();
                     __items.push(__first);
                     __items
                 };
@@ -2323,8 +2316,8 @@ pub type Tables = ::rusty_lr::parser::table::StaticTables<
 #[allow(unused_braces, unused_parens, unused_variables, non_snake_case, unused_mut)]
 #[derive(Clone, Copy)]
 pub struct Parser;
-unsafe impl ::std::marker::Send for Parser {}
-unsafe impl ::std::marker::Sync for Parser {}
+unsafe impl ::core::marker::Send for Parser {}
+unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {

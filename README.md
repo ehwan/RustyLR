@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions and let the parser explore ambiguous input.
 
-[Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [Examples](#examples)
+[Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [`no_std`](#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 
@@ -208,6 +208,23 @@ Run `rustylr src/grammar.rustylr src/parser.rs` whenever you change the grammar.
 | Start the language server | `rustylr lsp` |
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp) and put `rustylr` on your `PATH`. See [editor setup](editors/vscode-rustylr/README.md).
+
+### `no_std` support
+
+RustyLR enables `std` by default. To run a generated parser on a target with `alloc` but no standard library, disable the default features in your application's `Cargo.toml`.
+
+```toml
+[dependencies]
+rusty_lr = { version = "5", default-features = false }
+```
+
+The final application must provide a global allocator. Parser stacks, automatic `Box` values and lists such as `Item+` can allocate. Call `context.reset(userdata)` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
+
+Regenerate any checked-in parsers with a [compatible generator](#version-compatibility). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
+
+The CLI, procedural macros and build scripts run on the host. For `lr1!`, add `features = ["derive"]` to the dependency above. For `build.rs`, enable `build` only under `[build-dependencies]`. Both `build` and `tree` enable `std`, even with `default-features = false`. Check that other dependencies do not enable `std` for the target runtime.
+
+The [`no_std` example](example/no_std) uses both generation methods and tests error recovery and multiple results.
 
 ### Version compatibility
 

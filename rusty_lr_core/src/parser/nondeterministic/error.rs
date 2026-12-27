@@ -1,5 +1,6 @@
-use std::fmt::Debug;
-use std::fmt::Display;
+use alloc::vec::Vec;
+use core::fmt::Debug;
+use core::fmt::Display;
 
 /// Failure to feed a token or finish a parse.
 #[derive(Clone, Debug)]
@@ -96,7 +97,7 @@ impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> 
     /// State associated with this branch's failure, returned as an iterator for API symmetry with
     /// `ParseError::states()`.
     pub fn states(&self) -> impl Iterator<Item = usize> + '_ {
-        std::iter::once(self.state())
+        core::iter::once(self.state())
     }
 
     /// Reduce-action error for this branch, if this branch failed semantically.
@@ -129,7 +130,7 @@ impl<Term, Location, ReduceActionError, UserData> Display
 where
     Term: Display,
 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         if self.invalid_context {
             return write!(f, "InvalidContext: {}", self.term);
         }

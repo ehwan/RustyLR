@@ -634,7 +634,7 @@ impl Grammar {
                                 (value,*after)
                             }
                             Some((delimiter,_,#open)) if GROUP=>{
-                                ::std::mem::drop(delimiter);*consumed+=1;
+                                ::core::mem::drop(delimiter);*consumed+=1;
                                 let pair=input.next();
                                 let Some((t,_,#class))=pair else{
                                     #restore #open_stack
@@ -647,7 +647,7 @@ impl Grammar {
                                 };
                                 let inner=*inner;
                                 let lhs=Data::#leaf(t,term,user,&mut Default::default()).map_err(|e|(#inside,e))?;
-                                ::std::mem::drop(look.take());*consumed+=1;
+                                ::core::mem::drop(look.take());*consumed+=1;
                                 let pair=input.next();
                                 let Some((t,_,#class))=pair else{
                                     #restore #open_stack #left_stack #op_stack
@@ -661,7 +661,7 @@ impl Grammar {
                                 };
                                 let rhs=Data::#leaf(t,term,user,&mut Default::default()).map_err(|e|(shift(inner).0,e))?;
                                 let child=Data::__binary_dispatch(inner,lhs,rhs);
-                                ::std::mem::drop(look.take());*consumed+=1;*look=#fetch;
+                                ::core::mem::drop(look.take());*consumed+=1;*look=#fetch;
                                 let Some((_,_,after @ (#(#keys)|*)))=look.as_ref()else{
                                     #restore #open_stack #left_stack #close_stack
                                     Data::__resume_value(stack,child);return Ok(());
@@ -707,7 +707,7 @@ impl Grammar {
                             loop{
                                 if !tight(op){
                                     while tight(next){
-                                        ::std::mem::drop(look.take());*consumed+=1;
+                                        ::core::mem::drop(look.take());*consumed+=1;
                                         let (x,after)=#right;
                                         b=Data::__binary_dispatch(next,b,x);
                                         next=after;
@@ -715,7 +715,7 @@ impl Grammar {
                                 }
                                 a=Data::__binary_dispatch(op,a,b);
                                 if !matches!(next,#(#op_keys)|*){stack.#variant.push(a);return Ok(())}
-                                op=next;*consumed+=1;::std::mem::drop(look.take());
+                                op=next;*consumed+=1;::core::mem::drop(look.take());
                                 (b,next)=#left;
                             }
                         })();

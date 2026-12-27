@@ -11,5 +11,6 @@ members = [
   "example/calculator_u8",
   "example/glr",
   "example/json",
+    "example/no_std",
   "benchmark",
 ]

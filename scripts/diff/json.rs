@@ -110,6 +110,8 @@
 
 */
 // =============================Generated Codes Begin==============================
+#[allow(unused_imports)]
+use ::rusty_lr::__prelude::*;
 ///Alias of [`JsonDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type JsonContext = JsonDfsContext;
@@ -139,11 +141,11 @@ pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum TerminalClasses {
@@ -186,7 +188,7 @@ impl TerminalClasses {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 34usize, "Terminal class index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
 impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -266,14 +268,14 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
         }
     }
 }
-impl std::fmt::Display for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
@@ -283,11 +285,11 @@ impl std::fmt::Debug for TerminalClasses {
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum NonTerminals {
@@ -328,17 +330,17 @@ impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 32usize, "Non-terminal index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
-impl std::fmt::Display for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
@@ -461,8 +463,8 @@ pub enum __RustyLRData {
     Empty,
 }
 pub type Data = __RustyLRData;
-impl ::std::fmt::Debug for Data {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+impl ::core::fmt::Debug for Data {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
             Self::Empty => f.write_str("Empty"),
         }
@@ -524,7 +526,7 @@ impl Data {
         let mut __rustylr_location_error = if <Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr::Location>::new(::std::iter::empty(), 0)
+            > as ::rusty_lr::Location>::new(::core::iter::empty(), 0)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -664,8 +666,8 @@ pub type Tables = ::rusty_lr::parser::table::StaticTables<
 #[allow(unused_braces, unused_parens, unused_variables, non_snake_case, unused_mut)]
 #[derive(Clone, Copy)]
 pub struct Parser;
-unsafe impl ::std::marker::Send for Parser {}
-unsafe impl ::std::marker::Sync for Parser {}
+unsafe impl ::core::marker::Send for Parser {}
+unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {

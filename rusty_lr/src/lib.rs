@@ -18,6 +18,9 @@
 //! The [first parser tutorial](https://github.com/ehwan/RustyLR#your-first-parser)
 //! walks through a complete project.
 //!
+//! For targets with `alloc` and a global allocator, disable the default `std`
+//! feature. See the [`no_std` setup](https://github.com/ehwan/RustyLR#no_std-support).
+//!
 //! ## One input, two results
 //!
 //! For `7-3-1`, the two groupings `(7-3)-1` and `7-(3-1)` give `3` and `5`.
@@ -114,6 +117,8 @@
 //!
 //! See the [grammar reference](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md)
 //! for patterns, Rust actions, source locations and error recovery.
+
+#![cfg_attr(not(feature = "std"), no_std)]
 
 pub use rusty_lr_core::*;
 #[cfg(feature = "derive")]

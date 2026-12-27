@@ -142,6 +142,17 @@ run_tests -p rusty_lr --features derive
 echo "Testing the macro example"
 run_tests -p glr
 
+echo "Testing generated parsers without std"
+run_tests -p rusty_lr_core -p rusty_lr -p no_std_parser --no-default-features --features rusty_lr/derive
+
+# Host tests can still link std. Check both Shared<T> implementations on
+# bare-metal targets without installing extra toolchains on developers' machines.
+if [ "$is_from_github_actions" = "true" ]; then
+    rustup target add thumbv6m-none-eabi thumbv7em-none-eabi || exit 1
+    cargo check --manifest-path "$rustylr_path/Cargo.toml" -p no_std_parser \
+        --target thumbv6m-none-eabi --target thumbv7em-none-eabi || exit 1
+fi
+
 echo "Running full workspace tests"
 run_tests --workspace
 

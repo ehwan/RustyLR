@@ -25,7 +25,7 @@ impl Location for DefaultLocation {
     }
 }
 
-impl<T> Location for std::ops::Range<T>
+impl<T> Location for core::ops::Range<T>
 where
     T: Clone + Default + Ord,
 {

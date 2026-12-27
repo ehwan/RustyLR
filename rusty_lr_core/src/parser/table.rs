@@ -4,6 +4,12 @@
 
 mod static_tables;
 
+use alloc::vec;
+use alloc::vec::Vec;
+
+#[cfg(not(feature = "std"))]
+use crate::hash::HashMap;
+#[cfg(feature = "std")]
 use std::collections::HashMap;
 
 use crate::parser::nonterminal::NonTerminal;
@@ -727,7 +733,7 @@ impl<Integral: Index + Copy> ReduceRules for Integral {
     type RuleIndex = Integral;
 
     fn to_iter(&self) -> impl ExactSizeIterator<Item = Self::RuleIndex> + Clone {
-        std::iter::once(*self)
+        core::iter::once(*self)
     }
     fn from_set<RuleIndexFrom: TryInto<Self::RuleIndex>>(set: Vec<RuleIndexFrom>) -> Self {
         debug_assert!(set.len() == 1, "Expected a single element set");
@@ -788,7 +794,7 @@ where
         let mut term_rows = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
         let mut term_fold_targets = Vec::new();
-        let mut term_fold_map = HashMap::new();
+        let mut term_fold_map = HashMap::default();
         let mut nonterm_rows = Vec::with_capacity(state_count);
         let mut nonterm_goto = Vec::new();
         let mut chains = ChainTable::new();
@@ -816,7 +822,7 @@ where
                 while shifts.peek().is_some() || reduces.peek().is_some() {
                     match (shifts.peek(), reduces.peek()) {
                         (Some((shift_term, _)), Some((reduce_term, _))) => {
-                            use std::cmp::Ordering;
+                            use core::cmp::Ordering;
                             match shift_term.cmp(reduce_term) {
                                 Ordering::Less => {
                                     let (term, shift) = shifts.next().unwrap();
@@ -1128,7 +1134,7 @@ where
         let mut term_rows = Vec::with_capacity(state_count);
         let mut term_actions = Vec::new();
         let mut term_fold_targets = Vec::new();
-        let mut term_fold_map = HashMap::new();
+        let mut term_fold_map = HashMap::default();
         let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
         let mut term_keys = Vec::new();
 
@@ -1183,7 +1189,7 @@ where
                 while shifts.peek().is_some() || reduces.peek().is_some() {
                     match (shifts.peek(), reduces.peek()) {
                         (Some((shift_term, _)), Some((reduce_term, _))) => {
-                            use std::cmp::Ordering;
+                            use core::cmp::Ordering;
                             match shift_term.cmp(reduce_term) {
                                 Ordering::Less => {
                                     let (term, shift) = shifts.next().unwrap();
@@ -1466,7 +1472,7 @@ where
         let mut state_to_chain = vec![None; state_count];
         let mut chains = ChainTable::new();
         let mut term_fold_targets = Vec::new();
-        let mut term_fold_map = HashMap::new();
+        let mut term_fold_map = HashMap::default();
 
         let mut term_keys = Vec::new();
         let mut term_keys_offsets = Vec::with_capacity(state_count + 1);
@@ -1869,19 +1875,19 @@ mod tests {
 
     #[test]
     fn compact_table_entry_sizes() {
-        assert_eq!(std::mem::size_of::<ShiftTarget<u8>>(), 2);
-        assert_eq!(std::mem::size_of::<Option<ShiftTarget<u8>>>(), 2);
-        assert_eq!(std::mem::size_of::<TermAction<u8, u8>>(), 4);
-        assert_eq!(std::mem::size_of::<Option<TermAction<u8, u8>>>(), 4);
-        assert_eq!(std::mem::size_of::<Option<TermAction<u16, u16>>>(), 8);
+        assert_eq!(core::mem::size_of::<ShiftTarget<u8>>(), 2);
+        assert_eq!(core::mem::size_of::<Option<ShiftTarget<u8>>>(), 2);
+        assert_eq!(core::mem::size_of::<TermAction<u8, u8>>(), 4);
+        assert_eq!(core::mem::size_of::<Option<TermAction<u8, u8>>>(), 4);
+        assert_eq!(core::mem::size_of::<Option<TermAction<u16, u16>>>(), 8);
         assert_eq!(
-            std::mem::size_of::<Option<TermAction<ArrayVec<u8, 2>, u8>>>(),
+            core::mem::size_of::<Option<TermAction<ArrayVec<u8, 2>, u8>>>(),
             12
         );
-        assert_eq!(std::mem::size_of::<DenseRowMeta>(), 8);
-        assert_eq!(std::mem::align_of::<DenseRowMeta>(), 8);
-        assert_eq!(std::mem::size_of::<SparseRowMeta>(), 8);
-        assert_eq!(std::mem::align_of::<SparseRowMeta>(), 8);
+        assert_eq!(core::mem::size_of::<DenseRowMeta>(), 8);
+        assert_eq!(core::mem::align_of::<DenseRowMeta>(), 8);
+        assert_eq!(core::mem::size_of::<SparseRowMeta>(), 8);
+        assert_eq!(core::mem::align_of::<SparseRowMeta>(), 8);
     }
 
     #[test]
@@ -2165,6 +2171,7 @@ mod tests {
 
     #[test]
     fn dfs_contexts_run_chains_on_both_sparse_and_dense_tables() {
+        use alloc::string::{String, ToString};
         use std::sync::OnceLock;
 
         use crate::DefaultLocation;

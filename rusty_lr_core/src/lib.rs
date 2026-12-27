@@ -2,6 +2,20 @@
 //!
 //! Use these APIs through [`rusty_lr`](https://docs.rs/rusty_lr).
 
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+#[cfg(all(test, not(feature = "std")))]
+extern crate std;
+
+/// Names used by generated parsers that are missing from the core prelude.
+#[doc(hidden)]
+pub mod __prelude {
+    pub use alloc::boxed::Box;
+    pub use alloc::vec;
+    pub use alloc::vec::Vec;
+}
+
 /// FxHash for fast and non-cryptographic hashing
 pub mod hash;
 
@@ -34,16 +48,16 @@ pub use symbol::TerminalSymbol;
 /// Default error type for reduce action
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct DefaultReduceActionError;
-impl std::fmt::Display for DefaultReduceActionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for DefaultReduceActionError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "Default reduce action error")
     }
 }
-impl std::error::Error for DefaultReduceActionError {
-    fn cause(&self) -> Option<&dyn std::error::Error> {
+impl core::error::Error for DefaultReduceActionError {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         None
     }
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         None
     }
     fn description(&self) -> &str {

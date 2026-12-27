@@ -124,7 +124,7 @@ impl<
             }
             if keep_reduce && !keep_shift {
                 top.state_stack.truncate(depth);
-                let loc = Data::Location::new(std::iter::empty(), 0);
+                let loc = Data::Location::new(core::iter::empty(), 0);
                 return Some(
                     Self::apply_reduction(top, rule, goto, term, &mut branch.userdata, loc)
                         .map(|_| next)
@@ -136,7 +136,7 @@ impl<
             }
         }
         let mut trial_user = branch.userdata.clone();
-        let loc = Data::Location::new(std::iter::empty(), 0);
+        let loc = Data::Location::new(core::iter::empty(), 0);
         let trial = self.pool.trial_suffix(node, info.len);
         if Self::apply_reduction(
             self.pool.node_mut(trial),
@@ -156,7 +156,7 @@ impl<
         branch.node = trial;
         self.checkpoints.push(Checkpoint {
             node,
-            userdata: std::mem::replace(&mut branch.userdata, trial_user),
+            userdata: core::mem::replace(&mut branch.userdata, trial_user),
             input_index: self.next_input_index,
             kind: CheckpointKind::PendingActions {
                 remaining_reduces: ArrayVec::new(),
@@ -264,7 +264,7 @@ impl<
         let mut remaining = states.len();
         for &(step, len) in &steps {
             remaining -= len as usize - 1;
-            let mut reduced = Data::Location::new(std::iter::empty(), 0);
+            let mut reduced = Data::Location::new(core::iter::empty(), 0);
             if let Err(source) = Data::reduce_action(
                 &mut top.data_stack,
                 &mut top.location_stack,
@@ -334,7 +334,7 @@ impl<
                 .ok()?;
         }
         for &(step, base) in &actions {
-            let mut loc = Data::Location::new(std::iter::empty(), 0);
+            let mut loc = Data::Location::new(core::iter::empty(), 0);
             if let Err(source) = Data::reduce_action(
                 &mut top.data_stack,
                 &mut top.location_stack,

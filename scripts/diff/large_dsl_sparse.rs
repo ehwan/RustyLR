@@ -214,6 +214,8 @@ use crate::tokens::DslToken;
 
 */
 // =============================Generated Codes Begin==============================
+#[allow(unused_imports)]
+use ::rusty_lr::__prelude::*;
 ///Alias of [`ScriptDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ScriptContext = ScriptDfsContext;
@@ -243,11 +245,11 @@ pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum TerminalClasses {
@@ -343,7 +345,7 @@ impl TerminalClasses {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 87usize, "Terminal class index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
 impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
@@ -542,14 +544,14 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
         }
     }
 }
-impl std::fmt::Display for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for TerminalClasses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for TerminalClasses {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::terminalclass::TerminalClass;
         write!(f, "{}", self.as_str())
     }
@@ -559,11 +561,11 @@ impl std::fmt::Debug for TerminalClasses {
 #[derive(
     Clone,
     Copy,
-    std::hash::Hash,
-    std::cmp::PartialEq,
-    std::cmp::Eq,
-    std::cmp::PartialOrd,
-    std::cmp::Ord
+    ::core::hash::Hash,
+    ::core::cmp::PartialEq,
+    ::core::cmp::Eq,
+    ::core::cmp::PartialOrd,
+    ::core::cmp::Ord
 )]
 #[repr(usize)]
 pub enum NonTerminals {
@@ -675,17 +677,17 @@ impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
         assert!(value < 103usize, "Non-terminal index out of bounds");
-        unsafe { ::std::mem::transmute(value as usize) }
+        unsafe { ::core::mem::transmute(value as usize) }
     }
 }
-impl std::fmt::Display for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Display for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
 }
-impl std::fmt::Debug for NonTerminals {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl ::core::fmt::Debug for NonTerminals {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         use ::rusty_lr::parser::nonterminal::NonTerminal;
         write!(f, "{}", self.as_str())
     }
@@ -1084,8 +1086,8 @@ pub type Data = __RustyLRData<
         > as ::rusty_lr::parser::semantic_value::count::Storage<DslToken>>::List,
     >,
 >;
-impl ::std::fmt::Debug for Data {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+impl ::core::fmt::Debug for Data {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
@@ -1124,10 +1126,10 @@ impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for ScriptExtracte
 impl Data {
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> DslToken {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1135,9 +1137,11 @@ impl Data {
         value
     }
     #[inline(always)]
-    fn __take__variant1<const KEEP: bool>(stack: &mut ::std::vec::Vec<Self>) -> u64 {
+    fn __take__variant1<const KEEP: bool>(
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+    ) -> u64 {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1146,10 +1150,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<DslToken> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1158,10 +1162,10 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant3<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<u64> {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1170,7 +1174,7 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant4<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> <::rusty_lr::parser::semantic_value::count::Select<
         {
             #[allow(unused_imports)]
@@ -1179,7 +1183,7 @@ impl Data {
         },
     > as ::rusty_lr::parser::semantic_value::count::Storage<DslToken>>::List {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -1188,7 +1192,7 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant5<const KEEP: bool>(
-        stack: &mut ::std::vec::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
     ) -> Option<
         <::rusty_lr::parser::semantic_value::count::Select<
             {
@@ -1199,7 +1203,7 @@ impl Data {
         > as ::rusty_lr::parser::semantic_value::count::Storage<DslToken>>::List,
     > {
         let slot = if KEEP {
-            ::std::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
@@ -8147,7 +8151,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         match rule_index {
             95usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8161,7 +8165,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             98usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
@@ -8170,7 +8174,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             100usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8182,7 +8186,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             118usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8194,7 +8198,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             122usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8206,7 +8210,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             125usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8218,7 +8222,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             133usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
@@ -8251,7 +8255,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             139usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8263,7 +8267,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             142usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8275,7 +8279,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             145usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8287,7 +8291,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             148usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8299,7 +8303,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             152usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
@@ -8308,7 +8312,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             154usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8320,7 +8324,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             161usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
@@ -8329,7 +8333,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             163usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8341,7 +8345,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             167usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8353,7 +8357,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             170usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8365,7 +8369,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             176usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8379,7 +8383,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             186usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8391,7 +8395,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             191usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__terminals(val) => val,
                     _ => unreachable!(),
                 };
@@ -8400,7 +8404,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             193usize => {
                 let slot = data_stack.last_mut().unwrap();
-                let __elem = match ::std::mem::replace(slot, Self::Empty) {
+                let __elem = match ::core::mem::replace(slot, Self::Empty) {
                     Self::__variant1(val) => val,
                     _ => unreachable!(),
                 };
@@ -8756,8 +8760,8 @@ pub type Tables = ::rusty_lr::parser::table::StaticTables<
 #[allow(unused_braces, unused_parens, unused_variables, non_snake_case, unused_mut)]
 #[derive(Clone, Copy)]
 pub struct Parser;
-unsafe impl ::std::marker::Send for Parser {}
-unsafe impl ::std::marker::Sync for Parser {}
+unsafe impl ::core::marker::Send for Parser {}
+unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {

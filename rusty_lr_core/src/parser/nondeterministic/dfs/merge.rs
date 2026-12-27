@@ -21,11 +21,11 @@ enum Choices<I> {
     Many(Vec<Action<I>>),
 }
 
-impl<I> std::ops::Deref for Choices<I> {
+impl<I> core::ops::Deref for Choices<I> {
     type Target = [Action<I>];
     fn deref(&self) -> &Self::Target {
         match self {
-            Self::One(a) => std::slice::from_ref(a),
+            Self::One(a) => core::slice::from_ref(a),
             Self::Many(v) => v,
         }
     }
@@ -340,7 +340,7 @@ where
                 let mut s = if selected == 0 {
                     SimStack {
                         node_range: stack.node_range,
-                        extra: std::mem::take(&mut stack.extra),
+                        extra: core::mem::take(&mut stack.extra),
                         sub_offset: stack.sub_offset,
                     }
                 } else {
@@ -350,7 +350,7 @@ where
                 // queued can take ownership of both the stack and the choices.
                 let step = Step {
                     options: if selected == 0 {
-                        std::mem::replace(&mut options, Choices::One(action))
+                        core::mem::replace(&mut options, Choices::One(action))
                     } else {
                         options.clone()
                     },
@@ -439,7 +439,7 @@ where
         let lhs = left.data_stack.pop().unwrap();
         let empty;
         let loc = if Data::ELIDE_NOOP_LOCATION_STACK {
-            empty = Data::Location::new(std::iter::empty(), 0);
+            empty = Data::Location::new(core::iter::empty(), 0);
             &empty
         } else {
             left.location_stack.last().unwrap()
@@ -601,7 +601,7 @@ where
                             let loc =
                                 &self.input_buffer[job.pos - self.buffer_start_index].location;
                             let span = Data::Location::new(
-                                std::iter::once(loc)
+                                core::iter::once(loc)
                                     .chain(self.pool.location_iter(job.branch.node)),
                                 2,
                             );

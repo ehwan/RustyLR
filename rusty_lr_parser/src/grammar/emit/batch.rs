@@ -397,7 +397,7 @@ impl Grammar {
                 let iter = if self.is_u8 {
                     iter
                 } else if !paired {
-                    quote!(::std::str::from_utf8(__bytes).unwrap().chars())
+                    quote!(::core::str::from_utf8(__bytes).unwrap().chars())
                 } else {
                     quote!(#iter.map(char::from))
                 };
@@ -872,7 +872,7 @@ impl Grammar {
                                 let iter = if self.is_u8 {
                                     quote!(__bytes.iter().copied())
                                 } else {
-                                    quote!(::std::str::from_utf8(__bytes).unwrap().chars())
+                                    quote!(::core::str::from_utf8(__bytes).unwrap().chars())
                                 };
 
                                 cycle = Some(quote! {
@@ -883,7 +883,7 @@ impl Grammar {
                                         *consumed += 1;
                                         let term = #m::TerminalSymbol::Terminal(next);
                                         let base = states[states.len() - 2].into_usize();
-                                        let mut reduced=<Self::Location as #m::Location>::new(::std::iter::empty(),0);
+                                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                                         if let Err(e)=Self::reduce_action(values,loc,true,#rule,&term,user,&mut reduced){
                                             *look=Some((term,l,class));return Err((base,e));
                                         }
@@ -1057,7 +1057,7 @@ impl Grammar {
                         let second = &self.builder.rules[next].rule;
                         if !second.rhs.is_empty() {
                             prefix = quote! {
-                                let mut reduced=<Self::Location as #m::Location>::new(::std::iter::empty(),0);
+                                let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                                 if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&term,user,&mut reduced){
                                     let origin=states[states.len()-#len-1].into_usize();
                                     *look=Some((term,l,class));return Err((origin,e));
@@ -1106,7 +1106,7 @@ impl Grammar {
                         let base=states[depth-1].into_usize();
                         #guards
                         let cell=#goto;
-                        let mut reduced=<Self::Location as #m::Location>::new(::std::iter::empty(),0);
+                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                         if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,&term,user,&mut reduced){
                             *look=Some((term,l,class));return Err((base,e));
                         }
@@ -1193,7 +1193,7 @@ impl Grammar {
                         let depth=states.len()-$len;
                         let $base=states[depth-1].into_usize();
                         let cell=$cell;
-                        let mut reduced=<Self::Location as #m::Location>::new(::std::iter::empty(),0);
+                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                         if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,&term,user,&mut reduced){
                             *look=Some((term,l,class));
                             return Err(($base,e));

@@ -1,5 +1,6 @@
-use std::collections::BTreeSet;
-use std::num::NonZeroUsize;
+use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
+use core::num::NonZeroUsize;
 
 use super::NodeId;
 use super::node::NodePool;
@@ -676,6 +677,7 @@ pub(super) fn expected_token_from_simulated_stack<Data, StateIndex, Tables>(
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
     use std::collections::HashMap;
 
     use super::*;
@@ -846,18 +848,18 @@ mod tests {
         }
 
         fn expected_shift_term(&self, _state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
-            std::iter::empty()
+            core::iter::empty()
         }
 
         fn expected_shift_nonterm(
             &self,
             _state: usize,
         ) -> impl Iterator<Item = Self::NonTerm> + '_ {
-            std::iter::empty()
+            core::iter::empty()
         }
 
         fn expected_reduce_rule(&self, _state: usize) -> impl Iterator<Item = impl Index> + '_ {
-            std::iter::empty::<u16>()
+            core::iter::empty::<u16>()
         }
 
         fn rule(&self, rule: usize) -> &RuleInfo<Self::NonTerm> {

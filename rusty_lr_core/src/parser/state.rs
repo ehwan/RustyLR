@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use crate::parser::table::IntermediateShift;
 
 /// A compressed linear terminal-shift chain (`s_1 --c1--> s_2 --c2--> ... --ck--> target`)
