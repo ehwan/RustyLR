@@ -46,15 +46,6 @@ pub type StartDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
-    TerminalClasses,
-    NonTerminals,
-    ::rusty_lr::parser::table::ArrayVec<u8, 2usize>,
-    u8,
-    12usize,
-    9usize,
->;
-#[allow(non_camel_case_types, dead_code)]
 pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     GlrToken,
     ::rusty_lr::DefaultLocation,
@@ -89,11 +80,8 @@ pub enum TerminalClasses {
 }
 impl TerminalClasses {
     #[inline]
-    pub fn from_usize(value: usize) -> Self {
-        debug_assert!(
-            value < 12usize, "Terminal class index {} is out of bounds (max {})", value,
-            12usize
-        );
+    pub const fn from_usize(value: usize) -> Self {
+        assert!(value < 12usize, "Terminal class index out of bounds");
         unsafe { ::std::mem::transmute(value as usize) }
     }
 }
@@ -180,11 +168,8 @@ pub enum NonTerminals {
 }
 impl NonTerminals {
     #[inline]
-    pub fn from_usize(value: usize) -> Self {
-        debug_assert!(
-            value < 9usize, "Non-terminal index {} is out of bounds (max {})", value,
-            9usize
-        );
+    pub const fn from_usize(value: usize) -> Self {
+        assert!(value < 9usize, "Non-terminal index out of bounds");
         unsafe { ::std::mem::transmute(value as usize) }
     }
 }
@@ -977,6 +962,19 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         }
     }
 }
+#[allow(non_camel_case_types, dead_code)]
+pub type Tables = ::rusty_lr::parser::table::StaticTables<
+    TerminalClasses,
+    NonTerminals,
+    u8,
+    ::rusty_lr::parser::table::FlatActions<
+        ::rusty_lr::parser::table::StaticRules<u8, 2usize>,
+        u8,
+        12usize,
+        9usize,
+        false,
+    >,
+>;
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
 /// Since this struct only holds `'static` references to shared, read-only static parser tables,
@@ -1028,7 +1026,7 @@ impl ::rusty_lr::parser::Parser for Parser {
     type TermClass = TerminalClasses;
     type NonTerm = NonTerminals;
     type StateIndex = u8;
-    type ReduceRules = ::rusty_lr::parser::table::ArrayVec<u8, 2usize>;
+    type ReduceRules = ::rusty_lr::parser::table::StaticRules<u8, 2usize>;
     type Tables = Tables;
     const ERROR_USED: bool = false;
     const HAS_CONFLICTS: bool = true;
@@ -1046,122 +1044,228 @@ impl ::rusty_lr::parser::Parser for Parser {
         })
     };
     fn get_tables() -> &'static Tables {
-        static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
-        TABLES
-            .get_or_init(|| {
-                let rows = &Self::__ROWS;
-                let num_rules = 16usize;
-                let mut rules = Vec::with_capacity(num_rules);
-                for i in 0..num_rules {
-                    let lhs = NonTerminals::from_usize(rows.rule_names[i] as usize);
-                    rules
-                        .push(::rusty_lr::parser::table::RuleInfo {
-                            lhs,
-                            len: rows.rule_lengths[i] as usize,
-                        });
-                }
-                let num_states = 23usize;
-                let mut state_rows = Vec::with_capacity(num_states);
-                for i in 0..num_states {
-                    let term_start = rows.shift_term_offsets[i] as usize;
-                    let term_end = rows.shift_term_offsets[i + 1] as usize;
-                    let mut shift_goto_map_term = Vec::with_capacity(
-                        term_end - term_start,
-                    );
-                    for idx in term_start..term_end {
-                        let val = rows.shift_term_data[idx];
-                        let term_class = TerminalClasses::from_usize(
-                            (val & 0x7fff) as usize,
-                        );
-                        let state = ((val >> 15) & 0xffff) as usize;
-                        let push = (val >> 31) != 0;
-                        shift_goto_map_term
-                            .push((
-                                term_class,
-                                ::rusty_lr::parser::table::IntermediateShift::new(
-                                    state,
-                                    push,
-                                ),
-                            ));
-                    }
-                    let nonterm_start = rows.shift_nonterm_offsets[i] as usize;
-                    let nonterm_end = rows.shift_nonterm_offsets[i + 1] as usize;
-                    let mut shift_goto_map_nonterm = Vec::with_capacity(
-                        nonterm_end - nonterm_start,
-                    );
-                    for idx in nonterm_start..nonterm_end {
-                        let val = rows.shift_nonterm_data[idx];
-                        let nonterm = NonTerminals::from_usize((val & 0x7fff) as usize);
-                        let state = ((val >> 15) & 0xffff) as usize;
-                        let push = (val >> 31) != 0;
-                        shift_goto_map_nonterm
-                            .push((
-                                nonterm,
-                                ::rusty_lr::parser::table::IntermediateShift::new(
-                                    state,
-                                    push,
-                                ),
-                            ));
-                    }
-                    let reduce_start = rows.reduce_offsets[i] as usize;
-                    let reduce_end = rows.reduce_offsets[i + 1] as usize;
-                    let mut reduce_map = Vec::new();
-                    let mut shift_first_terms = Vec::new();
-                    let mut idx = reduce_start;
-                    while idx < reduce_end {
-                        let term_val = rows.reduce_data[idx];
-                        let term_class = TerminalClasses::from_usize(
-                            (term_val & 0x7fff) as usize,
-                        );
-                        if (term_val >> 31) != 0 {
-                            shift_first_terms.push(term_class);
-                        }
-                        let len = rows.reduce_data[idx + 1] as usize;
-                        let mut rules = Vec::with_capacity(len);
-                        for r_idx in 0..len {
-                            rules.push(rows.reduce_data[idx + 2 + r_idx] as usize);
-                        }
-                        reduce_map.push((term_class, rules));
-                        idx += 2 + len;
-                    }
-                    let intermediate = ::rusty_lr::parser::state::IntermediateState {
-                        shift_goto_map_term,
-                        shift_goto_map_nonterm,
-                        reduce_map,
-                        shift_first_terms,
-                        chain: None,
-                        ruleset: Vec::new(),
+        use ::rusty_lr::parser::table::{ChainStep, RuleInfo, ShiftTarget, StaticState};
+        #[allow(long_running_const_eval)]
+        static TABLES: Tables = {
+            let names = Parser::__ROWS.rule_names;
+            let lengths = Parser::__ROWS.rule_lengths;
+            let mut rules = [RuleInfo {
+                lhs: NonTerminals::from_usize(0),
+                len: 0,
+            }; 16usize];
+            let mut i = 0;
+            while i < 16usize {
+                rules[i] = RuleInfo {
+                    lhs: NonTerminals::from_usize(names[i] as usize),
+                    len: lengths[i] as usize,
+                };
+                i += 1;
+            }
+            let mut states = [StaticState::Ordinary; 23usize];
+            states[22usize] = StaticState::Accept;
+            const CHAINS: &[u16] = &[16, 17, 2, 18, 19, 2];
+            const STEPS: &[u16] = &[5, 6, 5, 7];
+            let mut steps = [ChainStep {
+                expected: TerminalClasses::from_usize(0),
+                target: ShiftTarget::new(0, false),
+                next_offset: 0,
+            }; 4usize];
+            let mut cursor = 0usize;
+            i = 0;
+            while i < CHAINS.len() {
+                let state = CHAINS[i] as usize;
+                let exit = CHAINS[i + 1] as usize;
+                let len = CHAINS[i + 2] as usize;
+                states[state] = StaticState::Chain(cursor as u32);
+                let mut offset = 0;
+                while offset < len {
+                    let raw = STEPS[cursor];
+                    offset += 1;
+                    steps[cursor] = ChainStep {
+                        expected: TerminalClasses::from_usize((raw & 0x7fff) as usize),
+                        target: ShiftTarget::new(
+                            (if offset == len { exit } else { state }) as u8,
+                            raw >> 15 != 0,
+                        ),
+                        next_offset: if offset == len { 0 } else { offset as u16 },
                     };
-                    state_rows.push(intermediate);
+                    cursor += 1;
                 }
-                static CHAIN_STATE_META: &[u16] = &[16, 17, 2, 18, 19, 2];
-                static CHAIN_STEPS: &[u16] = &[5, 6, 5, 7];
-                let mut chain_step_cursor = 0usize;
-                for meta in CHAIN_STATE_META.chunks_exact(3) {
-                    let state_idx = meta[0] as usize;
-                    let target = meta[1] as usize;
-                    let len = meta[2] as usize;
-                    let mut steps = Vec::with_capacity(len);
-                    for &raw in &CHAIN_STEPS[chain_step_cursor..chain_step_cursor + len]
-                    {
-                        let term_class = TerminalClasses::from_usize(
-                            (raw & 0x7fff) as usize,
-                        );
-                        let push = (raw >> 15) != 0;
-                        steps.push((term_class, push));
+                i += 3;
+            }
+            Tables {
+                actions: {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::table::{
+                        FlatActions, FoldAction, StaticRows, StaticRules, TermAction,
+                    };
+                    FlatActions {
+                        terms: StaticRows {
+                            values: &{
+                                let mut values = [const { None }; 276usize];
+                                values[11] = Some(
+                                    TermAction::Shift(ShiftTarget::new(1, true)),
+                                );
+                                values[12] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[13] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
+                                );
+                                values[26] = Some(
+                                    TermAction::Shift(ShiftTarget::new(3, true)),
+                                );
+                                values[39] = Some(
+                                    TermAction::Reduce(StaticRules([4, 0], 1)),
+                                );
+                                values[40] = Some(
+                                    TermAction::Reduce(StaticRules([4, 0], 1)),
+                                );
+                                values[46] = Some(
+                                    TermAction::Reduce(StaticRules([4, 0], 1)),
+                                );
+                                values[51] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, false)),
+                                );
+                                values[52] = Some(
+                                    TermAction::Shift(ShiftTarget::new(7, false)),
+                                );
+                                values[58] = Some(
+                                    TermAction::Reduce(StaticRules([0, 0], 1)),
+                                );
+                                values[62] = Some(
+                                    TermAction::Shift(ShiftTarget::new(3, true)),
+                                );
+                                values[75] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(5, false),
+                                        StaticRules([2, 0], 1),
+                                    ),
+                                );
+                                values[76] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(7, false),
+                                        StaticRules([2, 0], 1),
+                                    ),
+                                );
+                                values[82] = Some(
+                                    TermAction::Reduce(StaticRules([2, 0], 1)),
+                                );
+                                values[86] = Some(
+                                    TermAction::Shift(ShiftTarget::new(3, true)),
+                                );
+                                values[99] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(5, false),
+                                        StaticRules([3, 0], 1),
+                                    ),
+                                );
+                                values[100] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(7, false),
+                                        StaticRules([3, 0], 1),
+                                    ),
+                                );
+                                values[106] = Some(
+                                    TermAction::Reduce(StaticRules([3, 0], 1)),
+                                );
+                                values[113] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(10, true),
+                                        StaticRules([14, 0], 1),
+                                    ),
+                                );
+                                values[125] = Some(
+                                    TermAction::Reduce(StaticRules([10, 0], 1)),
+                                );
+                                values[137] = Some(
+                                    TermAction::Reduce(StaticRules([7, 0], 1)),
+                                );
+                                values[142] = Some(
+                                    TermAction::Reduce(StaticRules([7, 0], 1)),
+                                );
+                                values[149] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(10, true),
+                                        StaticRules([14, 0], 1),
+                                    ),
+                                );
+                                values[154] = Some(
+                                    TermAction::Reduce(StaticRules([9, 0], 1)),
+                                );
+                                values[161] = Some(
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
+                                );
+                                values[166] = Some(
+                                    TermAction::Reduce(StaticRules([8, 0], 1)),
+                                );
+                                values[173] = Some(
+                                    TermAction::ReduceThenShift(
+                                        ShiftTarget::new(15, true),
+                                        StaticRules([12, 13], 2),
+                                    ),
+                                );
+                                values[185] = Some(
+                                    TermAction::Reduce(StaticRules([11, 0], 1)),
+                                );
+                                values[209] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
+                                );
+                                values[214] = Some(
+                                    TermAction::Reduce(StaticRules([5, 0], 1)),
+                                );
+                                values[233] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
+                                values[238] = Some(
+                                    TermAction::Reduce(StaticRules([6, 0], 1)),
+                                );
+                                values[250] = Some(
+                                    TermAction::Reduce(StaticRules([1, 0], 1)),
+                                );
+                                values[262] = Some(
+                                    TermAction::Shift(ShiftTarget::new(22, true)),
+                                );
+                                values
+                            },
+                            spans: &[],
+                            keys: &[],
+                            ranks: None,
+                        },
+                        gotos: StaticRows {
+                            values: &{
+                                let mut values = [const { None }; 207usize];
+                                values[9] = Some(ShiftTarget::new(21, true));
+                                values[19] = Some(ShiftTarget::new(4, true));
+                                values[46] = Some(ShiftTarget::new(6, true));
+                                values[64] = Some(ShiftTarget::new(8, true));
+                                values[83] = Some(ShiftTarget::new(11, true));
+                                values[84] = Some(ShiftTarget::new(12, true));
+                                values[85] = Some(ShiftTarget::new(20, true));
+                                values[86] = Some(ShiftTarget::new(14, true));
+                                values[87] = Some(ShiftTarget::new(16, true));
+                                values[88] = Some(ShiftTarget::new(18, true));
+                                values[110] = Some(ShiftTarget::new(13, true));
+                                values[113] = Some(ShiftTarget::new(14, true));
+                                values[114] = Some(ShiftTarget::new(16, true));
+                                values[115] = Some(ShiftTarget::new(18, true));
+                                values
+                            },
+                            spans: &[],
+                            keys: &[],
+                            ranks: None,
+                        },
+                        folds: &[],
                     }
-                    chain_step_cursor += len;
-                    state_rows[state_idx].chain = Some(::rusty_lr::parser::state::IntermediateChain {
-                        steps,
-                        target,
-                    });
-                }
-                ::rusty_lr::parser::table::IntermediateTables {
-                    state_rows,
-                    rules,
-                }
-                    .into()
-            })
+                },
+                states: &{ states },
+                rules: &{ rules },
+                steps: &{ steps },
+                terminal: TerminalClasses::from_usize,
+                nonterminal: NonTerminals::from_usize,
+            }
+        };
+        &TABLES
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {

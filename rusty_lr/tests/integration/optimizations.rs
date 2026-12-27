@@ -73,6 +73,120 @@ fn count_chain_states<P: ParserTrait>() -> usize {
     count
 }
 
+mod static_tables {
+    use super::*;
+    use rusty_lr::parser::table::{FoldAction, Index};
+
+    lr1! {
+        %tokentype u8;
+        %start Root;
+        Root : b'a'!+ b"hello";
+    }
+
+    #[test]
+    fn packed_lookups_match_serialized_rows() {
+        let tables = Parser::get_tables();
+        let rows = &Parser::__ROWS;
+        let direct = Parser::DIRECT.unwrap();
+        assert!(std::ptr::eq(direct.actions, tables.actions.direct.actions));
+        assert!(std::ptr::eq(direct.gotos, tables.actions.direct.gotos));
+        assert!(count_chain_states::<Parser>() > 0);
+        assert!(!rows.shift_term_folds.is_empty());
+        for state in 0..tables.state_count() {
+            let range = |offsets: &[u32]| offsets[state] as usize..offsets[state + 1] as usize;
+            let terms = range(rows.shift_term_offsets);
+            let gotos = range(rows.shift_nonterm_offsets);
+            let reductions = &rows.reduce_data[range(rows.reduce_offsets)];
+            assert_eq!(
+                tables.is_accept(state),
+                !tables.is_chain_state(state)
+                    && terms.is_empty()
+                    && gotos.is_empty()
+                    && reductions.is_empty()
+            );
+            let mut shifts = tables.expected_shift_term(state);
+            for slot in terms {
+                let raw = rows.shift_term_data[slot];
+                let class = TerminalClasses::from_usize((raw & 0x7fff) as usize);
+                assert_eq!(shifts.next(), Some(class));
+                let (target, fold) = tables
+                    .term_action(state, class)
+                    .unwrap()
+                    .shift_with_fold()
+                    .unwrap();
+                assert_eq!(Some(target), tables.shift_goto_class(state, class));
+                assert_eq!(target.state.into_usize(), ((raw >> 15) & 0xffff) as usize);
+                assert_eq!(target.push, raw >> 31 != 0);
+                let expected = rows
+                    .shift_term_folds
+                    .chunks_exact(2)
+                    .find(|pair| pair[0] as usize == slot)
+                    .map_or(FoldAction::None, |pair| FoldAction::from_packed(pair[1]));
+                assert_eq!(fold, expected);
+            }
+            assert!(shifts.next().is_none());
+            let mut nonterms = tables.expected_shift_nonterm(state);
+            for &raw in &rows.shift_nonterm_data[gotos] {
+                let nt = NonTerminals::from_usize((raw & 0x7fff) as usize);
+                assert_eq!(nonterms.next(), Some(nt));
+                let target = tables.shift_goto_nonterm(state, nt).unwrap();
+                assert_eq!(target.state.into_usize(), ((raw >> 15) & 0xffff) as usize);
+                assert_eq!(target.push, raw >> 31 != 0);
+            }
+            assert!(nonterms.next().is_none());
+            let mut rules = tables.expected_reduce_rule(state);
+            for cell in reductions.chunks_exact(3) {
+                let class = TerminalClasses::from_usize(cell[0] as usize);
+                let rule = cell[2] as usize;
+                assert_eq!(rules.next().unwrap().into_usize(), rule);
+                assert_eq!(tables.reduce(state, class).unwrap().into_usize(), rule);
+                assert_eq!(tables.rule(rule).lhs as u32, rows.rule_names[rule]);
+                assert_eq!(tables.rule(rule).len as u32, rows.rule_lengths[rule]);
+            }
+            assert!(rules.next().is_none());
+        }
+        assert!(RootContext::new(()).parse(b"aahello").is_ok());
+        assert!(RootContext::new(()).parse(b"aahell!").is_err());
+    }
+}
+
+mod static_conflicts_and_recovery {
+    use super::*;
+    use rusty_lr::parser::table::{Index, ReduceRules};
+    use rusty_lr::parser::terminalclass::TerminalClass;
+
+    lr1! {
+        %optimize size;
+        %tokentype char;
+        %start Root;
+        %allow reduce_reduce_conflict('b');
+        Root(u8): a=A 'b' error ';' { a } | b=B 'b' error ';' { b } | 'z' { 3 };
+        A(u8): 'a' { 1 } | 'x' { 4 };
+        B(u8): 'a' { 2 } | 'y' { 5 };
+    }
+
+    #[test]
+    fn sparse_alternatives_survive_recovery_in_order() {
+        assert!(Parser::HAS_CONFLICTS && Parser::ERROR_USED && Parser::DIRECT.is_none());
+        let tables = Parser::get_tables();
+        let b = TerminalClasses::from_term(&'b');
+        let state = (0..tables.state_count())
+            .find(|&s| tables.reduce(s, b).is_some_and(|r| r.to_iter().len() == 2))
+            .unwrap();
+        let rules = tables.reduce(state, b).unwrap();
+        let lhs: Vec<_> = rules
+            .to_iter()
+            .map(|i| tables.rule(i.into_usize()).lhs)
+            .collect();
+        assert_eq!(lhs, [NonTerminals::A, NonTerminals::B]);
+        let mut ctx = RootContext::new(());
+        let values: Vec<_> = ctx.parse_all("ab!;").unwrap().map(|r| r.0).collect();
+        assert_eq!(values, [1, 2]);
+        ctx.reset(());
+        assert_eq!(ctx.parse("z").unwrap().0, 3);
+    }
+}
+
 mod linear_shift_chains {
     use super::*;
 

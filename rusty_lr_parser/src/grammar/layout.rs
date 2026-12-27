@@ -20,7 +20,7 @@ impl Grammar {
     }
 
     /// Index the union of shift and reduce keys in the same order as the
-    /// sparse decoder. Conflicting actions share one position in the row.
+    /// static sparse rows. Conflicting actions share one position in the row.
     pub(super) fn sparse_terminal_ranks(&self) -> Option<(Vec<u16>, Vec<u8>)> {
         let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
         if self.resolved_layout != ResolvedTableLayout::SparseFlat || width > u8::MAX as usize {
@@ -75,18 +75,17 @@ impl Grammar {
             return ResolvedTableLayout::SparseFlat;
         }
         // Resolve runtime table layout across three tiers using host-independent size estimates.
-        // Tier 1 vs Tier 2 compares only the hot lookup arrays (`term_actions`, `nonterm_goto`,
-        // and `DenseRowMeta`) because cold metadata (`term_keys`, `nonterm_keys`, `rules`, folds,
-        // chains) is identical between `DirectDenseTables` and `DenseFlatTables`:
-        // - Tier 1 (`DirectDenseTables`): 2D flat arrays indexed by `state * STRIDE + symbol` with
+        // Compare the hot lookup arrays. All three layouts share state,
+        // chain, rule and folded-shift metadata.
+        // - Tier 1 (`DirectDense`): 2D flat arrays indexed by `state * STRIDE + symbol` with
         //   compile-time constant strides (1 load, 0 extra metadata/span branches). Selected when
         //   the hot 2D lookup arrays fit within the conservative cross-machine L1d ceiling (32 KiB,
         //   matching the smallest modern desktop/server/mobile L1d) and do not bloat more than 2x
-        //   over row-local span-compressed `DenseFlatTables` (or unconditionally under 8 KiB).
-        // - Tier 2 (`DenseFlatTables`): Row-local span-compressed dense arrays (`min..=max`) for
+        //   over row-local span-compressed `DenseFlat` (or unconditionally under 8 KiB).
+        // - Tier 2 (`DenseFlat`): Row-local span-compressed dense arrays (`min..=max`) for
         //   medium dense grammars above the 2D ceiling or bloat cap (selected in `Auto` when
         //   `total_dense_size <= dense_limit` or the dense/sparse ratio is below 2.5x).
-        // - Tier 3 (`SparseFlatTables`): Sorted per-row sparse slices with compact `#[repr(u8/u16)]`
+        // - Tier 3 (`SparseFlat`): Sorted per-row sparse slices with separate u16
         //   symbol keys for large sparse grammars.
         const DIRECT_DENSE_UNCONDITIONAL_LIMIT: usize = 8_192;
         const DIRECT_DENSE_CACHE_CEILING: usize = 32_768;
@@ -98,7 +97,6 @@ impl Grammar {
                 let mut dense_goto_slots = 0usize;
                 let mut sparse_action_entries = 0usize;
                 let mut sparse_goto_entries = 0usize;
-                let mut shift_key_entries = 0usize;
                 let mut max_reduce_rules = 1usize;
 
                 for state in &self.states {
@@ -106,7 +104,7 @@ impl Grammar {
                         max_reduce_rules = max_reduce_rules.max(rules.len());
                     }
 
-                    // DenseFlatTables stores one terminal action row built from the union of shift and reduce keys.
+                    // DenseFlat stores one terminal action row built from the union of shift and reduce keys.
                     // Count that union rather than charging shifts and reduces as independent tables.
                     let mut shift_terms = state
                         .shift_goto_map_term
@@ -173,9 +171,6 @@ impl Grammar {
                         }
                     }
 
-                    // DenseFlatTables and DirectDenseTables keep shift-capable terminal keys for expected-token reporting.
-                    shift_key_entries += state.shift_goto_map_term.len();
-
                     // Non-terminal transitions
                     let nonterm_span = if !state.shift_goto_map_nonterm.is_empty() {
                         let min = state.shift_goto_map_nonterm.first().unwrap().0;
@@ -204,18 +199,6 @@ impl Grammar {
                         8
                     }
                 };
-                let compact_repr_bytes = |variants: usize| -> usize {
-                    if variants <= (u8::MAX as usize) + 1 {
-                        1
-                    } else if variants <= (u16::MAX as usize) + 1 {
-                        2
-                    } else if variants <= (u32::MAX as usize) + 1 {
-                        4
-                    } else {
-                        8
-                    }
-                };
-
                 let state_count = self.states.len();
                 let term_stride = self.terminal_classes.len() + 2 + self.start_rule_names.len();
                 let nonterm_stride = self.nonterminals.len();
@@ -246,20 +229,10 @@ impl Grammar {
                 );
                 let dense_goto_slot_bytes = state_index_bytes * 2;
 
-                let sparse_term_key_bytes = compact_repr_bytes(term_stride);
-                let sparse_nonterm_key_bytes = compact_repr_bytes(nonterm_stride);
-                let sparse_action_entry_bytes = align_up(
-                    sparse_term_key_bytes.saturating_add(dense_action_slot_bytes),
-                    dense_action_align.max(sparse_term_key_bytes),
-                );
-                let sparse_goto_entry_bytes = align_up(
-                    sparse_nonterm_key_bytes.saturating_add(dense_goto_slot_bytes),
-                    state_index_bytes.max(sparse_nonterm_key_bytes),
-                );
-
-                // Fixed 64-bit baseline for cold metadata/key tables so layout selection is
-                // deterministic across host architectures (e.g., x86-64 vs wasm32).
-                const COLD_USIZE_BYTES: usize = 8;
+                // Sparse keys are stored separately, so they add no padding
+                // to the actions. Dense rows recover keys from their spans.
+                let sparse_action_entry_bytes = dense_action_slot_bytes + 2;
+                let sparse_goto_entry_bytes = dense_goto_slot_bytes + 2;
                 let dense_row_meta_bytes = state_count.saturating_mul(16); // term + nonterm DenseRowMeta
                 let sparse_row_meta_bytes = state_count.saturating_mul(16); // term + nonterm SparseRowMeta
 
@@ -291,15 +264,7 @@ impl Grammar {
                 } else if matches!(self.layout, TableLayout::Dense) {
                     ResolvedTableLayout::DenseFlat
                 } else {
-                    let cold_dense_keys_bytes = (state_count.saturating_add(1))
-                        .saturating_mul(COLD_USIZE_BYTES * 2)
-                        .saturating_add(
-                            shift_key_entries
-                                .saturating_add(sparse_goto_entries)
-                                .saturating_mul(COLD_USIZE_BYTES),
-                        );
-                    let total_dense_size =
-                        dense_flat_hot_bytes.saturating_add(cold_dense_keys_bytes);
+                    let total_dense_size = dense_flat_hot_bytes;
                     let total_sparse_size = sparse_row_meta_bytes
                         .saturating_add(
                             sparse_action_entries.saturating_mul(sparse_action_entry_bytes),

@@ -2,6 +2,8 @@
 //!
 //! This module is the public home for parser table layouts used by generated parsers.
 
+mod static_tables;
+
 use std::collections::HashMap;
 
 use crate::parser::nonterminal::NonTerminal;
@@ -10,8 +12,12 @@ use crate::parser::state::IntermediateState;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
-/// Serialized rows shared by the general decoder and the deterministic
-/// interpreter. Build both from the same cells, including explicit errors.
+#[doc(hidden)]
+pub use static_tables::{
+    FlatActions, PackedActions, StaticRows, StaticRules, StaticState, StaticTables,
+};
+
+/// Serialized rows used to build the deterministic interpreter at compile time.
 #[doc(hidden)]
 pub struct SerializedRows {
     pub rule_names: &'static [u32],
@@ -28,6 +34,7 @@ pub struct SerializedRows {
 /// Dense views of the forced actions of bounded grammars. The generator checks
 /// field widths before asking the const evaluator to materialize these.
 #[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
 pub struct DirectTables {
     pub width: usize,
     pub goto_width: usize,
@@ -509,8 +516,7 @@ pub struct RuleInfo<NonTerm> {
     pub len: usize,
 }
 
-/// Intermediate flat parser table data used by generated code before converting to a concrete
-/// dense or sparse runtime layout.
+/// Input for building owned dense or sparse tables at runtime.
 pub struct IntermediateTables<TermClass, NonTerm> {
     /// One decoded transition/action row per LR state.
     pub state_rows: Vec<IntermediateState<TermClass, NonTerm>>,
@@ -644,7 +650,7 @@ impl<RuleContainer, StateIndex: Copy> TermAction<RuleContainer, StateIndex> {
 /// A trait representing the whole parser table.
 ///
 /// Contexts keep a `&'static ParserTables` reference initialized in `Context::new`, so feeding
-/// tokens does not repeatedly pass through `Parser::get_tables()` or `OnceLock`. Implementations are
+/// tokens does not repeatedly pass through `Parser::get_tables()`. Implementations are
 /// free to choose dense or sparse storage while presenting the same action/goto/rule accessors.
 pub trait ParserTables {
     type TermClass: TerminalClass;

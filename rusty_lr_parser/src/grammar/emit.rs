@@ -1,6 +1,7 @@
 mod batch;
 mod list;
 mod runs;
+mod tables;
 
 use proc_macro2::Ident;
 use proc_macro2::Span;
@@ -11,16 +12,16 @@ use quote::quote;
 
 use crate::grammar::Grammar;
 use crate::grammar::ResolvedTableLayout;
+use crate::parser::args::TableLayout;
 use crate::terminal_info::TerminalName;
 use crate::utils;
 
 /// emit Rust code for the parser
 impl Grammar {
-    /// write type alias Context, Rule, Tables, Error...
-    fn emit_type_alises(&self, stream: &mut TokenStream) {
+    /// Write type aliases for the generated contexts, rules and errors.
+    fn emit_type_aliases(&self, stream: &mut TokenStream) {
         let module_prefix = &self.module_prefix;
         let rule_typename = Ident::new("Rule", Span::call_site());
-        let tables_typename = Ident::new("Tables", Span::call_site());
         let nonterm_typename = Ident::new("NonTerminals", Span::call_site());
         let parse_error_typename = Ident::new("ParseError", Span::call_site());
         let parser_struct_name = Ident::new("Parser", Span::call_site());
@@ -30,8 +31,6 @@ impl Grammar {
         let reduce_error_typename = &self.error_typename;
         let user_data_typename = &self.userdata_typename;
 
-        let term_stride = self.terminal_classes.len() + 2 + self.start_rule_names.len();
-        let nonterm_stride = self.nonterminals.len();
         let token_typename = &self.token_typename;
 
         let state_index_typename = if self.states.len() <= u8::MAX as usize {
@@ -43,28 +42,12 @@ impl Grammar {
         } else {
             quote! { usize }
         };
-        let rule_index_type = if self.builder.rules.len() <= u8::MAX as usize {
-            quote! { u8 }
-        } else if self.builder.rules.len() <= u16::MAX as usize {
-            quote! { u16 }
-        } else if self.builder.rules.len() <= u32::MAX as usize {
-            quote! { u32 }
-        } else {
-            quote! { usize }
-        };
-
         let max_reduce_rules = self
             .states
             .iter()
             .flat_map(|s| s.reduce_map.iter().map(|(_, rules)| rules.len()))
             .max()
             .unwrap_or(1);
-        let rule_container_type = if max_reduce_rules > 1 {
-            quote! { #module_prefix::parser::table::ArrayVec<#rule_index_type, #max_reduce_rules> }
-        } else {
-            rule_index_type.clone()
-        };
-
         let mut context_structs = TokenStream::new();
         for start_rule_name in &self.start_rule_names {
             let ctx_name = format_ident!("{}Context", start_rule_name.value());
@@ -90,23 +73,9 @@ impl Grammar {
         }
         stream.extend(context_structs);
 
-        let tables_type_expr = match self.resolved_layout {
-            ResolvedTableLayout::DirectDense => {
-                quote! { #module_prefix::parser::table::DirectDenseTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename, #term_stride, #nonterm_stride> }
-            }
-            ResolvedTableLayout::DenseFlat => {
-                quote! { #module_prefix::parser::table::DenseFlatTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename> }
-            }
-            ResolvedTableLayout::SparseFlat => {
-                quote! { #module_prefix::parser::table::SparseFlatTables<#termclass_typename, #nonterm_typename, #rule_container_type, #state_index_typename> }
-            }
-        };
-
         stream.extend(quote! {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
-                #[allow(non_camel_case_types,dead_code)]
-                pub type #tables_typename = #tables_type_expr;
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #parse_error_typename = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
             });
@@ -307,10 +276,8 @@ impl Grammar {
         }
 
         let max_variants = self.terminal_classes.len() + 2 + virtual_start_variants.len();
-        // SparseFlatTables stores `(TermClass, TermAction)` pairs directly inside sorted rows,
-        // so compact integer repr cuts sparse table memory 2x and improves cache locality.
-        // DirectDenseTables and DenseFlatTables index directly by `TermClass::to_usize()` without
-        // storing keys, where `repr(usize)` avoids repeated zero-extension.
+        // Dense lookups index directly with usize. Keep compact enum
+        // discriminants for sparse grammars and their chain metadata.
         let repr_ty = if self.resolved_layout.is_dense() {
             quote! { usize }
         } else if max_variants <= (u8::MAX as usize) + 1 {
@@ -339,8 +306,8 @@ impl Grammar {
                 // Decodes a terminal class from its integer index stored in the serialized parser tables.
                 // This avoids verbose static enum instantiations and significantly reduces compiled binary size.
                 #[inline]
-                pub fn from_usize(value: usize) -> Self {
-                    debug_assert!(value < #max_variants, "Terminal class index {} is out of bounds (max {})", value, #max_variants);
+                pub const fn from_usize(value: usize) -> Self {
+                    assert!(value < #max_variants, "Terminal class index out of bounds");
                     unsafe { ::std::mem::transmute(value as #repr_ty) }
                 }
             }
@@ -460,8 +427,8 @@ impl Grammar {
                 // Decodes a non-terminal from its integer index stored in the serialized parser tables.
                 // This avoids verbose static enum instantiations and significantly reduces compiled binary size.
                 #[inline]
-                pub fn from_usize(value: usize) -> Self {
-                    debug_assert!(value < #max_variants, "Non-terminal index {} is out of bounds (max {})", value, #max_variants);
+                pub const fn from_usize(value: usize) -> Self {
+                    assert!(value < #max_variants, "Non-terminal index out of bounds");
                     unsafe { ::std::mem::transmute(value as #repr_ty) }
                 }
             }
@@ -629,23 +596,6 @@ impl Grammar {
         let rusty_lr_version_minor = proc_macro2::Literal::usize_unsuffixed(rusty_lr_version_minor);
         let rusty_lr_version_patch = proc_macro2::Literal::usize_unsuffixed(rusty_lr_version_patch);
 
-        let mut class_variants = Vec::with_capacity(self.terminal_classes.len());
-        for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-            let variant_name = if self.is_u8 || self.is_char {
-                let name = format_ident!("TermClass{}", class_id);
-                name
-            } else {
-                if class_def.terminals.len() == 1 {
-                    let term_idx = class_def.terminals[0];
-                    self.terminals[term_idx].name.name_ident(Span::call_site())
-                } else {
-                    let name = format_ident!("TermClass{}", class_id);
-                    name
-                }
-            };
-            class_variants.push(variant_name);
-        }
-
         // ======================
         // building grammar
         // ======================
@@ -679,7 +629,7 @@ impl Grammar {
             .max()
             .unwrap_or(1);
         let rule_container_type = if max_reduce_rules > 1 {
-            quote! { #module_prefix::parser::table::ArrayVec<#rule_index_typename, #max_reduce_rules> }
+            quote! { #module_prefix::parser::table::StaticRules<#rule_index_typename, #max_reduce_rules> }
         } else {
             rule_index_typename.clone()
         };
@@ -846,6 +796,10 @@ impl Grammar {
                 + reduce_data.len() / 3
                 <= 65_536;
 
+        // Gotos use zero for missing entries. A non-pushing transition to
+        // state zero would be indistinguishable from a miss in the packed view.
+        let lossless_gotos = shift_nonterm_data.iter().all(|raw| raw >> 15 != 0);
+
         // to remove suffix from generated data
         let rule_names = rule_names
             .into_iter()
@@ -873,78 +827,10 @@ impl Grammar {
         let reduce_offsets = reduce_offsets
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
-        let chain_decode_stream = if chain_state_meta.is_empty() {
-            TokenStream::new()
-        } else {
-            let chain_state_meta = chain_state_meta
-                .into_iter()
-                .map(proc_macro2::Literal::u16_unsuffixed);
-            let chain_steps = chain_steps
-                .into_iter()
-                .map(proc_macro2::Literal::u16_unsuffixed);
-            quote! {
-                // Serialized compressed linear terminal-shift chains:
-                // - CHAIN_STATE_META: Triples [state_idx, target_state, steps_len]
-                // - CHAIN_STEPS: Packed steps (push << 15) | term_class
-                static CHAIN_STATE_META: &[u16] = &[ #(#chain_state_meta),* ];
-                static CHAIN_STEPS: &[u16] = &[ #(#chain_steps),* ];
-
-                let mut chain_step_cursor = 0usize;
-                for meta in CHAIN_STATE_META.chunks_exact(3) {
-                    let state_idx = meta[0] as usize;
-                    let target = meta[1] as usize;
-                    let len = meta[2] as usize;
-                    let mut steps = Vec::with_capacity(len);
-                    for &raw in &CHAIN_STEPS[chain_step_cursor..chain_step_cursor + len] {
-                        let term_class = #termclass_typename::from_usize((raw & 0x7fff) as usize);
-                        let push = (raw >> 15) != 0;
-                        steps.push((term_class, push));
-                    }
-                    chain_step_cursor += len;
-                    state_rows[state_idx].chain = Some(#module_prefix::parser::state::IntermediateChain {
-                        steps,
-                        target,
-                    });
-                }
-            }
-        };
-
         let has_term_folds = !shift_term_folds.is_empty();
         let shift_term_folds = shift_term_folds
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
-        let shift_term_folds_decl = has_term_folds.then(|| {
-            quote! {
-                const SHIFT_TERM_FOLDS: &[u32] = #parser_struct_name::__ROWS.shift_term_folds;
-                let mut shift_term_fold_cursor = 0usize;
-            }
-        });
-        let decode_term_target = if has_term_folds {
-            quote! {
-                let fold = if shift_term_fold_cursor < SHIFT_TERM_FOLDS.len()
-                    && SHIFT_TERM_FOLDS[shift_term_fold_cursor] as usize == idx
-                {
-                    let packed = SHIFT_TERM_FOLDS[shift_term_fold_cursor + 1];
-                    shift_term_fold_cursor += 2;
-                    #module_prefix::parser::table::FoldAction::from_packed(packed)
-                } else {
-                    #module_prefix::parser::table::FoldAction::None
-                };
-                shift_goto_map_term.push((
-                    term_class,
-                    #module_prefix::parser::table::IntermediateShift::with_fold(state, push, fold),
-                ));
-            }
-        } else {
-            quote! {
-                shift_goto_map_term.push((term_class, #module_prefix::parser::table::IntermediateShift::new(state, push)));
-            }
-        };
-        let assert_fold_cursors = has_term_folds.then(|| {
-            quote! {
-                debug_assert_eq!(shift_term_fold_cursor, SHIFT_TERM_FOLDS.len());
-            }
-        });
         let has_chains = self.states.iter().any(|s| s.chain.is_some());
         // Inspect the final cells after precedence resolution and state
         // optimization. A single reduction can still compete with a shift.
@@ -1025,24 +911,96 @@ impl Grammar {
                 };
             }
         });
-        let intermediate = quote! {
-            #module_prefix::parser::table::IntermediateTables { state_rows, rules }
-        };
-        let decode_tables = if let Some((offsets, ranks)) = self.sparse_terminal_ranks() {
-            let num_offsets = offsets.len();
-            let num_ranks = ranks.len();
-            let bytes = proc_macro2::Literal::byte_string(&ranks);
-            // Named arrays keep a single copy across monomorphized lookups.
-            quote! {
-                static TERM_RANK_OFFSETS: [u16; #num_offsets] = [#(#offsets),*];
-                static TERM_RANKS: [u8; #num_ranks] = *#bytes;
-                #tables_typename::from(#intermediate)
-                    .with_terminal_ranks(&TERM_RANK_OFFSETS, &TERM_RANKS)
-            }
+        // A zero in DIRECT can be a conflict or a miss. Only share this
+        // representation when it is lossless. Recovery benefits from reading
+        // already decoded actions on the incremental path.
+        let reuse_direct = direct.is_some()
+            && !has_conflicts
+            && !error_used
+            && lossless_gotos
+            && (self.layout == TableLayout::Auto
+                || self.resolved_layout == ResolvedTableLayout::DirectDense);
+        let (actions_type, actions) = if reuse_direct {
+            let ty = quote! {
+                #module_prefix::parser::table::PackedActions<#rule_index_typename, #width, #nt_width>
+            };
+            let actions = quote! {
+                #module_prefix::parser::table::PackedActions {
+                    direct: <Parser as #module_prefix::parser::Parser>::DIRECT.unwrap(),
+                    rule_ids: &{
+                        let mut ids = [0; #num_rules];
+                        let mut i = 0;
+                        while i < #num_rules {
+                            ids[i] = i as #rule_index_typename;
+                            i += 1;
+                        }
+                        ids
+                    },
+                }
+            };
+            (ty, actions)
         } else {
-            quote! { #intermediate.into() }
+            let (w, n, sparse) = match self.resolved_layout {
+                ResolvedTableLayout::DirectDense => (width, nt_width, false),
+                ResolvedTableLayout::DenseFlat => (0, 0, false),
+                ResolvedTableLayout::SparseFlat => (0, 0, true),
+            };
+            let ty = quote! {
+                #module_prefix::parser::table::FlatActions<#rule_container_type, #state_index_typename, #w, #n, #sparse>
+            };
+            (ty, self.emit_flat_actions(max_reduce_rules, w, n))
         };
+        let tables_type_expr = quote! {
+            #module_prefix::parser::table::StaticTables<#termclass_typename, #nonterminals_enum_name, #state_index_typename, #actions_type>
+        };
+        // Only the deterministic interpreter needs the serialized rows.
+        // Other parsers already have the full actions and only need the
+        // production metadata for reductions.
+        let (serialized, rule_data) = if direct.is_some() {
+            let serialized = quote! {
+                #[rustfmt::skip]
+                impl #parser_struct_name {
+                    const __ROWS: #module_prefix::parser::table::SerializedRows =
+                        #module_prefix::parser::table::SerializedRows {
+                            rule_names: &[#(#rule_names),*],
+                            rule_lengths: &[#(#rule_lengths),*],
+                            shift_term_data: &[#(#shift_term_data),*],
+                            shift_term_offsets: &[#(#shift_term_offsets),*],
+                            shift_term_folds: &[#(#shift_term_folds),*],
+                            shift_nonterm_data: &[#(#shift_nonterm_data),*],
+                            shift_nonterm_offsets: &[#(#shift_nonterm_offsets),*],
+                            reduce_data: &[#(#reduce_data),*],
+                            reduce_offsets: &[#(#reduce_offsets),*],
+                        };
+                }
+            };
+            (
+                serialized,
+                quote! {
+                    let names = Parser::__ROWS.rule_names;
+                    let lengths = Parser::__ROWS.rule_lengths;
+                },
+            )
+        } else {
+            (
+                TokenStream::new(),
+                quote! {
+                    let names: &[u32] = &[#(#rule_names),*];
+                    let lengths: &[u32] = &[#(#rule_lengths),*];
+                },
+            )
+        };
+        let get_tables = self.emit_static_tables(
+            &rule_data,
+            &actions,
+            &state_index_typename,
+            &chain_state_meta,
+            &chain_steps,
+        );
         stream.extend(quote! {
+            #[allow(non_camel_case_types,dead_code)]
+            pub type #tables_typename = #tables_type_expr;
+
             /// A lightweight parser struct that references the static parser tables and production rules.
             ///
             /// Since this struct only holds `'static` references to shared, read-only static parser tables,
@@ -1053,21 +1011,7 @@ impl Grammar {
 
             unsafe impl ::std::marker::Send for #parser_struct_name {}
             unsafe impl ::std::marker::Sync for #parser_struct_name {}
-            #[rustfmt::skip]
-            impl #parser_struct_name {
-                const __ROWS: #module_prefix::parser::table::SerializedRows =
-                    #module_prefix::parser::table::SerializedRows {
-                        rule_names: &[#(#rule_names),*],
-                        rule_lengths: &[#(#rule_lengths),*],
-                        shift_term_data: &[#(#shift_term_data),*],
-                        shift_term_offsets: &[#(#shift_term_offsets),*],
-                        shift_term_folds: &[#(#shift_term_folds),*],
-                        shift_nonterm_data: &[#(#shift_nonterm_data),*],
-                        shift_nonterm_offsets: &[#(#shift_nonterm_offsets),*],
-                        reduce_data: &[#(#reduce_data),*],
-                        reduce_offsets: &[#(#reduce_offsets),*],
-                    };
-            }
+            #serialized
             #[rustfmt::skip]
             impl #module_prefix::parser::Parser for #parser_struct_name {
                 type Term = #token_typename;
@@ -1085,92 +1029,7 @@ impl Grammar {
 
                 #defaults
                 #direct
-
-                // get_tables returns the decoded flat runtime parser tables.
-                // Serialized integer arrays keep the generated source compact while Context keeps the
-                // decoded table reference out of the parsing hot path.
-                fn get_tables() -> &'static #tables_typename {
-                    static TABLES: std::sync::OnceLock<#tables_typename> = std::sync::OnceLock::new();
-                    TABLES.get_or_init(|| {
-                        let rows = &Self::__ROWS;
-                        #shift_term_folds_decl
-
-                        let num_rules = #num_rules;
-                        let mut rules = Vec::with_capacity(num_rules);
-                        for i in 0..num_rules {
-                            let lhs = #nonterminals_enum_name::from_usize(rows.rule_names[i] as usize);
-
-                            rules.push(#module_prefix::parser::table::RuleInfo {
-                                lhs,
-                                len: rows.rule_lengths[i] as usize,
-                            });
-                        }
-
-                        let num_states = #num_states;
-                        let mut state_rows = Vec::with_capacity(num_states);
-                        for i in 0..num_states {
-                            // Decode shift transitions for terminals (terminal class, next state index, push flag)
-                            let term_start = rows.shift_term_offsets[i] as usize;
-                            let term_end = rows.shift_term_offsets[i + 1] as usize;
-                            let mut shift_goto_map_term = Vec::with_capacity(term_end - term_start);
-                            for idx in term_start..term_end {
-                                let val = rows.shift_term_data[idx];
-                                let term_class = #termclass_typename::from_usize((val & 0x7fff) as usize);
-                                let state = ((val >> 15) & 0xffff) as usize;
-                                let push = (val >> 31) != 0;
-                                #decode_term_target
-                            }
-
-                            // Decode shift transitions for non-terminals (non-terminal index, next state index, push flag)
-                            let nonterm_start = rows.shift_nonterm_offsets[i] as usize;
-                            let nonterm_end = rows.shift_nonterm_offsets[i + 1] as usize;
-                            let mut shift_goto_map_nonterm = Vec::with_capacity(nonterm_end - nonterm_start);
-                            for idx in nonterm_start..nonterm_end {
-                                let val = rows.shift_nonterm_data[idx];
-                                let nonterm = #nonterminals_enum_name::from_usize((val & 0x7fff) as usize);
-                                let state = ((val >> 15) & 0xffff) as usize;
-                                let push = (val >> 31) != 0;
-                                shift_goto_map_nonterm.push((nonterm, #module_prefix::parser::table::IntermediateShift::new(state, push)));
-                            }
-
-                            // Decode the reduce action map (variable-length encoding)
-                            let reduce_start = rows.reduce_offsets[i] as usize;
-                            let reduce_end = rows.reduce_offsets[i + 1] as usize;
-                            let mut reduce_map = Vec::new();
-                            let mut shift_first_terms = Vec::new();
-                            let mut idx = reduce_start;
-                            while idx < reduce_end {
-                                let term_val = rows.reduce_data[idx];
-                                let term_class = #termclass_typename::from_usize((term_val & 0x7fff) as usize);
-                                if (term_val >> 31) != 0 {
-                                    shift_first_terms.push(term_class);
-                                }
-                                let len = rows.reduce_data[idx + 1] as usize;
-                                let mut rules = Vec::with_capacity(len);
-                                for r_idx in 0..len {
-                                    rules.push(rows.reduce_data[idx + 2 + r_idx] as usize);
-                                }
-                                reduce_map.push((term_class, rules));
-                                idx += 2 + len;
-                            }
-
-                            let intermediate = #module_prefix::parser::state::IntermediateState {
-                                shift_goto_map_term,
-                                shift_goto_map_nonterm,
-                                reduce_map,
-                                shift_first_terms,
-                                chain: None,
-                                ruleset: Vec::new(),
-                            };
-                            state_rows.push(intermediate);
-                        }
-                        #assert_fold_cursors
-
-                        #chain_decode_stream
-
-                        #decode_tables
-                    })
-                }
+                #get_tables
 
                 #[doc(hidden)]
                 fn __rusty_lr_parser_version() -> (usize, usize, usize) {
@@ -1188,6 +1047,95 @@ impl Grammar {
                 }
             }
         });
+    }
+
+    fn emit_static_tables(
+        &self,
+        rule_data: &TokenStream,
+        actions: &TokenStream,
+        state_index_typename: &TokenStream,
+        chain_state_meta: &[u16],
+        chain_steps: &[u16],
+    ) -> TokenStream {
+        let module_prefix = &self.module_prefix;
+        let num_rules = self.builder.rules.len();
+        let num_states = self.states.len();
+        let num_steps = chain_steps.len();
+        let accepting = self.states.iter().enumerate().filter_map(|(i, state)| {
+            (state.chain.is_none()
+                && state.shift_goto_map_term.is_empty()
+                && state.shift_goto_map_nonterm.is_empty()
+                && state.reduce_map.is_empty())
+            .then_some(i)
+        });
+        let chain_state_meta = chain_state_meta
+            .iter()
+            .copied()
+            .map(proc_macro2::Literal::u16_unsuffixed);
+        let chain_steps = chain_steps
+            .iter()
+            .copied()
+            .map(proc_macro2::Literal::u16_unsuffixed);
+        quote! {
+            fn get_tables() -> &'static Tables {
+                use #module_prefix::parser::table::{ChainStep, RuleInfo, ShiftTarget, StaticState};
+                #[allow(long_running_const_eval)]
+                static TABLES: Tables = {
+                    #rule_data
+                    let mut rules = [RuleInfo { lhs: NonTerminals::from_usize(0), len: 0 }; #num_rules];
+                    let mut i = 0;
+                    while i < #num_rules {
+                        rules[i] = RuleInfo {
+                            lhs: NonTerminals::from_usize(names[i] as usize),
+                            len: lengths[i] as usize,
+                        };
+                        i += 1;
+                    }
+                    let mut states = [StaticState::Ordinary; #num_states];
+                    #(states[#accepting] = StaticState::Accept;)*
+                    const CHAINS: &[u16] = &[#(#chain_state_meta),*];
+                    const STEPS: &[u16] = &[#(#chain_steps),*];
+                    let mut steps = [ChainStep {
+                        expected: TerminalClasses::from_usize(0),
+                        target: ShiftTarget::new(0, false),
+                        next_offset: 0,
+                    }; #num_steps];
+                    let mut cursor = 0usize;
+                    i = 0;
+                    while i < CHAINS.len() {
+                        let state = CHAINS[i] as usize;
+                        let exit = CHAINS[i + 1] as usize;
+                        let len = CHAINS[i + 2] as usize;
+                        states[state] = StaticState::Chain(cursor as u32);
+                        let mut offset = 0;
+                        while offset < len {
+                            let raw = STEPS[cursor];
+                            offset += 1;
+                            steps[cursor] = ChainStep {
+                                expected: TerminalClasses::from_usize((raw & 0x7fff) as usize),
+                                target: ShiftTarget::new(
+                                    (if offset == len { exit } else { state }) as #state_index_typename,
+                                    raw >> 15 != 0,
+                                ),
+                                next_offset: if offset == len { 0 } else { offset as u16 },
+                            };
+                            cursor += 1;
+                        }
+                        i += 3;
+                    }
+                    Tables {
+                        actions: #actions,
+                        // Move each completed array into a promoted static.
+                        states: &{states},
+                        rules: &{rules},
+                        steps: &{steps},
+                        terminal: TerminalClasses::from_usize,
+                        nonterminal: NonTerminals::from_usize,
+                    }
+                };
+                &TABLES
+            }
+        }
     }
 
     fn emit_merges(&self, variants: &[Ident]) -> TokenStream {
@@ -3383,7 +3331,7 @@ impl Grammar {
 
     pub fn emit_compiletime(&self) -> TokenStream {
         let mut stream = TokenStream::new();
-        self.emit_type_alises(&mut stream);
+        self.emit_type_aliases(&mut stream);
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);
         self.emit_data_stack(&mut stream);
