@@ -67,11 +67,11 @@ In `f(x);`, `x` could be a variable or a type. Use [`%merge Name`](SYNTAX.md#mer
 
 ## Parsing benchmarks
 
-Across 11 grammars, RustyLR took at least 2% less time than GNU Bison on **28 of 54 inputs** with the default settings and **35 of 54** with [`%optimize speed;`](SYNTAX.md#optimization-levels). The JSON benchmark passes a byte slice directly to `parse()`. On whitespace-heavy JSON, speed mode reached **12.91× Bison's throughput**.
+Across 11 grammars, RustyLR took at least 2% less time than GNU Bison on **45 of 54 inputs** with the default batch parser and **46 of 54** with [`%optimize speed;`](SYNTAX.md#optimization-levels). On whitespace-heavy JSON, passing a byte slice directly to `parse()` in speed mode delivered **13.83× Bison's throughput**.
 
-![Time per parse for six selected inputs, with Bison on the left and RustyLR on the right.](benchmark/bison/comparison.svg)
+![Time per parse in microseconds for six selected inputs. GNU Bison is on the left of each pair and RustyLR in speed mode is on the right. Lower is faster.](benchmark/bison/comparison.svg)
 
-In speed mode, RustyLR took **78.2% of Bison's time** at the median and **87.6%** by geometric mean. The [measurement notes](benchmark/bison/README.md#reading-the-results) explain how enumerating ambiguous parses affects these numbers.
+In speed mode, RustyLR took **52.15% of Bison's time** at the median and **60.17%** by geometric mean. One input was within 2% of Bison. Bison was faster on four cases involving empty inputs or lists and on three [ambiguous declaration workloads](benchmark/bison/README.md#reading-the-results).
 
 [All 54 results](benchmark/bison/results.md) · [Paired grammars](benchmark/bison/README.md#paired-sources)
 
