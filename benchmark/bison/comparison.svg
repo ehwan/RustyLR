@@ -23,35 +23,35 @@
 <text x="57" y="151" font-size="15" font-weight="400" text-anchor="end">100</text>
 <path d="M70 102H994" stroke="#DCE4EB"/>
 <text x="57" y="107" font-size="15" font-weight="400" text-anchor="end">120</text>
-<rect x="99.0" y="190.64" width="44" height="175.36" fill="#56789D"/>
-<text x="121.0" y="182" font-size="16" font-weight="600" text-anchor="middle">79.7</text>
-<rect x="151.0" y="324.84" width="44" height="41.16" fill="#D65A24"/>
-<text x="173.0" y="316" font-size="16" font-weight="600" text-anchor="middle">18.7</text>
+<rect x="99.0" y="190.37" width="44" height="175.63" fill="#56789D"/>
+<text x="121.0" y="181" font-size="16" font-weight="600" text-anchor="middle">79.8</text>
+<rect x="151.0" y="328.31" width="44" height="37.69" fill="#D65A24"/>
+<text x="173.0" y="319" font-size="16" font-weight="600" text-anchor="middle">17.1</text>
 <text x="147.0" y="398" font-size="17" font-weight="400" text-anchor="middle">JSON escapes</text>
-<rect x="253.0" y="195.91" width="44" height="170.09" fill="#56789D"/>
-<text x="275.0" y="187" font-size="16" font-weight="600" text-anchor="middle">77.3</text>
-<rect x="305.0" y="329.52" width="44" height="36.48" fill="#D65A24"/>
-<text x="327.0" y="321" font-size="16" font-weight="600" text-anchor="middle">16.6</text>
+<rect x="253.0" y="191.59" width="44" height="174.41" fill="#56789D"/>
+<text x="275.0" y="183" font-size="16" font-weight="600" text-anchor="middle">79.3</text>
+<rect x="305.0" y="355.60" width="44" height="10.40" fill="#D65A24"/>
+<text x="327.0" y="347" font-size="16" font-weight="600" text-anchor="middle">4.7</text>
 <text x="301.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Repetition</text>
-<rect x="407.0" y="128.05" width="44" height="237.95" fill="#56789D"/>
-<text x="429.0" y="119" font-size="16" font-weight="600" text-anchor="middle">108.2</text>
-<rect x="459.0" y="188.50" width="44" height="177.50" fill="#D65A24"/>
-<text x="481.0" y="179" font-size="16" font-weight="600" text-anchor="middle">80.7</text>
+<rect x="407.0" y="125.51" width="44" height="240.49" fill="#56789D"/>
+<text x="429.0" y="117" font-size="16" font-weight="600" text-anchor="middle">109.3</text>
+<rect x="459.0" y="271.23" width="44" height="94.77" fill="#D65A24"/>
+<text x="481.0" y="262" font-size="16" font-weight="600" text-anchor="middle">43.1</text>
 <text x="455.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Arithmetic</text>
-<rect x="561.0" y="237.66" width="44" height="128.34" fill="#56789D"/>
-<text x="583.0" y="229" font-size="16" font-weight="600" text-anchor="middle">58.3</text>
-<rect x="613.0" y="242.64" width="44" height="123.36" fill="#D65A24"/>
-<text x="635.0" y="234" font-size="16" font-weight="600" text-anchor="middle">56.1</text>
+<rect x="561.0" y="234.62" width="44" height="131.38" fill="#56789D"/>
+<text x="583.0" y="226" font-size="16" font-weight="600" text-anchor="middle">59.7</text>
+<rect x="613.0" y="266.10" width="44" height="99.90" fill="#D65A24"/>
+<text x="635.0" y="257" font-size="16" font-weight="600" text-anchor="middle">45.4</text>
 <text x="609.0" y="398" font-size="17" font-weight="400" text-anchor="middle">SQL queries</text>
-<rect x="715.0" y="276.33" width="44" height="89.67" fill="#56789D"/>
-<text x="737.0" y="267" font-size="16" font-weight="600" text-anchor="middle">40.8</text>
-<rect x="767.0" y="273.85" width="44" height="92.15" fill="#D65A24"/>
-<text x="789.0" y="265" font-size="16" font-weight="600" text-anchor="middle">41.9</text>
+<rect x="715.0" y="275.14" width="44" height="90.86" fill="#56789D"/>
+<text x="737.0" y="266" font-size="16" font-weight="600" text-anchor="middle">41.3</text>
+<rect x="767.0" y="276.42" width="44" height="89.58" fill="#D65A24"/>
+<text x="789.0" y="267" font-size="16" font-weight="600" text-anchor="middle">40.7</text>
 <text x="763.0" y="398" font-size="17" font-weight="400" text-anchor="middle">Program AST</text>
-<rect x="869.0" y="173.42" width="44" height="192.58" fill="#56789D"/>
-<text x="891.0" y="164" font-size="16" font-weight="600" text-anchor="middle">87.5</text>
-<rect x="921.0" y="181.54" width="44" height="184.46" fill="#D65A24"/>
-<text x="943.0" y="173" font-size="16" font-weight="600" text-anchor="middle">83.8</text>
+<rect x="869.0" y="165.65" width="44" height="200.35" fill="#56789D"/>
+<text x="891.0" y="157" font-size="16" font-weight="600" text-anchor="middle">91.1</text>
+<rect x="921.0" y="203.72" width="44" height="162.28" fill="#D65A24"/>
+<text x="943.0" y="195" font-size="16" font-weight="600" text-anchor="middle">73.8</text>
 <text x="917.0" y="398" font-size="17" font-weight="400" text-anchor="middle">429 results</text>
 </g>
 </svg>

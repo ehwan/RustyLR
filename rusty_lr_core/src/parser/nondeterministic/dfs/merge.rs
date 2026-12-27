@@ -66,7 +66,8 @@ impl<
     I: Index,
     const N: usize,
     const L: usize,
-> Context<P, Data, Start, I, N, L>
+    Store: StreamStorage<Data>,
+> Context<P, Data, Start, I, N, L, Store>
 where
     Data::Term: Clone,
     Data::UserData: Clone,

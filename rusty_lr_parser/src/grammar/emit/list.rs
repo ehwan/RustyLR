@@ -88,7 +88,7 @@ pub(super) fn integer(name: &str) -> bool {
     )
 }
 
-fn primitive(n: &str) -> bool {
+pub(super) fn primitive(n: &str) -> bool {
     integer(n) || matches!(n, "char" | "bool")
 }
 

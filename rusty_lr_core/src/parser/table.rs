@@ -25,7 +25,7 @@ pub struct SerializedRows {
     pub reduce_offsets: &'static [u32],
 }
 
-/// Dense views for bounded, conflict-free grammars. The generator checks
+/// Dense views of the forced actions of bounded grammars. The generator checks
 /// field widths before asking the const evaluator to materialize these.
 #[doc(hidden)]
 pub struct DirectTables {
@@ -63,9 +63,15 @@ impl SerializedRows {
             }
             i = self.reduce_offsets[state] as usize;
             while i < self.reduce_offsets[state + 1] as usize {
-                // Every reduce cell has exactly one production. Cache the
-                // RHS length and LHS to avoid a dependent rule-table load.
+                // Leave conflicts to DFS, including shifts competing with
+                // reductions. Zero means that no action is known to be forced.
                 let class = (self.reduce_data[i] & 0x7fff) as usize;
+                let count = self.reduce_data[i + 1] as usize;
+                if count != 1 || result[state * width + class] != 0 {
+                    result[state * width + class] = 0;
+                    i += 2 + count;
+                    continue;
+                }
                 let rule = self.reduce_data[i + 2] as usize;
                 result[state * width + class] = (1 << 31)
                     | (self.rule_lengths[rule] << 22)
@@ -1735,6 +1741,26 @@ mod tests {
     use super::*;
     use crate::parser::nonterminal::NonTerminalType;
     use crate::parser::state::IntermediateChain;
+
+    #[test]
+    fn dense_actions_leave_all_competing_rules_to_the_planner() {
+        let rows = SerializedRows {
+            rule_names: &[0, 1],
+            rule_lengths: &[1, 2],
+            shift_term_data: &[1 | (2 << 15), 3 | (4 << 15)],
+            shift_term_offsets: &[0, 2],
+            shift_term_folds: &[],
+            shift_nonterm_data: &[],
+            shift_nonterm_offsets: &[0, 0],
+            reduce_data: &[0, 2, 0, 1, 1, 1, 0, 2, 1, 1],
+            reduce_offsets: &[0, 10],
+        };
+        let actions = rows.actions::<4>(4);
+        assert_eq!(actions[0], 0); // reduce/reduce
+        assert_eq!(actions[1], 0); // shift/reduce
+        assert_eq!(actions[2], (1 << 31) | (2 << 22) | (1 << 12) | 1);
+        assert_eq!(actions[3], (1 << 16) | 4);
+    }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
     enum T {

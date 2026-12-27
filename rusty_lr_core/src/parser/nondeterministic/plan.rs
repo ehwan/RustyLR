@@ -75,6 +75,11 @@ impl<I> GlrFeedPlan<I> {
         }
     }
     #[inline]
+    pub(super) fn set_first_reduction(&mut self, index: usize) {
+        self.action = PlanAction::Reduce(index);
+    }
+
+    #[inline]
     pub(super) fn fold(&self) -> FoldAction {
         match self.action {
             PlanAction::Reduce(_) => FoldAction::None,
@@ -381,6 +386,10 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
         let entry_plan_id = self.plans.len();
         let entry_reduction_id = self.reductions.len();
 
+        // Only a second reduction needs its own simulated stack. A competing
+        // shift is already a complete path. If the linear suffix fails, the
+        // nearest such shift keeps the entire prefix viable.
+        let mut fallback = None;
         loop {
             let last_state = Self::simulated_state(pool, extra_state_stack, node_range);
             let (shift, fold, reduce, shift_reduce_order) =
@@ -406,9 +415,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                                 }
                             }
                         }
-                        self.plans.truncate(entry_plan_id);
-                        self.reductions.truncate(entry_reduction_id);
-                        return None;
+                        break;
                     }
                 };
 
@@ -416,11 +423,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                 let mut reduce_iter = reduce_rules.to_iter();
                 let reduce_len = reduce_iter.len();
 
-                // Fast path: deterministic linear single-reduction step with no shift alternative.
-                // Advance in-place without recursion or copying `extra_state_stack`; the next
-                // iteration writes its continuation plan at `plan_id + 1` (or truncates the whole
-                // linear prefix back to `entry_plan_id` / `entry_reduction_id` on `NoAction`).
-                if shift.is_none() && reduce_len == 1 {
+                if reduce_len == 1 {
                     let rule_index = reduce_iter.next().unwrap().into_usize();
                     let plan_id = self.plans.len();
                     let reduction_id = self.reductions.len();
@@ -434,8 +437,11 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                             rule_index,
                         );
 
+                    if shift.is_some() {
+                        fallback = Some((plan_id, reduction_id));
+                    }
                     self.plans.push(GlrFeedPlan {
-                        shift: None,
+                        shift,
                         next_sub_offset: 0,
                         action: PlanAction::Reduce(reduction_id),
                         shift_reduce_order,
@@ -454,7 +460,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     continue;
                 }
 
-                // Genuine branch point: shift/reduce conflict or multiple reduce alternatives.
+                // Multiple reductions need independent continuations.
                 if reduce_len > 0 {
                     let plan_id = self.plans.len();
                     self.plans.push(GlrFeedPlan {
@@ -548,9 +554,7 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                     }
 
                     if shift.is_none() && first_reduction.is_none() {
-                        self.plans.truncate(entry_plan_id);
-                        self.reductions.truncate(entry_reduction_id);
-                        return None;
+                        break;
                     } else {
                         if let Some(first) = first_reduction {
                             self.plans[plan_id].action = PlanAction::Reduce(first);
@@ -569,10 +573,18 @@ impl<NonTerm, StateIndex> FeedPlanContainer<NonTerm, StateIndex> {
                 });
                 return Some(entry_plan_id);
             } else {
-                self.plans.truncate(entry_plan_id);
-                self.reductions.truncate(entry_reduction_id);
-                return None;
+                break;
             }
+        }
+        if let Some((plan, reduction)) = fallback {
+            self.plans.truncate(plan + 1);
+            self.plans[plan].action = PlanAction::Shift(FoldAction::None);
+            self.reductions.truncate(reduction);
+            Some(entry_plan_id)
+        } else {
+            self.plans.truncate(entry_plan_id);
+            self.reductions.truncate(entry_reduction_id);
+            None
         }
     }
 }

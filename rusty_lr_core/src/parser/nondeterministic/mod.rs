@@ -10,3 +10,5 @@ pub use error::ParseError;
 pub use error::ParseErrorBranch;
 pub use node::Node;
 pub(crate) use node::NodeId;
+#[doc(hidden)]
+pub use node::SpareStack;

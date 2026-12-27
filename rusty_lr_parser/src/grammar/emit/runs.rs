@@ -1063,7 +1063,37 @@ impl Grammar {
             (bottom, goto, predecessors)
         };
         for (id, state) in self.states.iter().enumerate() {
-            if state.chain.is_some() {
+            if let Some(chain) = &state.chain {
+                // Implicit tags prove that a chain has just one interior
+                // slot and that it can be identified by a repeated state.
+                // A split or mismatch leaves that slot for the driver.
+                let &[(a, push_a), (b, push_b)] = chain.steps.as_slice() else {
+                    return None;
+                };
+                let (first_key, last_key) = (self.terminal_index(a), self.terminal_index(b));
+                let target = chain.target;
+                code.extend(quote! {
+                    #id => {
+                        if class != #first_key {
+                            *look=Some((sym,loc0,class));
+                            return Ok(());
+                        }
+                        let #module::TerminalSymbol::Terminal(t)=sym else {unreachable!()};
+                        self.shift(t,#push_a);
+                        states.push(I::from_usize_unchecked(#id));
+                        *consumed+=1;
+                        let Some((t,l,c))=input.next() else {return Ok(())};
+                        if c != #last_key {
+                            *look=Some((#module::TerminalSymbol::Terminal(t),l,c));
+                            return Ok(());
+                        }
+                        self.shift(t,#push_b);
+                        states.push(I::from_usize_unchecked(#target));
+                        *consumed+=1;
+                        state=#target;
+                        continue 'shift;
+                    }
+                });
                 continue;
             }
             let mut cases = TokenStream::new();

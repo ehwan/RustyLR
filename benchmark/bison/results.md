@@ -4,68 +4,68 @@ Microseconds per complete parse. Lower is faster. The final column divides Rusty
 
 | Grammar / input | Tokens | Results | Bison | Stream | Batch | Speed | Relative |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| json / small_compact | 169 | 1 | 2.059 | 2.060 | 1.537 | 1.569 | 76.19% |
-| json / medium_nested_api | 4960 | 1 | 46.428 | 36.348 | 22.737 | 23.220 | 50.01% |
-| json / large_array_50kb | 50468 | 1 | 483.101 | 371.455 | 245.597 | 246.566 | 51.04% |
-| json / whitespace_heavy | 18226 | 1 | 164.304 | 85.569 | 12.578 | 12.728 | 7.75% |
-| json / keyword_heavy | 16001 | 1 | 112.268 | 98.334 | 67.562 | 66.812 | 59.51% |
-| calc_u8 / flat_long_expr | 8674 | 1 | 108.160 | 54.385 | 34.503 | 80.683 | 74.60% |
-| calc_u8 / deep_parens | 4898 | 1 | 63.699 | 34.702 | 22.960 | 43.020 | 67.54% |
-| calc_u8 / many_digits | 8932 | 1 | 80.816 | 52.314 | 21.071 | 62.276 | 77.06% |
-| calc_range_loc / flat_long_expr | 8674 | 1 | 114.209 | 119.336 | 108.556 | 100.135 | 87.68% |
-| calc_range_loc / deep_parens | 4898 | 1 | 68.650 | 66.735 | 59.831 | 54.498 | 79.39% |
-| token_lang / small_prog | 113 | 1 | 0.867 | 1.369 | 1.230 | 1.139 | 131.31% |
-| token_lang / large_prog | 11402 | 1 | 83.585 | 99.435 | 85.429 | 76.752 | 91.83% |
-| token_lang / keyword_chain_heavy | 10120 | 1 | 61.228 | 77.544 | 66.962 | 62.478 | 102.04% |
-| token_lang / optional_heavy | 6125 | 1 | 52.138 | 57.032 | 49.989 | 43.380 | 83.20% |
-| repetition_stress / valued_t_plus_4k | 4001 | 1 | 31.817 | 36.328 | 35.189 | 11.004 | 34.59% |
-| repetition_stress / valueless_t_plus_10k | 10001 | 1 | 77.409 | 29.067 | 17.268 | 18.763 | 24.24% |
-| repetition_stress / valueless_t_star_10k | 10001 | 1 | 77.312 | 29.062 | 17.236 | 16.583 | 21.45% |
-| repetition_stress / valueless_nt_plus_20k | 60001 | 1 | 410.255 | 469.630 | 398.107 | 209.107 | 50.97% |
-| repetition_stress / valueless_nt_star_20k | 60001 | 1 | 410.245 | 470.357 | 398.873 | 209.724 | 51.12% |
-| repetition_stress / valueless_sep_nt_20k | 80000 | 1 | 474.082 | 542.019 | 453.663 | 247.265 | 52.16% |
-| repetition_stress / valueless_nt_action_20k | 60001 | 1 | 408.986 | 478.350 | 405.689 | 185.717 | 45.41% |
-| repetition_stress / sep_list_4k | 4000 | 1 | 21.955 | 26.515 | 22.862 | 11.281 | 51.38% |
-| repetition_stress / sep_nt_2k | 1950 | 1 | 13.151 | 14.872 | 12.795 | 7.816 | 59.43% |
-| repetition_stress / nt_plus_2k | 2001 | 1 | 17.292 | 19.203 | 17.007 | 8.620 | 49.85% |
-| repetition_stress / opt_entries_2k | 1835 | 1 | 26.337 | 26.764 | 23.785 | 11.571 | 43.93% |
-| repetition_stress / literal_chains_2k | 2101 | 1 | 10.222 | 13.063 | 11.309 | 4.853 | 47.48% |
-| ast_lang / ast_program | 2802 | 1 | 40.759 | 72.618 | 69.350 | 41.886 | 102.76% |
-| ast_lang / ast_expr_heavy | 1989 | 1 | 30.483 | 49.945 | 46.881 | 27.086 | 88.86% |
-| large_dsl_sparse / sql_queries | 5355 | 1 | 58.337 | 64.702 | 55.927 | 56.073 | 96.12% |
-| large_dsl_sparse / mixed_ddl_fn | 7400 | 1 | 74.657 | 85.991 | 75.764 | 74.284 | 99.50% |
-| error_recovery / periodic_errors | 1680 | 1 | 12.313 | 15.963 | 16.398 | 15.393 | 125.02% |
-| error_recovery / burst_errors | 1600 | 1 | 9.204 | 15.559 | 15.574 | 18.143 | 197.13% |
-| deep_reduce_chain / right_rec_500 | 501 | 1 | 4.718 | 3.854 | 3.438 | 2.235 | 47.37% |
-| deep_reduce_chain / right_rec_2000 | 2001 | 1 | 18.837 | 13.833 | 12.322 | 7.273 | 38.61% |
-| deep_reduce_chain / layered_expr_2k | 2000 | 1 | 30.675 | 26.268 | 22.676 | 9.945 | 32.42% |
-| json / edge_empty_array | 2 | 1 | 0.030 | 0.156 | 0.156 | 0.152 | 507.44% |
-| json / edge_nested_1024 | 2048 | 1 | 28.227 | 23.793 | 16.611 | 16.864 | 59.74% |
-| json / edge_escapes | 6146 | 1 | 79.708 | 29.920 | 18.576 | 18.710 | 23.47% |
-| json / edge_empty_input | 0 | 0 | 0.009 | 0.092 | 0.092 | 0.092 | 1027.76% |
-| json / edge_missing_close | 2047 | 0 | 28.167 | 22.570 | 16.308 | 16.579 | 58.86% |
-| json / edge_truncated_escape | 4101 | 0 | 41.337 | 20.028 | 4.777 | 4.788 | 11.58% |
-| repetition_stress / edge_empty_star | 1 | 1 | 0.015 | 0.112 | 0.110 | 0.112 | 746.66% |
-| repetition_stress / edge_empty_sep | 1 | 1 | 0.015 | 0.113 | 0.111 | 0.114 | 758.32% |
-| ambiguous_glr / ambig_expr_small | 12 | 42 | 8.110 | 8.680 | 8.787 | 8.753 | 107.94% |
-| ambiguous_glr / ambig_expr_medium | 16 | 429 | 87.537 | 82.928 | 83.598 | 83.847 | 95.78% |
-| ambiguous_glr / backtrack_greedy_lazy | 521 | 1 | 19.075 | 78.719 | 31.272 | 31.487 | 165.07% |
-| c_ambig_glr / ambig_decls_8 | 32 | 256 | 3.343 | 102.808 | 107.454 | 107.800 | 3224.66% |
-| c_ambig_glr / semantic_prune_160 | 812 | 1 | 26.802 | 87.717 | 87.586 | 88.115 | 328.76% |
-| c_ambig_glr / none | 640 | 1 | 17.070 | 18.383 | 18.425 | 18.763 | 109.92% |
-| c_ambig_glr / one | 640 | 2 | 17.216 | 20.056 | 19.990 | 20.499 | 119.07% |
-| c_ambig_glr / two | 640 | 4 | 17.458 | 20.902 | 21.019 | 21.060 | 120.63% |
-| c_ambig_glr / four | 640 | 16 | 17.881 | 26.006 | 26.117 | 26.474 | 148.06% |
-| c_ambig_glr / eight | 640 | 256 | 19.421 | 122.557 | 126.289 | 124.391 | 640.48% |
-| c_ambig_glr / none_int | 320 | 1 | 10.937 | 10.364 | 10.350 | 10.339 | 94.53% |
+| json / small_compact | 169 | 1 | 2.077 | 1.431 | 1.144 | 1.104 | 53.13% |
+| json / medium_nested_api | 4960 | 1 | 47.027 | 28.865 | 21.277 | 20.881 | 44.40% |
+| json / large_array_50kb | 50468 | 1 | 489.348 | 302.048 | 228.062 | 224.230 | 45.82% |
+| json / whitespace_heavy | 18226 | 1 | 165.624 | 68.457 | 12.078 | 11.974 | 7.23% |
+| json / keyword_heavy | 16001 | 1 | 112.164 | 75.605 | 58.569 | 58.135 | 51.83% |
+| calc_u8 / flat_long_expr | 8674 | 1 | 109.315 | 40.512 | 35.234 | 43.077 | 39.41% |
+| calc_u8 / deep_parens | 4898 | 1 | 64.410 | 23.134 | 21.015 | 27.276 | 42.35% |
+| calc_u8 / many_digits | 8932 | 1 | 80.414 | 40.809 | 21.308 | 22.000 | 27.36% |
+| calc_range_loc / flat_long_expr | 8674 | 1 | 114.184 | 115.453 | 102.182 | 91.509 | 80.14% |
+| calc_range_loc / deep_parens | 4898 | 1 | 67.771 | 64.016 | 55.983 | 48.423 | 71.45% |
+| token_lang / small_prog | 113 | 1 | 0.865 | 0.752 | 0.606 | 0.620 | 71.65% |
+| token_lang / large_prog | 11402 | 1 | 84.620 | 56.199 | 42.802 | 44.399 | 52.47% |
+| token_lang / keyword_chain_heavy | 10120 | 1 | 63.742 | 44.152 | 31.596 | 31.583 | 49.55% |
+| token_lang / optional_heavy | 6125 | 1 | 52.641 | 31.549 | 25.635 | 26.294 | 49.95% |
+| repetition_stress / valued_t_plus_4k | 4001 | 1 | 31.516 | 12.673 | 8.647 | 8.612 | 27.33% |
+| repetition_stress / valueless_t_plus_10k | 10001 | 1 | 79.421 | 22.991 | 4.714 | 4.711 | 5.93% |
+| repetition_stress / valueless_t_star_10k | 10001 | 1 | 79.278 | 23.002 | 4.733 | 4.726 | 5.96% |
+| repetition_stress / valueless_nt_plus_20k | 60001 | 1 | 415.150 | 239.476 | 189.305 | 176.925 | 42.62% |
+| repetition_stress / valueless_nt_star_20k | 60001 | 1 | 414.729 | 239.782 | 189.558 | 176.787 | 42.63% |
+| repetition_stress / valueless_sep_nt_20k | 80000 | 1 | 476.972 | 281.073 | 215.883 | 207.813 | 43.57% |
+| repetition_stress / valueless_nt_action_20k | 60001 | 1 | 416.184 | 208.241 | 160.424 | 152.311 | 36.60% |
+| repetition_stress / sep_list_4k | 4000 | 1 | 22.083 | 12.651 | 5.513 | 5.458 | 24.72% |
+| repetition_stress / sep_nt_2k | 1950 | 1 | 13.286 | 8.469 | 7.771 | 7.819 | 58.85% |
+| repetition_stress / nt_plus_2k | 2001 | 1 | 17.424 | 9.726 | 8.717 | 8.158 | 46.82% |
+| repetition_stress / opt_entries_2k | 1835 | 1 | 26.764 | 12.157 | 11.248 | 11.315 | 42.28% |
+| repetition_stress / literal_chains_2k | 2101 | 1 | 10.341 | 8.323 | 4.240 | 4.319 | 41.76% |
+| ast_lang / ast_program | 2802 | 1 | 41.302 | 56.639 | 41.008 | 40.718 | 98.59% |
+| ast_lang / ast_expr_heavy | 1989 | 1 | 30.726 | 39.711 | 27.744 | 27.775 | 90.40% |
+| large_dsl_sparse / sql_queries | 5355 | 1 | 59.716 | 55.599 | 47.227 | 45.408 | 76.04% |
+| large_dsl_sparse / mixed_ddl_fn | 7400 | 1 | 75.700 | 74.846 | 64.394 | 66.281 | 87.56% |
+| error_recovery / periodic_errors | 1680 | 1 | 12.460 | 11.166 | 9.195 | 9.299 | 74.63% |
+| error_recovery / burst_errors | 1600 | 1 | 9.088 | 8.733 | 7.445 | 7.570 | 83.29% |
+| deep_reduce_chain / right_rec_500 | 501 | 1 | 4.800 | 2.381 | 1.850 | 1.793 | 37.34% |
+| deep_reduce_chain / right_rec_2000 | 2001 | 1 | 19.203 | 8.568 | 6.417 | 6.213 | 32.35% |
+| deep_reduce_chain / layered_expr_2k | 2000 | 1 | 30.946 | 10.752 | 9.386 | 9.374 | 30.29% |
+| json / edge_empty_array | 2 | 1 | 0.030 | 0.068 | 0.068 | 0.067 | 224.99% |
+| json / edge_nested_1024 | 2048 | 1 | 28.243 | 15.525 | 14.073 | 13.524 | 47.88% |
+| json / edge_escapes | 6146 | 1 | 79.830 | 24.500 | 17.488 | 17.132 | 21.46% |
+| json / edge_empty_input | 0 | 0 | 0.008 | 0.041 | 0.041 | 0.041 | 489.05% |
+| json / edge_missing_close | 2047 | 0 | 28.261 | 15.570 | 14.063 | 13.512 | 47.81% |
+| json / edge_truncated_escape | 4101 | 0 | 41.781 | 16.648 | 4.705 | 4.698 | 11.24% |
+| repetition_stress / edge_empty_star | 1 | 1 | 0.016 | 0.065 | 0.063 | 0.064 | 400.00% |
+| repetition_stress / edge_empty_sep | 1 | 1 | 0.015 | 0.065 | 0.064 | 0.063 | 422.49% |
+| ambiguous_glr / ambig_expr_small | 12 | 42 | 8.171 | 7.980 | 8.008 | 7.916 | 96.88% |
+| ambiguous_glr / ambig_expr_medium | 16 | 429 | 91.066 | 74.161 | 74.570 | 73.766 | 81.00% |
+| ambiguous_glr / backtrack_greedy_lazy | 521 | 1 | 19.363 | 73.822 | 15.250 | 15.422 | 79.65% |
+| c_ambig_glr / ambig_decls_8 | 32 | 256 | 3.314 | 96.628 | 95.514 | 95.050 | 2868.50% |
+| c_ambig_glr / semantic_prune_160 | 812 | 1 | 27.024 | 84.091 | 25.131 | 25.118 | 92.95% |
+| c_ambig_glr / none | 640 | 1 | 17.393 | 14.269 | 12.075 | 12.191 | 70.09% |
+| c_ambig_glr / one | 640 | 2 | 17.349 | 15.807 | 13.585 | 13.735 | 79.17% |
+| c_ambig_glr / two | 640 | 4 | 17.614 | 16.694 | 14.610 | 14.720 | 83.57% |
+| c_ambig_glr / four | 640 | 16 | 18.027 | 21.375 | 19.290 | 19.437 | 107.82% |
+| c_ambig_glr / eight | 640 | 256 | 19.799 | 110.699 | 107.418 | 106.992 | 540.40% |
+| c_ambig_glr / none_int | 320 | 1 | 10.881 | 7.888 | 6.312 | 6.396 | 58.78% |
 
 ## Time relative to Bison
 
 | Mode | Minimum | Median | Geometric mean | Maximum | Faster / within 2% / slower |
 |---|---:|---:|---:|---:|---:|
-| stream | 37.54% | 112.07% | 127.96% | 3075.33% | 19 / 2 / 33 |
-| batch | 7.66% | 97.26% | 101.34% | 3214.32% | 28 / 3 / 23 |
-| speed | 7.75% | 78.22% | 87.64% | 3224.66% | 35 / 1 / 18 |
+| stream | 28.95% | 68.15% | 85.43% | 2916.11% | 41 / 2 / 11 |
+| batch | 5.94% | 51.40% | 60.35% | 2882.49% | 45 / 2 / 7 |
+| speed | 5.93% | 52.15% | 60.17% | 2868.50% | 46 / 1 / 7 |
 
 ## Relative time by input group
 
@@ -73,6 +73,6 @@ Geometric mean of RustyLR time divided by Bison time. Each input has equal weigh
 
 | Group | Inputs | Stream | Batch | Speed |
 |---|---:|---:|---:|---:|
-| Deterministic | 35 | 96.63% | 74.40% | 59.26% |
-| Boundary and EOF | 8 | 209.10% | 150.64% | 151.83% |
-| GLR | 11 | 218.80% | 203.03% | 204.10% |
+| Deterministic | 35 | 60.96% | 41.67% | 41.55% |
+| Boundary and EOF | 8 | 128.03% | 101.48% | 100.34% |
+| GLR | 11 | 186.28% | 134.35% | 134.69% |

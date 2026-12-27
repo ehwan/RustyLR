@@ -68,6 +68,9 @@ impl Grammar {
         let mut context_structs = TokenStream::new();
         for start_rule_name in &self.start_rule_names {
             let ctx_name = format_ident!("{}Context", start_rule_name.value());
+            let stream_storage = (self.use_payload_stack()
+                && !super::input::is_integer_range(&self.location_typename))
+            .then(|| quote!(, ::std::option::Option<::std::boxed::Box<__Payloads>>));
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
             let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
@@ -81,6 +84,7 @@ impl Grammar {
                         #parser_struct_name, #semantic_value_typename, #start_extracter_typename,
                         #state_index_typename, #max_reduce_rules,
                         { <#semantic_value_typename as #module_prefix::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS as usize }
+                        #stream_storage
                     >;
                 });
         }
@@ -495,10 +499,11 @@ impl Grammar {
 
     // Overlay sparse goto columns. A reduction looks up only a viable
     // (base, LHS) pair, so no check array is needed for empty cells.
-    // Large opt-in grammars group goto origins before displacement.
+    // Wide grammars can share cells with identical transitions.
     // Keep displacements within ten bits and cap the resulting table.
     fn emit_continuations(&self, width: usize) -> TokenStream {
-        let wide = (self.optimization == crate::Optimization::Speed)
+        let wide = (self.optimization == crate::Optimization::Speed
+            || self.optimization == crate::Optimization::Balanced)
             && self.states.len() > 256
             && !self.error_used
             && !self.use_payload_stack()
@@ -515,8 +520,8 @@ impl Grammar {
         }
         let mut columns = vec![Vec::new(); self.nonterminals.len()];
         for (base, state) in self.states.iter().enumerate() {
-            for &(lhs, _) in &state.shift_goto_map_nonterm {
-                columns[lhs].push(base);
+            for &(lhs, target) in &state.shift_goto_map_nonterm {
+                columns[lhs].push((base, target));
             }
         }
         let mut order: Vec<_> = (0..columns.len()).collect();
@@ -524,29 +529,29 @@ impl Grammar {
         let mut offsets = vec![0u16; columns.len()];
         // Encode the displacement in the ten LHS bits of the batch
         // action. Leave the ordinary actions intact for EOF and recovery.
-        let mut rows = vec![
-            None;
-            if wide {
-                self.states.len() + 1024
-            } else {
-                (8192 / width).min(1024)
-            }
-        ];
+        let mut rows = vec![None; if wide { 1024 } else { (8192 / width).min(1024) }];
+        // Different columns may share a slot only when the destination
+        // and its value liveness agree. XOR keeps every wide slot below
+        // 1024 even for high-numbered predecessor states.
+        let mut targets = vec![None; rows.len()];
+        let row = |offset: usize, base: usize| if wide { offset ^ base } else { offset + base };
         for lhs in order {
             let cells = &columns[lhs];
             if cells.is_empty() {
                 continue;
             }
             let Some(offset) = (0..rows.len().min(1024)).find(|&offset| {
-                cells
-                    .iter()
-                    .all(|&base| matches!(rows.get(offset + base), Some(None)))
+                cells.iter().all(|&(base, target)| {
+                    matches!(rows.get(row(offset, base)), Some(None))
+                        || (wide && targets[row(offset, base)] == Some(target))
+                })
             }) else {
                 return TokenStream::new();
             };
             offsets[lhs] = offset as u16;
-            for &base in cells {
-                rows[offset + base] = Some(base * columns.len() + lhs);
+            for &(base, target) in cells {
+                targets[row(offset, base)] = Some(target);
+                rows[row(offset, base)] = Some(base * columns.len() + lhs);
             }
         }
         let Some(last) = rows.iter().rposition(Option::is_some) else {
@@ -559,7 +564,9 @@ impl Grammar {
         let actions = self.states.len() * width;
         let sources = rows[..=last].iter().map(|x| x.unwrap_or(0));
         let module = &self.module_prefix;
+        let indexing = wide.then(|| quote! { const XOR_CONTINUATIONS:bool=true; });
         quote! {
+            #indexing
             const BATCH_ACTIONS:&'static [u32]={
                 static CELLS:[u32;#actions]={
                     let direct=<Parser as #module::parser::Parser>::DIRECT.unwrap();
@@ -997,7 +1004,7 @@ impl Grammar {
                     }
                 }
             });
-        let direct = (fits_direct && !has_conflicts).then(|| {
+        let direct = (fits_direct && (!has_conflicts || (!self.error_used && num_states <= 256))).then(|| {
             let actions = num_states * width;
             let gotos = num_states * nt_width;
             let continuation=self.emit_continuations(width);
@@ -1455,7 +1462,8 @@ impl Grammar {
     // extra dispatcher to small deterministic automata. The runtime also
     // checks the actual enum width and chunk length before splitting.
     fn use_payload_stack(&self) -> bool {
-        self.optimization == crate::Optimization::Speed
+        (self.optimization == crate::Optimization::Speed
+            || (self.optimization == crate::Optimization::Balanced && !self.is_u8 && !self.is_char))
             && self.optimize
             && !self.custom_location
             && !self.error_used
@@ -1467,16 +1475,21 @@ impl Grammar {
                 })
             })
             && self.nonterminals.iter().enumerate().any(|(id, nt)| {
-                nt.ruletype.is_some()
-                    && nt.rules.iter().any(|rule| {
-                        rule.tokens
+                // Small arithmetic payloads benefit from dispatching the
+                // enum directly. Save typed columns for potentially wide
+                // recursive values. The runtime still checks their size.
+                nt.ruletype.as_ref().is_some_and(|ty| {
+                    super::input::is_integer_range(&self.location_typename)
+                        || !list::primitive(&ty.to_string())
+                }) && nt.rules.iter().any(|rule| {
+                    rule.tokens
                     .iter()
                     .filter(
                         |t| matches!(t.symbol, rusty_lr_core::Symbol::NonTerminal(n) if n == id),
                     )
                     .count()
                     >= 2
-                    })
+                })
             })
     }
 
@@ -2827,6 +2840,8 @@ impl Grammar {
             }
         }
         let mut fields = TokenStream::new();
+        let mut field_params = Vec::new();
+        let mut field_types = Vec::new();
         let mut stores = TokenStream::new();
         let mut takes = TokenStream::new();
         let data_enum_definition = {
@@ -2850,7 +2865,7 @@ impl Grammar {
                 debug_arms.extend(quote! {
                     Self::#variant_name(..) => f.write_str(stringify!(#variant_name)),
                 });
-                data_storage_generic_params.push(storage_type_param);
+                data_storage_generic_params.push(storage_type_param.clone());
                 if split {
                     let tag = syn::Index::from(idx + 1);
                     // Cap additional inline storage at 16 small fields.
@@ -2887,7 +2902,9 @@ impl Grammar {
                     } else {
                         quote!(Vec<#storage_type_arg>)
                     };
-                    fields.extend(quote! {#variant_name:#field,});
+                    fields.extend(quote! {#variant_name:#storage_type_param,});
+                    field_types.push(field);
+                    field_params.push(storage_type_param);
                     stores.extend(quote! { #data_enum_typename::#variant_name(x)=>{
                         self.#variant_name.push(x);#tag
                     },});
@@ -3098,6 +3115,7 @@ impl Grammar {
                 // A terminal append already owns the element. Avoid
                 // pushing an enum just to destructure it immediately.
                 if (self.optimization == crate::Optimization::Speed
+                    || (!self.is_char && !self.is_u8)
                     || run_appends.contains_key(&rule_index))
                     && matches!(elem_symbol, Symbol::Terminal(_))
                     && !elem_is_boxed
@@ -3145,7 +3163,21 @@ impl Grammar {
         // Let the compiler decide whether a large match is worth duplicating.
         let byte_runs = self.emit_byte_runs(&run_appends);
         let compiled_batch = self.emit_compiled_batch(&direct_appends, !byte_runs.is_empty());
+        let spare = (!compiled_batch.is_empty()).then(|| quote! {
+            #[inline(always)]
+            fn exchange_spare<I: 'static>(slot: &mut #module_prefix::parser::nondeterministic::SpareStack<Self,I>) {
+                type Stack = #module_prefix::parser::nondeterministic::SpareStack<#data_enum_typename,
+                    <Parser as #module_prefix::parser::Parser>::StateIndex>;
+                ::std::thread_local! {
+                    static SPARE: ::std::cell::Cell<Stack> = const { ::std::cell::Cell::new(Stack::empty()) };
+                }
+                slot.exchange(&SPARE);
+            }
+        });
         let inline_dispatch = if !compiled_batch.is_empty()
+            || (self.optimize
+                && self.states.len() <= 64
+                && super::input::is_integer_range(&self.location_typename))
             || ((self.optimization == crate::Optimization::Speed)
                 && (self.error_used || self.states.len() > 256))
         {
@@ -3154,24 +3186,30 @@ impl Grammar {
             self.optimize.then(|| quote!(#[inline]))
         };
         if split {
+            let labels = variant_names_in_order.iter().map(|(name, _, _)| name);
             let (tag_field, helpers, access) = if let Some(kinds) = implicit {
                 // Only the surviving stack needs dynamic reconstruction.
                 // No folded terminal shift may call load_rhs in this mode.
                 (
                     quote! {},
-                    quote! {},
+                    quote! {
+                        #[inline(always)]
+                        fn __tag<I:#module_prefix::parser::table::Index>(&self,states:&[I],i:usize)->usize {
+                            let kinds:&[u16]=&[#(#kinds),*];
+                            let state=states[i].into_usize();
+                            let kind=kinds[state];
+                            if kind>255 && i>0 && states[i-1].into_usize()==state {
+                                ((kind>>8)-1) as usize
+                            }else{(kind&255) as usize}
+                        }
+                    },
                     quote! {
                         fn take(&mut self)->Option<#data_enum_typename>{
                             unreachable!("implicit payloads require the state stack")
                         }
                         fn restore<I:#module_prefix::parser::table::Index>(&mut self,states:&[I],values:&mut Vec<#data_enum_typename>){
-                            let kinds:&[u16]=&[#(#kinds),*];
                             for i in (0..states.len()).rev(){
-                                let state=states[i].into_usize();
-                                let kind=kinds[state];
-                                let tag=if kind>255 && i>0 && states[i-1].into_usize()==state {
-                                    ((kind>>8)-1) as u8
-                                }else{kind as u8};
+                                let tag=self.__tag(states,i);
                                 values.push(match tag{#takes 0=>#data_enum_typename::Empty,_=>unreachable!()});
                             }
                             values.reverse();
@@ -3182,6 +3220,9 @@ impl Grammar {
                 (
                     quote!(tags:Vec<#tag_type>,),
                     quote! {
+                        fn __tag<I:#module_prefix::parser::table::Index>(&self,_states:&[I],i:usize)->usize {
+                            self.tags[i] as usize
+                        }
                         fn len(&self)->usize{self.tags.len()}
                         #[inline(always)]
                         fn truncate(&mut self,n:usize){
@@ -3226,9 +3267,14 @@ impl Grammar {
                 quote!(let _=(term,push);#record_empty)
             };
             stream.extend(quote!{
+                // Derive Clone conditionally on the concrete field types.
+                // Generating a parser alone must not require cloneable values.
                 #[allow(non_snake_case)]
-                #[derive(Default)]
-                struct __Payloads{#tag_field #fields}
+                #[doc(hidden)]
+                #[derive(Clone,Default)]
+                pub struct __Columns<#(#field_params),*>{#tag_field #fields}
+                #[doc(hidden)]
+                pub type __Payloads = __Columns<#(#field_types),*>;
                 impl __Payloads {
                     #[inline(always)]
                     fn push(&mut self,value:#data_enum_typename){
@@ -3238,6 +3284,9 @@ impl Grammar {
                     #helpers
                 }
                 impl #module_prefix::parser::semantic_value::PayloadStack<#data_enum_typename> for __Payloads {
+                    fn debug_name<I:#module_prefix::parser::table::Index>(&self,states:&[I],i:usize)->&'static str{
+                        ["Empty",#(stringify!(#labels)),*][self.__tag(states,i)]
+                    }
                     #[inline(always)]
                     fn store(&mut self,v:#data_enum_typename){self.push(v)}
                     #[inline(always)]
@@ -3292,6 +3341,7 @@ impl Grammar {
             type ReduceActionError = #reduce_error_typename;
             type UserData = #user_data_typename;
             #typed_stack
+            #spare
             #byte_runs
             #compiled_batch
             #merge_methods

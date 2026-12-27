@@ -452,6 +452,435 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = String;
     type UserData = i32;
+    #[inline(always)]
+    fn exchange_spare<I: 'static>(
+        slot: &mut ::rusty_lr::parser::nondeterministic::SpareStack<Self, I>,
+    ) {
+        type Stack = ::rusty_lr::parser::nondeterministic::SpareStack<
+            Data,
+            <Parser as ::rusty_lr::parser::Parser>::StateIndex,
+        >;
+        ::std::thread_local! {
+            static SPARE : ::std::cell::Cell < Stack > = const {
+            ::std::cell::Cell::new(Stack::empty()) };
+        }
+        slot.exchange(&SPARE);
+    }
+    const COMPILED_BATCH: bool = true;
+    #[inline(always)]
+    #[allow(unreachable_code, unused_assignments)]
+    fn compiled_batch<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (Self::Term, Self::Location, usize)>,
+    >(
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Self, I, T>,
+        values: &mut Vec<Self>,
+        loc: &mut Vec<Self::Location>,
+        offset: &mut u16,
+    ) -> Result<(), (usize, Self::ReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut state = states.last().unwrap().into_usize();
+        let mut current = look.take();
+        'tokens: while let Some((term, l, class)) = current {
+            loop {
+                state = match state {
+                    1usize => {
+                        match class {
+                            0usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_terminal(t));
+                                states.push(I::from_usize_unchecked(2usize));
+                                state = 2usize;
+                                break;
+                            }
+                            3usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(3usize));
+                                state = 3usize;
+                                break;
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    2usize => {
+                        match class {
+                            1usize | 2usize | 4usize => {
+                                let depth = states.len() - 1usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 8usize {
+                                    32777usize
+                                } else {
+                                    32775usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    4usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    3usize => {
+                        match class {
+                            0usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_terminal(t));
+                                states.push(I::from_usize_unchecked(2usize));
+                                state = 2usize;
+                                break;
+                            }
+                            3usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                {
+                                    values.push(Self::new_empty());
+                                    states.push(I::from_usize_unchecked(3usize));
+                                }
+                                loop {
+                                    *consumed += 1;
+                                    let Some((t, l, class)) = input.next() else {
+                                        return Ok(())
+                                    };
+                                    if !matches!(class, 3usize) {
+                                        current = Some((
+                                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                                            l,
+                                            class,
+                                        ));
+                                        continue 'tokens;
+                                    }
+                                    values.push(Self::new_empty());
+                                    states.push(I::from_usize_unchecked(3usize));
+                                }
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    4usize => {
+                        match class {
+                            1usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_terminal(t));
+                                states.push(I::from_usize_unchecked(5usize));
+                                state = 5usize;
+                                break;
+                            }
+                            4usize => {
+                                let depth = states.len() - 1usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 3usize {
+                                    32778usize
+                                } else {
+                                    32780usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    6usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    5usize => {
+                        match class {
+                            0usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_terminal(t));
+                                states.push(I::from_usize_unchecked(2usize));
+                                state = 2usize;
+                                break;
+                            }
+                            3usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(3usize));
+                                state = 3usize;
+                                break;
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    6usize => {
+                        match class {
+                            1usize | 4usize => {
+                                let depth = states.len() - 3usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 5usize {
+                                    32774usize
+                                } else {
+                                    32772usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    0usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    7usize => {
+                        match class {
+                            2usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(8usize));
+                                state = 8usize;
+                                break;
+                            }
+                            1usize | 4usize => {
+                                let depth = states.len() - 1usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 5usize {
+                                    32774usize
+                                } else {
+                                    32772usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    1usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    8usize => {
+                        match class {
+                            0usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_terminal(t));
+                                states.push(I::from_usize_unchecked(2usize));
+                                state = 2usize;
+                                break;
+                            }
+                            3usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(3usize));
+                                state = 3usize;
+                                break;
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    9usize => {
+                        match class {
+                            1usize | 2usize | 4usize => {
+                                let depth = states.len() - 3usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 8usize {
+                                    32777usize
+                                } else {
+                                    32775usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    2usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    10usize => {
+                        match class {
+                            4usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(11usize));
+                                state = 11usize;
+                                break;
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    11usize => {
+                        match class {
+                            1usize | 2usize | 4usize => {
+                                let depth = states.len() - 3usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 8usize {
+                                    32777usize
+                                } else {
+                                    32775usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::std::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    5usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err((base, e));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    _ => {
+                        *look = Some((term, l, class));
+                        return Ok(());
+                    }
+                };
+            }
+            *consumed += 1;
+            current = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+        }
+        Ok(())
+    }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
@@ -460,7 +889,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     fn new_terminal(term: Self::Term) -> Self {
         Self::__terminals(term)
     }
-    #[inline]
+    #[inline(always)]
     fn reduce_action(
         data_stack: &mut Vec<Self>,
         location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
