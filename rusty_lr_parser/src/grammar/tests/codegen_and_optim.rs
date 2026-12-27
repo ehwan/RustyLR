@@ -47,7 +47,7 @@ fn shift_reduce_order_and_codegen_validity() {
     );
     let emitted = grammar.emit_compiletime().to_string();
     let packed = ((a_class as u32) | (1u32 << 31)).to_string();
-    assert!(emitted.contains(&packed) && emitted.contains("shift_first_terms"));
+    assert!(emitted.contains(&packed) && emitted.contains("ShiftThenReduce"));
 }
 
 #[test]
@@ -270,13 +270,13 @@ fn linear_shift_chain_topologies_and_nooptim() {
     assert!(
         opt.emit_compiletime()
             .to_string()
-            .contains("CHAIN_STATE_META")
+            .contains("const HAS_CHAINS : bool = true")
     );
     assert!(
-        !noopt
+        noopt
             .emit_compiletime()
             .to_string()
-            .contains("CHAIN_STATE_META")
+            .contains("const HAS_CHAINS : bool = false")
     );
 }
 
@@ -476,10 +476,13 @@ fn pattern_reduce_folding_and_safety_guards() {
     assert!(
         opt_code.contains("fn fold_init")
             && opt_code.contains("fn fold_append")
-            && opt_code.contains("SHIFT_TERM_FOLDS")
+            && opt_code.contains("const HAS_TERMINAL_FOLDS : bool = true")
     );
     let noopt_code = noopt.emit_compiletime().to_string();
-    assert!(!noopt_code.contains("fn fold_init") && !noopt_code.contains("SHIFT_TERM_FOLDS"));
+    assert!(
+        !noopt_code.contains("fn fold_init")
+            && noopt_code.contains("const HAS_TERMINAL_FOLDS : bool = false")
+    );
 
     // Lookahead mismatch & error-intermediate state guards
     let mut g = build_grammar_only(quote! {
@@ -643,7 +646,10 @@ fn linear_shift_chain_protects_folded_shifts_and_coexists() {
         );
     }
     let code = opt.emit_compiletime().to_string();
-    assert!(code.contains("CHAIN_STATE_META") && code.contains("SHIFT_TERM_FOLDS"));
+    assert!(
+        code.contains("const HAS_CHAINS : bool = true")
+            && code.contains("const HAS_TERMINAL_FOLDS : bool = true")
+    );
 }
 
 #[test]
@@ -705,7 +711,10 @@ fn valueless_repetitions_plus_left_vs_plus_right() {
     assert!(collect_folds(&noopt).is_empty());
     let code = opt.emit_compiletime().to_string();
     assert!(!code.contains("fn fold_init") && !code.contains("fn fold_append"));
-    assert!(code.contains("SHIFT_TERM_FOLDS") && !code.contains("SHIFT_NONTERM_FOLDS"));
+    assert!(
+        code.contains("const HAS_TERMINAL_FOLDS : bool = true")
+            && !code.contains("shift_nonterm_folds")
+    );
 }
 
 #[test]
@@ -935,11 +944,7 @@ fn sparse_ranks_share_key_sets_and_count_conflicts_once() {
     assert_eq!(ranks[0], 0);
     assert!(ranks[1..width - 3].iter().all(|&r| r == u8::MAX));
     assert_eq!(&ranks[width - 3..], &[1, 2, 3]);
-    assert!(
-        g.emit_compiletime()
-            .to_string()
-            .contains("with_terminal_ranks")
-    );
+    assert!(g.emit_compiletime().to_string().contains("ranks : Some"));
 
     // One occupied cell per state cannot amortize the offsets.
     for state in &mut g.states {
@@ -999,6 +1004,41 @@ fn sparse_rank_width_and_offset_limits() {
 }
 
 #[test]
+fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
+    let shares_direct = |g: &Grammar| {
+        let code = g.emit_compiletime().to_string();
+        let packed = code.contains("PackedActions <");
+        assert!(code.contains("StaticTables <"));
+        assert_eq!(
+            code.contains("const __ROWS"),
+            code.contains("const DIRECT :")
+        );
+        assert_ne!(packed, code.contains("FlatActions <"));
+        assert!(!code.contains("OnceLock") && !code.contains("IntermediateTables"));
+        packed
+    };
+    let mut g = build_full(quote! { %tokentype u8; %start S; S : b'a'!+ b"hello"; });
+    assert!(shares_direct(&g));
+    g.layout = TableLayout::Sparse;
+    g.resolved_layout = g.resolve_table_layout();
+    assert!(!shares_direct(&g));
+
+    // Zero is a missing packed goto, even though the decoded layout can
+    // distinguish a non-pushing transition to state zero from a miss.
+    g.layout = TableLayout::Auto;
+    g.states[0].shift_goto_map_nonterm = vec![(0, IntermediateShift::new(0, false))];
+    assert!(!shares_direct(&g));
+    for input in [
+        quote! { %tokentype u8; %start S; S : S b'+' S | b'a'; },
+        quote! { %tokentype u8; %start S; S : b'a' | error; },
+        quote! { %optimize size; %tokentype u8; %start S; S : b'a'; },
+        quote! { %optimize none; %tokentype u8; %start S; S : b'a'; },
+    ] {
+        assert!(!shares_direct(&build_full(input)));
+    }
+}
+
+#[test]
 fn table_layout_selection_repr_and_capability_consts() {
     let mut g = build_full(quote! { %tokentype u8; %start Root; Root : b'a'!+ b"hello"; });
     g.resolved_layout = ResolvedTableLayout::SparseFlat;
@@ -1021,11 +1061,7 @@ fn table_layout_selection_repr_and_capability_consts() {
         assert!(dc.contains("# [repr (usize)] pub enum NonTerminals"));
     }
     g.resolved_layout = ResolvedTableLayout::DirectDense;
-    assert!(
-        g.emit_compiletime()
-            .to_string()
-            .contains("DirectDenseTables <")
-    );
+    assert!(g.emit_compiletime().to_string().contains("PackedActions <"));
 
     g.resolved_layout = ResolvedTableLayout::SparseFlat;
     while g.terminal_classes.len() < 260 {

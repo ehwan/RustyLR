@@ -46,15 +46,6 @@ pub type ProgramDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-pub type Tables = ::rusty_lr::parser::table::DirectDenseTables<
-    TerminalClasses,
-    NonTerminals,
-    u8,
-    u8,
-    16usize,
-    7usize,
->;
-#[allow(non_camel_case_types, dead_code)]
 pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
     ErrToken,
     ::rusty_lr::DefaultLocation,
@@ -93,11 +84,8 @@ pub enum TerminalClasses {
 }
 impl TerminalClasses {
     #[inline]
-    pub fn from_usize(value: usize) -> Self {
-        debug_assert!(
-            value < 16usize, "Terminal class index {} is out of bounds (max {})", value,
-            16usize
-        );
+    pub const fn from_usize(value: usize) -> Self {
+        assert!(value < 16usize, "Terminal class index out of bounds");
         unsafe { ::std::mem::transmute(value as usize) }
     }
 }
@@ -190,11 +178,8 @@ pub enum NonTerminals {
 }
 impl NonTerminals {
     #[inline]
-    pub fn from_usize(value: usize) -> Self {
-        debug_assert!(
-            value < 7usize, "Non-terminal index {} is out of bounds (max {})", value,
-            7usize
-        );
+    pub const fn from_usize(value: usize) -> Self {
+        assert!(value < 7usize, "Non-terminal index out of bounds");
         unsafe { ::std::mem::transmute(value as usize) }
     }
 }
@@ -2324,6 +2309,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         }
     }
 }
+#[allow(non_camel_case_types, dead_code)]
+pub type Tables = ::rusty_lr::parser::table::StaticTables<
+    TerminalClasses,
+    NonTerminals,
+    u8,
+    ::rusty_lr::parser::table::FlatActions<u8, u8, 16usize, 7usize, false>,
+>;
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
 /// Since this struct only holds `'static` references to shared, read-only static parser tables,
@@ -2400,122 +2392,299 @@ impl ::rusty_lr::parser::Parser for Parser {
         })
     };
     fn get_tables() -> &'static Tables {
-        static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
-        TABLES
-            .get_or_init(|| {
-                let rows = &Self::__ROWS;
-                let num_rules = 16usize;
-                let mut rules = Vec::with_capacity(num_rules);
-                for i in 0..num_rules {
-                    let lhs = NonTerminals::from_usize(rows.rule_names[i] as usize);
-                    rules
-                        .push(::rusty_lr::parser::table::RuleInfo {
-                            lhs,
-                            len: rows.rule_lengths[i] as usize,
-                        });
-                }
-                let num_states = 30usize;
-                let mut state_rows = Vec::with_capacity(num_states);
-                for i in 0..num_states {
-                    let term_start = rows.shift_term_offsets[i] as usize;
-                    let term_end = rows.shift_term_offsets[i + 1] as usize;
-                    let mut shift_goto_map_term = Vec::with_capacity(
-                        term_end - term_start,
-                    );
-                    for idx in term_start..term_end {
-                        let val = rows.shift_term_data[idx];
-                        let term_class = TerminalClasses::from_usize(
-                            (val & 0x7fff) as usize,
-                        );
-                        let state = ((val >> 15) & 0xffff) as usize;
-                        let push = (val >> 31) != 0;
-                        shift_goto_map_term
-                            .push((
-                                term_class,
-                                ::rusty_lr::parser::table::IntermediateShift::new(
-                                    state,
-                                    push,
-                                ),
-                            ));
-                    }
-                    let nonterm_start = rows.shift_nonterm_offsets[i] as usize;
-                    let nonterm_end = rows.shift_nonterm_offsets[i + 1] as usize;
-                    let mut shift_goto_map_nonterm = Vec::with_capacity(
-                        nonterm_end - nonterm_start,
-                    );
-                    for idx in nonterm_start..nonterm_end {
-                        let val = rows.shift_nonterm_data[idx];
-                        let nonterm = NonTerminals::from_usize((val & 0x7fff) as usize);
-                        let state = ((val >> 15) & 0xffff) as usize;
-                        let push = (val >> 31) != 0;
-                        shift_goto_map_nonterm
-                            .push((
-                                nonterm,
-                                ::rusty_lr::parser::table::IntermediateShift::new(
-                                    state,
-                                    push,
-                                ),
-                            ));
-                    }
-                    let reduce_start = rows.reduce_offsets[i] as usize;
-                    let reduce_end = rows.reduce_offsets[i + 1] as usize;
-                    let mut reduce_map = Vec::new();
-                    let mut shift_first_terms = Vec::new();
-                    let mut idx = reduce_start;
-                    while idx < reduce_end {
-                        let term_val = rows.reduce_data[idx];
-                        let term_class = TerminalClasses::from_usize(
-                            (term_val & 0x7fff) as usize,
-                        );
-                        if (term_val >> 31) != 0 {
-                            shift_first_terms.push(term_class);
-                        }
-                        let len = rows.reduce_data[idx + 1] as usize;
-                        let mut rules = Vec::with_capacity(len);
-                        for r_idx in 0..len {
-                            rules.push(rows.reduce_data[idx + 2 + r_idx] as usize);
-                        }
-                        reduce_map.push((term_class, rules));
-                        idx += 2 + len;
-                    }
-                    let intermediate = ::rusty_lr::parser::state::IntermediateState {
-                        shift_goto_map_term,
-                        shift_goto_map_nonterm,
-                        reduce_map,
-                        shift_first_terms,
-                        chain: None,
-                        ruleset: Vec::new(),
+        use ::rusty_lr::parser::table::{ChainStep, RuleInfo, ShiftTarget, StaticState};
+        #[allow(long_running_const_eval)]
+        static TABLES: Tables = {
+            let names = Parser::__ROWS.rule_names;
+            let lengths = Parser::__ROWS.rule_lengths;
+            let mut rules = [RuleInfo {
+                lhs: NonTerminals::from_usize(0),
+                len: 0,
+            }; 16usize];
+            let mut i = 0;
+            while i < 16usize {
+                rules[i] = RuleInfo {
+                    lhs: NonTerminals::from_usize(names[i] as usize),
+                    len: lengths[i] as usize,
+                };
+                i += 1;
+            }
+            let mut states = [StaticState::Ordinary; 30usize];
+            states[27usize] = StaticState::Accept;
+            const CHAINS: &[u16] = &[2, 3, 2];
+            const STEPS: &[u16] = &[32771, 5];
+            let mut steps = [ChainStep {
+                expected: TerminalClasses::from_usize(0),
+                target: ShiftTarget::new(0, false),
+                next_offset: 0,
+            }; 2usize];
+            let mut cursor = 0usize;
+            i = 0;
+            while i < CHAINS.len() {
+                let state = CHAINS[i] as usize;
+                let exit = CHAINS[i + 1] as usize;
+                let len = CHAINS[i + 2] as usize;
+                states[state] = StaticState::Chain(cursor as u32);
+                let mut offset = 0;
+                while offset < len {
+                    let raw = STEPS[cursor];
+                    offset += 1;
+                    steps[cursor] = ChainStep {
+                        expected: TerminalClasses::from_usize((raw & 0x7fff) as usize),
+                        target: ShiftTarget::new(
+                            (if offset == len { exit } else { state }) as u8,
+                            raw >> 15 != 0,
+                        ),
+                        next_offset: if offset == len { 0 } else { offset as u16 },
                     };
-                    state_rows.push(intermediate);
+                    cursor += 1;
                 }
-                static CHAIN_STATE_META: &[u16] = &[2, 3, 2];
-                static CHAIN_STEPS: &[u16] = &[32771, 5];
-                let mut chain_step_cursor = 0usize;
-                for meta in CHAIN_STATE_META.chunks_exact(3) {
-                    let state_idx = meta[0] as usize;
-                    let target = meta[1] as usize;
-                    let len = meta[2] as usize;
-                    let mut steps = Vec::with_capacity(len);
-                    for &raw in &CHAIN_STEPS[chain_step_cursor..chain_step_cursor + len]
-                    {
-                        let term_class = TerminalClasses::from_usize(
-                            (raw & 0x7fff) as usize,
-                        );
-                        let push = (raw >> 15) != 0;
-                        steps.push((term_class, push));
+                i += 3;
+            }
+            Tables {
+                actions: {
+                    #[allow(unused_imports)]
+                    use ::rusty_lr::parser::table::{
+                        FlatActions, FoldAction, StaticRows, StaticRules, TermAction,
+                    };
+                    FlatActions {
+                        terms: StaticRows {
+                            values: &{
+                                let mut values = [const { None }; 480usize];
+                                values[15] = Some(
+                                    TermAction::Shift(ShiftTarget::new(1, true)),
+                                );
+                                values[16] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[18] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                );
+                                values[24] = Some(
+                                    TermAction::Shift(ShiftTarget::new(18, false)),
+                                );
+                                values[29] = Some(
+                                    TermAction::Shift(ShiftTarget::new(19, true)),
+                                );
+                                values[51] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[52] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[54] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[71] = Some(TermAction::Reduce(8));
+                                values[74] = Some(TermAction::Reduce(8));
+                                values[75] = Some(TermAction::Reduce(8));
+                                values[76] = Some(TermAction::Reduce(8));
+                                values[87] = Some(TermAction::Reduce(9));
+                                values[90] = Some(TermAction::Reduce(9));
+                                values[91] = Some(TermAction::Reduce(9));
+                                values[92] = Some(TermAction::Reduce(9));
+                                values[99] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[100] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[102] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[119] = Some(
+                                    TermAction::Shift(ShiftTarget::new(8, false)),
+                                );
+                                values[123] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
+                                );
+                                values[124] = Some(
+                                    TermAction::Shift(ShiftTarget::new(11, false)),
+                                );
+                                values[135] = Some(TermAction::Reduce(7));
+                                values[138] = Some(TermAction::Reduce(7));
+                                values[139] = Some(TermAction::Reduce(7));
+                                values[140] = Some(TermAction::Reduce(7));
+                                values[147] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[148] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[150] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[167] = Some(TermAction::Reduce(5));
+                                values[170] = Some(TermAction::Reduce(5));
+                                values[171] = Some(TermAction::Reduce(5));
+                                values[172] = Some(
+                                    TermAction::Shift(ShiftTarget::new(11, false)),
+                                );
+                                values[179] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[180] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[182] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[199] = Some(TermAction::Reduce(6));
+                                values[202] = Some(TermAction::Reduce(6));
+                                values[203] = Some(TermAction::Reduce(6));
+                                values[204] = Some(TermAction::Reduce(6));
+                                values[218] = Some(
+                                    TermAction::Shift(ShiftTarget::new(14, false)),
+                                );
+                                values[219] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
+                                );
+                                values[220] = Some(
+                                    TermAction::Shift(ShiftTarget::new(11, false)),
+                                );
+                                values[224] = Some(TermAction::Reduce(1));
+                                values[226] = Some(TermAction::Reduce(1));
+                                values[232] = Some(TermAction::Reduce(1));
+                                values[233] = Some(TermAction::Reduce(1));
+                                values[237] = Some(TermAction::Reduce(1));
+                                values[238] = Some(TermAction::Reduce(1));
+                                values[243] = Some(
+                                    TermAction::Shift(ShiftTarget::new(4, true)),
+                                );
+                                values[244] = Some(
+                                    TermAction::Shift(ShiftTarget::new(5, true)),
+                                );
+                                values[246] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, false)),
+                                );
+                                values[266] = Some(
+                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                );
+                                values[267] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
+                                );
+                                values[268] = Some(
+                                    TermAction::Shift(ShiftTarget::new(11, false)),
+                                );
+                                values[272] = Some(TermAction::Reduce(2));
+                                values[274] = Some(TermAction::Reduce(2));
+                                values[280] = Some(TermAction::Reduce(2));
+                                values[281] = Some(TermAction::Reduce(2));
+                                values[285] = Some(TermAction::Reduce(2));
+                                values[286] = Some(TermAction::Reduce(2));
+                                values[288] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[290] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                );
+                                values[296] = Some(
+                                    TermAction::Shift(ShiftTarget::new(18, false)),
+                                );
+                                values[297] = Some(TermAction::Reduce(14));
+                                values[301] = Some(
+                                    TermAction::Shift(ShiftTarget::new(19, true)),
+                                );
+                                values[314] = Some(
+                                    TermAction::Shift(ShiftTarget::new(20, false)),
+                                );
+                                values[320] = Some(TermAction::Reduce(4));
+                                values[322] = Some(TermAction::Reduce(4));
+                                values[328] = Some(TermAction::Reduce(4));
+                                values[329] = Some(TermAction::Reduce(4));
+                                values[333] = Some(TermAction::Reduce(4));
+                                values[334] = Some(TermAction::Reduce(4));
+                                values[336] = Some(TermAction::Reduce(10));
+                                values[338] = Some(TermAction::Reduce(10));
+                                values[344] = Some(TermAction::Reduce(10));
+                                values[345] = Some(TermAction::Reduce(10));
+                                values[349] = Some(TermAction::Reduce(10));
+                                values[350] = Some(TermAction::Reduce(10));
+                                values[352] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[354] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                );
+                                values[360] = Some(
+                                    TermAction::Shift(ShiftTarget::new(18, false)),
+                                );
+                                values[361] = Some(TermAction::Reduce(13));
+                                values[365] = Some(
+                                    TermAction::Shift(ShiftTarget::new(19, true)),
+                                );
+                                values[368] = Some(TermAction::Reduce(11));
+                                values[370] = Some(TermAction::Reduce(11));
+                                values[376] = Some(TermAction::Reduce(11));
+                                values[377] = Some(TermAction::Reduce(11));
+                                values[381] = Some(TermAction::Reduce(11));
+                                values[382] = Some(TermAction::Reduce(11));
+                                values[393] = Some(
+                                    TermAction::Shift(ShiftTarget::new(25, false)),
+                                );
+                                values[400] = Some(TermAction::Reduce(3));
+                                values[402] = Some(TermAction::Reduce(3));
+                                values[408] = Some(TermAction::Reduce(3));
+                                values[409] = Some(TermAction::Reduce(3));
+                                values[413] = Some(TermAction::Reduce(3));
+                                values[414] = Some(TermAction::Reduce(3));
+                                values[430] = Some(
+                                    TermAction::Shift(ShiftTarget::new(27, true)),
+                                );
+                                values[448] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, false)),
+                                );
+                                values[450] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, false)),
+                                );
+                                values[456] = Some(
+                                    TermAction::Shift(ShiftTarget::new(18, false)),
+                                );
+                                values[461] = Some(
+                                    TermAction::Shift(ShiftTarget::new(19, true)),
+                                );
+                                values[462] = Some(TermAction::Reduce(12));
+                                values[478] = Some(TermAction::Reduce(0));
+                                values
+                            },
+                            spans: &[],
+                            keys: &[],
+                            ranks: None,
+                        },
+                        gotos: StaticRows {
+                            values: &{
+                                let mut values = [const { None }; 210usize];
+                                values[7] = Some(ShiftTarget::new(26, true));
+                                values[8] = Some(ShiftTarget::new(21, true));
+                                values[10] = Some(ShiftTarget::new(28, true));
+                                values[11] = Some(ShiftTarget::new(29, true));
+                                values[23] = Some(ShiftTarget::new(13, true));
+                                values[44] = Some(ShiftTarget::new(7, true));
+                                values[65] = Some(ShiftTarget::new(10, true));
+                                values[79] = Some(ShiftTarget::new(12, true));
+                                values[107] = Some(ShiftTarget::new(16, true));
+                                values[127] = Some(ShiftTarget::new(21, true));
+                                values[129] = Some(ShiftTarget::new(22, true));
+                                values[131] = Some(ShiftTarget::new(24, true));
+                                values[155] = Some(ShiftTarget::new(23, true));
+                                values[197] = Some(ShiftTarget::new(23, true));
+                                values
+                            },
+                            spans: &[],
+                            keys: &[],
+                            ranks: None,
+                        },
+                        folds: &[],
                     }
-                    chain_step_cursor += len;
-                    state_rows[state_idx].chain = Some(::rusty_lr::parser::state::IntermediateChain {
-                        steps,
-                        target,
-                    });
-                }
-                ::rusty_lr::parser::table::IntermediateTables {
-                    state_rows,
-                    rules,
-                }
-                    .into()
-            })
+                },
+                states: &{ states },
+                rules: &{ rules },
+                steps: &{ steps },
+                terminal: TerminalClasses::from_usize,
+                nonterminal: NonTerminals::from_usize,
+            }
+        };
+        &TABLES
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {

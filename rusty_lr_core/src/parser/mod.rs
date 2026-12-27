@@ -127,7 +127,10 @@ pub trait Parser {
         None
     }
 
-    /// Get the decoded runtime parser tables.
+    /// Get the read-only tables shared by all contexts of this parser.
+    ///
+    /// Generated parsers return static data without allocating or decoding
+    /// tables on first use. Context stacks and semantic values can still allocate.
     fn get_tables() -> &'static Self::Tables;
 
     /// Gets the `rusty_lr_parser` version that emitted this parser.
