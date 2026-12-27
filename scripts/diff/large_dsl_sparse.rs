@@ -10775,6 +10775,209 @@ impl ::rusty_lr::parser::Parser for Parser {
             None
         }
     }
+    const XOR_CONTINUATIONS: bool = true;
+    const BATCH_ACTIONS: &'static [u32] = {
+        static CELLS: [u32; 72906usize] = {
+            let direct = <Parser as ::rusty_lr::parser::Parser>::DIRECT.unwrap();
+            let offsets = [
+                47u16, 1u16, 9u16, 2u16, 2u16, 0u16, 0u16, 512u16, 298u16, 0u16, 88u16,
+                1u16, 30u16, 34u16, 7u16, 10u16, 3u16, 11u16, 0u16, 14u16, 15u16, 0u16,
+                0u16, 16u16, 17u16, 1u16, 18u16, 0u16, 30u16, 0u16, 0u16, 126u16, 3u16,
+                1u16, 0u16, 0u16, 272u16, 1u16, 1u16, 72u16, 73u16, 36u16, 36u16, 329u16,
+                97u16, 514u16, 88u16, 90u16, 34u16, 37u16, 226u16, 364u16, 4u16, 5u16,
+                826u16, 146u16, 38u16, 40u16, 47u16, 33u16, 80u16, 0u16, 1u16, 4u16,
+                5u16, 6u16, 7u16, 4u16, 6u16, 2u16, 4u16, 1u16, 2u16, 0u16, 2u16, 3u16,
+                0u16, 2u16, 0u16, 1u16, 3u16, 3u16, 4u16, 3u16, 5u16, 7u16, 10u16, 5u16,
+                6u16, 11u16, 12u16, 1u16, 2u16, 2u16, 3u16, 2u16, 66u16, 91u16, 93u16,
+                121u16, 122u16, 282u16, 0u16,
+            ];
+            let mut cells = [0; 72906usize];
+            let mut i = 0;
+            while i < 72906usize {
+                let raw = direct.actions[i];
+                cells[i] = if raw >> 31 != 0 {
+                    (raw & !(0x3ff << 12))
+                        | (offsets[(raw >> 12 & 0x3ff) as usize] as u32) << 12
+                } else {
+                    raw
+                };
+                i += 1;
+            }
+            cells
+        };
+        &CELLS
+    };
+    #[allow(long_running_const_eval)]
+    const CONTINUATIONS: &'static [u64] = {
+        static NEXT: [u64; 84042usize] = {
+            let direct = <Parser as ::rusty_lr::parser::Parser>::DIRECT.unwrap();
+            let sources = [
+                104usize, 312usize, 347usize, 344usize, 447usize, 450usize, 759usize,
+                756usize, 105usize, 24255usize, 120usize, 118usize, 1271usize, 1274usize,
+                123usize, 122usize, 127usize, 126usize, 24770usize, 129usize, 2201usize,
+                2198usize, 2301usize, 2304usize, 2507usize, 2510usize, 2819usize,
+                2816usize, 2919usize, 2922usize, 31732usize, 131usize, 3437usize,
+                3434usize, 3643usize, 3640usize, 3849usize, 3846usize, 247usize,
+                351usize, 4155usize, 4158usize, 4361usize, 4364usize, 4673usize,
+                4670usize, 103usize, 21165usize, 4979usize, 4982usize, 5185usize,
+                5188usize, 5391usize, 5394usize, 5597usize, 5600usize, 5803usize,
+                5806usize, 6009usize, 6012usize, 6215usize, 6218usize, 6421usize,
+                6424usize, 6627usize, 6630usize, 6833usize, 6836usize, 7039usize,
+                7042usize, 7245usize, 7248usize, 143usize, 142usize, 7657usize,
+                7660usize, 7863usize, 7866usize, 8069usize, 8072usize, 8275usize,
+                8278usize, 8481usize, 8484usize, 8687usize, 8690usize, 8893usize,
+                8896usize, 9205usize, 9202usize, 61845usize, 716usize, 3186usize,
+                715usize, 9717usize, 9720usize, 9923usize, 9926usize, 10129usize,
+                10132usize, 10335usize, 10338usize, 10541usize, 10544usize, 10747usize,
+                10750usize, 10953usize, 10956usize, 11159usize, 11162usize, 11365usize,
+                11368usize, 0usize, 1233usize, 1232usize, 64420usize, 11983usize,
+                11986usize, 12189usize, 12192usize, 12395usize, 12398usize, 12601usize,
+                12604usize, 12807usize, 12810usize, 13013usize, 13016usize, 13219usize,
+                13222usize, 13425usize, 13428usize, 13631usize, 13634usize, 13837usize,
+                13840usize, 24043usize, 2836usize, 0usize, 0usize, 14455usize,
+                14458usize, 14661usize, 14664usize, 14867usize, 14870usize, 15073usize,
+                15076usize, 15279usize, 15282usize, 15485usize, 15488usize, 15691usize,
+                15694usize, 15897usize, 15900usize, 16103usize, 16106usize, 16309usize,
+                16312usize, 16621usize, 16618usize, 16827usize, 16824usize, 17033usize,
+                17030usize, 17239usize, 17236usize, 17445usize, 17442usize, 17651usize,
+                17648usize, 17857usize, 17854usize, 18063usize, 18060usize, 18269usize,
+                18266usize, 18475usize, 18472usize, 18681usize, 18678usize, 18887usize,
+                18884usize, 19093usize, 19090usize, 19299usize, 19296usize, 19505usize,
+                19502usize, 19711usize, 19708usize, 19917usize, 19914usize, 20123usize,
+                20120usize, 20329usize, 20326usize, 20535usize, 20532usize, 20741usize,
+                20738usize, 24555usize, 24659usize, 0usize, 0usize, 0usize, 0usize,
+                21459usize, 21462usize, 21665usize, 21668usize, 21871usize, 21874usize,
+                22077usize, 22080usize, 22283usize, 22286usize, 22489usize, 22492usize,
+                22695usize, 22698usize, 22901usize, 22904usize, 23107usize, 23110usize,
+                23313usize, 23316usize, 24413usize, 23796usize, 23831usize, 23828usize,
+                0usize, 0usize, 24107usize, 24003usize, 46770usize, 24620usize,
+                24655usize, 24652usize, 24861usize, 24858usize, 25067usize, 25064usize,
+                25273usize, 25270usize, 25479usize, 25476usize, 25685usize, 25682usize,
+                25891usize, 25888usize, 26097usize, 26094usize, 26303usize, 26300usize,
+                26509usize, 26506usize, 26715usize, 26712usize, 26989usize, 27093usize,
+                27021usize, 27024usize, 27197usize, 58043usize, 0usize, 27507usize,
+                2367usize, 0usize, 27554usize, 27553usize, 0usize, 0usize, 0usize,
+                0usize, 34242usize, 0usize, 654usize, 0usize, 28845usize, 963usize,
+                29081usize, 29084usize, 29287usize, 29290usize, 29493usize, 29496usize,
+                29699usize, 29702usize, 29905usize, 29908usize, 30111usize, 30114usize,
+                30317usize, 30320usize, 30523usize, 30526usize, 30729usize, 30732usize,
+                30935usize, 30938usize, 31141usize, 31144usize, 31318usize, 37193usize,
+                4221usize, 37230usize, 31865usize, 31862usize, 32071usize, 32068usize,
+                32277usize, 32274usize, 32483usize, 32480usize, 32689usize, 32686usize,
+                32895usize, 32892usize, 33101usize, 33098usize, 33307usize, 33304usize,
+                33513usize, 33510usize, 33719usize, 33716usize, 33925usize, 33922usize,
+                352usize, 0usize, 34205usize, 49392usize, 34437usize, 34440usize,
+                34643usize, 34646usize, 34849usize, 34852usize, 35055usize, 35058usize,
+                35261usize, 35264usize, 35467usize, 35470usize, 35673usize, 35676usize,
+                35879usize, 35882usize, 36085usize, 36088usize, 36291usize, 36294usize,
+                36497usize, 36500usize, 36809usize, 36806usize, 27133usize, 0usize,
+                0usize, 0usize, 37321usize, 37324usize, 37527usize, 37530usize,
+                37733usize, 37736usize, 37939usize, 37942usize, 38145usize, 38148usize,
+                38351usize, 38354usize, 38557usize, 38560usize, 38763usize, 38766usize,
+                38969usize, 38972usize, 39175usize, 39178usize, 39381usize, 39384usize,
+                39666usize, 42757usize, 39899usize, 39896usize, 43422usize, 49177usize,
+                43206usize, 24256usize, 40411usize, 40414usize, 40617usize, 40620usize,
+                40823usize, 40826usize, 41029usize, 41032usize, 41235usize, 41238usize,
+                41441usize, 41444usize, 41647usize, 41650usize, 41853usize, 41856usize,
+                42059usize, 42062usize, 42265usize, 42268usize, 24771usize, 39873usize,
+                42783usize, 42780usize, 51922usize, 21166usize, 51959usize, 39703usize,
+                43171usize, 39917usize, 24660usize, 40080usize, 44136usize, 44137usize,
+                40125usize, 39918usize, 44090usize, 44192usize, 44431usize, 44428usize,
+                44637usize, 44634usize, 44843usize, 44840usize, 45049usize, 45046usize,
+                45255usize, 45252usize, 45461usize, 45458usize, 45667usize, 45664usize,
+                45873usize, 45870usize, 46079usize, 46076usize, 46285usize, 46282usize,
+                46491usize, 46488usize, 0usize, 46665usize, 46903usize, 46900usize,
+                47109usize, 47106usize, 47315usize, 47312usize, 47521usize, 47518usize,
+                47727usize, 47724usize, 47933usize, 47930usize, 48139usize, 48136usize,
+                48345usize, 48342usize, 48551usize, 48548usize, 48757usize, 48754usize,
+                48963usize, 48960usize, 34457usize, 49140usize, 49375usize, 49372usize,
+                49581usize, 49578usize, 49787usize, 49784usize, 49993usize, 49990usize,
+                50199usize, 50196usize, 50405usize, 50402usize, 50611usize, 50608usize,
+                50817usize, 50814usize, 51023usize, 51020usize, 51229usize, 51226usize,
+                51435usize, 51432usize, 0usize, 43423usize, 51741usize, 51744usize,
+                52053usize, 52050usize, 52259usize, 52256usize, 52465usize, 52462usize,
+                52671usize, 52668usize, 52877usize, 52874usize, 53083usize, 53080usize,
+                53289usize, 53286usize, 53495usize, 53492usize, 53701usize, 53698usize,
+                53907usize, 53904usize, 54113usize, 54110usize, 54292usize, 54499usize,
+                54525usize, 54522usize, 54731usize, 54728usize, 54937usize, 54934usize,
+                55143usize, 55140usize, 55349usize, 55346usize, 55555usize, 55552usize,
+                55761usize, 55758usize, 55967usize, 55964usize, 56173usize, 56170usize,
+                56379usize, 56376usize, 56585usize, 56582usize, 0usize, 0usize,
+                56891usize, 56894usize, 57227usize, 57226usize, 0usize, 54329usize,
+                57125usize, 57126usize, 54603usize, 57902usize, 58027usize, 58024usize,
+                57951usize, 57952usize, 56868usize, 54543usize, 58983usize, 54544usize,
+                58984usize, 58520usize, 58934usize, 54648usize, 59157usize, 59160usize,
+                59363usize, 59366usize, 59569usize, 59572usize, 59775usize, 59778usize,
+                59981usize, 59984usize, 60187usize, 60190usize, 60393usize, 60396usize,
+                60599usize, 60602usize, 60805usize, 60808usize, 61011usize, 61014usize,
+                61217usize, 61220usize, 0usize, 0usize, 61612usize, 0usize, 61941usize,
+                61938usize, 62147usize, 62144usize, 62353usize, 62350usize, 62559usize,
+                62556usize, 62765usize, 62762usize, 62971usize, 62968usize, 63177usize,
+                63174usize, 63383usize, 63380usize, 63589usize, 63586usize, 63795usize,
+                63792usize, 64001usize, 63998usize, 0usize, 0usize, 0usize, 64857usize,
+                0usize, 64654usize, 34456usize, 64808usize, 64920usize, 64856usize,
+                65126usize, 65229usize, 0usize, 65179usize, 65538usize, 65180usize,
+                0usize, 0usize, 66198usize, 0usize, 66148usize, 66197usize, 0usize,
+                0usize, 0usize, 0usize, 66779usize, 66782usize, 66985usize, 66988usize,
+                67191usize, 67194usize, 67397usize, 67400usize, 67603usize, 67606usize,
+                67809usize, 67812usize, 68015usize, 68018usize, 68221usize, 68224usize,
+                68427usize, 68430usize, 68633usize, 68636usize, 68839usize, 68842usize,
+                75839usize, 69135usize, 0usize, 58044usize, 0usize, 75530usize,
+                69649usize, 0usize, 0usize, 0usize, 70205usize, 70204usize, 0usize,
+                0usize, 70580usize, 70633usize, 70630usize, 70629usize, 70942usize,
+                70889usize, 72396usize, 71203usize, 71559usize, 72395usize, 71558usize,
+                71615usize, 72029usize, 73264usize, 72035usize, 72032usize, 72178usize,
+                72085usize, 72084usize, 72439usize, 0usize, 0usize, 72859usize,
+                72856usize, 71925usize, 0usize, 73165usize, 73168usize, 73371usize,
+                73374usize, 73577usize, 73580usize, 73783usize, 73786usize, 73989usize,
+                73992usize, 74195usize, 74198usize, 74401usize, 74404usize, 74607usize,
+                74610usize, 74813usize, 74816usize, 75019usize, 75022usize, 75225usize,
+                75228usize, 75431usize, 75434usize, 75743usize, 75740usize, 76109usize,
+                0usize, 76049usize, 76052usize, 0usize, 49391usize, 76461usize,
+                76464usize, 76666usize, 76665usize, 76725usize, 76726usize, 77185usize,
+                77182usize, 77391usize, 77388usize, 77597usize, 77594usize, 77803usize,
+                77800usize, 78009usize, 78006usize, 78215usize, 78212usize, 78421usize,
+                78418usize, 78627usize, 78624usize, 78833usize, 78830usize, 79039usize,
+                79036usize, 79245usize, 79242usize, 0usize, 79447usize, 0usize, 0usize,
+                79756usize, 79755usize, 0usize, 0usize, 0usize, 27508usize, 80481usize,
+                80478usize, 80475usize, 0usize, 81050usize, 0usize, 4174usize,
+                81049usize, 0usize, 0usize, 0usize, 0usize, 81758usize, 81706usize,
+                81759usize, 81915usize, 0usize, 0usize, 0usize, 82324usize, 82894usize,
+                2835usize, 83000usize, 83102usize, 82841usize, 83101usize, 83048usize,
+                82893usize, 0usize, 0usize, 0usize, 0usize, 2320usize, 83768usize,
+                0usize, 83001usize, 31319usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                31769usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 86006usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 86022usize, 86020usize, 86007usize, 0usize, 86025usize,
+                86024usize, 0usize, 0usize, 0usize, 86031usize, 86029usize, 86028usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 64383usize,
+                0usize, 86033usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                81092usize, 0usize, 0usize, 0usize, 0usize, 61808usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 44091usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                46807usize, 46666usize,
+            ];
+            let mut rows = [0; 84042usize];
+            let mut i = 0;
+            while i < 84042usize {
+                let target = direct.gotos[sources[i / 87usize]];
+                let action = <Parser as ::rusty_lr::parser::Parser>::BATCH_ACTIONS[(target
+                    as usize & 0x7fff) * 87usize + i % 87usize];
+                rows[i] = (action as u64) << 16 | target as u64;
+                i += 1;
+            }
+            rows
+        };
+        &NEXT
+    };
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
         static ACTIONS: [u32; 72906usize] = Parser::__ROWS
             .actions::<72906usize>(87usize);

@@ -1032,6 +1032,17 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_CONFLICTS: bool = true;
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
+    const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
+        static ACTIONS: [u32; 408usize] = Parser::__ROWS.actions::<408usize>(12usize);
+        static GOTOS: [u16; 204usize] = Parser::__ROWS.gotos::<204usize>(6usize);
+        Some(::rusty_lr::parser::table::DirectTables {
+            width: 12usize,
+            goto_width: 6usize,
+            actions: &ACTIONS,
+            gotos: &GOTOS,
+            folds: Self::__ROWS.shift_term_folds,
+        })
+    };
     fn get_tables() -> &'static Tables {
         static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
         TABLES

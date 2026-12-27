@@ -44,7 +44,7 @@ pub struct Node<Data: SemanticValue, StateIndex> {
     /// Offset cursor inside a compressed linear terminal-shift chain state (`0` for normal states
     /// and when freshly entering a chain state).
     pub(super) sub_offset: u16,
-    /// `true` while this slot is allocated in `NodePool`, `false` when queued in `empty_indices`.
+    /// `true` while this slot is allocated in `NodePool`, `false` when on the free list.
     pub(super) alive: bool,
     pub(super) data_stack: Vec<Data>,
     pub(super) location_stack: Vec<Data::Location>,
@@ -324,17 +324,98 @@ impl<'a, Data: SemanticValue, StateIndex> Iterator for PoolNodeRefIterator<'a, D
     }
 }
 
+/// The single cleared stack a generated parser may keep between parses.
+/// The private field ensures that only the runtime can provide a stack.
+#[doc(hidden)]
+pub struct SpareStack<Data: SemanticValue, I>(Vec<Node<Data, I>>);
+
+impl<Data: SemanticValue + 'static, I: 'static> SpareStack<Data, I> {
+    pub const fn empty() -> Self {
+        Self(Vec::new())
+    }
+
+    // The generated slot has a concrete state index. Hand-written contexts
+    // using another index type must not reinterpret the saved vector.
+    #[inline(always)]
+    pub fn exchange<J: 'static>(
+        &mut self,
+        key: &'static std::thread::LocalKey<std::cell::Cell<SpareStack<Data, J>>>,
+    ) {
+        let Some(stack) = (self as &mut dyn std::any::Any).downcast_mut::<SpareStack<Data, J>>()
+        else {
+            return;
+        };
+        // Take sole ownership before any user action. A nested parse can
+        // use the empty slot, and thread teardown can skip it altogether.
+        let _ = key.try_with(|slot| slot.swap(std::cell::Cell::from_mut(stack)));
+    }
+}
+
+// Keep at most one small empty root per parser and thread. Address the
+// state type through Parser so it has the static lifetime required by TLS.
+const fn reuse_root<Data: SemanticValue>() -> bool {
+    !cfg!(feature = "tree")
+        && Data::COMPILED_BATCH
+        && Data::ELIDE_NOOP_LOCATION_STACK
+        && std::mem::size_of::<Data>() <= 64
+}
+
+#[inline(always)]
+pub(super) fn new_root<P: crate::parser::Parser, Data: SemanticValue>(
+    pool: &mut NodePool<Data, P::StateIndex>,
+    capacity: usize,
+) -> NodeId {
+    debug_assert!(pool.nodes.is_empty());
+    if reuse_root::<Data>() && capacity == 32 {
+        let mut stack = SpareStack(Vec::new());
+        Data::exchange_spare(&mut stack);
+        if let Some(node) = stack.0.first_mut() {
+            debug_assert!(node.state_stack.is_empty() && node.data_stack.is_empty());
+            node.alive = true;
+            pool.nodes = stack.0;
+            return NodeId::new(0);
+        }
+    }
+    pool.new_node_with_capacity(capacity)
+}
+
+#[inline(always)]
+pub(super) fn store_spare<P: crate::parser::Parser, Data: SemanticValue>(
+    pool: &mut NodePool<Data, P::StateIndex>,
+) {
+    if !reuse_root::<Data>() || pool.nodes.len() != 1 || pool.nodes.capacity() > 4 {
+        return;
+    }
+    let node = &pool.nodes[0];
+    // Respect explicit reservations, and avoid retaining deep stacks.
+    if !node.alive
+        && (32..=128).contains(&node.state_stack.capacity())
+        && node.data_stack.capacity() >= 32
+        && node
+            .data_stack
+            .capacity()
+            .saturating_mul(std::mem::size_of::<Data>())
+            <= 4096
+    {
+        pool.free_head = None;
+        let mut stack = SpareStack(std::mem::take(&mut pool.nodes));
+        Data::exchange_spare(&mut stack);
+    }
+}
+
 /// Arena pool storing parent-linked stack segments shared by DFS checkpoints.
 pub(super) struct NodePool<Data: SemanticValue, StateIndex> {
     pub(super) nodes: Vec<Node<Data, StateIndex>>,
-    pub(super) empty_indices: Vec<NodeId>,
+    // A recycled node has no siblings. Reuse that link to avoid allocating
+    // a separate free list, even when the only recycled node is the root.
+    free_head: Option<NodeId>,
 }
 
 impl<Data: SemanticValue, StateIndex> Default for NodePool<Data, StateIndex> {
     fn default() -> Self {
         NodePool {
             nodes: Vec::new(),
-            empty_indices: Vec::new(),
+            free_head: None,
         }
     }
 }
@@ -346,7 +427,7 @@ where
     fn clone(&self) -> Self {
         NodePool {
             nodes: self.nodes.clone(),
-            empty_indices: self.empty_indices.clone(),
+            free_head: self.free_head,
         }
     }
 }
@@ -356,10 +437,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         // Retain just one empty stack for the next parse. No parent,
         // checkpoint or semantic value may survive a reset.
         self.nodes.truncate(1);
-        self.empty_indices.clear();
+        self.free_head = None;
         if let Some(node) = self.nodes.first_mut() {
             node.clear();
-            self.empty_indices.push(NodeId::new(0));
+            self.free_head = Some(NodeId::new(0));
         }
     }
 
@@ -391,14 +472,24 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     pub(super) fn new_node_with_capacity(&mut self, capacity: usize) -> NodeId {
-        if let Some(idx) = self.empty_indices.pop() {
+        if let Some(idx) = self.free_head {
             let node = &mut self.nodes[idx.index()];
             debug_assert!(!node.alive);
+            self.free_head = node.next_sibling.take();
             node.alive = true;
             node.reserve(capacity);
             idx
         } else {
             let idx = NodeId::new(self.nodes.len());
+            // The first shift or reduction in a new branch is typically
+            // followed by another push before we recycle the segment.
+            let capacity = if std::mem::size_of::<Data>() <= 128
+                && std::mem::size_of::<Data::Location>() <= 32
+            {
+                capacity.max(4)
+            } else {
+                capacity
+            };
             let mut node = Node::with_capacity(capacity);
             node.alive = true;
             self.nodes.push(node);
@@ -407,9 +498,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     pub(super) fn new_node(&mut self) -> NodeId {
-        if let Some(idx) = self.empty_indices.pop() {
+        if let Some(idx) = self.free_head {
             let node = &mut self.nodes[idx.index()];
             debug_assert!(!node.alive);
+            self.free_head = node.next_sibling.take();
             node.alive = true;
             idx
         } else {
@@ -481,9 +573,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         Some(parent)
     }
 
-    /// Clear `node` (retaining its stack `Vec` capacities) and return its slot to `empty_indices`.
+    /// Clear `node` (retaining its stack `Vec` capacities) and return its slot to the free list.
     #[inline]
     fn recycle_node(&mut self, node: NodeId) {
+        let next = self.free_head;
         let node_ = self.node_mut(node);
         debug_assert!(node_.is_exclusive());
         debug_assert!(node_.parent.is_none());
@@ -491,7 +584,8 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         debug_assert!(node_.prev_sibling.is_none());
         debug_assert!(node_.next_sibling.is_none());
         node_.clear();
-        self.empty_indices.push(node);
+        node_.next_sibling = next;
+        self.free_head = Some(node);
     }
 
     pub(super) fn pin_node(&mut self, node: NodeId) {
@@ -624,6 +718,33 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         }
     }
 
+    // Trial reductions only need their own RHS. Leave the checkpoint
+    // stack whole until the action has actually accepted this branch.
+    #[cfg(not(feature = "tree"))]
+    pub(super) fn trial_suffix(&mut self, node: NodeId, len: usize) -> NodeId
+    where
+        Data: Clone,
+    {
+        debug_assert!(Data::ELIDE_NOOP_LOCATION_STACK);
+        let trial = self.new_node_with_capacity(len);
+        let (src, out) = self.pair_mut(node, trial);
+        out.data_stack
+            .extend_from_slice(&src.data_stack[src.len() - len..]);
+        trial
+    }
+
+    #[cfg(not(feature = "tree"))]
+    pub(super) fn commit_trial(&mut self, node: NodeId, len: usize, trial: NodeId) {
+        let prefix = self.node(node).len() - len;
+        debug_assert!(prefix > 0);
+        let parent = if len == 0 {
+            node
+        } else {
+            self.split_shared(node, prefix)
+        };
+        self.add_child(parent, trial);
+    }
+
     fn clone_inputs(&mut self, from: NodeId, capacity: usize) -> NodeId
     where
         Data: Clone,
@@ -726,7 +847,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     }
 
     /// Verify that all live nodes are reachable from `roots`, no freed node is reachable,
-    /// `alive` matches `empty_indices`, `child_count` and intrusive child lists match live
+    /// `alive` matches the free list, `child_count` and intrusive child lists match live
     /// parent links, and `checkpoint_refs` matches `checkpoint_nodes`.
     pub(super) fn debug_check(
         &self,
@@ -747,25 +868,27 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             }
         }
 
-        let mut in_empty_indices = vec![false; self.nodes.len()];
-        for &empty_node in &self.empty_indices {
+        let mut on_free_list = vec![false; self.nodes.len()];
+        let mut next = self.free_head;
+        while let Some(empty_node) = next {
             let idx = empty_node.index();
             assert!(
                 idx < self.nodes.len(),
-                "empty_indices contains out-of-bounds node {}",
+                "free list contains out-of-bounds node {}",
                 idx
             );
             assert!(
-                !in_empty_indices[idx],
-                "empty_indices contains duplicate node {}",
+                !on_free_list[idx],
+                "free list contains duplicate node {}",
                 idx
             );
             assert!(
                 !self.nodes[idx].alive,
-                "empty_indices contains node {} marked alive",
+                "free list contains node {} marked alive",
                 idx
             );
-            in_empty_indices[idx] = true;
+            on_free_list[idx] = true;
+            next = self.nodes[idx].next_sibling;
         }
 
         let mut expected_child_counts = vec![0usize; self.nodes.len()];
@@ -782,8 +905,8 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         for (idx, node_data) in self.nodes.iter().enumerate() {
             let node = NodeId::new(idx);
             assert_eq!(
-                node_data.alive, !in_empty_indices[idx],
-                "node {} alive flag disagrees with empty_indices",
+                node_data.alive, !on_free_list[idx],
+                "node {} alive flag disagrees with free list",
                 idx
             );
             if !node_data.alive {
@@ -794,7 +917,6 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                     node_data.parent.is_none()
                         && node_data.first_child.is_none()
                         && node_data.prev_sibling.is_none()
-                        && node_data.next_sibling.is_none()
                         && node_data.child_count == 0
                         && node_data.checkpoint_refs == 0,
                     "freed node {} has stale metadata",
@@ -1045,6 +1167,26 @@ mod tests {
     }
 
     #[test]
+    fn spare_stack_requires_the_original_state_type() {
+        std::thread_local! {
+            static SLOT: std::cell::Cell<SpareStack<DummyData, u16>> =
+                const { std::cell::Cell::new(SpareStack::empty()) };
+        }
+        let mut pool = NodePool::<DummyData, u16>::default();
+        pool.new_node();
+        let mut original = SpareStack(pool.nodes);
+        let ptr = original.0.as_ptr();
+        original.exchange(&SLOT);
+        assert!(original.0.is_empty());
+        let mut other = SpareStack::<DummyData, u8>::empty();
+        other.exchange(&SLOT);
+        assert!(other.0.is_empty());
+        original.exchange(&SLOT);
+        assert_eq!(original.0.len(), 1);
+        assert_eq!(original.0.as_ptr(), ptr);
+    }
+
+    #[test]
     fn exclusive_reduction_keeps_semantic_inputs_until_the_action() {
         let mut pool = NodePool::<DummyData, u16>::default();
         let node = pool.new_node();
@@ -1125,7 +1267,7 @@ mod tests {
         assert_eq!(parent, Some(root));
         assert!(!pool.node_is_live(child));
         assert_eq!(pool.nodes.len(), 2);
-        assert_eq!(pool.empty_indices, vec![child]);
+        assert_eq!(pool.free_head, Some(child));
         pool.debug_check([root], []);
 
         let reused = pool.new_node();

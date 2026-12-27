@@ -704,7 +704,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     fn new_terminal(term: Self::Term) -> Self {
         Self::__terminals(term)
     }
-    #[inline]
+    #[inline(always)]
     fn reduce_action(
         data_stack: &mut Vec<Self>,
         location_stack: &mut Vec<std::ops::Range<usize>>,

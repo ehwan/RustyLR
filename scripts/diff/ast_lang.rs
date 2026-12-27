@@ -98,6 +98,7 @@ pub type ModuleDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
         <Data as ::rusty_lr::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS
             as usize
     },
+    ::std::option::Option<::std::boxed::Box<__Payloads>>,
 >;
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
@@ -2000,6 +2001,11 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
     type UserData = ();
+    const TYPED_STACK: bool = true;
+    #[inline(always)]
+    fn payloads() -> impl ::rusty_lr::parser::semantic_value::PayloadStack<Self> {
+        __Payloads::default()
+    }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     fn new_empty() -> Self {
@@ -2613,6 +2619,8140 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         }
     }
 }
+#[allow(non_snake_case)]
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct __Columns<
+    __RustyLRData0,
+    __RustyLRData1,
+    __RustyLRData2,
+    __RustyLRData3,
+    __RustyLRData4,
+    __RustyLRData5,
+    __RustyLRData6,
+    __RustyLRData7,
+    __RustyLRData8,
+    __RustyLRData9,
+    __RustyLRData10,
+    __RustyLRData11,
+    __RustyLRData12,
+> {
+    __terminals: __RustyLRData0,
+    __variant1: __RustyLRData1,
+    __variant2: __RustyLRData2,
+    __variant3: __RustyLRData3,
+    __variant4: __RustyLRData4,
+    __variant5: __RustyLRData5,
+    __variant6: __RustyLRData6,
+    __variant7: __RustyLRData7,
+    __variant8: __RustyLRData8,
+    __variant9: __RustyLRData9,
+    __variant10: __RustyLRData10,
+    __variant11: __RustyLRData11,
+    __variant12: __RustyLRData12,
+}
+#[doc(hidden)]
+pub type __Payloads = __Columns<
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<AstToken>() <= 64 },
+    > as ::rusty_lr::parser::semantic_value::RecursiveStorage<AstToken, 4usize>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Vec<AstItem>>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<Vec<AstItem>>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<AstItem>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<AstItem>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<(String, String)>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<(String, String)>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Vec<AstStmt>>() <= 64 },
+    > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
+        Vec<AstStmt>,
+        2usize,
+    >>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<AstStmt>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<AstStmt>>::Stack,
+    Vec<AstExpr>,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Vec<(String, String)>>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<
+        Vec<(String, String)>,
+    >>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Option<AstToken>>() <= 64 },
+    > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
+        Option<AstToken>,
+        2usize,
+    >>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Vec<AstToken>>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<Vec<AstToken>>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Option<AstExpr>>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<Option<AstExpr>>>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Option<Vec<AstStmt>>>() <= 128 },
+    > as ::rusty_lr::parser::semantic_value::PayloadStorage<
+        Option<Vec<AstStmt>>,
+    >>::Stack,
+    <::rusty_lr::parser::semantic_value::Slot<
+        { ::std::mem::size_of::<Vec<AstExpr>>() <= 64 },
+    > as ::rusty_lr::parser::semantic_value::RecursiveStorage<
+        Vec<AstExpr>,
+        2usize,
+    >>::Stack,
+>;
+impl __Payloads {
+    #[inline(always)]
+    fn push(&mut self, value: Data) {
+        let tag = match value {
+            Data::__terminals(x) => {
+                self.__terminals.push(x);
+                1
+            }
+            Data::__variant1(x) => {
+                self.__variant1.push(x);
+                2
+            }
+            Data::__variant2(x) => {
+                self.__variant2.push(x);
+                3
+            }
+            Data::__variant3(x) => {
+                self.__variant3.push(x);
+                4
+            }
+            Data::__variant4(x) => {
+                self.__variant4.push(x);
+                5
+            }
+            Data::__variant5(x) => {
+                self.__variant5.push(x);
+                6
+            }
+            Data::__variant6(x) => {
+                self.__variant6.push(x);
+                7
+            }
+            Data::__variant7(x) => {
+                self.__variant7.push(x);
+                8
+            }
+            Data::__variant8(x) => {
+                self.__variant8.push(x);
+                9
+            }
+            Data::__variant9(x) => {
+                self.__variant9.push(x);
+                10
+            }
+            Data::__variant10(x) => {
+                self.__variant10.push(x);
+                11
+            }
+            Data::__variant11(x) => {
+                self.__variant11.push(x);
+                12
+            }
+            Data::__variant12(x) => {
+                self.__variant12.push(x);
+                13
+            }
+            Data::Empty => 0,
+        };
+        let _ = tag;
+    }
+    #[inline(always)]
+    fn __tag<I: ::rusty_lr::parser::table::Index>(
+        &self,
+        states: &[I],
+        i: usize,
+    ) -> usize {
+        let kinds: &[u16] = &[
+            0u16, 0u16, 512u16, 0u16, 257u16, 1u16, 4u16, 8u16, 0u16, 4u16, 8u16, 0u16,
+            0u16, 1u16, 1u16, 9u16, 0u16, 0u16, 1u16, 0u16, 1u16, 1u16, 9u16, 0u16, 1u16,
+            0u16, 1u16, 1u16, 0u16, 7u16, 0u16, 7u16, 0u16, 7u16, 0u16, 7u16, 0u16, 7u16,
+            13u16, 0u16, 7u16, 13u16, 0u16, 7u16, 0u16, 7u16, 0u16, 0u16, 7u16, 0u16,
+            7u16, 11u16, 0u16, 6u16, 7u16, 0u16, 5u16, 6u16, 5u16, 0u16, 5u16, 0u16,
+            5u16, 5u16, 12u16, 5u16, 0u16, 0u16, 1u16, 10u16, 1u16, 266u16, 0u16, 2u16,
+            0u16, 3u16, 2u16, 3u16,
+        ];
+        let state = states[i].into_usize();
+        let kind = kinds[state];
+        if kind > 255 && i > 0 && states[i - 1].into_usize() == state {
+            ((kind >> 8) - 1) as usize
+        } else {
+            (kind & 255) as usize
+        }
+    }
+}
+impl ::rusty_lr::parser::semantic_value::PayloadStack<Data> for __Payloads {
+    fn debug_name<I: ::rusty_lr::parser::table::Index>(
+        &self,
+        states: &[I],
+        i: usize,
+    ) -> &'static str {
+        [
+            "Empty",
+            stringify!(__terminals),
+            stringify!(__variant1),
+            stringify!(__variant2),
+            stringify!(__variant3),
+            stringify!(__variant4),
+            stringify!(__variant5),
+            stringify!(__variant6),
+            stringify!(__variant7),
+            stringify!(__variant8),
+            stringify!(__variant9),
+            stringify!(__variant10),
+            stringify!(__variant11),
+            stringify!(__variant12),
+        ][self.__tag(states, i)]
+    }
+    #[inline(always)]
+    fn store(&mut self, v: Data) {
+        self.push(v)
+    }
+    #[inline(always)]
+    fn shift(&mut self, term: AstToken, push: bool) {
+        if push {
+            self.__terminals.push(term);
+        } else {}
+    }
+    fn take(&mut self) -> Option<Data> {
+        unreachable!("implicit payloads require the state stack")
+    }
+    fn restore<I: ::rusty_lr::parser::table::Index>(
+        &mut self,
+        states: &[I],
+        values: &mut Vec<Data>,
+    ) {
+        for i in (0..states.len()).rev() {
+            let tag = self.__tag(states, i);
+            values
+                .push(
+                    match tag {
+                        1 => Data::__terminals(self.__terminals.pop().unwrap()),
+                        2 => Data::__variant1(self.__variant1.pop().unwrap()),
+                        3 => Data::__variant2(self.__variant2.pop().unwrap()),
+                        4 => Data::__variant3(self.__variant3.pop().unwrap()),
+                        5 => Data::__variant4(self.__variant4.pop().unwrap()),
+                        6 => Data::__variant5(self.__variant5.pop().unwrap()),
+                        7 => Data::__variant6(self.__variant6.pop().unwrap()),
+                        8 => Data::__variant7(self.__variant7.pop().unwrap()),
+                        9 => Data::__variant8(self.__variant8.pop().unwrap()),
+                        10 => Data::__variant9(self.__variant9.pop().unwrap()),
+                        11 => Data::__variant10(self.__variant10.pop().unwrap()),
+                        12 => Data::__variant11(self.__variant11.pop().unwrap()),
+                        13 => Data::__variant12(self.__variant12.pop().unwrap()),
+                        0 => Data::Empty,
+                        _ => unreachable!(),
+                    },
+                );
+        }
+        values.reverse();
+    }
+    #[inline(always)]
+    fn has_runs(&self) -> bool {
+        true
+    }
+    #[inline(always)]
+    fn run<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        &mut self,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut state = states.last().unwrap().into_usize();
+        let mut loc = Vec::new();
+        let mut first = look.take();
+        let mut alternate = true;
+        let mut grouped = false;
+        'shift: loop {
+            let Some((mut sym, mut loc0, mut class)) = first
+                .take()
+                .or_else(|| {
+                    input
+                        .next()
+                        .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c))
+                }) else { break };
+            if matches!(state, 24usize | 26usize | 27usize)
+                && matches!(class, 20usize | 21usize | 22usize | 23usize)
+            {
+                *look = Some((sym, loc0, class));
+                Data::__open_pair(
+                    self,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                )?;
+                state = states.last().unwrap().into_usize();
+                let Some(current) = look.take() else { break };
+                (sym, loc0, class) = current;
+            }
+            if matches!(state, 24usize | 26usize | 27usize)
+                && matches!(class, 20usize | 21usize | 22usize | 23usize)
+                && states.len() >= 4
+                && matches!(
+                    states[states.len() - 2].into_usize(), 30usize | 32usize | 34usize |
+                    36usize
+                )
+            {
+                *look = Some((sym, loc0, class));
+                Data::__mixed_cycle_5(
+                    self,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    &mut alternate,
+                    &mut grouped,
+                )?;
+                state = states.last().unwrap().into_usize();
+                let Some(current) = look.take() else { break };
+                (sym, loc0, class) = current;
+            }
+            let dest = loop {
+                state = match state {
+                    1usize => {
+                        match class {
+                            0usize => break 2usize,
+                            5usize => break 66usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    2usize => {
+                        if class != 6usize {
+                            *look = Some((sym, loc0, class));
+                            return Ok(());
+                        }
+                        let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                            unreachable!()
+                        };
+                        self.shift(t, true);
+                        states.push(I::from_usize_unchecked(2usize));
+                        *consumed += 1;
+                        let Some((t, l, c)) = input.next() else { return Ok(()) };
+                        if c != 9usize {
+                            *look = Some((
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                            return Ok(());
+                        }
+                        self.shift(t, false);
+                        states.push(I::from_usize_unchecked(3usize));
+                        *consumed += 1;
+                        state = 3usize;
+                        continue 'shift;
+                    }
+                    3usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(4usize));
+                                state = 4usize;
+                                continue 'shift;
+                            }
+                            10usize => {
+                                let bottom = 3usize;
+                                let goto = 32778usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    24usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    4usize => {
+                        if class != 17usize {
+                            *look = Some((sym, loc0, class));
+                            return Ok(());
+                        }
+                        let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                            unreachable!()
+                        };
+                        self.shift(t, false);
+                        states.push(I::from_usize_unchecked(4usize));
+                        *consumed += 1;
+                        let Some((t, l, c)) = input.next() else { return Ok(()) };
+                        if c != 6usize {
+                            *look = Some((
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                            return Ok(());
+                        }
+                        self.shift(t, true);
+                        states.push(I::from_usize_unchecked(5usize));
+                        *consumed += 1;
+                        state = 5usize;
+                        continue 'shift;
+                    }
+                    5usize => {
+                        match class {
+                            10usize | 15usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 2usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if bottom == 3usize {
+                                    if let Err(e) = Data::__start_list_3_21(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(7usize);
+                                    states.truncate(depth + 1);
+                                    state = 7usize;
+                                    continue;
+                                }
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    3usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    6usize => {
+                        match class {
+                            10usize | 15usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 3usize;
+                                let goto = 32775usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    21usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    7usize => {
+                        match class {
+                            15usize => break 8usize,
+                            10usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 3usize;
+                                let goto = 32778usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    23usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    8usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(4usize));
+                                state = 4usize;
+                                continue 'shift;
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    9usize => {
+                        match class {
+                            10usize | 15usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = 3usize;
+                                let goto = 32775usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    22usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    10usize => {
+                        match class {
+                            10usize => break 11usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    11usize => {
+                        match class {
+                            18usize => break 12usize,
+                            11usize => {
+                                let bottom = 11usize;
+                                let goto = 32783usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    27usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    12usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(13usize));
+                                state = 13usize;
+                                continue 'shift;
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    13usize => {
+                        match class {
+                            11usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 11usize;
+                                let goto = 32782usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    25usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    14usize => {
+                        match class {
+                            11usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 11usize;
+                                let goto = 32783usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    26usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    15usize => {
+                        match class {
+                            11usize => break 16usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    16usize => {
+                        match class {
+                            1usize => break 17usize,
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            2usize => break 47usize,
+                            4usize => break 49usize,
+                            12usize => {
+                                let bottom = 16usize;
+                                let goto = 32826usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    58usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    17usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(18usize));
+                                state = 18usize;
+                                continue 'shift;
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    18usize => {
+                        match class {
+                            17usize => break 19usize,
+                            19usize => {
+                                let bottom = 18usize;
+                                let goto = 32790usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    61usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    19usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(20usize));
+                                state = 20usize;
+                                continue 'shift;
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    20usize => {
+                        match class {
+                            19usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 18usize;
+                                let goto = 32789usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    59usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    21usize => {
+                        match class {
+                            19usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 18usize;
+                                let goto = 32790usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    60usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    22usize => {
+                        match class {
+                            19usize => break 23usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    23usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    24usize => {
+                        match class {
+                            9usize => break 25usize,
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    14usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    25usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            10usize => {
+                                let bottom = 25usize;
+                                let goto = 32809usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    70usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    26usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    15usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    27usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    16usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    28usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    29usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            10usize | 15usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 25usize;
+                                let goto = 32806usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    67usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    30usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    31usize => {
+                        match class {
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            10usize | 11usize | 15usize | 16usize | 20usize
+                            | 21usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    9usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    32usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    33usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    11usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    34usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    35usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    12usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    36usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    37usize => {
+                        match class {
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            10usize | 11usize | 15usize | 16usize | 20usize
+                            | 21usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    10usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    38usize => {
+                        match class {
+                            15usize => break 39usize,
+                            10usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 25usize;
+                                let goto = 32809usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    69usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    39usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    40usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            10usize | 15usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = 25usize;
+                                let goto = 32806usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    68usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    41usize => {
+                        match class {
+                            10usize => break 42usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    42usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 4usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    13usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    43usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            10usize => break 44usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    44usize => {
+                        match class {
+                            10usize | 11usize | 15usize | 16usize | 20usize | 21usize
+                            | 22usize | 23usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 5usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    17usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    45usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            16usize => break 46usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    46usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 6usize;
+                                let bottom = states[depth - 1].into_usize();
+                                if bottom == 16usize {
+                                    if let Err(e) = Data::__start_list_5_55(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(56usize);
+                                    states.truncate(depth + 1);
+                                    state = 56usize;
+                                    continue;
+                                }
+                                if bottom == 56usize {
+                                    if let Err(e) = Data::__append_5_56(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                unreachable!()
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    47usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    48usize => {
+                        match class {
+                            11usize => break 16usize,
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    49usize => {
+                        match class {
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            16usize => {
+                                let bottom = 49usize;
+                                let goto = 32819usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    63usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    50usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            16usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 49usize;
+                                let goto = 32819usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    62usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    51usize => {
+                        match class {
+                            16usize => break 52usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    52usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                if bottom == 16usize {
+                                    if let Err(e) = Data::__start_list_6_55(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(56usize);
+                                    states.truncate(depth + 1);
+                                    state = 56usize;
+                                    continue;
+                                }
+                                if bottom == 56usize {
+                                    if let Err(e) = Data::__append_6_56(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                unreachable!()
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    53usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 16usize;
+                                let goto = 32824usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    55usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    54usize => {
+                        match class {
+                            20usize => break 30usize,
+                            22usize => break 32usize,
+                            23usize => break 34usize,
+                            21usize => break 36usize,
+                            16usize => break 55usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    55usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = states[depth - 1].into_usize();
+                                if bottom == 16usize {
+                                    if let Err(e) = Data::__start_list_8_55(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(56usize);
+                                    states.truncate(depth + 1);
+                                    state = 56usize;
+                                    continue;
+                                }
+                                if bottom == 56usize {
+                                    if let Err(e) = Data::__append_8_56(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                unreachable!()
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    56usize => {
+                        match class {
+                            1usize => break 17usize,
+                            6usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(24usize));
+                                state = 24usize;
+                                continue 'shift;
+                            }
+                            7usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(26usize));
+                                state = 26usize;
+                                continue 'shift;
+                            }
+                            8usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(27usize));
+                                state = 27usize;
+                                continue 'shift;
+                            }
+                            9usize => break 28usize,
+                            2usize => break 47usize,
+                            4usize => break 49usize,
+                            12usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 16usize;
+                                let goto = 32826usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    57usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    57usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 16usize;
+                                let goto = 32824usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    56usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    58usize => {
+                        match class {
+                            12usize => break 59usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    59usize => {
+                        match class {
+                            0usize | 1usize | 2usize | 3usize | 4usize | 5usize | 6usize
+                            | 7usize | 8usize | 9usize | 12usize => {
+                                let depth = states.len() - 3usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 3usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    4usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    60usize => {
+                        match class {
+                            3usize => break 61usize,
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let bottom = 60usize;
+                                let goto = 32832usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    66usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states.push(I::from_usize_unchecked(dest));
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    61usize => {
+                        match class {
+                            11usize => break 16usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    62usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 60usize;
+                                let goto = 32831usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    64usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    63usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 60usize;
+                                let goto = 32832usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    65usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    64usize => {
+                        match class {
+                            1usize | 2usize | 4usize | 6usize | 7usize | 8usize | 9usize
+                            | 12usize => {
+                                let depth = states.len() - 4usize;
+                                let bottom = states[depth - 1].into_usize();
+                                if bottom == 16usize {
+                                    if let Err(e) = Data::__start_list_7_55(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(56usize);
+                                    states.truncate(depth + 1);
+                                    state = 56usize;
+                                    continue;
+                                }
+                                if bottom == 56usize {
+                                    if let Err(e) = Data::__append_7_56(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                unreachable!()
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    65usize => {
+                        match class {
+                            0usize | 5usize => {
+                                let depth = states.len() - 7usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 1usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if bottom == 1usize {
+                                    if let Err(e) = Data::__start_list_1_18(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(76usize);
+                                    states.truncate(depth + 1);
+                                    state = 76usize;
+                                    continue;
+                                }
+                                if bottom == 76usize {
+                                    if let Err(e) = Data::__append_1_19(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    1usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    66usize => {
+                        match class {
+                            13usize => break 67usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    67usize => {
+                        match class {
+                            0usize | 1usize | 2usize | 3usize | 4usize | 5usize | 6usize
+                            | 7usize | 8usize | 9usize | 10usize | 11usize | 12usize
+                            | 13usize | 15usize | 16usize | 17usize | 18usize | 19usize
+                            | 20usize | 21usize | 22usize | 23usize | 24usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(68usize));
+                                state = 68usize;
+                                continue 'shift;
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    68usize => {
+                        match class {
+                            0usize | 1usize | 2usize | 3usize | 4usize | 5usize | 6usize
+                            | 7usize | 8usize | 9usize | 10usize | 11usize | 12usize
+                            | 13usize | 14usize | 15usize | 16usize | 17usize | 18usize
+                            | 19usize | 20usize | 21usize | 22usize | 23usize
+                            | 24usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 67usize;
+                                let goto = 32837usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    52usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    69usize => {
+                        match class {
+                            0usize | 1usize | 2usize | 3usize | 4usize | 5usize | 6usize
+                            | 7usize | 8usize | 9usize | 10usize | 11usize | 12usize
+                            | 13usize | 15usize | 16usize | 17usize | 18usize | 19usize
+                            | 20usize | 21usize | 22usize | 23usize | 24usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                                    unreachable!()
+                                };
+                                *consumed += 1;
+                                self.shift(t, true);
+                                states.push(I::from_usize_unchecked(70usize));
+                                state = 70usize;
+                                continue 'shift;
+                            }
+                            14usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 67usize;
+                                let goto = 32839usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    54usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    70usize => {
+                        match class {
+                            0usize | 1usize | 2usize | 3usize | 4usize | 5usize | 6usize
+                            | 7usize | 8usize | 9usize | 10usize | 11usize | 12usize
+                            | 13usize | 14usize | 15usize | 16usize | 17usize | 18usize
+                            | 19usize | 20usize | 21usize | 22usize | 23usize
+                            | 24usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 67usize;
+                                let goto = 32837usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    53usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    71usize => {
+                        if class != 14usize {
+                            *look = Some((sym, loc0, class));
+                            return Ok(());
+                        }
+                        let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else {
+                            unreachable!()
+                        };
+                        self.shift(t, false);
+                        states.push(I::from_usize_unchecked(71usize));
+                        *consumed += 1;
+                        let Some((t, l, c)) = input.next() else { return Ok(()) };
+                        if c != 16usize {
+                            *look = Some((
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                            return Ok(());
+                        }
+                        self.shift(t, false);
+                        states.push(I::from_usize_unchecked(72usize));
+                        *consumed += 1;
+                        state = 72usize;
+                        continue 'shift;
+                    }
+                    72usize => {
+                        match class {
+                            0usize | 5usize => {
+                                let depth = states.len() - 5usize;
+                                let bottom = states[depth - 1].into_usize();
+                                let goto = tables
+                                    .gotos[bottom * tables.goto_width + 1usize];
+                                let dest = (goto & 0x7fff) as usize;
+                                if bottom == 1usize {
+                                    if let Err(e) = Data::__start_list_2_18(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states[depth] = I::from_usize_unchecked(76usize);
+                                    states.truncate(depth + 1);
+                                    state = 76usize;
+                                    continue;
+                                }
+                                if bottom == 76usize {
+                                    if let Err(e) = Data::__append_2_19(
+                                        self,
+                                        &mut loc,
+                                        &sym,
+                                        user,
+                                        &mut Default::default(),
+                                    ) {
+                                        *look = Some((sym, loc0, class));
+                                        return Err((bottom, e));
+                                    }
+                                    states.truncate(depth);
+                                    state = bottom;
+                                    continue;
+                                }
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    2usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    75usize => {
+                        match class {
+                            0usize | 5usize => {
+                                let depth = states.len() - 1usize;
+                                let bottom = 1usize;
+                                let goto = 32844usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    18usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    76usize => {
+                        match class {
+                            0usize => break 2usize,
+                            5usize => break 66usize,
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    77usize => {
+                        match class {
+                            0usize | 5usize => {
+                                let depth = states.len() - 2usize;
+                                let bottom = 1usize;
+                                let goto = 32844usize;
+                                let dest = (goto & 0x7fff) as usize;
+                                if let Err(e) = Data::__dispatch(
+                                    self,
+                                    &mut loc,
+                                    goto & 0x8000 != 0,
+                                    19usize,
+                                    &sym,
+                                    user,
+                                    &mut Default::default(),
+                                ) {
+                                    *look = Some((sym, loc0, class));
+                                    return Err((bottom, e));
+                                }
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((sym, loc0, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    _ => {
+                        *look = Some((sym, loc0, class));
+                        return Ok(());
+                    }
+                };
+            };
+            let ::rusty_lr::TerminalSymbol::Terminal(t) = sym else { unreachable!() };
+            *consumed += 1;
+            self.shift(t, false);
+            state = dest;
+            states.push(I::from_usize_unchecked(dest));
+        }
+        Ok(())
+    }
+    #[inline(always)]
+    fn reduce(
+        &mut self,
+        loc: &mut Vec<::rusty_lr::DefaultLocation>,
+        push: bool,
+        id: usize,
+        t: &::rusty_lr::TerminalSymbol<AstToken>,
+        u: &mut (),
+        l: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        Data::__dispatch(self, loc, push, id, t, u, l)
+    }
+}
+#[allow(
+    unused_braces,
+    unused_parens,
+    unused_variables,
+    unused_mut,
+    non_snake_case,
+    unreachable_patterns
+)]
+impl Data {
+    #[inline(always)]
+    fn __combine_9(
+        mut a: AstExpr,
+        mut b: AstExpr,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) })
+    }
+    #[inline(always)]
+    fn __combine_10(
+        mut a: AstExpr,
+        mut b: AstExpr,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) })
+    }
+    #[inline(always)]
+    fn __combine_11(
+        mut a: AstExpr,
+        mut b: AstExpr,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) })
+    }
+    #[inline(always)]
+    fn __combine_12(
+        mut a: AstExpr,
+        mut b: AstExpr,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) })
+    }
+    #[inline(always)]
+    fn __atom_14(
+        mut name: AstToken,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({
+            let AstToken::Ident(name) = name else { unreachable!() };
+            AstExpr::Ident(name)
+        })
+    }
+    #[inline(always)]
+    fn __atom_15(
+        mut s: AstToken,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({
+            let AstToken::StrLit(s) = s else { unreachable!() };
+            AstExpr::StrLit(s)
+        })
+    }
+    #[inline(always)]
+    fn __atom_16(
+        mut n: AstToken,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<AstExpr, ::rusty_lr::DefaultReduceActionError> {
+        Ok({
+            let AstToken::Int(n) = n else { unreachable!() };
+            AstExpr::Int(n)
+        })
+    }
+    #[inline(always)]
+    fn __binary_new(__rustylr_tag: u8, a: AstExpr, b: AstExpr) -> AstExpr {
+        AstExpr::BinOp(__rustylr_tag, Box::new(a), Box::new(b))
+    }
+    #[inline(always)]
+    fn __binary_dispatch(op: usize, a: AstExpr, b: AstExpr) -> AstExpr {
+        let tag = match op {
+            20usize => b'+',
+            21usize => b'-',
+            22usize => b'*',
+            23usize => b'/',
+            _ => unreachable!(),
+        };
+        Self::__binary_new(tag, a, b)
+    }
+    #[inline(never)]
+    fn __repeat_31<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_14(current, term, user, &mut Default::default())
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 6usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_30<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_15(current, term, user, &mut Default::default())
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 7usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_29<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_16(current, term, user, &mut Default::default())
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 8usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_28<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_14(current, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            acc = Data::__combine_11(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 6usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_27<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_15(current, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            acc = Data::__combine_11(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 7usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_26<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_16(current, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            acc = Data::__combine_11(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 8usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_25<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_14(current, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            acc = Data::__combine_12(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 6usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_24<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_15(current, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            acc = Data::__combine_12(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 7usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_23<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_16(current, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            acc = Data::__combine_12(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 8usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_22<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_14(current, term, user, &mut Default::default())
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 6usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_21<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_15(current, term, user, &mut Default::default())
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 7usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __repeat_20<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+        class: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let term = &look.as_ref().unwrap().0;
+            let next = Data::__atom_16(current, term, user, &mut Default::default())
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, next, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            let Some((token, loc, c)) = input.next() else {
+                states.pop();
+                break;
+            };
+            if c != 8usize {
+                states.pop();
+                *look = Some((::rusty_lr::TerminalSymbol::Terminal(token), loc, c));
+                break;
+            }
+            *consumed += 1;
+            let Some((t, l, c)) = input.next() else {
+                stack.__terminals.push(token);
+                break;
+            };
+            *look = Some((::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if c != class {
+                stack.__terminals.push(token);
+                break;
+            }
+            current = token;
+        }
+        stack.__variant6.push(acc);
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_15<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_14(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(24usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_14(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_14<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_15(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(26usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_15(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_13<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_16(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(27usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_16(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_12<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_14(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(24usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_14(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_11<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_15(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(26usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_15(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_10<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_16(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 20usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(31usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(27usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_16(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (30usize, e))?;
+            acc = Data::__combine_9(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_9<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_14(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(24usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_14(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_8<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_15(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(26usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_15(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_7<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_16(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(32usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(32usize));
+                states.push(I::from_usize_unchecked(27usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_16(rhs, term, user, &mut Default::default())
+                .map_err(|e| (32usize, e))?;
+            let value = Data::__combine_11(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 22usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_6<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_14(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(24usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_14(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 6usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_5<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_15(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(26usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_15(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 7usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __alternate_4<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        base: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let mut acc = stack.__variant6.pop().unwrap();
+        let mut current = stack.__terminals.pop().unwrap();
+        loop {
+            let lhs = Data::__atom_16(
+                    current,
+                    &look.as_ref().unwrap().0,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            *consumed += 1;
+            *look = None;
+            let rhs = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                    states.push(I::from_usize_unchecked(34usize));
+                    stack.__variant6.push(acc);
+                    stack.__variant6.push(lhs);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 21usize))) {
+                *states.last_mut().unwrap() = I::from_usize_unchecked(37usize);
+                states.push(I::from_usize_unchecked(34usize));
+                states.push(I::from_usize_unchecked(27usize));
+                stack.__variant6.push(acc);
+                stack.__variant6.push(lhs);
+                stack.__terminals.push(rhs);
+                break;
+            }
+            let term = &look.as_ref().unwrap().0;
+            let value = Data::__atom_16(rhs, term, user, &mut Default::default())
+                .map_err(|e| (34usize, e))?;
+            let value = Data::__combine_12(
+                    lhs,
+                    value,
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (36usize, e))?;
+            acc = Data::__combine_10(acc, value, term, user, &mut Default::default())
+                .map_err(|e| (base, e))?;
+            *consumed += 1;
+            *look = None;
+            current = match input.next() {
+                Some((t, _, 8usize)) => t,
+                other => {
+                    states.pop();
+                    stack.__variant6.push(acc);
+                    *look = other
+                        .map(|(t, l, c)| (
+                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                            l,
+                            c,
+                        ));
+                    break;
+                }
+            };
+            *consumed += 1;
+            *look = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+            if !matches!(look, Some((_, _, 23usize))) {
+                stack.__variant6.push(acc);
+                stack.__terminals.push(current);
+                break;
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    fn __open_pair<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let [.., base, atom] = states.as_slice() else { return Ok(()) };
+        let (base, atom) = (base.into_usize(), atom.into_usize());
+        let dest = tables.gotos[base * tables.goto_width + 5usize] as usize;
+        let left = dest & 0x7fff;
+        if dest & 0x8000 == 0
+            || !matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+        {
+            return Ok(());
+        }
+        let (term, _, op) = look.as_ref().unwrap();
+        let op = *op;
+        let prior = match op {
+            20usize => (30usize, 31usize),
+            21usize => (36usize, 37usize),
+            22usize => (32usize, 33usize),
+            23usize => (34usize, 35usize),
+            _ => unreachable!(),
+        }
+            .0;
+        let t = stack.__terminals.pop().unwrap();
+        let a = match atom {
+            24usize => Data::__atom_14(t, term, user, &mut Default::default()),
+            26usize => Data::__atom_15(t, term, user, &mut Default::default()),
+            27usize => Data::__atom_16(t, term, user, &mut Default::default()),
+            _ => unreachable!(),
+        }
+            .map_err(|e| (base, e))?;
+        *states.last_mut().unwrap() = I::from_usize_unchecked(left);
+        *look = None;
+        *consumed += 1;
+        let pair = input.next();
+        if let Some((_, _, c)) = pair.as_ref() {
+            let state = match *c {
+                6usize => 24usize,
+                7usize => 26usize,
+                8usize => 27usize,
+                _ => usize::MAX,
+            };
+            if state != usize::MAX {
+                let t = pair.unwrap().0;
+                *consumed += 1;
+                *look = input
+                    .next()
+                    .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+                if let Some((term, _, 10usize | 11usize | 15usize | 16usize)) = look
+                    .as_ref()
+                {
+                    let b = match state {
+                        24usize => {
+                            Data::__atom_14(t, term, user, &mut Default::default())
+                        }
+                        26usize => {
+                            Data::__atom_15(t, term, user, &mut Default::default())
+                        }
+                        27usize => {
+                            Data::__atom_16(t, term, user, &mut Default::default())
+                        }
+                        _ => unreachable!(),
+                    }
+                        .map_err(|e| (prior, e))?;
+                    let value = Ok::<
+                        _,
+                        ::rusty_lr::DefaultReduceActionError,
+                    >(Data::__binary_dispatch(op, a, b))
+                        .map_err(|e| (base, e))?;
+                    stack.__variant6.push(value);
+                } else {
+                    stack.__variant6.push(a);
+                    stack.__terminals.push(t);
+                    states.push(I::from_usize_unchecked(prior));
+                    states.push(I::from_usize_unchecked(state));
+                }
+                return Ok(());
+            }
+        }
+        stack.__variant6.push(a);
+        states.push(I::from_usize_unchecked(prior));
+        *look = pair.map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+        Ok(())
+    }
+    #[inline(never)]
+    #[allow(dropping_copy_types)]
+    fn __operand_run_15<
+        const GROUP: bool,
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        a: AstExpr,
+        op: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let shift = |c: usize| match c {
+            20usize => (30usize, 31usize),
+            21usize => (36usize, 37usize),
+            22usize => (32usize, 33usize),
+            23usize => (34usize, 35usize),
+            _ => unreachable!(),
+        };
+        let tight = |c: usize| matches!(c, 22usize | 23usize);
+        let output = look;
+        let mut tmp = output.take();
+        let look = &mut tmp;
+        let result = (|| {
+            let mut a = a;
+            let mut op = op;
+            let (term, _, class) = look.as_ref().unwrap();
+            let mut next = *class;
+            let mut b = Data::__atom_15(
+                    stack.__terminals.pop().unwrap(),
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (shift(op).0, e))?;
+            loop {
+                if !tight(op) {
+                    while tight(next) {
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        let (x, after) = match input.next() {
+                            Some((t, _, 7usize)) => {
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some(
+                                    (
+                                        term,
+                                        _,
+                                        after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                        | 21usize | 22usize | 23usize),
+                                    ),
+                                ) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(26usize));
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let value = Data::__atom_15(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (shift(next).0, e))?;
+                                (value, *after)
+                            }
+                            Some((delimiter, _, 9usize)) if GROUP => {
+                                ::std::mem::drop(delimiter);
+                                *consumed += 1;
+                                let pair = input.next();
+                                let Some((t, _, 7usize)) = pair else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    *look = pair
+                                        .map(|(t, l, c)| (
+                                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                                            l,
+                                            c,
+                                        ));
+                                    return Ok(());
+                                };
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some((term, _, inner)) = look
+                                    .as_ref()
+                                    .filter(|(_, _, c)| {
+                                        matches!(* c, 20usize | 21usize | 22usize | 23usize)
+                                    }) else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(26usize));
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let inner = *inner;
+                                let lhs = Data::__atom_15(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (28usize, e))?;
+                                ::std::mem::drop(look.take());
+                                *consumed += 1;
+                                let pair = input.next();
+                                let Some((t, _, 7usize)) = pair else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(shift(inner).0));
+                                    Data::__resume_value(stack, lhs);
+                                    *look = pair
+                                        .map(|(t, l, c)| (
+                                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                                            l,
+                                            c,
+                                        ));
+                                    return Ok(());
+                                };
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some((term, _, 10usize)) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(shift(inner).0));
+                                    states.push(I::from_usize_unchecked(26usize));
+                                    Data::__resume_value(stack, lhs);
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let rhs = Data::__atom_15(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (shift(inner).0, e))?;
+                                let child = Data::__binary_dispatch(inner, lhs, rhs);
+                                ::std::mem::drop(look.take());
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some(
+                                    (
+                                        _,
+                                        _,
+                                        after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                        | 21usize | 22usize | 23usize),
+                                    ),
+                                ) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(44usize));
+                                    Data::__resume_value(stack, child);
+                                    return Ok(());
+                                };
+                                (child, *after)
+                            }
+                            other => {
+                                Data::__resume_operand(
+                                    stack,
+                                    states,
+                                    a,
+                                    shift(op),
+                                    Some((b, shift(next).0)),
+                                );
+                                *look = other
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                return Ok(());
+                            }
+                        };
+                        b = Data::__binary_dispatch(next, b, x);
+                        next = after;
+                    }
+                }
+                a = Data::__binary_dispatch(op, a, b);
+                if !matches!(next, 20usize | 21usize | 22usize | 23usize) {
+                    stack.__variant6.push(a);
+                    return Ok(());
+                }
+                op = next;
+                *consumed += 1;
+                ::std::mem::drop(look.take());
+                (b, next) = match input.next() {
+                    Some((t, _, 7usize)) => {
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some(
+                            (
+                                term,
+                                _,
+                                after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                | 21usize | 22usize | 23usize),
+                            ),
+                        ) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(26usize));
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let value = Data::__atom_15(
+                                t,
+                                term,
+                                user,
+                                &mut Default::default(),
+                            )
+                            .map_err(|e| (shift(op).0, e))?;
+                        (value, *after)
+                    }
+                    Some((delimiter, _, 9usize)) if GROUP => {
+                        ::std::mem::drop(delimiter);
+                        *consumed += 1;
+                        let pair = input.next();
+                        let Some((t, _, 7usize)) = pair else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            *look = pair
+                                .map(|(t, l, c)| (
+                                    ::rusty_lr::TerminalSymbol::Terminal(t),
+                                    l,
+                                    c,
+                                ));
+                            return Ok(());
+                        };
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some((term, _, inner)) = look
+                            .as_ref()
+                            .filter(|(_, _, c)| {
+                                matches!(* c, 20usize | 21usize | 22usize | 23usize)
+                            }) else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(26usize));
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let inner = *inner;
+                        let lhs = Data::__atom_15(t, term, user, &mut Default::default())
+                            .map_err(|e| (28usize, e))?;
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        let pair = input.next();
+                        let Some((t, _, 7usize)) = pair else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(shift(inner).0));
+                            Data::__resume_value(stack, lhs);
+                            *look = pair
+                                .map(|(t, l, c)| (
+                                    ::rusty_lr::TerminalSymbol::Terminal(t),
+                                    l,
+                                    c,
+                                ));
+                            return Ok(());
+                        };
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some((term, _, 10usize)) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(shift(inner).0));
+                            states.push(I::from_usize_unchecked(26usize));
+                            Data::__resume_value(stack, lhs);
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let rhs = Data::__atom_15(t, term, user, &mut Default::default())
+                            .map_err(|e| (shift(inner).0, e))?;
+                        let child = Data::__binary_dispatch(inner, lhs, rhs);
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some(
+                            (
+                                _,
+                                _,
+                                after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                | 21usize | 22usize | 23usize),
+                            ),
+                        ) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(44usize));
+                            Data::__resume_value(stack, child);
+                            return Ok(());
+                        };
+                        (child, *after)
+                    }
+                    other => {
+                        Data::__resume_operand(stack, states, a, shift(op), None);
+                        *look = other
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        return Ok(());
+                    }
+                };
+            }
+        })();
+        *output = tmp;
+        result
+    }
+    #[inline(never)]
+    #[allow(dropping_copy_types)]
+    fn __operand_run_16<
+        const GROUP: bool,
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        a: AstExpr,
+        op: usize,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables: _,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let shift = |c: usize| match c {
+            20usize => (30usize, 31usize),
+            21usize => (36usize, 37usize),
+            22usize => (32usize, 33usize),
+            23usize => (34usize, 35usize),
+            _ => unreachable!(),
+        };
+        let tight = |c: usize| matches!(c, 22usize | 23usize);
+        let output = look;
+        let mut tmp = output.take();
+        let look = &mut tmp;
+        let result = (|| {
+            let mut a = a;
+            let mut op = op;
+            let (term, _, class) = look.as_ref().unwrap();
+            let mut next = *class;
+            let mut b = Data::__atom_16(
+                    stack.__terminals.pop().unwrap(),
+                    term,
+                    user,
+                    &mut Default::default(),
+                )
+                .map_err(|e| (shift(op).0, e))?;
+            loop {
+                if !tight(op) {
+                    while tight(next) {
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        let (x, after) = match input.next() {
+                            Some((t, _, 8usize)) => {
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some(
+                                    (
+                                        term,
+                                        _,
+                                        after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                        | 21usize | 22usize | 23usize),
+                                    ),
+                                ) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(27usize));
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let value = Data::__atom_16(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (shift(next).0, e))?;
+                                (value, *after)
+                            }
+                            Some((delimiter, _, 9usize)) if GROUP => {
+                                ::std::mem::drop(delimiter);
+                                *consumed += 1;
+                                let pair = input.next();
+                                let Some((t, _, 8usize)) = pair else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    *look = pair
+                                        .map(|(t, l, c)| (
+                                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                                            l,
+                                            c,
+                                        ));
+                                    return Ok(());
+                                };
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some((term, _, inner)) = look
+                                    .as_ref()
+                                    .filter(|(_, _, c)| {
+                                        matches!(* c, 20usize | 21usize | 22usize | 23usize)
+                                    }) else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(27usize));
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let inner = *inner;
+                                let lhs = Data::__atom_16(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (28usize, e))?;
+                                ::std::mem::drop(look.take());
+                                *consumed += 1;
+                                let pair = input.next();
+                                let Some((t, _, 8usize)) = pair else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(shift(inner).0));
+                                    Data::__resume_value(stack, lhs);
+                                    *look = pair
+                                        .map(|(t, l, c)| (
+                                            ::rusty_lr::TerminalSymbol::Terminal(t),
+                                            l,
+                                            c,
+                                        ));
+                                    return Ok(());
+                                };
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some((term, _, 10usize)) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(shift(inner).0));
+                                    states.push(I::from_usize_unchecked(27usize));
+                                    Data::__resume_value(stack, lhs);
+                                    Data::__resume_terminal(stack, t);
+                                    return Ok(());
+                                };
+                                let rhs = Data::__atom_16(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (shift(inner).0, e))?;
+                                let child = Data::__binary_dispatch(inner, lhs, rhs);
+                                ::std::mem::drop(look.take());
+                                *consumed += 1;
+                                *look = input
+                                    .next()
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                let Some(
+                                    (
+                                        _,
+                                        _,
+                                        after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                        | 21usize | 22usize | 23usize),
+                                    ),
+                                ) = look.as_ref() else {
+                                    Data::__resume_operand(
+                                        stack,
+                                        states,
+                                        a,
+                                        shift(op),
+                                        Some((b, shift(next).0)),
+                                    );
+                                    states.push(I::from_usize_unchecked(28usize));
+                                    states.push(I::from_usize_unchecked(43usize));
+                                    states.push(I::from_usize_unchecked(44usize));
+                                    Data::__resume_value(stack, child);
+                                    return Ok(());
+                                };
+                                (child, *after)
+                            }
+                            other => {
+                                Data::__resume_operand(
+                                    stack,
+                                    states,
+                                    a,
+                                    shift(op),
+                                    Some((b, shift(next).0)),
+                                );
+                                *look = other
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                return Ok(());
+                            }
+                        };
+                        b = Data::__binary_dispatch(next, b, x);
+                        next = after;
+                    }
+                }
+                a = Data::__binary_dispatch(op, a, b);
+                if !matches!(next, 20usize | 21usize | 22usize | 23usize) {
+                    stack.__variant6.push(a);
+                    return Ok(());
+                }
+                op = next;
+                *consumed += 1;
+                ::std::mem::drop(look.take());
+                (b, next) = match input.next() {
+                    Some((t, _, 8usize)) => {
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some(
+                            (
+                                term,
+                                _,
+                                after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                | 21usize | 22usize | 23usize),
+                            ),
+                        ) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(27usize));
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let value = Data::__atom_16(
+                                t,
+                                term,
+                                user,
+                                &mut Default::default(),
+                            )
+                            .map_err(|e| (shift(op).0, e))?;
+                        (value, *after)
+                    }
+                    Some((delimiter, _, 9usize)) if GROUP => {
+                        ::std::mem::drop(delimiter);
+                        *consumed += 1;
+                        let pair = input.next();
+                        let Some((t, _, 8usize)) = pair else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            *look = pair
+                                .map(|(t, l, c)| (
+                                    ::rusty_lr::TerminalSymbol::Terminal(t),
+                                    l,
+                                    c,
+                                ));
+                            return Ok(());
+                        };
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some((term, _, inner)) = look
+                            .as_ref()
+                            .filter(|(_, _, c)| {
+                                matches!(* c, 20usize | 21usize | 22usize | 23usize)
+                            }) else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(27usize));
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let inner = *inner;
+                        let lhs = Data::__atom_16(t, term, user, &mut Default::default())
+                            .map_err(|e| (28usize, e))?;
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        let pair = input.next();
+                        let Some((t, _, 8usize)) = pair else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(shift(inner).0));
+                            Data::__resume_value(stack, lhs);
+                            *look = pair
+                                .map(|(t, l, c)| (
+                                    ::rusty_lr::TerminalSymbol::Terminal(t),
+                                    l,
+                                    c,
+                                ));
+                            return Ok(());
+                        };
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some((term, _, 10usize)) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(shift(inner).0));
+                            states.push(I::from_usize_unchecked(27usize));
+                            Data::__resume_value(stack, lhs);
+                            Data::__resume_terminal(stack, t);
+                            return Ok(());
+                        };
+                        let rhs = Data::__atom_16(t, term, user, &mut Default::default())
+                            .map_err(|e| (shift(inner).0, e))?;
+                        let child = Data::__binary_dispatch(inner, lhs, rhs);
+                        ::std::mem::drop(look.take());
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let Some(
+                            (
+                                _,
+                                _,
+                                after @ (10usize | 11usize | 15usize | 16usize | 20usize
+                                | 21usize | 22usize | 23usize),
+                            ),
+                        ) = look.as_ref() else {
+                            Data::__resume_operand(stack, states, a, shift(op), None);
+                            states.push(I::from_usize_unchecked(28usize));
+                            states.push(I::from_usize_unchecked(43usize));
+                            states.push(I::from_usize_unchecked(44usize));
+                            Data::__resume_value(stack, child);
+                            return Ok(());
+                        };
+                        (child, *after)
+                    }
+                    other => {
+                        Data::__resume_operand(stack, states, a, shift(op), None);
+                        *look = other
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        return Ok(());
+                    }
+                };
+            }
+        })();
+        *output = tmp;
+        result
+    }
+    #[cold]
+    #[inline(never)]
+    fn __resume_terminal(stack: &mut __Payloads, t: AstToken) {
+        stack.__terminals.push(t);
+    }
+    #[cold]
+    #[inline(never)]
+    fn __resume_value(stack: &mut __Payloads, value: AstExpr) {
+        stack.__variant6.push(value);
+    }
+    #[cold]
+    #[inline(never)]
+    fn __resume_operand<I: ::rusty_lr::parser::table::Index>(
+        stack: &mut __Payloads,
+        states: &mut Vec<I>,
+        a: AstExpr,
+        op: (usize, usize),
+        upper: Option<(AstExpr, usize)>,
+    ) {
+        stack.__variant6.push(a);
+        states.push(I::from_usize_unchecked(op.0));
+        if let Some((b, next)) = upper {
+            stack.__variant6.push(b);
+            states.push(I::from_usize_unchecked(op.1));
+            states.push(I::from_usize_unchecked(next));
+        }
+    }
+    #[inline(never)]
+    fn __mixed_cycle_5<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        alternate: &mut bool,
+        grouped: &mut bool,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let [.., base, left, op, atom] = states.as_slice() else { return Ok(()) };
+        let (base, left) = (base.into_usize(), left.into_usize());
+        let class = look.as_ref().unwrap().2;
+        match (atom.into_usize(), class, op.into_usize()) {
+            (
+                24usize,
+                20usize,
+                30usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_31(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                26usize,
+                20usize,
+                30usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_30(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                27usize,
+                20usize,
+                30usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_29(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                24usize,
+                22usize,
+                32usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_28(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                26usize,
+                22usize,
+                32usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_27(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                27usize,
+                22usize,
+                32usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_26(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                24usize,
+                23usize,
+                34usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_25(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                26usize,
+                23usize,
+                34usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_24(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                27usize,
+                23usize,
+                34usize,
+            ) if matches!(
+                left, 29usize | 31usize | 37usize | 40usize | 43usize | 45usize | 48usize
+                | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_23(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                24usize,
+                21usize,
+                36usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_22(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                26usize,
+                21usize,
+                36usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_21(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            (
+                27usize,
+                21usize,
+                36usize,
+            ) if matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+                && tables.gotos[base * tables.goto_width + 5usize] as usize
+                    == (left | 0x8000) => {
+                return Data::__repeat_20(
+                    stack,
+                    ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    },
+                    base,
+                    class,
+                );
+            }
+            _ => {}
+        }
+        if *alternate {
+            match (atom.into_usize(), class, op.into_usize()) {
+                (
+                    24usize,
+                    22usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_15(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    26usize,
+                    22usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_14(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    27usize,
+                    22usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_13(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    24usize,
+                    23usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_12(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    26usize,
+                    23usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_11(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    27usize,
+                    23usize,
+                    30usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_10(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    24usize,
+                    22usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_9(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    26usize,
+                    22usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_8(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    27usize,
+                    22usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_7(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    24usize,
+                    23usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_6(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    26usize,
+                    23usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_5(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                (
+                    27usize,
+                    23usize,
+                    36usize,
+                ) if matches!(
+                    left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize |
+                    54usize
+                )
+                    && tables.gotos[base * tables.goto_width + 5usize] as usize
+                        == (left | 0x8000) => {
+                    let start = *consumed;
+                    let result = Data::__alternate_4(
+                        stack,
+                        ::rusty_lr::parser::semantic_value::BinaryRun {
+                            states,
+                            tables,
+                            user,
+                            input,
+                            consumed,
+                            look,
+                        },
+                        base,
+                    );
+                    *grouped = matches!(look, Some((_, _, 9usize)));
+                    *alternate = !*grouped && *consumed - start >= 8;
+                    return result;
+                }
+                _ => {}
+            }
+        }
+        if !*alternate
+            && matches!(
+                left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+            )
+            && tables.gotos[base * tables.goto_width + 5usize] as usize
+                == (left | 0x8000)
+        {
+            match atom.into_usize() {
+                26usize => {
+                    let op = match op.into_usize() {
+                        30usize => 20usize,
+                        36usize => 21usize,
+                        32usize => 22usize,
+                        34usize => 23usize,
+                        _ => return Ok(()),
+                    };
+                    states.truncate(states.len() - 2);
+                    let a = stack.__variant6.pop().unwrap();
+                    let args = ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    };
+                    if *grouped {
+                        return Data::__operand_run_15::<true, _, _>(stack, args, a, op);
+                    }
+                    return Data::__operand_run_15::<false, _, _>(stack, args, a, op);
+                }
+                27usize => {
+                    let op = match op.into_usize() {
+                        30usize => 20usize,
+                        36usize => 21usize,
+                        32usize => 22usize,
+                        34usize => 23usize,
+                        _ => return Ok(()),
+                    };
+                    states.truncate(states.len() - 2);
+                    let a = stack.__variant6.pop().unwrap();
+                    let args = ::rusty_lr::parser::semantic_value::BinaryRun {
+                        states,
+                        tables,
+                        user,
+                        input,
+                        consumed,
+                        look,
+                    };
+                    if *grouped {
+                        return Data::__operand_run_16::<true, _, _>(stack, args, a, op);
+                    }
+                    return Data::__operand_run_16::<false, _, _>(stack, args, a, op);
+                }
+                _ => {}
+            }
+        }
+        Data::__vary(
+            stack,
+            ::rusty_lr::parser::semantic_value::BinaryRun {
+                states,
+                tables,
+                user,
+                input,
+                consumed,
+                look,
+            },
+            *alternate,
+        )
+    }
+    #[inline(never)]
+    fn __vary<
+        I: ::rusty_lr::parser::table::Index,
+        T: Iterator<Item = (AstToken, ::rusty_lr::DefaultLocation, usize)>,
+    >(
+        stack: &mut __Payloads,
+        cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Data, I, T>,
+        alternate: bool,
+    ) -> Result<(), (usize, ::rusty_lr::DefaultReduceActionError)> {
+        let ::rusty_lr::parser::semantic_value::BinaryRun {
+            states,
+            tables,
+            user,
+            input,
+            consumed,
+            look,
+        } = cursor;
+        let [.., base, left, op, atom] = states.as_slice() else { return Ok(()) };
+        let (base, left) = (base.into_usize(), left.into_usize());
+        let class = look.as_ref().unwrap().2;
+        let is_high = |c: usize| matches!(c, 22usize | 23usize);
+        let restore = |c: usize| match c {
+            20usize => (30usize, 31usize),
+            21usize => (36usize, 37usize),
+            22usize => (32usize, 33usize),
+            23usize => (34usize, 35usize),
+            _ => unreachable!(),
+        };
+        let mut op = match op.into_usize() {
+            30usize => 20usize,
+            36usize => 21usize,
+            32usize => 22usize,
+            34usize => 23usize,
+            _ => return Ok(()),
+        };
+        if alternate && is_high(op) && !is_high(class) {
+            return Ok(());
+        }
+        if !matches!(
+            left, 29usize | 40usize | 43usize | 45usize | 48usize | 50usize | 54usize
+        ) || tables.gotos[base * tables.goto_width + 5usize] as usize != (left | 0x8000)
+        {
+            return Ok(());
+        }
+        let atom = atom.into_usize();
+        let output = look;
+        let mut temporary = output.take();
+        let look = &mut temporary;
+        let result = (|| {
+            let mut state = atom;
+            let mut t = stack.__terminals.pop().unwrap();
+            let mut acc = stack.__variant6.pop().unwrap();
+            let depth = states.len() - 2;
+            states.truncate(depth);
+            loop {
+                let Some((term, _, class)) = look.as_ref() else { unreachable!() };
+                let mut next = *class;
+                if is_high(op) || !is_high(next) {
+                    let a = acc;
+                    let leaf_state = state;
+                    acc = match leaf_state {
+                        24usize => {
+                            let b = Data::__atom_14(
+                                    t,
+                                    term,
+                                    user,
+                                    &mut Default::default(),
+                                )
+                                .map_err(|e| (restore(op).0, e))?;
+                            Ok::<
+                                _,
+                                ::rusty_lr::DefaultReduceActionError,
+                            >(Data::__binary_dispatch(op, a, b))
+                                .map_err(|e| (base, e))?
+                        }
+                        26usize => {
+                            let b = Data::__atom_15(
+                                    t,
+                                    term,
+                                    user,
+                                    &mut Default::default(),
+                                )
+                                .map_err(|e| (restore(op).0, e))?;
+                            Ok::<
+                                _,
+                                ::rusty_lr::DefaultReduceActionError,
+                            >(Data::__binary_dispatch(op, a, b))
+                                .map_err(|e| (base, e))?
+                        }
+                        27usize => {
+                            let b = Data::__atom_16(
+                                    t,
+                                    term,
+                                    user,
+                                    &mut Default::default(),
+                                )
+                                .map_err(|e| (restore(op).0, e))?;
+                            Ok::<
+                                _,
+                                ::rusty_lr::DefaultReduceActionError,
+                            >(Data::__binary_dispatch(op, a, b))
+                                .map_err(|e| (base, e))?
+                        }
+                        _ => unreachable!(),
+                    };
+                } else {
+                    let mut rhs = match state {
+                        24usize => {
+                            Data::__atom_14(t, term, user, &mut Default::default())
+                        }
+                        26usize => {
+                            Data::__atom_15(t, term, user, &mut Default::default())
+                        }
+                        27usize => {
+                            Data::__atom_16(t, term, user, &mut Default::default())
+                        }
+                        _ => unreachable!(),
+                    }
+                        .map_err(|e| (restore(op).0, e))?;
+                    while is_high(next) {
+                        let upper = next;
+                        *consumed += 1;
+                        *look = None;
+                        let pair = input.next();
+                        let Some((_, _, c)) = pair.as_ref() else {
+                            states.push(I::from_usize_unchecked(restore(op).0));
+                            states.push(I::from_usize_unchecked(restore(op).1));
+                            states.push(I::from_usize_unchecked(restore(upper).0));
+                            stack.__variant6.push(acc);
+                            stack.__variant6.push(rhs);
+                            return Ok(());
+                        };
+                        let high_state = match *c {
+                            6usize => 24usize,
+                            7usize => 26usize,
+                            8usize => 27usize,
+                            _ => {
+                                states.push(I::from_usize_unchecked(restore(op).0));
+                                states.push(I::from_usize_unchecked(restore(op).1));
+                                states.push(I::from_usize_unchecked(restore(upper).0));
+                                stack.__variant6.push(acc);
+                                stack.__variant6.push(rhs);
+                                *look = pair
+                                    .map(|(t, l, c)| (
+                                        ::rusty_lr::TerminalSymbol::Terminal(t),
+                                        l,
+                                        c,
+                                    ));
+                                return Ok(());
+                            }
+                        };
+                        let t = pair.unwrap().0;
+                        *consumed += 1;
+                        *look = input
+                            .next()
+                            .map(|(t, l, c)| (
+                                ::rusty_lr::TerminalSymbol::Terminal(t),
+                                l,
+                                c,
+                            ));
+                        let mut resume = || {
+                            states.push(I::from_usize_unchecked(restore(op).0));
+                            states.push(I::from_usize_unchecked(restore(op).1));
+                            states.push(I::from_usize_unchecked(restore(upper).0));
+                            states.push(I::from_usize_unchecked(high_state));
+                        };
+                        let Some((term, _, class)) = look.as_ref() else {
+                            resume();
+                            stack.__variant6.push(acc);
+                            stack.__variant6.push(rhs);
+                            stack.__terminals.push(t);
+                            return Ok(());
+                        };
+                        next = match *class {
+                            20usize | 21usize | 22usize | 23usize => *class,
+                            _ => {
+                                resume();
+                                stack.__variant6.push(acc);
+                                stack.__variant6.push(rhs);
+                                stack.__terminals.push(t);
+                                return Ok(());
+                            }
+                        };
+                        let a = rhs;
+                        let leaf_state = high_state;
+                        rhs = match leaf_state {
+                            24usize => {
+                                let b = Data::__atom_14(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (restore(upper).0, e))?;
+                                Ok::<
+                                    _,
+                                    ::rusty_lr::DefaultReduceActionError,
+                                >(Data::__binary_dispatch(upper, a, b))
+                                    .map_err(|e| (restore(op).0, e))?
+                            }
+                            26usize => {
+                                let b = Data::__atom_15(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (restore(upper).0, e))?;
+                                Ok::<
+                                    _,
+                                    ::rusty_lr::DefaultReduceActionError,
+                                >(Data::__binary_dispatch(upper, a, b))
+                                    .map_err(|e| (restore(op).0, e))?
+                            }
+                            27usize => {
+                                let b = Data::__atom_16(
+                                        t,
+                                        term,
+                                        user,
+                                        &mut Default::default(),
+                                    )
+                                    .map_err(|e| (restore(upper).0, e))?;
+                                Ok::<
+                                    _,
+                                    ::rusty_lr::DefaultReduceActionError,
+                                >(Data::__binary_dispatch(upper, a, b))
+                                    .map_err(|e| (restore(op).0, e))?
+                            }
+                            _ => unreachable!(),
+                        };
+                    }
+                    let term = &look.as_ref().unwrap().0;
+                    let (a, b) = (acc, rhs);
+                    acc = Ok::<
+                        _,
+                        ::rusty_lr::DefaultReduceActionError,
+                    >(Data::__binary_dispatch(op, a, b))
+                        .map_err(|e| (base, e))?;
+                }
+                op = next;
+                *consumed += 1;
+                *look = None;
+                let Some((token, l, c)) = input.next() else { break };
+                state = match c {
+                    6usize => 24usize,
+                    7usize => 26usize,
+                    8usize => 27usize,
+                    _ => {
+                        *look = Some((
+                            ::rusty_lr::TerminalSymbol::Terminal(token),
+                            l,
+                            c,
+                        ));
+                        break;
+                    }
+                };
+                t = token;
+                *consumed += 1;
+                *look = input
+                    .next()
+                    .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+                if !matches!(look, Some((_, _, 20usize | 21usize | 22usize | 23usize))) {
+                    states.push(I::from_usize_unchecked(restore(op).0));
+                    states.push(I::from_usize_unchecked(state));
+                    stack.__variant6.push(acc);
+                    stack.__terminals.push(t);
+                    return Ok(());
+                }
+            }
+            states.push(I::from_usize_unchecked(restore(op).0));
+            stack.__variant6.push(acc);
+            Ok(())
+        })();
+        *output = temporary;
+        result
+    }
+    #[inline(always)]
+    fn __start_list_1_18(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 7);
+        }
+        let mut body = __data_stack.__variant4.pop().unwrap();
+        let mut ret = __data_stack.__variant8.pop().unwrap();
+        let mut params = __data_stack.__variant7.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ret = ret
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstItem::Func {
+                name,
+                params,
+                ret,
+                body,
+            }
+        };
+        __data_stack
+            .__variant1
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_1_19(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 7);
+        }
+        let mut body = __data_stack.__variant4.pop().unwrap();
+        let mut ret = __data_stack.__variant8.pop().unwrap();
+        let mut params = __data_stack.__variant7.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ret = ret
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstItem::Func {
+                name,
+                params,
+                ret,
+                body,
+            }
+        };
+        __data_stack.__variant1.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Item -> kw_fn ident lparen $sep(Param, comma, *) rparen (arrow, ident)? Block
+    #[inline]
+    fn __typed_Item_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 7);
+        }
+        let mut body = __data_stack.__variant4.pop().unwrap();
+        let mut ret = __data_stack.__variant8.pop().unwrap();
+        let mut params = __data_stack.__variant7.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ret = ret
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstItem::Func {
+                name,
+                params,
+                ret,
+                body,
+            }
+        };
+        __data_stack.__variant2.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_2_18(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 5);
+        }
+        let mut toks = __data_stack.__variant9.pop().unwrap();
+        let __res = { AstItem::Raw(toks) };
+        __data_stack
+            .__variant1
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_2_19(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 5);
+        }
+        let mut toks = __data_stack.__variant9.pop().unwrap();
+        let __res = { AstItem::Raw(toks) };
+        __data_stack.__variant1.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Item -> kw_raw lbracket [^rbracket]+ rbracket semi
+    #[inline]
+    fn __typed_Item_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 5);
+        }
+        let mut toks = __data_stack.__variant9.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstItem::Raw(toks) };
+        __data_stack.__variant2.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __local_list_3_21(
+        __rustylr_local_term: AstToken,
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut ty = __rustylr_local_term;
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(n) = name else { unreachable!() };
+            let AstToken::Ident(t) = ty else { unreachable!() };
+            (n, t)
+        };
+        __data_stack
+            .__variant7
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_3_21(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        let __rustylr_local_term = __data_stack.__terminals.pop().unwrap();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut ty = __rustylr_local_term;
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(n) = name else { unreachable!() };
+            let AstToken::Ident(t) = ty else { unreachable!() };
+            (n, t)
+        };
+        __data_stack
+            .__variant7
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __local_list_3_22(
+        __rustylr_local_term: AstToken,
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut ty = __rustylr_local_term;
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(n) = name else { unreachable!() };
+            let AstToken::Ident(t) = ty else { unreachable!() };
+            (n, t)
+        };
+        __data_stack.__variant7.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __typed_Param_0(
+        data_stack: &mut __Payloads,
+        loc: &mut Vec<::rusty_lr::DefaultLocation>,
+        push: bool,
+        t: &::rusty_lr::TerminalSymbol<AstToken>,
+        u: &mut (),
+        l: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let term = data_stack.__terminals.pop().unwrap();
+        Self::__from_terminal_3(term, data_stack, loc, push, t, u, l)
+    }
+    ///Param -> ident colon ident
+    #[inline(always)]
+    fn __from_terminal_3(
+        __rustylr_local_term: AstToken,
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut ty = __rustylr_local_term;
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Ident(n) = name else { unreachable!() };
+            let AstToken::Ident(t) = ty else { unreachable!() };
+            (n, t)
+        };
+        __data_stack.__variant3.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_5_55(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 6);
+        }
+        let mut value = __data_stack.__variant6.pop().unwrap();
+        let mut ty = __data_stack.__variant8.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ty = ty
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstStmt::Let { name, ty, value }
+        };
+        __data_stack
+            .__variant4
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_5_56(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 6);
+        }
+        let mut value = __data_stack.__variant6.pop().unwrap();
+        let mut ty = __data_stack.__variant8.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ty = ty
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstStmt::Let { name, ty, value }
+        };
+        __data_stack.__variant4.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Stmt -> kw_let ident (colon, ident)? eq Expr semi
+    #[inline]
+    fn __typed_Stmt_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 6);
+        }
+        let mut value = __data_stack.__variant6.pop().unwrap();
+        let mut ty = __data_stack.__variant8.pop().unwrap();
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            let ty = ty
+                .map(|t| {
+                    let AstToken::Ident(s) = t else { unreachable!() };
+                    s
+                });
+            AstStmt::Let { name, ty, value }
+        };
+        __data_stack.__variant5.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_6_55(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut value = __data_stack.__variant10.pop().unwrap();
+        let __res = { AstStmt::Return(value) };
+        __data_stack
+            .__variant4
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_6_56(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut value = __data_stack.__variant10.pop().unwrap();
+        let __res = { AstStmt::Return(value) };
+        __data_stack.__variant4.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Stmt -> kw_return Expr? semi
+    #[inline]
+    fn __typed_Stmt_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut value = __data_stack.__variant10.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstStmt::Return(value) };
+        __data_stack.__variant5.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_7_55(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 4);
+        }
+        let mut else_blk = __data_stack.__variant11.pop().unwrap();
+        let mut then_blk = __data_stack.__variant4.pop().unwrap();
+        let mut cond = __data_stack.__variant6.pop().unwrap();
+        let __res = {
+            AstStmt::If {
+                cond,
+                then_blk,
+                else_blk,
+            }
+        };
+        __data_stack
+            .__variant4
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_7_56(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 4);
+        }
+        let mut else_blk = __data_stack.__variant11.pop().unwrap();
+        let mut then_blk = __data_stack.__variant4.pop().unwrap();
+        let mut cond = __data_stack.__variant6.pop().unwrap();
+        let __res = {
+            AstStmt::If {
+                cond,
+                then_blk,
+                else_blk,
+            }
+        };
+        __data_stack.__variant4.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Stmt -> kw_if Expr Block (kw_else, Block)?
+    #[inline]
+    fn __typed_Stmt_2(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 4);
+        }
+        let mut else_blk = __data_stack.__variant11.pop().unwrap();
+        let mut then_blk = __data_stack.__variant4.pop().unwrap();
+        let mut cond = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            AstStmt::If {
+                cond,
+                then_blk,
+                else_blk,
+            }
+        };
+        __data_stack.__variant5.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __start_list_8_55(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut e = __data_stack.__variant6.pop().unwrap();
+        let __res = { AstStmt::Expr(e) };
+        __data_stack
+            .__variant4
+            .push({
+                let __first = __res;
+                let size = ::std::mem::size_of_val(&__first);
+                let mut __items = if (2..=1024).contains(&size) {
+                    ::std::vec::Vec::with_capacity(4)
+                } else {
+                    ::std::vec::Vec::new()
+                };
+                __items.push(__first);
+                __items
+            });
+        Ok(())
+    }
+    #[inline(always)]
+    fn __append_8_56(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        let __push_data = true;
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut e = __data_stack.__variant6.pop().unwrap();
+        let __res = { AstStmt::Expr(e) };
+        __data_stack.__variant4.last_mut().unwrap().push(__res);
+        Ok(())
+    }
+    ///Stmt -> Expr semi
+    #[inline]
+    fn __typed_Stmt_3(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut e = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstStmt::Expr(e) };
+        __data_stack.__variant5.push(__res);
+        Ok(())
+    }
+    ///Expr -> Expr plus Expr
+    #[inline]
+    fn __typed_Expr_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut b = __data_stack.__variant6.pop().unwrap();
+        let mut a = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> Expr minus Expr
+    #[inline]
+    fn __typed_Expr_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut b = __data_stack.__variant6.pop().unwrap();
+        let mut a = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> Expr star Expr
+    #[inline]
+    fn __typed_Expr_2(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut b = __data_stack.__variant6.pop().unwrap();
+        let mut a = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> Expr slash Expr
+    #[inline]
+    fn __typed_Expr_3(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut b = __data_stack.__variant6.pop().unwrap();
+        let mut a = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = { AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> ident lparen $sep(Expr, comma, *) rparen
+    #[inline(always)]
+    fn __typed_Expr_4(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 4);
+        }
+        let mut args = __data_stack.__variant12.pop().unwrap();
+        let mut callee = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Ident(callee) = callee else { unreachable!() };
+            AstExpr::Call { callee, args }
+        };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> ident
+    #[inline(always)]
+    fn __typed_Expr_5(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut name = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Ident(name) = name else { unreachable!() };
+            AstExpr::Ident(name)
+        };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> str_lit
+    #[inline(always)]
+    fn __typed_Expr_6(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut s = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::StrLit(s) = s else { unreachable!() };
+            AstExpr::StrLit(s)
+        };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Expr -> int_lit
+    #[inline(always)]
+    fn __typed_Expr_7(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut n = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let AstToken::Int(n) = n else { unreachable!() };
+            AstExpr::Int(n)
+        };
+        __data_stack.__variant6.push(__res);
+        Ok(())
+    }
+    ///Item+ -> Item
+    #[inline]
+    fn __typed__ItemPlusInner6_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__variant2.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let __first = A;
+            let size = ::std::mem::size_of_val(&__first);
+            let mut __items = if (2..=1024).contains(&size) {
+                ::std::vec::Vec::with_capacity(4)
+            } else {
+                ::std::vec::Vec::new()
+            };
+            __items.push(__first);
+            __items
+        };
+        __data_stack.__variant1.push(__res);
+        Ok(())
+    }
+    ///Item+ -> Item+ Item
+    #[inline]
+    fn __typed__ItemPlusInner6_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = __data_stack.__variant2.pop().unwrap();
+        debug_assert!(__push_data);
+        let __rustylr_items = __data_stack.__variant1.last_mut().unwrap();
+        __rustylr_items.push(A);
+        Ok(())
+    }
+    ///$sep(Param, comma, +) -> Param
+    #[inline]
+    fn __typed__ParamSepPlusInner8_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = __data_stack.__variant3.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let __first = __token0;
+            let size = ::std::mem::size_of_val(&__first);
+            let mut __items = if (2..=1024).contains(&size) {
+                ::std::vec::Vec::with_capacity(4)
+            } else {
+                ::std::vec::Vec::new()
+            };
+            __items.push(__first);
+            __items
+        };
+        __data_stack.__variant7.push(__res);
+        Ok(())
+    }
+    ///$sep(Param, comma, +) -> $sep(Param, comma, +) comma Param
+    #[inline]
+    fn __typed__ParamSepPlusInner8_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut __token1 = __data_stack.__variant3.pop().unwrap();
+        debug_assert!(__push_data);
+        let __rustylr_items = __data_stack.__variant7.last_mut().unwrap();
+        __rustylr_items.push(__token1);
+        Ok(())
+    }
+    ///$sep(Param, comma, *) ->
+    #[inline]
+    fn __typed__ParamSepStar9_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = vec![];
+        __data_stack.__variant7.push(__res);
+        Ok(())
+    }
+    ///(arrow, ident)? -> (arrow, ident)
+    #[inline]
+    fn __typed___Group10Question11_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = Some(A);
+        __data_stack.__variant8.push(__res);
+        Ok(())
+    }
+    ///(arrow, ident)? ->
+    #[inline]
+    fn __typed___Group10Question11_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = None;
+        __data_stack.__variant8.push(__res);
+        Ok(())
+    }
+    ///[^rbracket]+ -> [^rbracket]
+    #[inline]
+    fn __typed___TermSet12PlusInner13_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let __first = A;
+            let size = ::std::mem::size_of_val(&__first);
+            let mut __items = if (2..=1024).contains(&size) {
+                ::std::vec::Vec::with_capacity(4)
+            } else {
+                ::std::vec::Vec::new()
+            };
+            __items.push(__first);
+            __items
+        };
+        __data_stack.__variant9.push(__res);
+        Ok(())
+    }
+    ///[^rbracket]+ -> [^rbracket]+ [^rbracket]
+    #[inline]
+    fn __typed___TermSet12PlusInner13_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __rustylr_items = __data_stack.__variant9.last_mut().unwrap();
+        __rustylr_items.push(A);
+        Ok(())
+    }
+    ///Stmt+ -> Stmt
+    #[inline]
+    fn __typed__StmtPlusInner15_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__variant5.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let __first = A;
+            let size = ::std::mem::size_of_val(&__first);
+            let mut __items = if (2..=1024).contains(&size) {
+                ::std::vec::Vec::with_capacity(4)
+            } else {
+                ::std::vec::Vec::new()
+            };
+            __items.push(__first);
+            __items
+        };
+        __data_stack.__variant4.push(__res);
+        Ok(())
+    }
+    ///Stmt+ -> Stmt+ Stmt
+    #[inline]
+    fn __typed__StmtPlusInner15_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut A = __data_stack.__variant5.pop().unwrap();
+        debug_assert!(__push_data);
+        let __rustylr_items = __data_stack.__variant4.last_mut().unwrap();
+        __rustylr_items.push(A);
+        Ok(())
+    }
+    ///Stmt* ->
+    #[inline]
+    fn __typed__StmtStar16_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = vec![];
+        __data_stack.__variant4.push(__res);
+        Ok(())
+    }
+    ///(colon, ident)? -> (colon, ident)
+    #[inline]
+    fn __typed___Group17Question18_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__terminals.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = Some(A);
+        __data_stack.__variant8.push(__res);
+        Ok(())
+    }
+    ///(colon, ident)? ->
+    #[inline]
+    fn __typed___Group17Question18_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = None;
+        __data_stack.__variant8.push(__res);
+        Ok(())
+    }
+    ///Expr? -> Expr
+    #[inline]
+    fn __typed__ExprQuestion19_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = Some(A);
+        __data_stack.__variant10.push(__res);
+        Ok(())
+    }
+    ///Expr? ->
+    #[inline]
+    fn __typed__ExprQuestion19_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = None;
+        __data_stack.__variant10.push(__res);
+        Ok(())
+    }
+    ///(kw_else, Block)? -> (kw_else, Block)
+    #[inline]
+    fn __typed___Group20Question21_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut A = __data_stack.__variant4.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = Some(A);
+        __data_stack.__variant11.push(__res);
+        Ok(())
+    }
+    ///(kw_else, Block)? ->
+    #[inline]
+    fn __typed___Group20Question21_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = None;
+        __data_stack.__variant11.push(__res);
+        Ok(())
+    }
+    ///$sep(Expr, comma, +) -> Expr
+    #[inline]
+    fn __typed__ExprSepPlusInner22_0(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __token0 = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __res = {
+            let __first = __token0;
+            let size = ::std::mem::size_of_val(&__first);
+            let mut __items = if (2..=1024).contains(&size) {
+                ::std::vec::Vec::with_capacity(4)
+            } else {
+                ::std::vec::Vec::new()
+            };
+            __items.push(__first);
+            __items
+        };
+        __data_stack.__variant12.push(__res);
+        Ok(())
+    }
+    ///$sep(Expr, comma, +) -> $sep(Expr, comma, +) comma Expr
+    #[inline]
+    fn __typed__ExprSepPlusInner22_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut __token1 = __data_stack.__variant6.pop().unwrap();
+        debug_assert!(__push_data);
+        let __rustylr_items = __data_stack.__variant12.last_mut().unwrap();
+        __rustylr_items.push(__token1);
+        Ok(())
+    }
+    ///$sep(Expr, comma, *) ->
+    #[inline]
+    fn __typed__ExprSepStar23_1(
+        __data_stack: &mut __Payloads,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        data: &mut (),
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        #[cfg(debug_assertions)] {}
+        debug_assert!(__push_data);
+        let __res = vec![];
+        __data_stack.__variant12.push(__res);
+        Ok(())
+    }
+    #[inline(always)]
+    fn __dispatch(
+        data_stack: &mut __Payloads,
+        location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        push_data: bool,
+        rule_index: usize,
+        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
+        user_data: &mut (),
+        location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+        match rule_index {
+            1usize => {
+                Self::__typed_Item_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            2usize => {
+                Self::__typed_Item_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            3usize => {
+                Self::__typed_Param_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            4usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 3usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            5usize => {
+                Self::__typed_Stmt_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            6usize => {
+                Self::__typed_Stmt_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            7usize => {
+                Self::__typed_Stmt_2(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            8usize => {
+                Self::__typed_Stmt_3(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            9usize => {
+                Self::__typed_Expr_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            10usize => {
+                Self::__typed_Expr_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            11usize => {
+                Self::__typed_Expr_2(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            12usize => {
+                Self::__typed_Expr_3(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            13usize => {
+                Self::__typed_Expr_4(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            14usize => {
+                Self::__typed_Expr_5(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            15usize => {
+                Self::__typed_Expr_6(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            16usize => {
+                Self::__typed_Expr_7(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            17usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 3usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            18usize => {
+                Self::__typed__ItemPlusInner6_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            19usize => {
+                Self::__typed__ItemPlusInner6_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            20usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 1usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            21usize => {
+                Self::__typed__ParamSepPlusInner8_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            22usize => {
+                Self::__typed__ParamSepPlusInner8_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            23usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 1usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            24usize => {
+                Self::__typed__ParamSepStar9_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            25usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 2usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            26usize => {
+                Self::__typed___Group10Question11_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            27usize => {
+                Self::__typed___Group10Question11_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            52usize => {
+                Self::__typed___TermSet12PlusInner13_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            53usize => {
+                Self::__typed___TermSet12PlusInner13_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            54usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 1usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            55usize => {
+                Self::__typed__StmtPlusInner15_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            56usize => {
+                Self::__typed__StmtPlusInner15_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            57usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 1usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            58usize => {
+                Self::__typed__StmtStar16_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            59usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 2usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            60usize => {
+                Self::__typed___Group17Question18_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            61usize => {
+                Self::__typed___Group17Question18_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            62usize => {
+                Self::__typed__ExprQuestion19_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            63usize => {
+                Self::__typed__ExprQuestion19_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            64usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 2usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            65usize => {
+                Self::__typed___Group20Question21_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            66usize => {
+                Self::__typed___Group20Question21_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            67usize => {
+                Self::__typed__ExprSepPlusInner22_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            68usize => {
+                Self::__typed__ExprSepPlusInner22_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            69usize => {
+                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                    location_stack.truncate(location_stack.len() - 1usize);
+                }
+                debug_assert!(push_data);
+                Ok(())
+            }
+            70usize => {
+                Self::__typed__ExprSepStar23_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            _ => unreachable!(),
+        }
+    }
+}
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
 /// Since this struct only holds `'static` references to shared, read-only static parser tables,
@@ -2774,6 +10914,60 @@ impl ::rusty_lr::parser::Parser for Parser {
             None
         }
     }
+    const BATCH_ACTIONS: &'static [u32] = {
+        static CELLS: [u32; 2184usize] = {
+            let direct = <Parser as ::rusty_lr::parser::Parser>::DIRECT.unwrap();
+            let offsets = [
+                1u16, 0u16, 0u16, 0u16, 1u16, 0u16, 3u16, 4u16, 3u16, 4u16, 0u16, 1u16,
+                0u16, 1u16, 3u16, 2u16, 3u16, 2u16, 3u16, 1u16, 0u16, 2u16, 1u16, 2u16,
+                0u16,
+            ];
+            let mut cells = [0; 2184usize];
+            let mut i = 0;
+            while i < 2184usize {
+                let raw = direct.actions[i];
+                cells[i] = if raw >> 31 != 0 {
+                    (raw & !(0x3ff << 12))
+                        | (offsets[(raw >> 12 & 0x3ff) as usize] as u32) << 12
+                } else {
+                    raw
+                };
+                i += 1;
+            }
+            cells
+        };
+        &CELLS
+    };
+    #[allow(long_running_const_eval)]
+    const CONTINUATIONS: &'static [u64] = {
+        static NEXT: [u64; 2156usize] = {
+            let direct = <Parser as ::rusty_lr::parser::Parser>::DIRECT.unwrap();
+            let sources = [
+                0usize, 26usize, 25usize, 77usize, 31usize, 32usize, 83usize, 84usize,
+                202usize, 0usize, 0usize, 285usize, 286usize, 0usize, 0usize, 378usize,
+                405usize, 404usize, 415usize, 416usize, 467usize, 468usize, 0usize,
+                580usize, 0usize, 630usize, 647usize, 648usize, 705usize, 0usize,
+                755usize, 0usize, 805usize, 0usize, 855usize, 0usize, 905usize, 0usize,
+                0usize, 980usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                1180usize, 1203usize, 1230usize, 1244usize, 0usize, 0usize, 0usize,
+                0usize, 0usize, 1405usize, 1404usize, 0usize, 0usize, 1520usize,
+                1528usize, 1521usize, 0usize, 0usize, 0usize, 0usize, 1687usize,
+                1688usize, 1737usize, 1689usize, 0usize, 0usize, 0usize, 0usize, 0usize,
+                1901usize,
+            ];
+            let mut rows = [0; 2156usize];
+            let mut i = 0;
+            while i < 2156usize {
+                let target = direct.gotos[sources[i / 28usize]];
+                let action = <Parser as ::rusty_lr::parser::Parser>::BATCH_ACTIONS[(target
+                    as usize & 0x7fff) * 28usize + i % 28usize];
+                rows[i] = (action as u64) << 16 | target as u64;
+                i += 1;
+            }
+            rows
+        };
+        &NEXT
+    };
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
         static ACTIONS: [u32; 2184usize] = Parser::__ROWS.actions::<2184usize>(28usize);
         static GOTOS: [u16; 1950usize] = Parser::__ROWS.gotos::<1950usize>(25usize);

@@ -1,3 +1,5 @@
+#[cfg(not(feature = "tree"))]
+mod direct;
 mod merge;
 
 use std::cell::RefCell;
@@ -27,8 +29,8 @@ use crate::TerminalSymbol;
 use crate::parser::Parser;
 use crate::parser::input::FeedInput;
 use crate::parser::nonterminal::NonTerminal;
-use crate::parser::semantic_value::SemanticValue;
 use crate::parser::semantic_value::StartExtractor;
+use crate::parser::semantic_value::{PayloadStack, SemanticValue, StreamStorage};
 use crate::parser::table::Index;
 use crate::parser::table::ParserTables;
 use crate::parser::table::ReduceRules;
@@ -124,6 +126,13 @@ impl<Term> Lookahead<'_, Term> {
     }
 }
 
+// The next token is already classified. Read farther only while a
+// conflict can still be distinguished by forced terminal transitions.
+struct Preview<'a, Class> {
+    first: Class,
+    more: &'a mut dyn FnMut(usize) -> Option<Class>,
+}
+
 enum FeedPath<StateIndex> {
     Shift(ShiftTarget<StateIndex>, u16, FoldAction),
     Plan(usize),
@@ -161,6 +170,19 @@ enum StepOutcome<UserData, ReduceActionError> {
 struct ReduceFailure<Source> {
     state: usize,
     source: Source,
+}
+
+enum ResumePlan<UserData, StateIndex, Location> {
+    Action {
+        branch: ActiveBranch<UserData>,
+        entry: StepEntry<StateIndex>,
+    },
+    PanicRecovery(ActiveBranch<UserData>),
+    ErrorAction {
+        branch: ActiveBranch<UserData>,
+        entry: StepEntry<StateIndex>,
+        error_location: Location,
+    },
 }
 
 enum ReplayTarget<'a, Term, TermClass, Location> {
@@ -249,7 +271,9 @@ pub struct Context<
     StateIndex,
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize = 1,
+    Store: StreamStorage<Data> = (),
 > {
+    columns: Store,
     pool: NodePool<Data, StateIndex>,
 
     /// The single currently active parse branch, or `None` once the context is consumed.
@@ -285,6 +309,26 @@ pub struct Context<
     _phantom: std::marker::PhantomData<(P, Start)>,
 }
 
+// A caller may reset a consumed context. Its reservation remains its
+// own until drop. Only a cleared, unused stack is eligible for reuse.
+impl<
+    P: Parser<Term = Data::Term, NonTerm = Data::NonTerm, StateIndex = StateIndex>,
+    Data: SemanticValue,
+    Start: StartExtractor<Data>,
+    StateIndex,
+    const MAX_REDUCE_RULES: usize,
+    const LIST_FOLD_SLOTS: usize,
+    Store: StreamStorage<Data>,
+> Drop for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
+{
+    #[inline]
+    fn drop(&mut self) {
+        if self.active.is_none() {
+            super::node::store_spare::<P, Data>(&mut self.pool);
+        }
+    }
+}
+
 impl<
     P: Parser<Term = Data::Term, NonTerm = Data::NonTerm, StateIndex = StateIndex>,
     Data: SemanticValue,
@@ -292,9 +336,11 @@ impl<
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize,
-> Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
+    Store: StreamStorage<Data>,
+> Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 {
     /// Create a parsing context initialized with `userdata`.
+    #[inline]
     pub fn new(userdata: Data::UserData) -> Self {
         Self::with_stack_capacity(userdata, 0)
     }
@@ -312,11 +358,19 @@ impl<
         }
         P::__assert_rusty_lr_parser_version_compatible();
         let mut context = Self::empty(P::get_tables());
-        let root_node = if capacity == 0 {
-            context.pool.new_node()
+        // Even a short input starts with the virtual symbol. Give the
+        // initial prefix room for a pair of operands before a first split,
+        // without making the same reservation for each branch segment.
+        let capacity = if capacity != 0 {
+            capacity
+        } else if std::mem::size_of::<Data>() > 64 || std::mem::size_of::<Data::Location>() > 32 {
+            1
+        } else if P::HAS_CONFLICTS {
+            8
         } else {
-            context.pool.new_node_with_capacity(capacity)
+            32
         };
+        let root_node = super::node::new_root::<P, Data>(&mut context.pool, capacity);
         context.active = Some(ActiveBranch {
             node: root_node,
             userdata,
@@ -329,6 +383,7 @@ impl<
     /// Reuses available stack storage. Iterators from [Self::parse_all] and
     /// [Self::accept_all] own their search buffers and remain usable independently.
     pub fn reset(&mut self, userdata: Data::UserData) {
+        self.columns = Store::default();
         self.active = None;
         self.checkpoints.clear();
         self.input_buffer.clear();
@@ -346,6 +401,7 @@ impl<
 
     fn empty(tables: &'static P::Tables) -> Self {
         Self {
+            columns: Store::default(),
             pool: Default::default(),
             active: None,
             checkpoints: Vec::new(),
@@ -362,6 +418,7 @@ impl<
     }
 
     /// Create a parsing context using `Default::default()` as user data.
+    #[inline]
     pub fn with_default_userdata() -> Self
     where
         Data::UserData: Default,
@@ -371,15 +428,21 @@ impl<
 
     fn init_start_branch(&mut self, branch_idx: u32) {
         let class = P::TermClass::from_virtual_start(branch_idx);
-        let shift_to = self.tables.shift_goto_class(0, class).unwrap_or_else(|| {
-            panic!(
-                "Failed to resolve shift for virtual start branch {}",
-                branch_idx
-            )
-        });
+        // Generated virtual starts have a single plain shift.
+        let shift_to = P::DIRECT
+            .and_then(|tables| tables.actions.get(class.to_usize()).copied())
+            .filter(|entry| entry >> 16 == 1)
+            .map(|entry| StateIndex::from_usize_unchecked((entry & 0x7fff) as usize))
+            .or_else(|| self.tables.shift_goto_class(0, class).map(|s| s.state))
+            .unwrap_or_else(|| {
+                panic!(
+                    "Failed to resolve shift for virtual start branch {}",
+                    branch_idx
+                )
+            });
         let root_node_idx = self.active.as_ref().unwrap().node;
         let root_node = self.pool.node_mut(root_node_idx);
-        root_node.state_stack.push(shift_to.state);
+        root_node.state_stack.push(shift_to);
         root_node.data_stack.push(Data::new_empty());
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             root_node
@@ -589,46 +652,74 @@ impl<
         let mut pending = first_rule;
         loop {
             if let Some(rule) = pending {
-                if !Data::HAS_LIST_FOLDS {
-                    let (next, _, _, goto) = FeedPlanContainer::simulate_planned_reduction(
-                        &self.pool,
-                        self.tables,
-                        extra,
-                        range,
-                        rule,
-                    );
-                    self.linear.push(LinearReduction {
-                        rule,
-                        goto,
-                        fold: [FoldAction::None; LIST_FOLD_SLOTS],
-                    });
-                    state = goto.state.into_usize();
-                    range = next;
-                } else {
-                    // The next non-empty reduction consumes this goto immediately.
-                    // Keep it in the plan and materialize it only for epsilon or a conflict.
-                    let info = self.tables.rule(rule);
-                    let pop = match (self.linear.last(), info.len) {
-                        (Some(last), 0) => {
-                            extra.push(last.goto.state);
-                            0
+                // The next non-empty reduction consumes this goto immediately.
+                // Keep it in the plan and materialize it only for epsilon or a conflict.
+                let info = self.tables.rule(rule);
+                let pop = match (self.linear.last(), info.len) {
+                    (Some(last), 0) => {
+                        extra.push(last.goto.state);
+                        0
+                    }
+                    (Some(_), len) => len - 1,
+                    (None, len) => len,
+                };
+                range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                    &self.pool, extra, range, pop,
+                );
+                let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                    &self.pool, extra, range,
+                );
+                let goto = self
+                    .tables
+                    .shift_goto_nonterm(base, info.lhs)
+                    .expect("missing goto after reduction");
+                let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
+                self.linear.push(LinearReduction { rule, goto, fold });
+                state = goto.state.into_usize();
+            }
+            // Replay often crosses shared stack segments. Use the same
+            // decoded cells as the exclusive path, but record each goto
+            // until the complete lookahead has been validated.
+            if P::HAS_CONFLICTS && !Data::HAS_MERGES {
+                if let Some(direct) = P::DIRECT {
+                    let cell = direct.actions[state * direct.width + class.to_usize()];
+                    if cell >> 16 == 1 {
+                        return Some(FeedPath::Shift(
+                            ShiftTarget::new(
+                                StateIndex::from_usize_unchecked((cell & 0x7fff) as usize),
+                                cell & 0x8000 != 0,
+                            ),
+                            0,
+                            FoldAction::None,
+                        ));
+                    }
+                    if cell >> 31 != 0 {
+                        let len = ((cell >> 22) & 511) as usize;
+                        if len > 0 {
+                            let pop = len - usize::from(!self.linear.is_empty());
+                            range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                                &self.pool, extra, range, pop,
+                            );
+                            let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                                &self.pool, extra, range,
+                            );
+                            let rule = (cell & 0xfff) as usize;
+                            let raw = direct.gotos
+                                [base * direct.goto_width + ((cell >> 12) & 1023) as usize];
+                            state = (raw & 0x7fff) as usize;
+                            let goto = ShiftTarget::new(
+                                StateIndex::from_usize_unchecked(state),
+                                raw & 0x8000 != 0,
+                            );
+                            self.linear.push(LinearReduction {
+                                rule,
+                                goto,
+                                fold: [Data::planned_list_fold(rule); LIST_FOLD_SLOTS],
+                            });
+                            pending = None;
+                            continue;
                         }
-                        (Some(_), len) => len - 1,
-                        (None, len) => len,
-                    };
-                    range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
-                        &self.pool, extra, range, pop,
-                    );
-                    let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
-                        &self.pool, extra, range,
-                    );
-                    let goto = self
-                        .tables
-                        .shift_goto_nonterm(base, info.lhs)
-                        .expect("missing goto after reduction");
-                    let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
-                    self.linear.push(LinearReduction { rule, goto, fold });
-                    state = goto.state.into_usize();
+                    }
                 }
             }
             let Some(action) = self.tables.term_action(state, class) else {
@@ -663,11 +754,8 @@ impl<
                 });
             let Some(rule) = forced else {
                 // The general planner reads its top from the simulated stack.
-                // Only the list-aware path still holds that goto in the linear plan.
-                if Data::HAS_LIST_FOLDS {
-                    if let Some(last) = self.linear.last() {
-                        extra.push(last.goto.state);
-                    }
+                if let Some(last) = self.linear.last() {
+                    extra.push(last.goto.state);
                 }
                 // Continue from the simulated stack. A failed suffix rejects the entire prefix.
                 return self
@@ -694,7 +782,7 @@ impl<
     /// goto. Keep only the logical depth until we reach a fold, an empty rule
     /// or the edge of the node. Actions still see the complete value stack.
     #[cfg(not(feature = "tree"))]
-    #[inline(never)]
+    #[inline(always)]
     fn execute_local_prefix(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &P::Tables,
@@ -798,7 +886,7 @@ impl<
         let start = 0;
         #[cfg(not(feature = "tree"))]
         let start =
-            if Data::HAS_LIST_FOLDS && Data::ELIDE_NOOP_LOCATION_STACK && self.linear.len() > 2 {
+            if P::HAS_CONFLICTS && Data::ELIDE_NOOP_LOCATION_STACK && !self.linear.is_empty() {
                 match Self::execute_local_prefix(
                     &mut self.pool,
                     self.tables,
@@ -1031,7 +1119,7 @@ impl<
     }
 
     /// Pin the branch before exploring competing actions.
-    #[inline(never)]
+    #[inline]
     fn enter_conflict(
         &mut self,
         plan_id: usize,
@@ -1256,6 +1344,7 @@ impl<
     /// When shifting the terminal and no live checkpoint remains (`checkpoints.is_empty()`) and
     /// `input_index == buffer_start_index`, the buffered token is popped and moved directly into the
     /// stack without cloning.
+    #[inline(always)]
     fn run_buffered_token_step(
         &mut self,
         node: NodeId,
@@ -1990,6 +2079,142 @@ impl<
         }
     }
 
+    #[inline(always)]
+    fn resume_checkpoint(
+        &mut self,
+        cp_idx: usize,
+    ) -> ResumePlan<Data::UserData, StateIndex, Data::Location>
+    where
+        Data::UserData: Clone,
+    {
+        debug_assert_eq!(cp_idx + 1, self.checkpoints.len());
+        match &mut self.checkpoints[cp_idx].kind {
+            CheckpointKind::PanicRecovery => {
+                let cp = self.checkpoints.pop().unwrap();
+                self.pool.unpin_node(cp.node);
+                ResumePlan::PanicRecovery(ActiveBranch {
+                    node: cp.node,
+                    userdata: cp.userdata,
+                })
+            }
+            CheckpointKind::PendingActions {
+                remaining_reduces,
+                pending_shift,
+            }
+            | CheckpointKind::PendingErrorActions {
+                remaining_reduces,
+                pending_shift,
+                ..
+            } => {
+                let (entry, last) = if let Some(rule_index) = remaining_reduces.pop() {
+                    let last = remaining_reduces.is_empty() && pending_shift.is_none();
+                    (
+                        StepEntry::Reduce {
+                            rule_index,
+                            can_reuse_node: last,
+                            next_plan: None,
+                        },
+                        last,
+                    )
+                } else {
+                    let shift = pending_shift.expect("a checkpoint must have a remaining action");
+                    (StepEntry::ResumeShift(shift, 0, FoldAction::None), true)
+                };
+                // The last alternative owns the saved branch and can reuse its node.
+                let (branch, location) = if last {
+                    let cp = self.checkpoints.pop().unwrap();
+                    self.pool.unpin_node(cp.node);
+                    let location = match cp.kind {
+                        CheckpointKind::PendingErrorActions { error_location, .. } => {
+                            Some(error_location)
+                        }
+                        _ => None,
+                    };
+                    (
+                        ActiveBranch {
+                            node: cp.node,
+                            userdata: cp.userdata,
+                        },
+                        location,
+                    )
+                } else {
+                    let cp = &self.checkpoints[cp_idx];
+                    let location = match &cp.kind {
+                        CheckpointKind::PendingErrorActions { error_location, .. } => {
+                            Some(error_location.clone())
+                        }
+                        _ => None,
+                    };
+                    (
+                        ActiveBranch {
+                            node: cp.node,
+                            userdata: cp.userdata.clone(),
+                        },
+                        location,
+                    )
+                };
+                match location {
+                    Some(error_location) => ResumePlan::ErrorAction {
+                        branch,
+                        entry,
+                        error_location,
+                    },
+                    None => ResumePlan::Action { branch, entry },
+                }
+            }
+        }
+    }
+
+    // After the first success no remaining branch can contribute to the
+    // EOF diagnostic. Replay one saved alternative at a time and stop as
+    // soon as its result is available to the iterator.
+    fn next_accepted(
+        &mut self,
+        eof: Option<&Data::Location>,
+    ) -> Option<(Start::StartType, Data::UserData)>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+    {
+        'resume: while let Some(cp) = self.checkpoints.last() {
+            let mut pos = cp.input_index;
+            let ResumePlan::Action {
+                mut branch,
+                mut entry,
+            } = self.resume_checkpoint(self.checkpoints.len() - 1)
+            else {
+                unreachable!("recovery is disabled")
+            };
+            while pos < self.next_input_index {
+                match self.run_buffered_token_step(branch.node, branch.userdata, pos, entry) {
+                    StepOutcome::Shifted(next) => branch = next,
+                    StepOutcome::NoAction(dead) => {
+                        self.pool.release_node_recursive(dead.node);
+                        continue 'resume;
+                    }
+                    StepOutcome::ReduceError { .. } => continue 'resume,
+                }
+                pos += 1;
+                entry = StepEntry::Fresh;
+            }
+            match self.run_eof_step(
+                eof,
+                branch.node,
+                branch.userdata,
+                pos,
+                entry,
+                &mut false,
+                &mut Vec::new(),
+            ) {
+                StepOutcome::Shifted(done) => return Some(self.finish_branch(done)),
+                StepOutcome::NoAction(dead) => self.pool.release_node_recursive(dead.node),
+                StepOutcome::ReduceError { .. } => (),
+            }
+        }
+        None
+    }
+
     /// Backtrack through `self.checkpoints` until a branch succeeds at `target` (or all
     /// checkpoints are exhausted).
     fn backtrack_until_success(
@@ -2015,95 +2240,7 @@ impl<
             let cp_idx = self.checkpoints.len() - 1;
             let cp_input_index = self.checkpoints[cp_idx].input_index;
 
-            enum ResumePlan<UserData, StateIndex, Location> {
-                Action {
-                    branch: ActiveBranch<UserData>,
-                    entry: StepEntry<StateIndex>,
-                },
-                PanicRecovery(ActiveBranch<UserData>),
-                ErrorAction {
-                    branch: ActiveBranch<UserData>,
-                    entry: StepEntry<StateIndex>,
-                    error_location: Location,
-                },
-            }
-
-            let plan = match &mut self.checkpoints[cp_idx].kind {
-                CheckpointKind::PanicRecovery => {
-                    let cp = self.checkpoints.pop().unwrap();
-                    self.pool.unpin_node(cp.node);
-                    ResumePlan::PanicRecovery(ActiveBranch {
-                        node: cp.node,
-                        userdata: cp.userdata,
-                    })
-                }
-                CheckpointKind::PendingActions {
-                    remaining_reduces,
-                    pending_shift,
-                }
-                | CheckpointKind::PendingErrorActions {
-                    remaining_reduces,
-                    pending_shift,
-                    ..
-                } => {
-                    let (entry, last) = if let Some(rule_index) = remaining_reduces.pop() {
-                        let last = remaining_reduces.is_empty() && pending_shift.is_none();
-                        (
-                            StepEntry::Reduce {
-                                rule_index,
-                                can_reuse_node: last,
-                                next_plan: None,
-                            },
-                            last,
-                        )
-                    } else {
-                        let shift =
-                            pending_shift.expect("a checkpoint must have a remaining action");
-                        (StepEntry::ResumeShift(shift, 0, FoldAction::None), true)
-                    };
-                    // The last alternative owns the saved branch and can reuse its node.
-                    let (branch, location) = if last {
-                        let cp = self.checkpoints.pop().unwrap();
-                        self.pool.unpin_node(cp.node);
-                        let location = match cp.kind {
-                            CheckpointKind::PendingErrorActions { error_location, .. } => {
-                                Some(error_location)
-                            }
-                            _ => None,
-                        };
-                        (
-                            ActiveBranch {
-                                node: cp.node,
-                                userdata: cp.userdata,
-                            },
-                            location,
-                        )
-                    } else {
-                        let cp = &self.checkpoints[cp_idx];
-                        let location = match &cp.kind {
-                            CheckpointKind::PendingErrorActions { error_location, .. } => {
-                                Some(error_location.clone())
-                            }
-                            _ => None,
-                        };
-                        (
-                            ActiveBranch {
-                                node: cp.node,
-                                userdata: cp.userdata.clone(),
-                            },
-                            location,
-                        )
-                    };
-                    match location {
-                        Some(error_location) => ResumePlan::ErrorAction {
-                            branch,
-                            entry,
-                            error_location,
-                        },
-                        None => ResumePlan::Action { branch, entry },
-                    }
-                }
-            };
+            let plan = self.resume_checkpoint(cp_idx);
 
             let maybe_shifted_at_cp = match plan {
                 ResumePlan::Action { branch, entry } => {
@@ -2325,7 +2462,7 @@ impl<
         input: I,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, K, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, K, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -2367,7 +2504,7 @@ impl<
         input: I,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -2379,6 +2516,16 @@ impl<
     {
         self.feed_many_with_locations(input)?;
         self.accept_all()
+    }
+
+    // Batch entry and EOF consume ordinary values. Reconstruct only the
+    // surviving prefix, once per transition out of incremental mode.
+    #[inline(always)]
+    fn restore_columns(&mut self) {
+        if let Some(mut columns) = self.columns.take_columns() {
+            let top = self.pool.node_mut(self.active.as_ref().unwrap().node);
+            columns.restore(&top.state_stack, &mut top.data_stack);
+        }
     }
 
     /// Feed a terminal with its default location. A returned error ends the parse.
@@ -2424,7 +2571,70 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        self.feed_batch(std::iter::once((term, location)))
+        #[cfg(not(feature = "tree"))]
+        if Store::ENABLED
+            && Data::TYPED_STACK
+            && std::mem::size_of::<Data>() > 64
+            && !P::HAS_CONFLICTS
+            && !Data::HAS_MERGES
+            && !P::ERROR_USED
+            && Data::ELIDE_NOOP_LOCATION_STACK
+        {
+            if let Some(ref direct) = P::DIRECT {
+                let Some(branch) = self.active.as_ref() else {
+                    return Err(
+                        self.invalid_context_error(TerminalSymbol::Terminal(term), location)
+                    );
+                };
+                // Move just the box handle. Errors discard it together
+                // with the rejected branch. The first call may follow
+                // an ordinary batch, so import its entire live prefix.
+                let mut columns = self.columns.take_columns().unwrap_or_else(|| {
+                    let top = self.pool.node_mut(branch.node);
+                    // Reserve states without growing the much wider enum
+                    // stack. The live payloads will stay in their columns.
+                    top.state_stack
+                        .reserve(32usize.saturating_sub(top.state_stack.len()));
+                    let mut storage = Box::<Store::Columns>::default();
+                    storage.reserve_tags();
+                    for value in top.data_stack.drain(..) {
+                        storage.store(value);
+                    }
+                    storage
+                });
+                let class = P::TermClass::from_term(&term).to_usize();
+                self.drive_direct::<true, true, Store::Columns>(
+                    std::iter::once((term, location, class)),
+                    direct,
+                    &mut *columns,
+                )?;
+                self.columns.keep_columns(columns);
+                return Ok(());
+            }
+        }
+        // A one-token compiled feed cannot scan past a mismatch or
+        // switch payload representations. Commit its progress in place
+        // and let the planner resume only the unconsumed token.
+        #[cfg(not(feature = "tree"))]
+        if !P::HAS_CONFLICTS
+            && !P::ERROR_USED
+            && !Data::HAS_MERGES
+            && Data::COMPILED_BATCH
+            && Data::ELIDE_NOOP_LOCATION_STACK
+        {
+            if let Some(ref direct) = P::DIRECT {
+                return match self.compiled_prefix(
+                    term,
+                    location,
+                    &mut std::iter::empty(),
+                    direct,
+                )? {
+                    Some((term, location)) => self.feed_planned(term, location),
+                    None => Ok(()),
+                };
+            }
+        }
+        self.feed_batch::<true>(std::iter::once((term, location)))
     }
 
     /// Feed a chunk without EOF. More chunks may follow.
@@ -2448,6 +2658,7 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
+        self.restore_columns();
         let tokens = input.into_tokens();
         // Only the exclusive direct driver can skip shifts. Replay, recovery
         // and tree construction need the individual tokens.
@@ -2461,7 +2672,7 @@ impl<
             && self.active.is_some()
         {
             if let Some(direct) = P::DIRECT {
-                return self.feed_direct(
+                return self.feed_direct::<false>(
                     crate::parser::input::Classified {
                         iter: tokens,
                         classify: |term| {
@@ -2475,7 +2686,7 @@ impl<
                 );
             }
         }
-        self.feed_batch(tokens.map(|term| (term, Default::default())))
+        self.feed_batch::<false>(tokens.map(|term| (term, Default::default())))
     }
 
     /// Feed a chunk without EOF. More chunks may follow.
@@ -2493,11 +2704,12 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        self.feed_batch(input)
+        self.restore_columns();
+        self.feed_batch::<false>(input)
     }
 
     #[inline(always)]
-    fn feed_batch(
+    fn feed_batch<const SINGLE: bool>(
         &mut self,
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
@@ -2507,26 +2719,51 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        if P::HAS_CONFLICTS && !P::ERROR_USED && !Data::HAS_MERGES {
+        if !SINGLE && P::HAS_CONFLICTS && !P::ERROR_USED {
             // A chunk boundary supplies no evidence about the next token.
             // Classify each input once and retain the original location for replay.
-            let mut tokens = input.into_iter().map(|(term, location)| {
-                let class = P::TermClass::from_term(&term);
-                (term, location, class)
-            });
+            let mut tokens = input
+                .into_iter()
+                .map(|(term, location)| {
+                    let class = P::TermClass::from_term(&term);
+                    (term, location, class)
+                })
+                .fuse();
+            let mut ahead = VecDeque::new();
             let mut current = tokens.next();
             while let Some((term, location, class)) = current {
-                current = tokens.next();
-                let following = current.as_ref().map(|item| item.2);
+                current = ahead.pop_front().or_else(|| tokens.next());
+                let mut more = |index: usize| {
+                    while ahead.len() <= index {
+                        ahead.push_back(tokens.next()?);
+                    }
+                    Some(ahead[index].2)
+                };
+                let following = current.as_ref().map(|item| Preview {
+                    first: item.2,
+                    more: &mut more,
+                });
                 self.feed_classified(term, location, class, following)?;
             }
             return Ok(());
         }
         if P::HAS_CONFLICTS || P::ERROR_USED || Data::HAS_MERGES {
-            for (term, location) in input {
+            let mut input = input.into_iter();
+            while let Some((term, location)) = input.next() {
                 #[cfg(not(feature = "tree"))]
                 let result = match P::DIRECT {
                     Some(ref direct) if !P::HAS_CONFLICTS && !Data::HAS_MERGES => {
+                        let (term, location) =
+                            if Data::COMPILED_BATCH && Data::ELIDE_NOOP_LOCATION_STACK {
+                                let Some(item) =
+                                    self.compiled_prefix(term, location, &mut input, direct)?
+                                else {
+                                    break;
+                                };
+                                item
+                            } else {
+                                (term, location)
+                            };
                         self.feed_recoverable(term, location, direct)
                     }
                     _ => self.feed_planned(term, location),
@@ -2558,7 +2795,7 @@ impl<
                 let class = P::TermClass::from_term(&term).to_usize();
                 (term, location, class)
             });
-            return self.feed_direct(classified, &direct);
+            return self.feed_direct::<SINGLE>(classified, &direct);
         }
         // No checkpoint can refer to this stack. Keep the current LR state
         // in the loop, including after folds that elide a physical push.
@@ -2691,9 +2928,44 @@ impl<
                     .chain_step(state, offset as usize)
                     .is_some_and(|step| step.expected.to_usize() == class))
         {
-            return self.feed_direct(std::iter::once((term, location, class)), direct);
+            return self.feed_direct::<true>(std::iter::once((term, location, class)), direct);
         }
 
+        if Data::ELIDE_NOOP_LOCATION_STACK {
+            let error = direct.actions[top.state_stack.last().unwrap().into_usize() * direct.width
+                + P::TermClass::ERROR.to_usize()];
+            if error >> 31 != 0 {
+                if let Some(result) = Self::local_path(
+                    direct,
+                    top,
+                    &mut branch.userdata,
+                    P::TermClass::ERROR,
+                    &TerminalSymbol::Error,
+                    self.tables,
+                    None,
+                    Some(class),
+                ) {
+                    match result {
+                        Ok(shift) => {
+                            top.data_stack.push(Data::new_empty());
+                            top.state_stack.push(shift.state);
+                            top.sub_offset = 0;
+                            self.next_input_index += 1;
+                            self.buffer_start_index = self.next_input_index;
+                            return Ok(());
+                        }
+                        Err(err) => {
+                            return Err(self.eager_error(
+                                TerminalSymbol::Terminal(term),
+                                location,
+                                err.state,
+                                Some(err.source),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         // Common panic-mode case: the nearest viable prefix shifts error
         // without reductions, then discards the lookahead. Do not bypass a
         // possible reduction on either error or the replayed token.
@@ -2733,7 +3005,7 @@ impl<
     // Commit each transition directly to the active stacks.
     #[cfg(not(feature = "tree"))]
     #[inline(always)]
-    fn feed_direct(
+    fn feed_direct<const SINGLE: bool>(
         &mut self,
         input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
         direct: &crate::parser::table::DirectTables,
@@ -2744,19 +3016,46 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
+        // A single feed reaches this fallback only when it cannot keep
+        // typed columns between calls. Avoid initializing them here.
+        if SINGLE {
+            self.drive_direct::<true, false, Vec<Data>>(input, direct, Vec::<Data>::new())
+        } else {
+            self.drive_direct::<false, false, _>(input, direct, Data::payloads())
+        }
+    }
+
+    #[cfg(not(feature = "tree"))]
+    #[inline(always)]
+    fn drive_direct<const SINGLE: bool, const STREAM: bool, S: PayloadStack<Data>>(
+        &mut self,
+        input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
+        direct: &crate::parser::table::DirectTables,
+        mut storage: impl std::borrow::BorrowMut<S>,
+    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    where
+        P::Term: Clone,
+        P::NonTerm: std::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        // Own scratch columns in a batch, borrow the existing ones for
+        // an incremental feed. The latter can contain large inline arrays.
+        let slots = storage.borrow_mut();
         let branch = self.active.as_mut().unwrap();
         let top = self.pool.node_mut(branch.node);
         debug_assert!(top.is_exclusive() && top.parent.is_none());
         let states = &mut top.state_stack;
         let values = &mut top.data_stack;
         let locations = &mut top.location_stack;
-        use crate::parser::semantic_value::PayloadStack;
-        // Keep short feeds on the existing stack. Convert only at batch
-        // boundaries so regular feed, EOF and errors retain their normal API.
-        let split =
-            Data::TYPED_STACK && std::mem::size_of::<Data>() > 64 && input.size_hint().0 >= 32;
-        let mut slots = Data::payloads();
-        if split {
+        // Single-token feeds can already own live columns. Only a
+        // standalone long batch needs to convert the ordinary stack.
+        let split = STREAM
+            || !SINGLE
+                && Data::TYPED_STACK
+                && std::mem::size_of::<Data>() > 64
+                && input.size_hint().0 >= 32;
+        if split && !STREAM {
             states.reserve(32usize.saturating_sub(states.len()));
             slots.reserve_tags();
             for value in values.drain(..) {
@@ -2785,7 +3084,7 @@ impl<
             // The generated enum driver can resume a partial terminal chain.
             // The typed expression driver enters only at a full LR state.
             let compiled = Data::COMPILED_BATCH && !split;
-            let runs = slots.has_runs() && split && offset == 0;
+            let runs = !STREAM && slots.has_runs() && split && offset == 0;
             let (term, location, class) = if (compiled || runs) && Data::ELIDE_NOOP_LOCATION_STACK {
                 let mut look = Some((term, location, class));
                 let cursor = crate::parser::semantic_value::BinaryRun::<Data, _, _> {
@@ -2801,7 +3100,22 @@ impl<
                     top.sub_offset = offset;
                     result
                 } else {
-                    slots.run(cursor)
+                    let result = slots.run(cursor);
+                    // The typed driver only admits two-step chains. As in
+                    // payload restoration, a repeated chain state means
+                    // the first step has shifted, even at a chunk boundary.
+                    if P::HAS_CHAINS
+                        && states.len() >= 2
+                        && states[states.len() - 2].into_usize()
+                            == states.last().unwrap().into_usize()
+                        && self
+                            .tables
+                            .is_chain_state(states.last().unwrap().into_usize())
+                    {
+                        offset = 1;
+                        top.sub_offset = offset;
+                    }
+                    result
                 };
                 if let Err((base, source)) = result {
                     let (term, location, _) = look.unwrap();
@@ -2849,7 +3163,11 @@ impl<
                     let depth = height - len;
                     let base = states[depth - 1].into_usize();
                     let goto = if fused {
-                        let row = lhs + base;
+                        let row = if P::XOR_CONTINUATIONS {
+                            lhs ^ base
+                        } else {
+                            lhs + base
+                        };
                         let pair = P::CONTINUATIONS[row * direct.width + class];
                         next = (pair >> 16) as u32;
                         debug_assert_eq!(
@@ -3010,7 +3328,7 @@ impl<
             index += 1;
             top.sub_offset = offset;
         }
-        if split {
+        if split && !STREAM {
             slots.restore(states, values);
         }
         self.next_input_index = index;
@@ -3089,25 +3407,102 @@ impl<
         self.feed_classified(term, location, class, None)
     }
 
-    // A missing action *and* a mismatched chain step prove that a shift
-    // cannot consume the following token. Reductions may reject semantically,
-    // so keep the ordinary DFS order whenever more than one path remains.
-    fn prune_conflict(&self, id: usize, following: P::TermClass) -> StepEntry<StateIndex> {
-        let plans = &self.feed_plan_container;
-        let viable = |target: ShiftTarget<StateIndex>, offset: u16| {
-            let state = target.state.into_usize();
-            self.tables.term_action(state, following).is_some()
-                || (P::HAS_CHAINS
-                    && self
-                        .tables
-                        .chain_step(state, offset as usize)
-                        .is_some_and(|step| step.expected.to_usize() == following.to_usize()))
-        };
+    // Walk a bounded, forced terminal suffix before running actions or
+    // cloning the branch. Before a merge, it is also worth following
+    // reductions whose entire stack effect is known from this suffix.
+    // A fold, nested conflict or chunk boundary is inconclusive.
+    fn viable(
+        tables: &P::Tables,
+        following: &mut Preview<'_, P::TermClass>,
+        target: ShiftTarget<StateIndex>,
+        mut offset: u16,
+    ) -> bool {
+        let mut state = target.state.into_usize();
+        let mut class = following.first;
+        const LIMIT: usize = 8;
+        let mut prefix = ArrayVec::<usize, LIMIT>::new();
+        let mut consumed = 0;
+        for depth in 0..LIMIT {
+            match tables.term_action(state, class) {
+                Some(TermActionRef::Reduce(rules)) if Data::HAS_MERGES => {
+                    let mut rules = rules.to_iter();
+                    if rules.len() != 1 {
+                        return true;
+                    }
+                    let id = rules.next().unwrap().into_usize();
+                    let info = tables.rule(id);
+                    // The prefix contains the state before each symbol.
+                    // Never cross the fork, or speculate past a merge
+                    // whose other participants are not yet known.
+                    if info.len > prefix.len()
+                        || Data::is_merge_target(info.lhs)
+                        || Data::planned_list_fold(id) != FoldAction::None
+                    {
+                        return true;
+                    }
+                    if info.len == 0 {
+                        prefix.push(state);
+                    } else {
+                        prefix.truncate(prefix.len() - info.len + 1);
+                    }
+                    let base = *prefix.last().unwrap();
+                    let Some(goto) = tables.shift_goto_nonterm(base, info.lhs) else {
+                        return true;
+                    };
+                    state = goto.state.into_usize();
+                    offset = 0;
+                    continue;
+                }
+                Some(TermActionRef::Shift(shift)) => {
+                    if Data::HAS_MERGES {
+                        prefix.push(state);
+                    }
+                    state = shift.state.into_usize();
+                    offset = 0;
+                }
+                Some(_) => return true,
+                None => {
+                    if !P::HAS_CHAINS {
+                        return false;
+                    }
+                    let Some(step) = tables.chain_step(state, offset as usize) else {
+                        return false;
+                    };
+                    if step.expected.to_usize() != class.to_usize() {
+                        return false;
+                    }
+                    if Data::HAS_MERGES {
+                        prefix.push(state);
+                    }
+                    offset = step.next_offset;
+                    state = step.target.state.into_usize();
+                }
+            }
+            if depth + 1 == LIMIT {
+                break;
+            }
+            let Some(next) = (following.more)(consumed) else {
+                break;
+            };
+            consumed += 1;
+            class = next;
+        }
+        true
+    }
+
+    fn prune_conflict(
+        &mut self,
+        id: usize,
+        mut following: Preview<'_, P::TermClass>,
+    ) -> StepEntry<StateIndex> {
+        let plans = &mut self.feed_plan_container;
+        let mut viable = |target, offset| Self::viable(self.tables, &mut following, target, offset);
         let plan = plans.plans[id];
-        let mut survivor = plan
+        let shift = plan
             .shift
-            .filter(|&target| viable(target, plan.next_sub_offset))
-            .map(|target| StepEntry::ResumeShift(target, plan.next_sub_offset, plan.fold()));
+            .filter(|&target| viable(target, plan.next_sub_offset));
+        let mut first = None;
+        let mut last: Option<usize> = None;
         let mut cursor = plan.first_reduction();
         while let Some(index) = cursor {
             let red = plans.reductions[index];
@@ -3126,16 +3521,32 @@ impl<
             {
                 continue;
             }
-            if survivor.is_some() {
-                return StepEntry::Planned(id);
+            if let Some(previous) = last {
+                plans.reductions[previous].next_sibling = Some(index);
+            } else {
+                first = Some(index);
             }
-            survivor = Some(StepEntry::Reduce {
-                rule_index: red.rule_index,
-                can_reuse_node: true,
-                next_plan: Some(red.next_plan),
-            });
+            last = Some(index);
         }
-        survivor.unwrap_or(StepEntry::Planned(id))
+        // Relink only this conflict. Keep DFS order, including all viable
+        // participants in a merge. When no path survives, the original plan
+        // is intact and supplies the ordinary error and branch data.
+        if let (Some(first), Some(last)) = (first, last) {
+            if first == last && shift.is_none() {
+                let red = plans.reductions[first];
+                return StepEntry::Reduce {
+                    rule_index: red.rule_index,
+                    can_reuse_node: true,
+                    next_plan: Some(red.next_plan),
+                };
+            }
+            plans.plans[id].shift = shift;
+            plans.plans[id].set_first_reduction(first);
+            plans.reductions[last].next_sibling = None;
+        } else if let Some(target) = shift {
+            return StepEntry::ResumeShift(target, plan.next_sub_offset, plan.fold());
+        }
+        StepEntry::Planned(id)
     }
 
     #[inline(always)]
@@ -3144,7 +3555,7 @@ impl<
         term: P::Term,
         location: Data::Location,
         class: P::TermClass,
-        following: Option<P::TermClass>,
+        following: Option<Preview<'_, P::TermClass>>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
@@ -3155,6 +3566,98 @@ impl<
         let Some(active) = self.active.as_ref() else {
             return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
         };
+        #[cfg(not(feature = "tree"))]
+        if P::HAS_CONFLICTS
+            && !P::ERROR_USED
+            && !Data::HAS_MERGES
+            && Data::ELIDE_NOOP_LOCATION_STACK
+            && self.checkpoints.is_empty()
+        {
+            if let Some(ref direct) = P::DIRECT {
+                let node = active.node;
+                let top = self.pool.node_mut(node);
+                if top.parent.is_none() && top.is_exclusive() {
+                    let state = top.state_stack.last().unwrap().into_usize();
+                    let action = direct.actions[state * direct.width + class.to_usize()];
+                    if action >> 16 == 1 {
+                        top.state_stack
+                            .push(StateIndex::from_usize_unchecked((action & 0x7fff) as usize));
+                        top.data_stack.push(if action & 0x8000 != 0 {
+                            Data::new_terminal(term)
+                        } else {
+                            Data::new_empty()
+                        });
+                        top.sub_offset = 0;
+                        self.next_input_index += 1;
+                        self.buffer_start_index = self.next_input_index;
+                        return Ok(());
+                    }
+                    if P::HAS_CHAINS && action == 0 {
+                        if let Some(step) = self.tables.chain_step(state, top.sub_offset as usize) {
+                            if step.expected.to_usize() == class.to_usize() {
+                                top.shift_terminal::<P>(
+                                    self.tables,
+                                    FoldAction::None,
+                                    step.target,
+                                    step.next_offset,
+                                    Some(TerminalSymbol::Terminal(term)),
+                                    location,
+                                );
+                                self.next_input_index += 1;
+                                self.buffer_start_index = self.next_input_index;
+                                return Ok(());
+                            }
+                        }
+                    }
+                    let symbol = TerminalSymbol::Terminal(term);
+                    let path = Self::local_path(
+                        direct,
+                        top,
+                        &mut self.active.as_mut().unwrap().userdata,
+                        class,
+                        &symbol,
+                        self.tables,
+                        following.as_ref().map(|p| p.first),
+                        None,
+                    );
+                    let mut following = following;
+                    let path = path.or_else(|| {
+                        if action == 0 {
+                            self.local_fork(state, class, &symbol, following.as_mut())
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(result) = path {
+                        match result {
+                            Ok(shift) => {
+                                self.commit_shift(
+                                    symbol,
+                                    class,
+                                    location,
+                                    shift,
+                                    0,
+                                    FoldAction::None,
+                                );
+                                return Ok(());
+                            }
+                            Err(err) => {
+                                return Err(self.eager_error(
+                                    symbol,
+                                    location,
+                                    err.state,
+                                    Some(err.source),
+                                ));
+                            }
+                        }
+                    }
+                    let TerminalSymbol::Terminal(term) = symbol else {
+                        unreachable!()
+                    };
+                    return self.feed_with_plan(term, class, location, None, following);
+                }
+            }
+        }
         // A forced shift needs no speculative reductions. While a
         // checkpoint is live, retain the original token for replay and
         // clone only the payload that the current shift will keep.
@@ -3164,42 +3667,56 @@ impl<
             }
             None => (),
             Some(DirectAction::Shift(shift, offset, fold)) => {
-                let node = active.node;
-                let next = if P::HAS_CONFLICTS && !self.checkpoints.is_empty() {
-                    let input = BufferedInput {
-                        term: TerminalSymbol::Terminal(term),
-                        class,
-                        location,
-                    };
-                    let payload =
-                        (shift.push || cfg!(feature = "tree")).then(|| input.term.clone());
-                    let next = self.shift_node_for_terminal(
-                        node,
-                        fold,
-                        shift,
-                        offset,
-                        payload,
-                        input.location.clone(),
-                    );
-                    self.push_accepted_input_if_needed(input, self.next_input_index);
-                    next
-                } else {
-                    self.buffer_start_index = self.next_input_index + 1;
-                    self.shift_node_for_terminal(
-                        node,
-                        fold,
-                        shift,
-                        offset,
-                        Some(TerminalSymbol::Terminal(term)),
-                        location,
-                    )
-                };
-                self.active.as_mut().unwrap().node = next;
-                self.next_input_index += 1;
+                self.commit_shift(
+                    TerminalSymbol::Terminal(term),
+                    class,
+                    location,
+                    shift,
+                    offset,
+                    fold,
+                );
                 return Ok(());
             }
         }
         self.feed_with_plan(term, class, location, None, following)
+    }
+
+    #[inline(always)]
+    fn commit_shift(
+        &mut self,
+        term: TerminalSymbol<P::Term>,
+        class: P::TermClass,
+        location: Data::Location,
+        shift: ShiftTarget<StateIndex>,
+        offset: u16,
+        fold: FoldAction,
+    ) where
+        P::Term: Clone,
+    {
+        let node = self.active.as_ref().unwrap().node;
+        let next = if P::HAS_CONFLICTS && !self.checkpoints.is_empty() {
+            let input = BufferedInput {
+                term,
+                class,
+                location,
+            };
+            let payload = (shift.push || cfg!(feature = "tree")).then(|| input.term.clone());
+            let next = self.shift_node_for_terminal(
+                node,
+                fold,
+                shift,
+                offset,
+                payload,
+                input.location.clone(),
+            );
+            self.push_accepted_input_if_needed(input, self.next_input_index);
+            next
+        } else {
+            self.buffer_start_index = self.next_input_index + 1;
+            self.shift_node_for_terminal(node, fold, shift, offset, Some(term), location)
+        };
+        self.active.as_mut().unwrap().node = next;
+        self.next_input_index += 1;
     }
 
     #[inline(never)]
@@ -3209,7 +3726,7 @@ impl<
         class: P::TermClass,
         location: Data::Location,
         first_rule: Option<usize>,
-        following: Option<P::TermClass>,
+        following: Option<Preview<'_, P::TermClass>>,
     ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
     where
         P::Term: Clone,
@@ -3497,6 +4014,7 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
+        self.columns = Store::default();
         let ActiveBranch { node, userdata } = self.active.take()?;
         self.pool.release_node_recursive(node);
 
@@ -3572,6 +4090,33 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
+        self.restore_columns();
+        #[cfg(not(feature = "tree"))]
+        if !P::HAS_CONFLICTS && !Data::HAS_MERGES && Data::ELIDE_NOOP_LOCATION_STACK {
+            if let (Some(direct), Some(branch)) = (P::DIRECT, self.active.as_mut()) {
+                let top = self.pool.node_mut(branch.node);
+                if top.is_exclusive() && top.parent.is_none() && top.len() < 32 {
+                    let plan = Self::short_eof(&direct, top, &mut branch.userdata);
+                    match plan {
+                        Some(Ok(())) => {
+                            let value = Start::extract(top.data_stack.pop().unwrap()).unwrap();
+                            let userdata = self.active.take().unwrap().userdata;
+                            self.pool.clear();
+                            return Ok((value, userdata));
+                        }
+                        Some(Err((state, source))) => {
+                            return Err(self.eager_error(
+                                TerminalSymbol::Eof,
+                                eof.unwrap_or_else(|| Data::Location::new(std::iter::empty(), 0)),
+                                state,
+                                source,
+                            ));
+                        }
+                        None => (),
+                    }
+                }
+            }
+        }
         let branch = self.accept_first(eof.as_ref())?;
         self.checkpoints.clear();
         let first = self.finish_branch(branch);
@@ -3593,7 +4138,7 @@ impl<
         &mut self,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -3611,7 +4156,7 @@ impl<
         eof: Data::Location,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -3628,7 +4173,7 @@ impl<
         eof: Option<Data::Location>,
     ) -> Result<
         impl Iterator<Item = (Start::StartType, Data::UserData)>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
     >
     where
@@ -3637,6 +4182,7 @@ impl<
         P::Term: Clone,
         P::NonTerm: std::fmt::Debug,
     {
+        self.restore_columns();
         let branch = self.accept_first(eof.as_ref())?;
         let first = self.finish_branch(branch);
         // Keep the iterator small and avoid allocating for the common single-path case.
@@ -3652,6 +4198,13 @@ impl<
         };
         Ok(std::iter::once(first).chain(std::iter::from_fn(move || {
             let ctx = search.as_mut()?;
+            if !P::ERROR_USED && !Data::HAS_MERGES {
+                let result = ctx.next_accepted(eof.as_ref());
+                if ctx.checkpoints.is_empty() {
+                    search = None;
+                }
+                return result;
+            }
             let mut rejected = Vec::new();
             let next = ctx.backtrack_until_success(
                 &mut ReplayTarget::Eof(eof.as_ref()),
@@ -4324,9 +4877,9 @@ impl<
         &self,
     ) -> (
         impl Iterator<Item = &'static str>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         impl Iterator<Item = &'static str>
-        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>,
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
     )
     where
         P::TermClass: Ord,
@@ -4347,7 +4900,8 @@ impl<
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize,
-> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
+    Store: StreamStorage<Data>,
+> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
     Data::UserData: Default,
 {
@@ -4363,8 +4917,10 @@ impl<
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize,
-> Clone for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
+    Store: StreamStorage<Data>,
+> Clone for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
+    Store: Clone,
     Node<Data, StateIndex>: Clone,
     Data::UserData: Clone,
     P::Term: Clone,
@@ -4372,6 +4928,7 @@ where
 {
     fn clone(&self) -> Self {
         Context {
+            columns: self.columns.clone(),
             pool: self.pool.clone(),
             active: self.active.clone(),
             checkpoints: self.checkpoints.clone(),
@@ -4395,7 +4952,8 @@ impl<
     StateIndex: Index,
     const MAX_REDUCE_RULES: usize,
     const LIST_FOLD_SLOTS: usize,
-> std::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS>
+    Store: StreamStorage<Data>,
+> std::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
     Data: std::fmt::Debug,
     Data::UserData: std::fmt::Debug,
@@ -4407,12 +4965,26 @@ where
         if let Some(active) = self.active.as_ref() {
             let mut state_stack: Vec<_> = self.pool.state_iter(active.node).collect();
             state_stack.reverse();
-            let mut data_stack: Vec<_> = self.pool.data_iter(active.node).collect();
-            data_stack.reverse();
             s.field("state", &self.pool.state(active.node))
-                .field("state_stack", &state_stack)
-                .field("data_stack", &data_stack)
-                .field("userdata", &active.userdata);
+                .field("state_stack", &state_stack);
+            if let Some(columns) = self.columns.columns() {
+                struct Variant(&'static str);
+                impl std::fmt::Debug for Variant {
+                    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str(self.0)
+                    }
+                }
+                let states = &self.pool.node(active.node).state_stack;
+                let labels: Vec<_> = (0..states.len())
+                    .map(|i| Variant(columns.debug_name(states, i)))
+                    .collect();
+                s.field("data_stack", &labels);
+            } else {
+                let mut data_stack: Vec<_> = self.pool.data_iter(active.node).collect();
+                data_stack.reverse();
+                s.field("data_stack", &data_stack);
+            }
+            s.field("userdata", &active.userdata);
         } else {
             s.field("consumed", &true);
         }

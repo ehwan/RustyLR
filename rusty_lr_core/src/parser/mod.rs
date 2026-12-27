@@ -111,7 +111,12 @@ pub trait Parser {
     #[doc(hidden)]
     const CONTINUATIONS: &'static [u64] = &[];
 
-    /// Optional dense action and goto tables for eager deterministic feeds.
+    /// Wide tables can place displaced columns within the same ten-bit index.
+    #[doc(hidden)]
+    const XOR_CONTINUATIONS: bool = false;
+
+    /// Optional dense tables of forced actions. A zero cell can also denote
+    /// a conflict or compressed chain, which must use the general tables.
     #[doc(hidden)]
     const DIRECT: Option<table::DirectTables> = None;
 

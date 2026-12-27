@@ -7,6 +7,10 @@ pub trait SemanticValue: Sized {
     #[doc(hidden)]
     const COMPILED_BATCH: bool = false;
 
+    /// Exchange an empty root allocation with a generated thread-local slot.
+    #[doc(hidden)]
+    fn exchange_spare<I: 'static>(_stack: &mut super::nondeterministic::SpareStack<Self, I>) {}
+
     /// A direct parser can consume runs without replaying individual shifts.
     #[doc(hidden)]
     const HAS_BYTE_RUNS: bool = false;
@@ -247,12 +251,56 @@ pub struct BinaryRun<'a, D: SemanticValue, I, T> {
     pub look: &'a mut Option<(crate::TerminalSymbol<D::Term>, D::Location, usize)>,
 }
 
+/// Storage for deterministic contexts that keep typed columns between
+/// single-token feeds. Other parsers use () and pay no space overhead.
+#[doc(hidden)]
+pub trait StreamStorage<D: SemanticValue>: Default {
+    type Columns: PayloadStack<D> + Default;
+    const ENABLED: bool;
+    fn columns(&self) -> Option<&Self::Columns> {
+        None
+    }
+    fn take_columns(&mut self) -> Option<Box<Self::Columns>>;
+    fn keep_columns(&mut self, columns: Box<Self::Columns>);
+}
+
+impl<D: SemanticValue> StreamStorage<D> for () {
+    type Columns = Vec<D>;
+    const ENABLED: bool = false;
+    fn take_columns(&mut self) -> Option<Box<Self::Columns>> {
+        None
+    }
+    fn keep_columns(&mut self, _: Box<Self::Columns>) {
+        unreachable!()
+    }
+}
+
+impl<D: SemanticValue, C: PayloadStack<D> + Default> StreamStorage<D> for Option<Box<C>> {
+    type Columns = C;
+    const ENABLED: bool = true;
+    fn columns(&self) -> Option<&C> {
+        self.as_deref()
+    }
+    fn take_columns(&mut self) -> Option<Box<C>> {
+        self.take()
+    }
+    fn keep_columns(&mut self, columns: Box<C>) {
+        *self = Some(columns);
+    }
+}
+
 /// Split the logical value stack into typed LIFO payloads. Tags can
 /// be explicit or recovered from the LR state path at batch boundaries.
 /// A tag's most recent live occurrence always owns the last payload of
 /// that type, so an explicit offset per occurrence is unnecessary.
 #[doc(hidden)]
 pub trait PayloadStack<D: SemanticValue> {
+    /// Generated Data prints only its variant name. Expose the same
+    /// labels for a packed stack without cloning any user payloads.
+    fn debug_name<I: crate::parser::table::Index>(&self, _states: &[I], _i: usize) -> &'static str {
+        unreachable!("only stored columns have implicit debug names")
+    }
+
     fn reduce(
         &mut self,
         loc: &mut Vec<D::Location>,
@@ -353,6 +401,7 @@ impl<T, const N: usize> RecursiveStorage<T, N> for Slot<true> {
 }
 
 #[doc(hidden)]
+#[derive(Clone)]
 pub struct PayloadColumn<T, const N: usize> {
     older: Vec<T>,
     recent: arrayvec::ArrayVec<T, N>,

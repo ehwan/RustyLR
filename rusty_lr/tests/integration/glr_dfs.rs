@@ -1674,3 +1674,597 @@ mod nested_batch_choices {
         assert!(results.eq(expected));
     }
 }
+
+mod forced_prefix_and_recovery {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %start Rows;
+        %userdata Vec<char>;
+        %error char;
+        Rows: Row+;
+        Row: x=['a' 'b'] ';' {
+            data.push(x);
+            if x == 'b' {
+                return Err(x);
+            }
+        } | error ';' { data.push('?'); };
+    }
+
+    #[test]
+    fn reduction_on_error_uses_the_original_token_and_preserves_the_branch() {
+        let mut ctx = RowsContext::new(vec![]);
+        let input = "a;xx;a;";
+        for split in 0..=input.len() {
+            ctx.reset(vec![]);
+            ctx.feed_many(&input[..split]).unwrap();
+            ctx.debug_check();
+            let (_, log) = ctx.parse(&input[split..]).unwrap();
+            assert_eq!(log, ['a', '?', 'a']);
+            ctx.debug_check();
+        }
+
+        for input in ["a;b;?", "a;b;a", "a;b;"] {
+            ctx.reset(vec![]);
+            let error = ctx.parse(input).unwrap_err();
+            assert_eq!(error.input_index, 4);
+            assert_eq!(error.branch_errors.len(), 1);
+            assert_eq!(error.branch_errors[0].userdata(), &['a', 'b']);
+            assert_eq!(error.branch_errors[0].reduce_action_error(), Some(&'b'));
+            assert!(ctx.is_invalid());
+            ctx.debug_check();
+        }
+    }
+}
+
+mod repeated_conflicts {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        S(usize): xs='a'+ "abc" {xs.len()} | xs='a'*? "axy" {xs.len()+100};
+    }
+
+    #[test]
+    fn a_split_before_the_next_token_retains_both_reductions() {
+        let mut ctx = SContext::new(());
+        for (input, expected) in [("aaaaabc", 4), ("aaaaaxy", 104), ("axy", 100)] {
+            for split in 0..=input.len() {
+                ctx.reset(());
+                ctx.feed_many(&input[..split]).unwrap();
+                ctx.debug_check();
+                let all = ctx.parse_all(&input[split..]).unwrap().collect::<Vec<_>>();
+                assert_eq!(all, [(expected, ())], "{input} split at {split}");
+                ctx.debug_check();
+            }
+        }
+    }
+}
+
+mod delayed_choice {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        %optimize none;
+        %userdata Rc<Cell<usize>>;
+        %allow reduce_reduce_conflict('b');
+        S(char): A "bcdex" { 'x' } | B "bcdey" { 'y' };
+        A: 'a' { data.set(data.get() + 1); };
+        B: 'a' { data.set(data.get() + 1); };
+    }
+
+    #[test]
+    fn forced_suffix_rules_out_an_action_before_forking() {
+        for input in ["abcdex", "abcdey"] {
+            let calls = Rc::new(Cell::new(0));
+            let mut ctx = SContext::new(calls.clone());
+            ctx.feed_many(input).unwrap();
+            ctx.debug_check();
+            assert_eq!(ctx.checkpoint_count(), 0);
+            let all = ctx.accept_all().unwrap().map(|r| r.0).collect::<Vec<_>>();
+            assert_eq!(all, [input.chars().last().unwrap()]);
+            assert_eq!(calls.get(), 1);
+        }
+    }
+
+    #[test]
+    fn an_incomplete_suffix_keeps_the_checkpoint() {
+        let calls = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new(calls.clone());
+        ctx.feed_many("abcde").unwrap();
+        assert_eq!(ctx.checkpoint_count(), 1);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(ctx.clone().parse("x").unwrap().0, 'x');
+        assert_eq!(ctx.parse("y").unwrap().0, 'y');
+        ctx.debug_check();
+    }
+}
+
+mod owned_repetition {
+    use super::*;
+
+    #[derive(Clone, Debug)]
+    pub enum Token {
+        Item(String),
+        End,
+    }
+
+    lr1! {
+        %tokentype Token;
+        %token item Token::Item(_);
+        %token end Token::End;
+        %start Row;
+        Row(Vec<Token>): item+! end! xs=item+ end! { xs };
+    }
+
+    #[test]
+    fn leaving_a_discarded_loop_keeps_the_first_unmatched_token() {
+        use Token::*;
+        let tokens = [
+            Item("a".into()),
+            Item("b".into()),
+            Item("c".into()),
+            End,
+            Item("x".into()),
+            Item("y".into()),
+            End,
+        ];
+        for split in 0..=tokens.len() {
+            let mut ctx = RowContext::new(());
+            ctx.feed_many(tokens[..split].iter().cloned()).unwrap();
+            let (row, ()) = ctx.parse(tokens[split..].iter().cloned()).unwrap();
+            assert!(matches!(row.as_slice(), [Item(x), Item(y)] if x == "x" && y == "y"));
+            ctx.debug_check();
+        }
+    }
+}
+
+mod preview_before_merge {
+    use super::*;
+    fn unexpected() {
+        panic!("the suffix rules out this branch")
+    }
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        %optimize none;
+        %allow reduce_reduce_conflict('b');
+        %merge A { lhs + rhs };
+        S(usize): A 'b' Tail "de" { A } | Other 'b' Tail "df" { 0 };
+        Tail: 'c';
+        A(usize): X { 1 } | Y { 2 };
+        X: 'a';
+        Other: 'a' { unexpected(); };
+        Y: 'a';
+    }
+
+    #[test]
+    fn an_impossible_sibling_does_not_split_a_live_merge() {
+        let mut ctx = SContext::new(());
+        let all = ctx.parse_all("abcde").unwrap().collect::<Vec<_>>();
+        assert_eq!(all, [(3, ())]);
+        ctx.debug_check();
+    }
+}
+
+mod consecutive_reductions {
+    use super::*;
+
+    lr1! {
+        %optimize speed;
+        %tokentype char;
+        %userdata (u8, Vec<u8>);
+        %error u8;
+        %start Sequence;
+
+        Sequence: Item ';';
+        Item: 'x' Tail {
+            data.1.push(2);
+            if data.0 == 2 { return Err(2); }
+        };
+        Tail: {
+            data.1.push(1);
+            if data.0 == 1 { return Err(1); }
+        };
+    }
+
+    #[test]
+    fn rejection_uses_the_correct_predecessor_and_stops_the_pair() {
+        let mut ctx = SequenceContext::new((0, vec![]));
+        assert_eq!(ctx.parse("x;").unwrap().1.1, [1, 2]);
+        let states = [1, 2].map(|reject| {
+            ctx.reset((reject, vec![]));
+            let failure = ctx.parse("x;").unwrap_err();
+            assert_eq!(failure.input_index, 1);
+            let branch = &failure.branch_errors[0];
+            assert_eq!(branch.reduce_action_error(), Some(&reject));
+            assert_eq!(branch.userdata().1, &([1, 2][..reject as usize]));
+            branch.state()
+        });
+        assert_ne!(states[0], states[1]);
+    }
+}
+
+mod separated_owned_repetition {
+    use super::*;
+
+    #[derive(Clone, Debug)]
+    pub enum Token {
+        Item(String),
+        Comma,
+        End,
+    }
+
+    lr1! {
+        %tokentype Token;
+        %token item Token::Item(_);
+        %token comma Token::Comma;
+        %token end Token::End;
+        %start Row;
+        Row(Vec<String>): xs=$sep(item, comma, +) end! {
+            xs.into_iter().map(|token| {
+                let Token::Item(name) = token else { unreachable!() };
+                name
+            }).collect()
+        };
+    }
+
+    #[test]
+    fn split_a_list_before_or_after_a_separator() {
+        use Token::*;
+        let mut tokens = vec![Item("0".into())];
+        for n in 1..6 {
+            tokens.extend([Comma, Item(n.to_string())]);
+        }
+        tokens.push(End);
+        for split in 0..=tokens.len() {
+            let mut ctx = RowContext::new(());
+            ctx.feed_many(tokens[..split].iter().cloned()).unwrap();
+            ctx.debug_check();
+            let (items, ()) = ctx.parse(tokens[split..].iter().cloned()).unwrap();
+            assert_eq!(items, ["0", "1", "2", "3", "4", "5"]);
+        }
+        tokens.remove(tokens.len() - 2);
+        for split in 0..tokens.len() {
+            let mut ctx = RowContext::new(());
+            ctx.feed_many(tokens[..split].iter().cloned()).unwrap();
+            let error = ctx.parse(tokens[split..].iter().cloned()).unwrap_err();
+            assert_eq!(error.input_index, tokens.len() - 1);
+            assert!(matches!(
+                error.term,
+                rusty_lr::TerminalSymbol::Terminal(End)
+            ));
+        }
+        tokens.pop();
+        let mut ctx = RowContext::new(());
+        assert_eq!(ctx.parse(tokens.into_iter()).unwrap_err().input_index, 10);
+    }
+}
+
+mod replay_after_success {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %optimize none;
+        %userdata Rc<Cell<usize>>;
+        %error u8;
+        %start S;
+        %allow reduce_reduce_conflict('b');
+        S(u8): A 'b' { data.set(data.get()+1); 1 }
+             | B 'b' { data.set(data.get()+1); if data.get() > 0 { return Err(2) } 2 }
+             | C 'b' { data.set(data.get()+1); 3 };
+        A: 'a';
+        B: 'a';
+        C: 'a';
+    }
+
+    #[test]
+    fn a_rejected_eof_alternative_does_not_end_iteration() {
+        let visits = Rc::new(Cell::new(0));
+        let mut ctx = SContext::new(visits.clone());
+        let mut results = ctx.parse_all("ab").unwrap();
+        assert_eq!(results.next().unwrap().0, 1);
+        assert_eq!(visits.get(), 1);
+        assert_eq!(results.next().unwrap().0, 3);
+        assert_eq!(visits.get(), 3);
+        assert!(results.next().is_none());
+        assert!(results.next().is_none());
+        ctx.debug_check();
+    }
+}
+
+mod typed_chain {
+    use super::*;
+
+    lr1! {
+        %optimize speed;
+        %tokentype u8;
+        %start Expr;
+        %left b'+';
+        Expr([u64; 12]): x=b'x' { [(x - b'w') as u64; 12] }
+            | b'['! value=b'y' b']'! { [value as u64; 12] }
+            | l=Expr b'+'! r=Expr { [l[0] + r[0]; 12] };
+    }
+
+    #[test]
+    fn incremental_columns_match_batches_at_every_boundary() {
+        let input = b"x+[y]+x";
+        for split in 0..=input.len() {
+            let mut stream = ExprContext::new(());
+            for &t in &input[..split] {
+                stream.feed(t).unwrap();
+                stream.debug_check();
+            }
+            let mut batch = ExprContext::new(());
+            batch.feed_many(&input[..split]).unwrap();
+            assert_eq!(format!("{stream:?}"), format!("{batch:?}"));
+            assert_eq!(stream.can_accept(), batch.can_accept());
+            assert_eq!(stream.expected_token(), batch.expected_token());
+
+            let mut copy = stream.clone();
+            let expected = ([b'y' as u64 + 2; 12], ());
+            for &t in &input[split..] {
+                batch.feed(t).unwrap();
+            }
+            assert_eq!(batch.accept().unwrap(), expected);
+            assert_eq!(stream.parse(&input[split..]).unwrap(), expected);
+            copy.feed_many_with_locations(input[split..].iter().map(|&t| (t, Default::default())))
+                .unwrap();
+            assert_eq!(copy.accept_all().unwrap().collect::<Vec<_>>(), [expected]);
+        }
+    }
+
+    #[test]
+    fn typed_columns_restore_a_partially_consumed_chain() {
+        use rusty_lr::parser::semantic_value::{PayloadStack, SemanticValue};
+        assert!(Data::TYPED_STACK);
+        assert!(<Parser as rusty_lr::parser::Parser>::HAS_CHAINS);
+        assert!(Data::payloads().has_runs());
+        let mut input = b"x+".repeat(20);
+        input.extend_from_slice(b"[y]");
+        for split in 40..=43 {
+            let mut ctx = ExprContext::new(());
+            ctx.feed_many(input[..split].iter().copied()).unwrap();
+            ctx.debug_check();
+            let (sum, ()) = ctx.parse(input[split..].iter().copied()).unwrap();
+            assert_eq!(sum, [20 + b'y' as u64; 12]);
+        }
+        for index in [41, 42] {
+            let mut malformed = input.clone();
+            malformed[index] = b'x';
+            let mut ctx = ExprContext::new(());
+            let failure = ctx.parse(malformed.into_iter()).unwrap_err();
+            assert_eq!(failure.input_index, index);
+        }
+    }
+}
+
+mod reusable_root {
+    use super::*;
+    use std::sync::Arc;
+
+    #[derive(Clone, Debug)]
+    pub enum Token {
+        Value(Arc<usize>),
+        End,
+    }
+
+    lr1! {
+        %tokentype Token;
+        %start Row;
+        %token value Token::Value(_);
+        %token end Token::End;
+        %userdata bool;
+
+        Row(usize): v=value end! {
+            let Token::Value(v) = v else { unreachable!() };
+            if *data {
+                let mut child = RowContext::new(false);
+                child.parse([Token::Value(v), Token::End]).unwrap().0 + 1
+            } else {
+                *v
+            }
+        };
+    }
+
+    #[test]
+    fn independent_roots_release_values_on_success_and_failure() {
+        use rusty_lr::parser::semantic_value::SemanticValue;
+        assert!(Data::COMPILED_BATCH);
+        let run = || {
+            let value = Arc::new(9);
+            for _ in 0..3 {
+                let mut a = RowContext::new(true);
+                a.feed(Token::Value(value.clone())).unwrap();
+                let live = Arc::strong_count(&value);
+                let mut b = RowContext::new(false);
+                let err = b.parse([Token::Value(value.clone())]).unwrap_err();
+                assert_eq!(err.input_index, 1);
+                drop(b);
+                assert_eq!(Arc::strong_count(&value), live);
+                let mut c = RowContext::new(false);
+                assert_eq!(c.state_stack().count(), 1);
+                assert_eq!(a.parse([Token::End]).unwrap(), (10, true));
+                a.reset(false);
+                assert_eq!(
+                    a.parse([Token::Value(value.clone()), Token::End]).unwrap(),
+                    (9, false)
+                );
+                c.feed(Token::Value(value.clone())).unwrap();
+                drop(c);
+                assert_eq!(Arc::strong_count(&value), 1);
+            }
+        };
+        let worker = std::thread::spawn(run);
+        run();
+        worker.join().unwrap();
+    }
+}
+
+mod tentative_reduction {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        %userdata Vec<char>;
+        %error ();
+        %allow shift_reduce_conflict('b');
+        %allow shift_reduce_conflict('z');
+
+        S(char)
+            : Pair 'b' { 'r' }
+            | 'q' 'a' 'b' { 's' }
+            | Empty 'z' { 'r' }
+            | 'z' { 's' }
+            ;
+        Pair: 'q' 'a' {
+            data.push('p');
+            if data[0] == '!' {return Err(());}
+        };
+        Empty: {
+            data.push('e');
+            if data[0] == '!' {return Err(());}
+        };
+    }
+
+    #[test]
+    fn a_trial_keeps_the_original_stack_and_userdata_for_the_shift() {
+        for (input, tag) in [("qab", 'p'), ("z", 'e')] {
+            for reject in [false, true] {
+                let initial = if reject { vec!['!'] } else { vec![] };
+                let mut ctx = SContext::new(initial.clone());
+                for token in input.chars() {
+                    ctx.feed(token).unwrap();
+                    ctx.debug_check();
+                }
+                assert_eq!(ctx.checkpoint_count(), usize::from(!reject));
+                let mut expected = vec![];
+                if !reject {
+                    expected.push(('r', vec![tag]));
+                }
+                expected.push(('s', initial.clone()));
+                assert_eq!(ctx.accept_all().unwrap().collect::<Vec<_>>(), expected);
+                ctx.reset(initial);
+                assert_eq!(ctx.parse_all(input).unwrap().collect::<Vec<_>>(), expected);
+                ctx.debug_check();
+            }
+        }
+    }
+}
+
+mod incremental_owned_values {
+    use super::*;
+    use std::sync::Arc;
+
+    #[derive(Debug, Clone)]
+    pub enum Token {
+        Number(Arc<usize>),
+        Plus,
+    }
+    lr1! {
+        %tokentype Token;
+        %token number Token::Number(_);
+        %token plus Token::Plus;
+        %start Sum;
+        %left plus;
+        %error usize;
+        Sum((Arc<usize>, [usize; 16]))
+            : n=number {
+                let Token::Number(v) = n else {unreachable!()};
+                if *v == 0 {return Err(0);}
+                (v, [1; 16])
+            }
+            | a=Sum plus! b=Sum { (a.0, [a.1[0] + b.1[0]; 16]) }
+            ;
+    }
+
+    #[test]
+    fn streaming_columns_release_owned_values_on_every_exit() {
+        use rusty_lr::parser::semantic_value::SemanticValue;
+        assert!(Data::TYPED_STACK);
+        let value = Arc::new(3);
+        let zero = Arc::new(0);
+        let mut ctx = SumContext::new(());
+        ctx.feed(Token::Number(value.clone())).unwrap();
+        let owners = Arc::strong_count(&value);
+        let mut copy = ctx.clone();
+        assert_eq!(Arc::strong_count(&value), 2 * owners - 1);
+        ctx.reset(());
+        assert_eq!(Arc::strong_count(&value), owners);
+        copy.feed(Token::Plus).unwrap();
+        copy.feed(Token::Number(value.clone())).unwrap();
+        let ((first, counts), ()) = copy.accept().unwrap();
+        assert_eq!(counts, [2; 16]);
+        assert!(Arc::ptr_eq(&value, &first));
+        drop(first);
+        assert_eq!(Arc::strong_count(&value), 1);
+
+        ctx.feed(Token::Number(value.clone())).unwrap();
+        ctx.discard_branch().unwrap();
+        assert_eq!(Arc::strong_count(&value), 1);
+        ctx.reset(());
+        ctx.feed(Token::Number(value.clone())).unwrap();
+        ctx.feed(Token::Plus).unwrap();
+        ctx.feed(Token::Number(zero.clone())).unwrap();
+        let err = ctx.feed(Token::Plus).unwrap_err();
+        assert_eq!(err.input_index, 3);
+        assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&0));
+        assert!(ctx.is_invalid());
+        ctx.debug_check();
+        assert_eq!(Arc::strong_count(&value), 1);
+        assert_eq!(Arc::strong_count(&zero), 1);
+
+        ctx.reset(());
+        ctx.feed(Token::Number(value.clone())).unwrap();
+        drop(ctx);
+        assert_eq!(Arc::strong_count(&value), 1);
+    }
+}
+
+mod operator_gotos {
+    use super::*;
+
+    lr1! {
+        %tokentype char;
+        %optimize speed;
+        %start S;
+        %userdata Vec<char>;
+        S(i32): e=Expr '!'! { e };
+        Expr(i32)
+            : a=Expr '+'! b=Term { data.push('+'); a+b }
+            | v=Term { v }
+            ;
+        Term(i32)
+            : a=Term '*'! b=Atom { data.push('*'); a*b }
+            | v=Atom { v }
+            ;
+        Atom(i32)
+            : 'x' { data.push('x'); 2 }
+            | '('! e=Expr ')'! { e }
+            ;
+    }
+
+    #[test]
+    fn operator_and_base_gotos_keep_the_same_action_order_across_batches() {
+        for (input, result, trace) in [
+            ("x+x*x!", 6, "xxx*+"),
+            ("x*(x+x)!", 8, "xxx+*"),
+            ("x*x+x*x!", 8, "xx*xx*+"),
+        ] {
+            for split in 0..=input.len() {
+                let mut ctx = SContext::with_default_userdata();
+                ctx.feed_many(&input[..split]).unwrap();
+                let (value, actions) = ctx.parse(&input[split..]).unwrap();
+                assert_eq!(value, result);
+                assert_eq!(actions.into_iter().collect::<String>(), trace);
+            }
+        }
+    }
+}

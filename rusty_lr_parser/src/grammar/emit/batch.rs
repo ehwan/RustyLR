@@ -448,7 +448,7 @@ impl Grammar {
     // but avoid dispatching the same lookahead a second time.
     fn delimiter_shift(&self, target: Option<usize>, keys: &[usize]) -> Option<usize> {
         use rusty_lr_core::{TerminalSymbol::Terminal, parser::table::FoldAction};
-        let cell = target.filter(|&v| v != usize::MAX)?;
+        let cell = target?;
         let row = &self.states[cell & 0x7fff];
         if row.chain.is_some() {
             return None;
@@ -481,7 +481,7 @@ impl Grammar {
             && !super::super::input::is_integer_range(&self.location_typename);
         let budget = match self.optimization {
             crate::Optimization::Speed => 8192,
-            crate::Optimization::Balanced if scan => 1024,
+            crate::Optimization::Balanced => 1024,
             _ => return TokenStream::new(),
         };
         let cells = self
@@ -494,8 +494,9 @@ impl Grammar {
             })
             .sum::<usize>();
         if !self.optimize
-            || self.use_payload_stack()
             || self.custom_location
+            || self.use_payload_stack()
+            || super::super::input::is_integer_range(&self.location_typename)
             || !self.merges.is_empty()
             || self.states.len() > 256
             || cells > budget
@@ -525,6 +526,7 @@ impl Grammar {
             BTreeMap::new()
         };
         let mut has_prefixes = false;
+        let mut loop_label = None;
         // Allow an initial and a recurring entry to scan immediately.
         // For widely shared loops (e.g. optional whitespace), put the
         // probe on the common loop to limit code growth.
@@ -536,7 +538,7 @@ impl Grammar {
                 }
             }
         }
-        let fuse = scan && !compact && entries.iter().any(|&count| count != 0);
+        let fuse = !compact && (!scan || entries.iter().any(|&count| count != 0));
         // Cap the total number of predecessor patterns as well as the
         // search per cell. Exhaustion only leaves more work to the planner.
         let mut patterns_left = 1024usize;
@@ -554,16 +556,36 @@ impl Grammar {
         };
         // A constant goto is valid only if the destination and payload
         // liveness agree at every origin of this nonterminal.
-        let mut targets = vec![None; self.nonterminals.len()];
-        for s in &self.states {
+        let mut columns = vec![BTreeMap::<usize, Vec<usize>>::new(); self.nonterminals.len()];
+        for (base, s) in self.states.iter().enumerate() {
             for &(n, g) in &s.shift_goto_map_nonterm {
                 let dst = g.state | if g.push { 0x8000 } else { 0 };
-                let old = targets[n].get_or_insert(dst);
-                if *old != dst {
-                    *old = usize::MAX;
-                }
+                columns[n].entry(dst).or_default().push(base);
             }
         }
+        let targets: Vec<_> = columns
+            .iter()
+            .map(|c| (c.len() == 1).then(|| *c.keys().next().unwrap()))
+            .collect();
+        // In a precedence ladder the goto often has just one exceptional
+        // predecessor (after an operator). Replace the dependent table
+        // load with one comparison, including the payload bit in both arms.
+        let emit_goto = |lhs: usize, target: Option<usize>| {
+            if let Some(dest) = target {
+                return quote!(#dest);
+            }
+            let column = &columns[lhs];
+            if column.len() == 2 {
+                let mut entries = column.iter();
+                let a = entries.next().unwrap();
+                let b = entries.next().unwrap();
+                let ((&alt, origins), (&common, _)) = if a.1.len() == 1 { (a, b) } else { (b, a) };
+                if let &[origin] = origins.as_slice() {
+                    return quote!((if base==#origin {#alt}else{#common}));
+                }
+            }
+            quote!(tables.gotos[base*tables.goto_width+#lhs]as usize)
+        };
         // Recovery must be able to unwind the original stack. Start
         // from cells with an action and remove reductions whose goto
         // might lose this lookahead. Use every possible origin, even
@@ -625,7 +647,8 @@ impl Grammar {
                         (id, (i + 1) as u16)
                     };
                     let value = shifted_value(push);
-                    if i == 0 && (3..=16).contains(&chain.steps.len()) {
+                    let min_len = if scan { 3 } else { 2 };
+                    if i == 0 && (min_len..=16).contains(&chain.steps.len()) {
                         let mut tail = TokenStream::new();
                         for (j, &(next_key, live)) in chain.steps.iter().enumerate().skip(1) {
                             let expected = self.terminal_index(next_key);
@@ -739,6 +762,88 @@ impl Grammar {
                         }
                     }
                 };
+                // Once an iterator has entered a self-loop, it can consume
+                // each matching token without dispatching on the state again.
+                if !scan
+                    && id == dest
+                    && matches!(
+                        FoldAction::from_packed(fold),
+                        FoldAction::AppendEmptyLoop { pop_extra: 0, .. }
+                            | FoldAction::AppendLoop { pop_extra: 0, .. }
+                            | FoldAction::None
+                    )
+                {
+                    loop_label = Some(quote!('tokens:));
+                    cases.extend(quote! {
+                        #(#keys)|* => {
+                            let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
+                            { #commit }
+                            loop {
+                                *consumed += 1;
+                                let Some((t,l,class)) = input.next() else { return Ok(()) };
+                                if !matches!(class,#(#keys)|*) {
+                                    current=Some((#m::TerminalSymbol::Terminal(t),l,class));
+                                    continue 'tokens;
+                                }
+                                #commit
+                            }
+                        }
+                    });
+                    continue;
+                }
+                // A separated terminal list returns to its list state after
+                // each element. Keep a matching ignored separator off both
+                // stacks unless the chunk ends or the next element is absent.
+                if !scan && push {
+                    if let FoldAction::AppendLoop { rule, pop_extra: 1 } =
+                        FoldAction::from_packed(fold)
+                    {
+                        let separators = self.states[dest]
+                            .shift_goto_map_term
+                            .iter()
+                            .filter(|(key, g)| {
+                                matches!(key, Terminal(_))
+                                    && g.state == id
+                                    && !g.push
+                                    && g.fold == FoldAction::None
+                            })
+                            .map(|&(key, _)| self.terminal_index(key))
+                            .collect::<Vec<_>>();
+                        if let Some(apply) = appends
+                            .get(&(rule as usize))
+                            .filter(|_| !separators.is_empty())
+                        {
+                            loop_label = Some(quote!('tokens:));
+                            cases.extend(quote! {
+                                #(#keys)|* => {
+                                    let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
+                                    { #commit }
+                                    state=#dest;
+                                    loop {
+                                        *consumed+=1;
+                                        let Some((sep,l,class))=input.next() else { return Ok(()) };
+                                        if !matches!(class,#(#separators)|*) {
+                                            current=Some((#m::TerminalSymbol::Terminal(sep),l,class));
+                                            continue 'tokens;
+                                        }
+                                        *consumed+=1;
+                                        let next=input.next();
+                                        if !matches!(next,Some((_,_,#(#keys)|*))) {
+                                            states.push(I::from_usize_unchecked(#id));
+                                            values.push(Self::new_empty());
+                                            state=#id;
+                                            current=next.map(|(t,l,c)|(#m::TerminalSymbol::Terminal(t),l,c));
+                                            continue 'tokens;
+                                        }
+                                        let (t,_,_)=next.unwrap();
+                                        #apply
+                                    }
+                                }
+                            });
+                            continue;
+                        }
+                    }
+                }
                 let mut tail = None;
                 let mut cycle = None;
                 if scan && FoldAction::from_packed(fold) == FoldAction::None {
@@ -876,18 +981,107 @@ impl Grammar {
                         continue;
                     }
                 }
-                let goto = match targets[nt] {
-                    Some(v) if v != usize::MAX => quote!(#v),
-                    _ => quote!(tables.gotos[base*tables.goto_width+#nt]as usize),
+                // An untyped epsilon without an action has no RHS to
+                // inspect and always pushes an empty value. Its predecessor
+                // is this very state, even for a context-dependent goto.
+                if compact
+                    && len == 0
+                    && self.nonterminals[nt].ruletype.is_none()
+                    && self.nonterminals[nt].rules[r].reduce_action.is_none()
+                {
+                    if let Some((_, go)) =
+                        s.shift_goto_map_nonterm.iter().find(|(lhs, _)| *lhs == nt)
+                    {
+                        let dest = go.state;
+                        // Repeated opening delimiters can return to this
+                        // very state. Both slots remain visible at a split.
+                        let repeat = self.states[dest]
+                            .shift_goto_map_term
+                            .iter()
+                            .filter_map(|&(t, shift)| {
+                                if !matches!(t, Terminal(_))
+                                    || shift.state != id
+                                    || shift.push
+                                    || shift.fold != FoldAction::None
+                                {
+                                    return None;
+                                }
+                                let key = self.terminal_index(t);
+                                keys.contains(&key).then_some(key)
+                            })
+                            .collect::<Vec<_>>();
+                        let repeat = (!repeat.is_empty()).then(|| {
+                            quote! {
+                                if matches!(class, #(#repeat)|*) {
+                                    __shift!(#id,t,Self::new_empty());
+                                    break;
+                                }
+                            }
+                        });
+                        cases.extend(quote! {
+                            #(#keys)|* => {
+                                values.push(Self::new_empty());
+                                states.push(I::from_usize_unchecked(#dest));
+                                #repeat
+                                #dest
+                            }
+                        });
+                        continue;
+                    }
+                }
+                // For an empty production the predecessor is this very
+                // state. Keep compact rows uniform so the compiler can
+                // share a common reduction across many incoming states.
+                let target = if !compact && len == 0 {
+                    s.shift_goto_map_nonterm
+                        .iter()
+                        .find(|(lhs, _)| *lhs == nt)
+                        .map(|(_, g)| g.state | if g.push { 0x8000 } else { 0 })
+                } else {
+                    targets[nt]
                 };
+                let goto = emit_goto(nt, target);
+                // When all keys force the same second reduction, it
+                // consumes the goto immediately. Elide that one state write
+                // but run both actions with their original rejection states.
+                // Recovery needs the intermediate stack for its guards.
+                let mut prefix = TokenStream::new();
+                let mut rule = rule;
+                let mut len = len;
+                let mut target = target;
+                let mut goto = goto;
+                if !self.error_used {
+                    if let Some(next) =
+                        target.and_then(|to| self.reduction_on_keys(to & 0x7fff, &keys))
+                    {
+                        let second = &self.builder.rules[next].rule;
+                        if !second.rhs.is_empty() {
+                            prefix = quote! {
+                                let mut reduced=<Self::Location as #m::Location>::new(::std::iter::empty(),0);
+                                if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&term,user,&mut reduced){
+                                    let origin=states[states.len()-#len-1].into_usize();
+                                    *look=Some((term,l,class));return Err((origin,e));
+                                }
+                            };
+                            len += second.rhs.len() - 1;
+                            rule = next;
+                            let lhs = second.lhs;
+                            target = targets[lhs];
+                            goto = emit_goto(lhs, target);
+                        }
+                    }
+                }
                 if compact {
                     cases.extend(quote! {
-                        #(#keys)|* => __reduce!(#rule,#len,base,#goto),
+                        #(#keys)|* => {
+                            #prefix
+                            __reduce!(#rule,#len,base,#goto)
+                        }
                     });
                     continue;
                 }
                 let finish = if fuse {
-                    self.delimiter_shift(targets[nt], &keys)
+                    self.delimiter_shift(target, &keys)
                 } else {
                     None
                 }
@@ -907,6 +1101,7 @@ impl Grammar {
                 };
                 cases.extend(quote!{
                     #(#keys)|* =>{
+                        #prefix
                         let depth=states.len()-#len;
                         let base=states[depth-1].into_usize();
                         #guards
@@ -963,6 +1158,7 @@ impl Grammar {
         }
 
         if self.optimization == crate::Optimization::Balanced
+            && scan
             && !has_prefixes
             && (!byte_runs || cells > 256)
         {
@@ -1032,7 +1228,7 @@ impl Grammar {
                 let mut state=states.last().unwrap().into_usize();
                 // On a miss the ordinary driver must see the same lookahead.
                 let mut current=look.take();
-                while let Some((term,l,class))=current { #common
+                #loop_label while let Some((term,l,class))=current { #common
                     loop{
                         state=match state{#rows _=>{#miss}};
                     }
