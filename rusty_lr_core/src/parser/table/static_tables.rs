@@ -30,6 +30,7 @@ pub trait StaticActions<S: Index> {
 
     fn action(&self, state: usize, key: usize) -> Option<TermActionRef<'_, Self::Rules, S>>;
     fn goto(&self, state: usize, key: usize) -> Option<ShiftTarget<S>>;
+    fn keys(&self, state: usize) -> impl Iterator<Item = usize> + '_;
     fn shifts(&self, state: usize) -> impl Iterator<Item = usize> + '_;
     fn gotos(&self, state: usize) -> impl Iterator<Item = usize> + '_;
     fn reductions(&self, state: usize) -> impl Iterator<Item = impl Index> + '_;
@@ -79,6 +80,10 @@ impl<T: TerminalClass, N: NonTerminal, S: Index, A: StaticActions<S>> ParserTabl
     #[inline]
     fn is_chain_state(&self, state: usize) -> bool {
         matches!(self.states[state], StaticState::Chain(_))
+    }
+
+    fn action_terminals(&self, state: usize) -> impl Iterator<Item = T> + '_ {
+        self.actions.keys(state).map(self.terminal)
     }
 
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = T> + '_ {
@@ -158,6 +163,13 @@ impl<R: Index, S: Index, const W: usize, const N: usize> StaticActions<S>
     fn goto(&self, state: usize, key: usize) -> Option<ShiftTarget<S>> {
         let word = *self.direct.gotos.get(state * N + key)?;
         (word != 0).then(|| unpack_target(word as u32))
+    }
+
+    fn keys(&self, state: usize) -> impl Iterator<Item = usize> + '_ {
+        self.direct.actions[state * W..(state + 1) * W]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &word)| (word != 0).then_some(i))
     }
 
     fn shifts(&self, state: usize) -> impl Iterator<Item = usize> + '_ {
@@ -304,6 +316,10 @@ impl<R: ReduceRules, S: Index, const W: usize, const N: usize, const SPARSE: boo
     #[inline]
     fn goto(&self, state: usize, key: usize) -> Option<ShiftTarget<S>> {
         self.gotos.get(state, key).copied()
+    }
+
+    fn keys(&self, state: usize) -> impl Iterator<Item = usize> + '_ {
+        self.terms.entries(state).map(|(key, _)| key)
     }
 
     fn shifts(&self, state: usize) -> impl Iterator<Item = usize> + '_ {
