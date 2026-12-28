@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions and let the parser explore ambiguous input.
 
-[Get started](#your-first-parser) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [`no_std`](#no_std-support) · [Examples](#examples)
+[Get started](#your-first-parser) · [Allocators](#allocators-and-allocation-failures) · [Benchmarks](#parsing-benchmarks) · [Grammar reference](SYNTAX.md) · [CLI](rusty_lr_executable/README.md) · [`no_std`](#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 
@@ -167,13 +167,47 @@ archive -> tar.gz
 
 `parse_all()` finds the same first result as `parse()`. Its iterator explores the remaining branches on demand. Each item can report an allocation error during backtracking. Stopping early skips any unexplored branches.
 
-The generated `ParseError` covers both syntax and allocation failures, including when using the default `Global` allocator. Match `rusty_lr::parser::Failure::Syntax(error)` to inspect `error.input_index` or `Failure::Allocation(error)` if the parser could not obtain storage. See [choosing an allocator](SYNTAX.md#allocator-type-optional) to use `new_in`.
-
 To get `tar.gz` first, change `stem=.+` to [`stem=.+?`](SYNTAX.md#greedy-and-lazy-quantifiers) and regenerate the parser. Both parses are still available.
 
 Both methods accept token iterators. Pass a string directly to parse it as Unicode scalar values with `%tokentype char;` or as UTF-8 bytes with `%tokentype u8;`. A byte parser also accepts `&[u8]`. For tokens with source spans, use [`parse_with_locations()` or `parse_all_with_locations()`](SYNTAX.md#location-tracking).
 
 If input arrives in chunks or you need to inspect the parser between tokens, use `feed_many()` or `feed()` and finish with `accept()` or `accept_all()`.
+
+## Allocators and allocation failures
+
+Every context uses `Global` by default. Even with `Global`, a request for more storage can fail or exceed a collection's capacity limit. Construction and `reset()` return `AllocationError` directly. During parsing, the generated `ParseError` distinguishes allocation failures from syntax errors.
+
+For example, the filename parser can report invalid input to the user and let its caller handle allocation failures.
+
+```rust
+use rusty_lr::parser::{AllocationError, Failure};
+
+fn print_name(input: &str) -> Result<(), AllocationError> {
+    let mut context = parser::NameContext::new(())?;
+    match context.parse(input) {
+        Ok(((stem, extension), _)) => println!("{stem} -> {extension}"),
+        Err(Failure::Syntax(error)) => eprintln!("Invalid filename at token {}", error.input_index),
+        Err(Failure::Allocation(error)) => return Err(error),
+    }
+    Ok(())
+}
+```
+
+An allocation failure stops the entire search, including pending alternatives. To reuse the context, first call `context.reset(())?` successfully. A [`parse_all()` iterator](#one-result-or-many) can also report an allocation failure after yielding earlier results.
+
+Choose an allocator per context with `new_in(userdata, allocator)`. For example, the [call grammar](#expressive-grammar-syntax) uses `$allocator` so the returned argument vector keeps the allocator you chose.
+
+```rust
+use std::alloc::System;
+
+fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<System>> {
+    let mut context = parser::CallContext::new_in((), System)?;
+    let ((_, args), _) = context.parse(input)?;
+    Ok(args)
+}
+```
+
+The context allocator backs parser stacks, checkpoints, replay buffers, generated lists and automatic boxes. The `String` values built by the grammar's Rust actions still use `Global`. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for custom types, the `allocator` binding in actions and fallible copies during backtracking.
 
 ## Understanding a conflict
 
