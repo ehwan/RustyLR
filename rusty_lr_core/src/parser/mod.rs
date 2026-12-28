@@ -1,3 +1,5 @@
+pub mod allocation;
+pub use allocation::{AllocationError, Failure};
 /// Depth-first parsing contexts and branch errors.
 pub mod nondeterministic;
 

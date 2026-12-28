@@ -30,13 +30,16 @@
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Alias of [`EDfsContext`].
+///Parse `E` with `Global` by default. Use `EContext::new(data)?` or `EContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`EDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type EContext = EDfsContext;
+pub type EContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = EDfsContext<
+    __RustyLRAllocator,
+>;
 #[allow(non_camel_case_types, dead_code)]
-pub type EDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
+/// Depth-first parsing context. The allocator can be a borrowed handle.
+pub type EDfsContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
-    Data,
+    __Data<__RustyLRAllocator>,
     EExtracter,
     u8,
     1usize,
@@ -48,11 +51,26 @@ pub type EDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
+/// Error returned by parsing, including when using the default `Global` allocator.
+///
+/// Match `Failure::Syntax(error)` for [`SyntaxError`] diagnostics and
+/// `Failure::Allocation(_)` if the search ran out of storage. Reset
+/// the context before starting another parse. After `parse_all`
+/// returns an iterator, check each item for a late allocation failure.
+pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
+    SyntaxError<__RustyLRAllocator>,
+>;
+#[allow(unused_imports)]
+use ::rusty_lr::parser::allocation::PushValue as _;
+#[allow(dead_code)]
+/// Input position and branch diagnostics carried by `Failure::Syntax`.
+/// Its branch storage uses the same allocator as the context.
+pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     char,
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
     i32,
+    __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes
 #[allow(non_camel_case_types, dead_code)]
@@ -238,17 +256,37 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
 #[allow(unused_braces, unused_parens, non_snake_case, non_camel_case_types)]
 #[doc(hidden)]
 #[derive(Clone)]
-pub enum __RustyLRData<__RustyLRData0, __RustyLRData1, __RustyLRData2, __RustyLRData3> {
+pub enum __RustyLRData<
+    __RustyLRAllocator,
+    __RustyLRData0,
+    __RustyLRData1,
+    __RustyLRData2,
+    __RustyLRData3,
+> {
+    __Allocator(
+        ::core::convert::Infallible,
+        ::core::marker::PhantomData<__RustyLRAllocator>,
+    ),
     __terminals(__RustyLRData0),
     __variant1(__RustyLRData1),
     __variant2(__RustyLRData2),
     __variant3(__RustyLRData3),
     Empty,
 }
-pub type Data = __RustyLRData<char, i32, f32, Vec<char>>;
-impl ::core::fmt::Debug for Data {
+#[doc(hidden)]
+pub type __Data<__RustyLRAllocator> = __RustyLRData<
+    __RustyLRAllocator,
+    char,
+    i32,
+    f32,
+    Vec<char, __RustyLRAllocator>,
+>;
+pub type Data = __Data<::rusty_lr::__prelude::Global>;
+impl<__RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy> ::core::fmt::Debug
+for __Data<__RustyLRAllocator> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
+            Self::__Allocator(never, _) => match *never {}
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
             Self::__variant2(..) => f.write_str(stringify!(__variant2)),
@@ -260,13 +298,16 @@ impl ::core::fmt::Debug for Data {
 #[doc(hidden)]
 #[allow(non_camel_case_types, dead_code)]
 pub struct EExtracter;
-impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for EExtracter {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> ::rusty_lr::parser::semantic_value::StartExtractor<__Data<__RustyLRAllocator>>
+for EExtracter {
     type StartType = f32;
     const BRANCH_INDEX: u32 = 0u32;
-    fn extract(value: Data) -> Option<Self::StartType> {
+    fn extract(value: __Data<__RustyLRAllocator>) -> Option<Self::StartType> {
         #[allow(unreachable_patterns, unused_variables)]
         match value {
-            Data::__variant2(val) => Some(val),
+            __Data::<__RustyLRAllocator>::__variant2(val) => Some(val),
             _ => None,
         }
     }
@@ -281,10 +322,12 @@ impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for EExtracter {
     dead_code,
     unreachable_patterns
 )]
-impl Data {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> __Data<__RustyLRAllocator> {
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> char {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
@@ -296,7 +339,7 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant1<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> i32 {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
@@ -308,7 +351,7 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> f32 {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
@@ -320,8 +363,8 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant3<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
-    ) -> Vec<char> {
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
+    ) -> Vec<char, __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -333,122 +376,135 @@ impl Data {
     ///Digit -> '0'
     #[inline]
     fn reduce_Digit_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
         debug_assert!(__push_data);
-        let __res = { '0' };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ '0' })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__terminals(__res);
         Ok(())
     }
     ///Number -> ' '* Digit+ ' '*
     #[inline]
     fn reduce_Number_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__variant3(_)))
+                __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
         __data_stack.truncate(__data_stack.len() - 1);
         let mut Digit = Self::__take__variant3::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { Digit.into_iter().collect::<String>().parse().unwrap() };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ Digit.into_iter().collect::<String>().parse().unwrap() })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///P -> Number
     #[inline]
     fn reduce_P_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
         let mut Number = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { Number as f32 };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ Number as f32 })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
     ///P -> ' '* '(' E ')' ' '*
     #[inline]
     fn reduce_P_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 5);
         }
@@ -463,28 +519,29 @@ impl Data {
     ///E -> E '+' E
     #[inline]
     fn reduce_E_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -492,39 +549,43 @@ impl Data {
         __data_stack.truncate(__data_stack.len() - 1);
         let mut E = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = {
-            *data += 1;
-            println!("{:?} '+' {:?}", E, e2);
-            E + e2
-        };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                *data += 1;
+                println!("{:?} '+' {:?}", E, e2);
+                E + e2
+            })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
     ///E -> E '*' E
     #[inline]
     fn reduce_E_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -532,66 +593,74 @@ impl Data {
         __data_stack.truncate(__data_stack.len() - 1);
         let mut E = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = {
-            *data += 1;
-            println!("{:?} '*' {:?}", E, e2);
-            E * e2
-        };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                *data += 1;
+                println!("{:?} '*' {:?}", E, e2);
+                E * e2
+            })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
     ///E -> ' '* '-' E
     #[inline]
     fn reduce_E_2(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
         let mut E = Self::__take__variant2::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = { -E };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ -E })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
         Ok(())
     }
     ///Digit+ -> Digit
     #[inline]
     fn reduce__DigitPlusInner8_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -599,9 +668,7 @@ impl Data {
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            let mut __items = ::rusty_lr::__prelude::Vec::new();
-            __items.push(__first);
-            __items
+            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant3(__res);
         Ok(())
@@ -609,31 +676,32 @@ impl Data {
     ///Digit+ -> Digit+ Digit
     #[inline]
     fn reduce__DigitPlusInner8_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut i32,
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__variant3(_)))
+                __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
         let mut A = Self::__take__terminals::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant3(__rustylr_items) => __rustylr_items.push(A),
+            Self::__variant3(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -650,7 +718,50 @@ impl Data {
     non_camel_case_types,
     unused_variables
 )]
-impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> ::rusty_lr::parser::semantic_value::SemanticValue for __Data<__RustyLRAllocator> {
+    type Allocator = __RustyLRAllocator;
+    #[inline]
+    fn copy_branch(
+        &self,
+        _: fn(&Self) -> Self,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<Self> {
+        #[allow(unused_imports)]
+        use ::rusty_lr::parser::allocation::Ordinary as _;
+        Ok(
+            match self {
+                Self::__terminals(__value) => {
+                    Self::__terminals(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::__variant1(__value) => {
+                    Self::__variant1(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::__variant2(__value) => {
+                    Self::__variant2(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::__variant3(__value) => {
+                    Self::__variant3(
+                        ::rusty_lr::parser::allocation::copy_list(
+                            __value,
+                            |__item| Ok(
+                                (&::rusty_lr::parser::allocation::Leaf(__item))
+                                    .copy_value()?,
+                            ),
+                        )?,
+                    )
+                }
+                Self::Empty => Self::Empty,
+                Self::__Allocator(never, _) => match *never {}
+            },
+        )
+    }
     type Term = char;
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
@@ -679,10 +790,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             >,
     >(
         cursor: ::rusty_lr::parser::semantic_value::BinaryRun<'_, Self, I, T>,
-        values: &mut Vec<Self>,
-        loc: &mut Vec<Self::Location>,
+        values: &mut Vec<Self, __RustyLRAllocator>,
+        loc: &mut Vec<Self::Location, __RustyLRAllocator>,
         offset: &mut u16,
-    ) -> Result<(), (usize, Self::ReduceActionError)> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<(usize, Self::ReduceActionError)>> {
         let ::rusty_lr::parser::semantic_value::BinaryRun {
             states,
             tables,
@@ -702,8 +813,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -725,10 +836,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -758,7 +869,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -777,8 +888,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(4usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(4usize))?;
                                 state = 4usize;
                                 break;
                             }
@@ -786,8 +897,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(22usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(22usize))?;
                                 state = 22usize;
                                 break;
                             }
@@ -803,8 +914,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -826,10 +937,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -859,7 +970,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -904,7 +1015,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -923,8 +1034,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(8usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(8usize))?;
                                 state = 8usize;
                                 break;
                             }
@@ -932,8 +1043,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(14usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(14usize))?;
                                 state = 14usize;
                                 break;
                             }
@@ -941,8 +1052,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(16usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(16usize))?;
                                 state = 16usize;
                                 break;
                             }
@@ -950,8 +1061,9 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_terminal(t));
-                                states.push(I::from_usize_unchecked(17usize));
+                                values
+                                    .push_value(Self::new_terminal(t, *values.allocator())?)?;
+                                states.push_value(I::from_usize_unchecked(17usize))?;
                                 state = 17usize;
                                 break;
                             }
@@ -967,8 +1079,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -990,10 +1102,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -1008,8 +1120,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(4usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(4usize))?;
                                 state = 4usize;
                                 break;
                             }
@@ -1017,8 +1129,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(10usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(10usize))?;
                                 state = 10usize;
                                 break;
                             }
@@ -1026,8 +1138,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(12usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(12usize))?;
                                 state = 12usize;
                                 break;
                             }
@@ -1043,8 +1155,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -1064,7 +1176,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 ) {
                                     let origin = states[states.len() - 0usize - 1].into_usize();
                                     *look = Some((term, l, class));
-                                    return Err((origin, e));
+                                    return Err(e.at(origin));
                                 }
                                 let depth = states.len() - 4usize;
                                 let base = states[depth - 1].into_usize();
@@ -1084,7 +1196,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1118,7 +1230,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1137,8 +1249,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -1160,10 +1272,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -1178,8 +1290,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(4usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(4usize))?;
                                 state = 4usize;
                                 break;
                             }
@@ -1202,7 +1314,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1221,8 +1333,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -1244,10 +1356,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -1277,7 +1389,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1314,7 +1426,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1347,7 +1459,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1366,8 +1478,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(16usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(16usize))?;
                                 state = 16usize;
                                 break;
                             }
@@ -1379,7 +1491,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let (__bytes, _) = input.take_run(&[(49u8, 57u8)], None);
                                 for next in ::core::str::from_utf8(__bytes).unwrap().chars()
                                 {
-                                    values.push(Self::new_terminal(t));
+                                    values
+                                        .push_value(Self::new_terminal(t, *values.allocator())?)?;
                                     *consumed += 1;
                                     let term = ::rusty_lr::TerminalSymbol::Terminal(next);
                                     let base = states[states.len() - 2].into_usize();
@@ -1397,12 +1510,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                         &mut reduced,
                                     ) {
                                         *look = Some((term, l, class));
-                                        return Err((base, e));
+                                        return Err(e.at(base));
                                     }
                                     t = next;
                                 }
-                                values.push(Self::new_terminal(t));
-                                states.push(I::from_usize_unchecked(19usize));
+                                values
+                                    .push_value(Self::new_terminal(t, *values.allocator())?)?;
+                                states.push_value(I::from_usize_unchecked(19usize))?;
                                 state = 19usize;
                                 break;
                             }
@@ -1424,7 +1538,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1457,7 +1571,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1476,8 +1590,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -1497,7 +1611,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 ) {
                                     let origin = states[states.len() - 0usize - 1].into_usize();
                                     *look = Some((term, l, class));
-                                    return Err((origin, e));
+                                    return Err(e.at(origin));
                                 }
                                 let depth = states.len() - 2usize;
                                 let base = states[depth - 1].into_usize();
@@ -1516,7 +1630,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1547,7 +1661,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 ) {
                                     let origin = states[states.len() - 3usize - 1].into_usize();
                                     *look = Some((term, l, class));
-                                    return Err((origin, e));
+                                    return Err(e.at(origin));
                                 }
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
@@ -1567,7 +1681,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1586,8 +1700,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(6usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(6usize))?;
                                 state = 6usize;
                                 break;
                             }
@@ -1609,10 +1723,10 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
-                                states.push(I::from_usize_unchecked(dest));
+                                states.push_value(I::from_usize_unchecked(dest))?;
                                 dest
                             }
                             _ => {
@@ -1627,8 +1741,8 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(4usize));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(4usize))?;
                                 state = 4usize;
                                 break;
                             }
@@ -1651,7 +1765,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                                     &mut reduced,
                                 ) {
                                     *look = Some((term, l, class));
-                                    return Err((base, e));
+                                    return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
                                 states[depth] = I::from_usize_unchecked(dest);
@@ -1682,19 +1796,22 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     fn new_empty() -> Self {
         Self::Empty
     }
-    fn new_terminal(term: Self::Term) -> Self {
-        Self::__terminals(term)
+    fn new_terminal(
+        term: Self::Term,
+        allocator: Self::Allocator,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<Self> {
+        Ok(Self::__terminals(term))
     }
     #[inline(always)]
     fn reduce_action(
-        data_stack: &mut Vec<Self>,
-        location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
         lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
         location0: &mut Self::Location,
-    ) -> Result<(), Self::ReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
                 Self::reduce_Digit_0(
@@ -1796,7 +1913,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 Ok(())
             }
             12usize => {
-                data_stack.push(Self::Empty);
+                data_stack.push_value(Self::Empty)?;
                 Ok(())
             }
             11usize => {
@@ -1821,7 +1938,11 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         }
     }
     #[inline]
-    fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+    fn fold_init(
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        rule_index: usize,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
+        let allocator = *data_stack.allocator();
         match rule_index {
             13usize => {
                 let slot = data_stack.last_mut().unwrap();
@@ -1831,17 +1952,21 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                 };
                 let __res = {
                     let __first = __elem;
-                    let mut __items = ::rusty_lr::__prelude::Vec::new();
-                    __items.push(__first);
-                    __items
+                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
                 };
                 *slot = Self::__variant3(__res);
             }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),
         }
+        Ok(())
     }
     #[inline]
-    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+    fn fold_append(
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        rule_index: usize,
+        pop_extra: usize,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
+        let allocator = *data_stack.allocator();
         match rule_index {
             14usize => {
                 let __elem = match data_stack.pop().unwrap() {
@@ -1853,12 +1978,13 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
                     data_stack.truncate(new_len);
                 }
                 match data_stack.last_mut().unwrap() {
-                    Self::__variant3(__vec) => __vec.push(__elem),
+                    Self::__variant3(__vec) => __vec.push_value(__elem)?,
                     _ => unreachable!(),
                 }
             }
             _ => unreachable!("Invalid fold_append rule: {}", rule_index),
         }
+        Ok(())
     }
 }
 #[allow(non_camel_case_types, dead_code)]
@@ -2047,15 +2173,15 @@ impl ::rusty_lr::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (5, 0, 0)
+        (6, 0, 0)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
-        (2, 0, 0)
+        (3, 0, 0)
     }
     #[doc(hidden)]
     fn __rusty_lr_version() -> (usize, usize, usize) {
-        (5, 0, 0)
+        (6, 0, 0)
     }
 }
 

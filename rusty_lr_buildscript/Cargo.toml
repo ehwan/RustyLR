@@ -1,8 +1,8 @@
 [package]
 name = "rusty_lr_buildscript"
-version = "0.75.0"
+version = "0.76.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.101"
 license = "MIT OR Apache-2.0"
 description = "Generate RustyLR parsers and check grammars for conflicts in Cargo build scripts."
 repository = "https://github.com/ehwan/RustyLR"
@@ -12,8 +12,8 @@ categories = ["parsing"]
 
 
 [dependencies]
-rusty_lr_parser = { version = "5.0.0", path = "../rusty_lr_parser" }
-rusty_lr_core = { version = "5.0.0", path = "../rusty_lr_core", features = [
+rusty_lr_parser = { version = "6.0.0", path = "../rusty_lr_parser" }
+rusty_lr_core = { version = "6.0.0", path = "../rusty_lr_core", features = [
     "builder",
 ] }
 codespan-reporting = "0.13"

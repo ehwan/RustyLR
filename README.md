@@ -16,7 +16,7 @@ Parse `add(x,y);` into `("add", ["x", "y"])` directly from characters. The [`$se
 %tokentype char;
 %start Call;
 
-Call((String, Vec<String>))
+Call((String, Vec<String, $allocator>))
     : name=Word '(' args=$sep(Word, ',') ')' ';' { (name, args) }
     ;
 
@@ -24,10 +24,10 @@ Word(String) : letters=Letter+ { letters.into_iter().collect() };
 Letter(char) : ['a'-'z'];
 ```
 
-The generated `CallContext` accepts the whole string in one call.
+The generated `CallContext` accepts the whole string in one call. With the default allocator, `Vec<String, $allocator>` becomes an ordinary `Vec<String>`.
 
 ```rust
-let mut context = parser::CallContext::with_default_userdata();
+let mut context = parser::CallContext::with_default_userdata()?;
 let ((name, args), _) = context.parse("add(x,y);")?;
 assert_eq!(name, "add");
 assert_eq!(args, ["x", "y"]);
@@ -88,7 +88,7 @@ What is the extension of `archive.tar.gz`? A file browser might want `gz`. An ar
 
 We recommend the [`rustylr` command-line tool](rusty_lr_executable/README.md). It checks your grammar, explains conflicts and generates a Rust module you can commit alongside the grammar. The `rusty_lr` crate includes only the runtime by default.
 
-Use Rust 1.85 or later.
+Use Rust 1.101 or later.
 
 ```sh
 cargo new extensions
@@ -137,7 +137,7 @@ Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep exten
 mod parser;
 
 fn main() -> Result<(), parser::ParseError> {
-    let mut context = parser::NameContext::with_default_userdata();
+    let mut context = parser::NameContext::with_default_userdata()?;
     let ((stem, extension), _) = context.parse("archive.tar.gz")?;
     println!("{stem} -> {extension}");
     Ok(())
@@ -154,7 +154,8 @@ archive.tar -> gz
 The `_` ignores the successful branch's [user data](SYNTAX.md#userdata-type-optional). To see both results, replace the call to `parse()` and the `println!` with this loop.
 
 ```rust
-for ((stem, extension), _) in context.parse_all("archive.tar.gz")? {
+for item in context.parse_all("archive.tar.gz")? {
+    let ((stem, extension), _) = item?;
     println!("{stem} -> {extension}");
 }
 ```
@@ -164,7 +165,9 @@ archive.tar -> gz
 archive -> tar.gz
 ```
 
-`parse_all()` finds the same first result as `parse()`. Its iterator explores the remaining branches on demand. Stopping early skips any unexplored branches.
+`parse_all()` finds the same first result as `parse()`. Its iterator explores the remaining branches on demand. Each item can report an allocation error during backtracking. Stopping early skips any unexplored branches.
+
+The generated `ParseError` covers both syntax and allocation failures, including when using the default `Global` allocator. Match `rusty_lr::parser::Failure::Syntax(error)` to inspect `error.input_index` or `Failure::Allocation(error)` if the parser could not obtain storage. See [choosing an allocator](SYNTAX.md#allocator-type-optional) to use `new_in`.
 
 To get `tar.gz` first, change `stem=.+` to [`stem=.+?`](SYNTAX.md#greedy-and-lazy-quantifiers) and regenerate the parser. Both parses are still available.
 
@@ -215,10 +218,10 @@ RustyLR enables `std` by default. To run a generated parser on a target with `al
 
 ```toml
 [dependencies]
-rusty_lr = { version = "5", default-features = false }
+rusty_lr = { version = "6", default-features = false }
 ```
 
-The final application must provide a global allocator. Parser stacks, automatic `Box` values and lists such as `Item+` can allocate. Call `context.reset(userdata)` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
+The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)?` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
 
 Regenerate any checked-in parsers with a [compatible generator](#version-compatibility). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
 

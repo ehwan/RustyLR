@@ -161,7 +161,10 @@ macro_rules! finish {
     }};
     (reject, $result:ident, $out:ident) => {{
         let _ = $out;
-        let err = $result.unwrap_err();
+        let err = $result
+            .unwrap_err()
+            .into_syntax()
+            .expect("expected a syntax error");
         assert!(matches!(err.term, rusty_lr::TerminalSymbol::Eof));
         0
     }};
@@ -173,7 +176,8 @@ macro_rules! finish {
     }};
     (all, $result:ident, $out:ident) => {{
         let mut n = 0;
-        for (value, _) in $result.unwrap() {
+        for item in $result.unwrap() {
+            let (value, _) = item.unwrap();
             $out[n] = value;
             n += 1;
         }
@@ -212,10 +216,10 @@ fn suite(verify_only: bool) {
     }
     macro_rules! make {
         ($name:ident,($expr:expr)) => {
-            c_ambig_glr::ProgramContext::new($expr)
+            c_ambig_glr::ProgramContext::new($expr).unwrap()
         };
         ($name:ident,$ctx:ident) => {
-            $name::$ctx::with_default_userdata()
+            $name::$ctx::with_default_userdata().unwrap()
         };
     }
     macro_rules! parse {

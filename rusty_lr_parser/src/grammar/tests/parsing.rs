@@ -4,6 +4,15 @@ use crate::nonterminal_info::ReduceAction;
 use crate::parser::args::{PatternArgs, TableLayout};
 
 #[test]
+fn grammar_allocation_error_has_no_input_span() {
+    use crate::error::ParseArgError;
+    use crate::parser::location::Location;
+    let err = ParseArgError::Allocation(rusty_lr_core::parser::AllocationError);
+    assert_eq!(err.location(), Location::CallSite);
+    assert_eq!(err.short_message(), "parser allocation failed");
+}
+
+#[test]
 fn directives_rules_sep_and_box() {
     let simple = Grammar::parse_args(quote! {
         %tokentype char;
@@ -45,7 +54,7 @@ fn directives_rules_sep_and_box() {
     assert_eq!(expr.ruletype.as_ref().unwrap().to_string(), "MyType");
     let code = boxed.emit_compiletime().to_string();
     assert!(code.contains("Box"));
-    assert!(code.contains("Box :: new") || code.contains("Box::new"));
+    assert!(code.contains("try_box_in"));
     assert!(code.contains("* val") || code.contains("*val"));
 }
 
@@ -258,4 +267,18 @@ fn multiple_and_duplicate_start_symbols() {
     .unwrap();
     let err = Grammar::arg_check_error(&dup).unwrap_err();
     assert!(matches!(err, ArgError::DuplicateStartSymbol { ref name, .. } if name == "Expr"));
+}
+
+#[test]
+fn allocator_is_a_type_variable() {
+    let grammar = build_grammar_only(quote! {
+        %tokentype char;
+        %start S;
+        S(Ast<$allocator>): x='x'+ {Ast(x)};
+    });
+    let name = grammar.nonterminals[grammar.nonterminals_index["S"]]
+        .ruletype
+        .as_ref()
+        .unwrap();
+    assert!(name.to_string().contains("__RustyLRAllocator"));
 }

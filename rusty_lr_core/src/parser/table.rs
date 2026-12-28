@@ -2189,6 +2189,7 @@ mod tests {
         }
 
         impl SemanticValue for TestData {
+            type Allocator = alloc::alloc::Global;
             type Term = char;
             type NonTerm = NT;
             type ReduceActionError = ();
@@ -2198,8 +2199,11 @@ mod tests {
             fn new_empty() -> Self {
                 TestData::Empty
             }
-            fn new_terminal(term: Self::Term) -> Self {
-                TestData::Terminal(term)
+            fn new_terminal(
+                term: Self::Term,
+                _: Self::Allocator,
+            ) -> crate::parser::allocation::AllocResult<Self> {
+                Ok(TestData::Terminal(term))
             }
             fn reduce_action(
                 data_stack: &mut Vec<Self>,
@@ -2209,7 +2213,7 @@ mod tests {
                 _lookahead: &TerminalSymbol<Self::Term>,
                 _userdata: &mut Self::UserData,
                 _location0: &mut Self::Location,
-            ) -> Result<(), Self::ReduceActionError> {
+            ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
                 assert_eq!(rule_index, 0);
                 let c = data_stack.pop().unwrap();
                 let b = data_stack.pop().unwrap();
@@ -2357,14 +2361,22 @@ mod tests {
 
         macro_rules! check_parser {
             ($P:ty) => {{
-                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(());
+                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(()).unwrap();
 
                 dfs.feed('a').unwrap();
 
                 // At chain offset 0: expects 'b'.
-                assert!(dfs.can_feed(&'b') && !dfs.can_feed(&'c') && !dfs.can_accept());
+                assert!(
+                    dfs.can_feed(&'b').unwrap()
+                        && !dfs.can_feed(&'c').unwrap()
+                        && !dfs.can_accept().unwrap()
+                );
                 assert_eq!(
-                    dfs.expected_token().0.into_iter().collect::<Vec<_>>(),
+                    dfs.expected_token()
+                        .unwrap()
+                        .0
+                        .into_iter()
+                        .collect::<Vec<_>>(),
                     vec![T::B]
                 );
 
@@ -2374,13 +2386,17 @@ mod tests {
                 dfs.feed('b').unwrap();
 
                 // At chain offset 1: expects 'c'.
-                assert!(dfs.can_feed(&'c') && !dfs.can_feed(&'b') && !dfs.can_accept());
+                assert!(
+                    dfs.can_feed(&'c').unwrap()
+                        && !dfs.can_feed(&'b').unwrap()
+                        && !dfs.can_accept().unwrap()
+                );
 
                 let mut dfs_c = dfs.clone();
 
                 for f in [&mut dfs, &mut dfs_c] {
                     f.feed('c').unwrap();
-                    assert!(f.can_accept());
+                    assert!(f.can_accept().unwrap());
                     assert_eq!(f.accept().unwrap().0, "a_c");
                 }
             }};

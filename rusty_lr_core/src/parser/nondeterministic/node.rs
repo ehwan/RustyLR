@@ -1,3 +1,5 @@
+use crate::parser::allocation::{AllocResult, CheckedVec};
+#[cfg(test)]
 use alloc::vec;
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
@@ -42,36 +44,17 @@ pub struct Node<Data: SemanticValue, StateIndex> {
     /// mutating or freeing this node in-place while an older checkpoint still references it.
     pub(super) checkpoint_refs: usize,
 
-    pub(super) state_stack: Vec<StateIndex>,
+    pub(super) state_stack: Vec<StateIndex, Data::Allocator>,
     /// Offset cursor inside a compressed linear terminal-shift chain state (`0` for normal states
     /// and when freshly entering a chain state).
     pub(super) sub_offset: u16,
     /// `true` while this slot is allocated in `NodePool`, `false` when on the free list.
     pub(super) alive: bool,
-    pub(super) data_stack: Vec<Data>,
-    pub(super) location_stack: Vec<Data::Location>,
+    pub(super) data_stack: Vec<Data, Data::Allocator>,
+    pub(super) location_stack: Vec<Data::Location, Data::Allocator>,
     #[cfg(feature = "tree")]
-    pub(super) tree_stack: Vec<crate::tree::Tree<Data::Term, Data::NonTerm>>,
-}
-
-impl<Data: SemanticValue, StateIndex> Default for Node<Data, StateIndex> {
-    fn default() -> Self {
-        Node {
-            parent: None,
-            first_child: None,
-            next_sibling: None,
-            prev_sibling: None,
-            child_count: 0,
-            checkpoint_refs: 0,
-            state_stack: Vec::new(),
-            sub_offset: 0,
-            alive: false,
-            data_stack: Vec::new(),
-            location_stack: Vec::new(),
-            #[cfg(feature = "tree")]
-            tree_stack: Vec::new(),
-        }
-    }
+    pub(super) tree_stack:
+        Vec<crate::tree::Tree<Data::Term, Data::NonTerm, Data::Allocator>, Data::Allocator>,
 }
 
 impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
@@ -85,7 +68,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         item: crate::parser::table::ShiftTarget<StateIndex>,
         target: crate::parser::table::ShiftTarget<StateIndex>,
         fold: FoldAction,
-    ) -> bool
+    ) -> AllocResult<bool>
     where
         P: crate::parser::Parser<
                 Term = Data::Term,
@@ -95,14 +78,14 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         StateIndex: Index,
     {
         if !self.is_exclusive() {
-            return false;
+            return Ok(false);
         }
         if matches!(
             fold,
             FoldAction::Init { .. } | FoldAction::AppendLoop { .. }
         ) && !(item.push && target.push)
         {
-            return false;
+            return Ok(false);
         }
         if let FoldAction::AppendLoop { pop_extra, .. }
         | FoldAction::AppendEmptyLoop { pop_extra, .. } = fold
@@ -114,7 +97,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             if depth < width
                 || self.state_stack[depth - width].into_usize() != target.state.into_usize()
             {
-                return false;
+                return Ok(false);
             }
         }
         // apply expects the incoming value, location and tree without its state.
@@ -128,8 +111,8 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             &mut self.tree_stack,
             target,
             fold,
-        );
-        true
+        )?;
+        Ok(true)
     }
 
     #[inline(always)]
@@ -141,7 +124,8 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         next_sub_offset: u16,
         term: Option<crate::TerminalSymbol<Data::Term>>,
         location: Data::Location,
-    ) where
+    ) -> AllocResult<()>
+    where
         P: crate::parser::Parser<
                 Term = Data::Term,
                 NonTerm = Data::NonTerm,
@@ -167,26 +151,27 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
                 );
             }
             self.sub_offset = 0;
-            return;
+            return Ok(());
         }
         self.sub_offset = next_sub_offset;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            self.location_stack.push(location);
+            self.location_stack.push_checked(location)?;
         }
 
         if shift.push {
             let term = term.expect("term required when shift.push is true");
             #[cfg(feature = "tree")]
             self.tree_stack
-                .push(crate::tree::Tree::new_terminal(term.clone()));
+                .push_checked(crate::tree::Tree::new_terminal(term.clone()))?;
             match term {
                 crate::TerminalSymbol::Terminal(t) => {
-                    self.data_stack.push(Data::new_terminal(t));
+                    self.data_stack
+                        .push_checked(Data::new_terminal(t, *self.data_stack.allocator())?)?;
                 }
                 crate::TerminalSymbol::Error
                 | crate::TerminalSymbol::Eof
                 | crate::TerminalSymbol::VirtualStart(_) => {
-                    self.data_stack.push(Data::new_empty());
+                    self.data_stack.push_checked(Data::new_empty())?;
                 }
             }
         } else {
@@ -194,9 +179,9 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             {
                 let tree_term = term.expect("term required when tree feature is enabled");
                 self.tree_stack
-                    .push(crate::tree::Tree::new_terminal(tree_term));
+                    .push_checked(crate::tree::Tree::new_terminal(tree_term))?;
             }
-            self.data_stack.push(Data::new_empty());
+            self.data_stack.push_checked(Data::new_empty())?;
         }
         if P::HAS_TERMINAL_FOLDS && fold != FoldAction::None {
             debug_assert!(self.is_exclusive());
@@ -209,10 +194,11 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
                 &mut self.tree_stack,
                 shift,
                 fold,
-            );
+            )?;
         } else {
-            self.state_stack.push(shift.state);
+            self.state_stack.push_checked(shift.state)?;
         }
+        Ok(())
     }
 
     /// Clear this node to `Default::default()`.
@@ -265,39 +251,40 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
     }
 
     #[cfg(feature = "tree")]
-    pub fn tree_stack(&self) -> &[crate::tree::Tree<Data::Term, Data::NonTerm>] {
+    pub fn tree_stack(&self) -> &[crate::tree::Tree<Data::Term, Data::NonTerm, Data::Allocator>] {
         &self.tree_stack
     }
 
-    pub fn with_capacity(capacity: usize) -> Self {
-        Node {
+    pub fn with_capacity_in(capacity: usize, alloc: Data::Allocator) -> AllocResult<Self> {
+        let mut node = Node {
             parent: None,
             first_child: None,
             next_sibling: None,
             prev_sibling: None,
             child_count: 0,
             checkpoint_refs: 0,
-            state_stack: Vec::with_capacity(capacity),
+            state_stack: Vec::new_in(alloc),
             sub_offset: 0,
             alive: false,
-            data_stack: Vec::with_capacity(capacity),
-            location_stack: if Data::ELIDE_NOOP_LOCATION_STACK {
-                Vec::new()
-            } else {
-                Vec::with_capacity(capacity)
-            },
+            data_stack: Vec::new_in(alloc),
+            location_stack: Vec::new_in(alloc),
             #[cfg(feature = "tree")]
-            tree_stack: Vec::with_capacity(capacity),
-        }
+            tree_stack: Vec::new_in(alloc),
+        };
+        node.reserve(capacity)?;
+        Ok(node)
     }
-    pub fn reserve(&mut self, additional: usize) {
-        self.state_stack.reserve(additional);
-        self.data_stack.reserve(additional);
+    #[cold]
+    #[inline(never)]
+    pub fn reserve(&mut self, additional: usize) -> AllocResult<()> {
+        self.state_stack.try_reserve(additional)?;
+        self.data_stack.try_reserve(additional)?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            self.location_stack.reserve(additional);
+            self.location_stack.try_reserve(additional)?;
         }
         #[cfg(feature = "tree")]
-        self.tree_stack.reserve(additional);
+        self.tree_stack.try_reserve(additional)?;
+        Ok(())
     }
 }
 
@@ -329,22 +316,25 @@ impl<'a, Data: SemanticValue, StateIndex> Iterator for PoolNodeRefIterator<'a, D
 /// The single cleared stack a generated parser may keep between parses.
 /// The private field ensures that only the runtime can provide a stack.
 #[doc(hidden)]
-pub struct SpareStack<Data: SemanticValue, I>(Vec<Node<Data, I>>);
+pub struct SpareStack<Data: SemanticValue, I>(Vec<Node<Data, I>, Data::Allocator>);
 
-impl<Data: SemanticValue + 'static, I: 'static> SpareStack<Data, I> {
+impl<Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static, I: 'static>
+    SpareStack<Data, I>
+{
     pub const fn empty() -> Self {
         Self(Vec::new())
     }
-
+}
+impl<Data: SemanticValue + 'static, I: 'static> SpareStack<Data, I> {
     // The generated slot has a concrete state index. Hand-written contexts
     // using another index type must not reinterpret the saved vector.
     #[inline(always)]
     #[cfg(feature = "std")]
-    pub fn exchange<J: 'static>(
+    pub fn exchange<D: SemanticValue + 'static, J: 'static>(
         &mut self,
-        key: &'static std::thread::LocalKey<core::cell::Cell<SpareStack<Data, J>>>,
+        key: &'static std::thread::LocalKey<core::cell::Cell<SpareStack<D, J>>>,
     ) {
-        let Some(stack) = (self as &mut dyn core::any::Any).downcast_mut::<SpareStack<Data, J>>()
+        let Some(stack) = (self as &mut dyn core::any::Any).downcast_mut::<SpareStack<D, J>>()
         else {
             return;
         };
@@ -365,7 +355,9 @@ macro_rules! __rusty_lr_spare_stack {
         #[inline(always)]
         fn exchange_spare<I: 'static>(
             slot: &mut $crate::parser::nondeterministic::SpareStack<Self, I>,
-        ) {
+        ) where
+            Self: 'static,
+        {
             extern crate std;
             type Stack = $crate::parser::nondeterministic::SpareStack<$data, $index>;
             std::thread_local! {
@@ -386,7 +378,7 @@ macro_rules! __rusty_lr_spare_stack {
 
 // Keep at most one small empty root per parser and thread. Address the
 // state type through Parser so it has the static lifetime required by TLS.
-const fn reuse_root<Data: SemanticValue>() -> bool {
+pub(super) const fn reuse_root<Data: SemanticValue>() -> bool {
     cfg!(feature = "std")
         && !cfg!(feature = "tree")
         && Data::COMPILED_BATCH
@@ -398,23 +390,29 @@ const fn reuse_root<Data: SemanticValue>() -> bool {
 pub(super) fn new_root<P: crate::parser::Parser, Data: SemanticValue>(
     pool: &mut NodePool<Data, P::StateIndex>,
     capacity: usize,
-) -> NodeId {
+    exchange: Option<fn(&mut SpareStack<Data, P::StateIndex>)>,
+) -> AllocResult<NodeId> {
     debug_assert!(pool.nodes.is_empty());
-    if reuse_root::<Data>() && capacity == 32 {
-        let mut stack = SpareStack(Vec::new());
-        Data::exchange_spare(&mut stack);
+    if capacity == 32
+        && let Some(exchange) = exchange
+    {
+        let mut stack = SpareStack(Vec::new_in(*pool.nodes.allocator()));
+        exchange(&mut stack);
         if let Some(node) = stack.0.first_mut() {
             debug_assert!(node.state_stack.is_empty() && node.data_stack.is_empty());
             node.alive = true;
             pool.nodes = stack.0;
-            return NodeId::new(0);
+            return Ok(NodeId::new(0));
         }
+    }
+    if P::HAS_CONFLICTS {
+        pool.nodes.try_reserve_exact(4)?;
     }
     pool.new_node_with_capacity(capacity)
 }
 
 #[inline(always)]
-pub(super) fn store_spare<P: crate::parser::Parser, Data: SemanticValue>(
+pub(super) fn store_spare<P: crate::parser::Parser, Data: SemanticValue + 'static>(
     pool: &mut NodePool<Data, P::StateIndex>,
 ) {
     if !reuse_root::<Data>() || pool.nodes.len() != 1 || pool.nodes.capacity() > 4 {
@@ -432,23 +430,32 @@ pub(super) fn store_spare<P: crate::parser::Parser, Data: SemanticValue>(
             <= 4096
     {
         pool.free_head = None;
-        let mut stack = SpareStack(core::mem::take(&mut pool.nodes));
+        let empty = Vec::new_in(*pool.nodes.allocator());
+        let mut stack = SpareStack(core::mem::replace(&mut pool.nodes, empty));
         Data::exchange_spare(&mut stack);
     }
 }
 
 /// Arena pool storing parent-linked stack segments shared by DFS checkpoints.
 pub(super) struct NodePool<Data: SemanticValue, StateIndex> {
-    pub(super) nodes: Vec<Node<Data, StateIndex>>,
+    pub(super) nodes: Vec<Node<Data, StateIndex>, Data::Allocator>,
     // A recycled node has no siblings. Reuse that link to avoid allocating
     // a separate free list, even when the only recycled node is the root.
     free_head: Option<NodeId>,
 }
 
-impl<Data: SemanticValue, StateIndex> Default for NodePool<Data, StateIndex> {
+impl<Data: SemanticValue, StateIndex> Default for NodePool<Data, StateIndex>
+where
+    Data::Allocator: Default,
+{
     fn default() -> Self {
+        Self::new_in(Default::default())
+    }
+}
+impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
+    pub(super) fn new_in(alloc: Data::Allocator) -> Self {
         NodePool {
-            nodes: Vec::new(),
+            nodes: Vec::new_in(alloc),
             free_head: None,
         }
     }
@@ -467,6 +474,36 @@ where
 }
 
 impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
+    pub(super) fn try_copy(&self) -> AllocResult<Self>
+    where
+        Data: Clone,
+        StateIndex: Copy,
+        Data::Term: Clone,
+        Data::NonTerm: Clone,
+    {
+        use crate::parser::allocation::copy_list;
+        let nodes = copy_list(&self.nodes, |n| {
+            Ok(Node {
+                parent: n.parent,
+                first_child: n.first_child,
+                next_sibling: n.next_sibling,
+                prev_sibling: n.prev_sibling,
+                child_count: n.child_count,
+                checkpoint_refs: n.checkpoint_refs,
+                alive: n.alive,
+                sub_offset: n.sub_offset,
+                state_stack: super::storage::copy_vec(&n.state_stack)?,
+                data_stack: copy_list(&n.data_stack, |v| v.copy_branch(Clone::clone))?,
+                location_stack: copy_list(&n.location_stack, |v| Ok(v.clone()))?,
+                #[cfg(feature = "tree")]
+                tree_stack: copy_list(&n.tree_stack, |v| v.try_copy())?,
+            })
+        })?;
+        Ok(Self {
+            nodes,
+            free_head: self.free_head,
+        })
+    }
     pub(super) fn clear(&mut self) {
         // Retain just one empty stack for the next parse. No parent,
         // checkpoint or semantic value may survive a reset.
@@ -505,34 +542,46 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             .is_some_and(|node_data| node_data.alive)
     }
 
-    pub(super) fn new_node_with_capacity(&mut self, capacity: usize) -> NodeId {
-        if let Some(idx) = self.free_head {
+    #[cold]
+    #[inline(never)]
+    fn append_node(&mut self, capacity: usize) -> AllocResult<NodeId> {
+        let idx = NodeId::new(self.nodes.len());
+        // The first shift or reduction in a new branch is typically
+        // followed by another push before we recycle the segment.
+        let capacity = if core::mem::size_of::<Data>() <= 128
+            && core::mem::size_of::<Data::Location>() <= 32
+        {
+            capacity.max(8)
+        } else {
+            capacity
+        };
+        let mut node = Node::with_capacity_in(capacity, *self.nodes.allocator())?;
+        node.alive = true;
+        self.nodes.push_checked(node)?;
+        Ok(idx)
+    }
+    #[inline(always)]
+    pub(super) fn new_node_with_capacity(&mut self, capacity: usize) -> AllocResult<NodeId> {
+        Ok(if let Some(idx) = self.free_head {
             let node = &mut self.nodes[idx.index()];
             debug_assert!(!node.alive);
             self.free_head = node.next_sibling.take();
             node.alive = true;
-            node.reserve(capacity);
+            if node.state_stack.capacity() < capacity
+                || node.data_stack.capacity() < capacity
+                || (!Data::ELIDE_NOOP_LOCATION_STACK && node.location_stack.capacity() < capacity)
+                || cfg!(feature = "tree")
+            {
+                node.reserve(capacity)?;
+            }
             idx
         } else {
-            let idx = NodeId::new(self.nodes.len());
-            // The first shift or reduction in a new branch is typically
-            // followed by another push before we recycle the segment.
-            let capacity = if core::mem::size_of::<Data>() <= 128
-                && core::mem::size_of::<Data::Location>() <= 32
-            {
-                capacity.max(4)
-            } else {
-                capacity
-            };
-            let mut node = Node::with_capacity(capacity);
-            node.alive = true;
-            self.nodes.push(node);
-            idx
-        }
+            self.append_node(capacity)?
+        })
     }
 
-    pub(super) fn new_node(&mut self) -> NodeId {
-        if let Some(idx) = self.free_head {
+    pub(super) fn new_node(&mut self) -> AllocResult<NodeId> {
+        Ok(if let Some(idx) = self.free_head {
             let node = &mut self.nodes[idx.index()];
             debug_assert!(!node.alive);
             self.free_head = node.next_sibling.take();
@@ -540,11 +589,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             idx
         } else {
             let idx = NodeId::new(self.nodes.len());
-            let mut node = Node::default();
+            let mut node = Node::with_capacity_in(0, *self.nodes.allocator())?;
             node.alive = true;
-            self.nodes.push(node);
+            self.nodes.push_checked(node)?;
             idx
-        }
+        })
     }
 
     pub(super) fn add_child(&mut self, parent: NodeId, child: NodeId) {
@@ -676,7 +725,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     pub(super) fn tree_iter(
         &self,
         node: NodeId,
-    ) -> impl Iterator<Item = &crate::tree::Tree<Data::Term, Data::NonTerm>> {
+    ) -> impl Iterator<Item = &crate::tree::Tree<Data::Term, Data::NonTerm, Data::Allocator>> {
         self.node_iter(node)
             .flat_map(|node| node.tree_stack.iter().rev())
     }
@@ -714,7 +763,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         reduce_token_count: usize,
         capacity: usize,
         can_reuse_node_for_reduce: bool,
-    ) -> NodeId
+    ) -> AllocResult<NodeId>
     where
         Data: Clone,
         Data::Term: Clone,
@@ -724,7 +773,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         if can_reuse_node_for_reduce && node.is_exclusive() && reduce_token_count <= node.len() {
             node.state_stack.truncate(node.len() - reduce_token_count);
             node.sub_offset = 0;
-            return node_idx;
+            return Ok(node_idx);
         }
         self.prepare_shared_or_spanning_reduce(
             node_idx,
@@ -755,68 +804,86 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
     // Trial reductions only need their own RHS. Leave the checkpoint
     // stack whole until the action has actually accepted this branch.
     #[cfg(not(feature = "tree"))]
-    pub(super) fn trial_suffix(&mut self, node: NodeId, len: usize) -> NodeId
+    pub(super) fn trial_suffix(&mut self, node: NodeId, len: usize) -> AllocResult<NodeId>
     where
         Data: Clone,
     {
         debug_assert!(Data::ELIDE_NOOP_LOCATION_STACK);
-        let trial = self.new_node_with_capacity(len);
+        let trial = self.new_node_with_capacity(len)?;
         let (src, out) = self.pair_mut(node, trial);
-        out.data_stack
-            .extend_from_slice(&src.data_stack[src.len() - len..]);
-        trial
+        for value in &src.data_stack[src.len() - len..] {
+            out.data_stack
+                .push_checked(value.copy_branch(Clone::clone)?)?;
+        }
+        Ok(trial)
     }
 
     #[cfg(not(feature = "tree"))]
-    pub(super) fn commit_trial(&mut self, node: NodeId, len: usize, trial: NodeId) {
+    pub(super) fn commit_trial(
+        &mut self,
+        node: NodeId,
+        len: usize,
+        trial: NodeId,
+    ) -> AllocResult<()> {
         let prefix = self.node(node).len() - len;
         debug_assert!(prefix > 0);
         let parent = if len == 0 {
             node
         } else {
-            self.split_shared(node, prefix)
+            self.split_shared(node, prefix)?
         };
         self.add_child(parent, trial);
+        Ok(())
     }
 
-    fn clone_inputs(&mut self, from: NodeId, capacity: usize) -> NodeId
+    fn clone_inputs(&mut self, from: NodeId, capacity: usize) -> AllocResult<NodeId>
     where
         Data: Clone,
         Data::Term: Clone,
         Data::NonTerm: Clone,
     {
-        let dst = self.new_node_with_capacity(capacity);
+        let dst = self.new_node_with_capacity(capacity)?;
         let (src, out) = self.pair_mut(from, dst);
-        out.data_stack.extend_from_slice(&src.data_stack);
+        for value in &src.data_stack {
+            out.data_stack
+                .push_checked(value.copy_branch(Clone::clone)?)?;
+        }
         if !Data::ELIDE_NOOP_LOCATION_STACK {
+            out.location_stack.try_reserve(src.location_stack.len())?;
             out.location_stack.extend_from_slice(&src.location_stack);
         }
         #[cfg(feature = "tree")]
-        out.tree_stack.extend_from_slice(&src.tree_stack);
-        dst
+        for tree in &src.tree_stack {
+            out.tree_stack.push_checked(tree.try_copy()?)?;
+        }
+        Ok(dst)
     }
 
     // Retain the original allocation for the usually longer shared prefix.
     // Drain only the suffix into the spare buffer that came from the pool.
-    fn split_shared(&mut self, node: NodeId, at: usize) -> NodeId {
-        fn split<T>(prefix: &mut Vec<T>, suffix: &mut Vec<T>, at: usize) {
+    fn split_shared(&mut self, node: NodeId, at: usize) -> AllocResult<NodeId> {
+        fn split<T, A: alloc::alloc::Allocator>(
+            prefix: &mut Vec<T, A>,
+            suffix: &mut Vec<T, A>,
+            at: usize,
+        ) -> AllocResult<()> {
             core::mem::swap(prefix, suffix);
-            suffix.extend(prefix.drain(at..));
+            super::storage::move_suffix(prefix, suffix, at)
         }
-        let prefix = self.new_node();
+        let prefix = self.new_node()?;
         let (src, out) = self.pair_mut(node, prefix);
-        split(&mut out.data_stack, &mut src.data_stack, at);
-        split(&mut out.state_stack, &mut src.state_stack, at);
+        split(&mut out.data_stack, &mut src.data_stack, at)?;
+        split(&mut out.state_stack, &mut src.state_stack, at)?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            split(&mut out.location_stack, &mut src.location_stack, at);
+            split(&mut out.location_stack, &mut src.location_stack, at)?;
         }
         #[cfg(feature = "tree")]
-        split(&mut out.tree_stack, &mut src.tree_stack, at);
+        split(&mut out.tree_stack, &mut src.tree_stack, at)?;
         if let Some(parent) = self.detach_from_parent(node) {
             self.add_child(parent, prefix);
         }
         self.add_child(prefix, node);
-        prefix
+        Ok(prefix)
     }
 
     #[inline(never)]
@@ -826,7 +893,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         reduce_token_count: usize,
         capacity: usize,
         can_reuse_node_for_reduce: bool,
-    ) -> NodeId
+    ) -> AllocResult<NodeId>
     where
         Data: Clone,
         Data::Term: Clone,
@@ -838,20 +905,20 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         if reduce_token_count <= len {
             let prefix = len - reduce_token_count;
             if reduce_token_count == 0 && len != 0 {
-                let dst = self.new_node_with_capacity(capacity);
+                let dst = self.new_node_with_capacity(capacity)?;
                 self.add_child(node_idx, dst);
-                return dst;
+                return Ok(dst);
             }
             let shared = if prefix == 0 {
                 parent
             } else {
-                Some(self.split_shared(node_idx, prefix))
+                Some(self.split_shared(node_idx, prefix)?)
             };
-            let dst = self.clone_inputs(node_idx, capacity);
+            let dst = self.clone_inputs(node_idx, capacity)?;
             if let Some(parent) = shared {
                 self.add_child(parent, dst);
             }
-            return dst;
+            return Ok(dst);
         }
 
         // Detach before recursing so the parent can become exclusive. The
@@ -861,23 +928,32 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             self.detach_from_parent(node_idx);
             node_idx
         } else {
-            self.clone_inputs(node_idx, len)
+            self.clone_inputs(node_idx, len)?
         };
         let dst = self.prepare_reduce_node(
             parent.unwrap(),
             reduce_token_count - len,
             capacity,
             can_reuse_node_for_reduce,
-        );
+        )?;
         let (out, src) = self.pair_mut(dst, suffix);
-        out.data_stack.append(&mut src.data_stack);
+        {
+            out.data_stack.try_reserve(src.data_stack.len())?;
+            out.data_stack.append(&mut src.data_stack);
+        }
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            out.location_stack.append(&mut src.location_stack);
+            {
+                out.location_stack.try_reserve(src.location_stack.len())?;
+                out.location_stack.append(&mut src.location_stack);
+            }
         }
         #[cfg(feature = "tree")]
-        out.tree_stack.append(&mut src.tree_stack);
+        {
+            out.tree_stack.try_reserve(src.tree_stack.len())?;
+            out.tree_stack.append(&mut src.tree_stack);
+        }
         self.recycle_node(suffix);
-        dst
+        Ok(dst)
     }
 
     /// Verify that all live nodes are reachable from `roots`, no freed node is reachable,
@@ -887,13 +963,16 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         &self,
         roots: impl IntoIterator<Item = NodeId>,
         checkpoint_nodes: impl IntoIterator<Item = NodeId>,
-    ) {
-        let mut active_nodes = alloc::collections::BTreeSet::new();
+    ) -> AllocResult<()> {
+        let alloc = *self.nodes.allocator();
+        let mut active_nodes = Vec::new_in(alloc);
+        active_nodes.try_reserve_exact(self.nodes.len())?;
+        active_nodes.resize(self.nodes.len(), false);
 
         for tail_node in roots {
             let mut node = tail_node;
             loop {
-                active_nodes.insert(node);
+                active_nodes[node.index()] = true;
                 if let Some(parent) = self.node(node).parent {
                     node = parent;
                 } else {
@@ -902,7 +981,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             }
         }
 
-        let mut on_free_list = vec![false; self.nodes.len()];
+        let mut on_free_list = Vec::new_in(alloc);
+        on_free_list.try_reserve_exact(self.nodes.len())?;
+        on_free_list.resize(self.nodes.len(), false);
         let mut next = self.free_head;
         while let Some(empty_node) = next {
             let idx = empty_node.index();
@@ -925,8 +1006,12 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             next = self.nodes[idx].next_sibling;
         }
 
-        let mut expected_child_counts = vec![0usize; self.nodes.len()];
-        let mut expected_checkpoint_refs = vec![0usize; self.nodes.len()];
+        let mut expected_child_counts = Vec::new_in(alloc);
+        expected_child_counts.try_reserve_exact(self.nodes.len())?;
+        expected_child_counts.resize(self.nodes.len(), 0usize);
+        let mut expected_checkpoint_refs = Vec::new_in(alloc);
+        expected_checkpoint_refs.try_reserve_exact(self.nodes.len())?;
+        expected_checkpoint_refs.resize(self.nodes.len(), 0usize);
         for cp_node in checkpoint_nodes {
             assert!(
                 self.node_is_live(cp_node),
@@ -944,7 +1029,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 idx
             );
             if !node_data.alive {
-                if active_nodes.contains(&node) {
+                if active_nodes[node.index()] {
                     panic!("empty node {} is in active nodes", node.index());
                 }
                 assert!(
@@ -971,10 +1056,10 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 );
                 continue;
             } else {
-                if !active_nodes.contains(&node) {
+                if !active_nodes[node.index()] {
                     panic!("node {} is not in active nodes", node.index());
                 }
-                active_nodes.remove(&node);
+                active_nodes[node.index()] = false;
                 if let Some(parent) = node_data.parent {
                     assert!(
                         self.node_is_live(parent),
@@ -992,11 +1077,13 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 }
             }
         }
-        if !active_nodes.is_empty() {
+        if active_nodes.contains(&true) {
             panic!("active nodes are not empty: {:?}", active_nodes);
         }
 
-        let mut visited_in_child_list = vec![false; self.nodes.len()];
+        let mut visited_in_child_list = Vec::new_in(alloc);
+        visited_in_child_list.try_reserve_exact(self.nodes.len())?;
+        visited_in_child_list.resize(self.nodes.len(), false);
         for (idx, node_data) in self.nodes.iter().enumerate() {
             if !node_data.alive {
                 continue;
@@ -1064,6 +1151,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 );
             }
         }
+        Ok(())
     }
 }
 
@@ -1078,7 +1166,7 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
         next_sub_offset: u16,
         term: Option<crate::TerminalSymbol<Data::Term>>,
         location: Data::Location,
-    ) -> NodeId
+    ) -> AllocResult<NodeId>
     where
         P: crate::parser::Parser<
                 Term = Data::Term,
@@ -1090,7 +1178,7 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
         let shift_node = if self.node(node).is_exclusive() {
             node
         } else {
-            let child = self.new_node_with_capacity(1);
+            let child = self.new_node_with_capacity(1)?;
             self.add_child(node, child);
             child
         };
@@ -1101,8 +1189,8 @@ impl<Data: SemanticValue, StateIndex: Index> NodePool<Data, StateIndex> {
             next_sub_offset,
             term,
             location,
-        );
-        shift_node
+        )?;
+        Ok(shift_node)
     }
 
     pub(super) fn state_iter(&self, node: NodeId) -> impl Iterator<Item = usize> + '_ {
@@ -1163,6 +1251,7 @@ mod tests {
     struct DummyData(usize);
 
     impl SemanticValue for DummyData {
+        type Allocator = alloc::alloc::Global;
         type Term = char;
         type NonTerm = DummyNonTerm;
         type ReduceActionError = ();
@@ -1173,8 +1262,11 @@ mod tests {
             DummyData(0)
         }
 
-        fn new_terminal(_term: Self::Term) -> Self {
-            DummyData(0)
+        fn new_terminal(
+            _term: Self::Term,
+            _: Self::Allocator,
+        ) -> crate::parser::allocation::AllocResult<Self> {
+            Ok(DummyData(0))
         }
 
         fn reduce_action(
@@ -1185,7 +1277,7 @@ mod tests {
             _lookahead: &crate::TerminalSymbol<Self::Term>,
             _userdata: &mut Self::UserData,
             _location0: &mut Self::Location,
-        ) -> Result<(), Self::ReduceActionError> {
+        ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())
         }
     }
@@ -1208,7 +1300,7 @@ mod tests {
                 const { core::cell::Cell::new(SpareStack::empty()) };
         }
         let mut pool = NodePool::<DummyData, u16>::default();
-        pool.new_node();
+        pool.new_node().unwrap();
         let mut original = SpareStack(pool.nodes);
         let ptr = original.0.as_ptr();
         original.exchange(&SLOT);
@@ -1224,12 +1316,12 @@ mod tests {
     #[test]
     fn exclusive_reduction_keeps_semantic_inputs_until_the_action() {
         let mut pool = NodePool::<DummyData, u16>::default();
-        let node = pool.new_node();
+        let node = pool.new_node().unwrap();
         push_entry(&mut pool, node, 1, 10);
         push_entry(&mut pool, node, 2, 20);
         pool.node_mut(node).sub_offset = 1;
         let data = pool.node(node).data_stack.as_ptr();
-        assert_eq!(pool.prepare_reduce_node(node, 1, 1, true), node);
+        assert_eq!(pool.prepare_reduce_node(node, 1, 1, true).unwrap(), node);
         let top = pool.node(node);
         assert_eq!(top.state_stack, [1]);
         assert_eq!(top.sub_offset, 0);
@@ -1244,8 +1336,8 @@ mod tests {
     fn spanning_reduction_moves_only_exclusive_inputs_and_reuses_buffers() {
         for shared in [false, true] {
             let mut pool = NodePool::<DummyData, u16>::default();
-            let root = pool.new_node();
-            let leaf = pool.new_node_with_capacity(8);
+            let root = pool.new_node().unwrap();
+            let leaf = pool.new_node_with_capacity(8).unwrap();
             pool.add_child(root, leaf);
             push_entry(&mut pool, root, 1, 10);
             push_entry(&mut pool, root, 2, 20);
@@ -1254,7 +1346,7 @@ mod tests {
             if shared {
                 pool.pin_node(leaf);
             }
-            let dst = pool.prepare_reduce_node(leaf, 2, 2, true);
+            let dst = pool.prepare_reduce_node(leaf, 2, 2, true).unwrap();
             let out = pool.node(dst);
             assert_eq!(out.location_stack.len(), out.data_stack.len());
             #[cfg(feature = "tree")]
@@ -1263,7 +1355,7 @@ mod tests {
                 assert_eq!(out.data_stack, [DummyData(20), DummyData(30)]);
                 assert_eq!(pool.node(leaf).data_stack, [DummyData(30)]);
                 assert_eq!(pool.node(leaf).data_stack.as_ptr(), original);
-                pool.debug_check([leaf, dst], [leaf]);
+                pool.debug_check([leaf, dst], [leaf]).unwrap();
             } else {
                 assert_eq!(out.state_stack, [1]);
                 assert_eq!(
@@ -1271,9 +1363,9 @@ mod tests {
                     [DummyData(10), DummyData(20), DummyData(30)]
                 );
                 assert!(!pool.node_is_live(leaf));
-                let recycled = pool.new_node();
+                let recycled = pool.new_node().unwrap();
                 assert_eq!(pool.node(recycled).data_stack.as_ptr(), original);
-                pool.debug_check([dst, recycled], []);
+                pool.debug_check([dst, recycled], []).unwrap();
             }
         }
     }
@@ -1281,14 +1373,14 @@ mod tests {
     #[test]
     fn tail_node_recycling_retains_vec_capacities_and_o1_liveness() {
         let mut pool = NodePool::<DummyData, u16>::default();
-        let root = pool.new_node_with_capacity(16);
-        let child = pool.new_node_with_capacity(32);
+        let root = pool.new_node_with_capacity(16).unwrap();
+        let child = pool.new_node_with_capacity(32).unwrap();
         pool.add_child(root, child);
         push_entry(&mut pool, child, 1, 10);
         push_entry(&mut pool, child, 2, 20);
         assert!(pool.node_is_live(root));
         assert!(pool.node_is_live(child));
-        pool.debug_check([child], []);
+        pool.debug_check([child], []).unwrap();
 
         let state_cap = pool.node(child).state_stack.capacity();
         let data_cap = pool.node(child).data_stack.capacity();
@@ -1303,9 +1395,9 @@ mod tests {
         assert!(!pool.node_is_live(child));
         assert_eq!(pool.nodes.len(), 2);
         assert_eq!(pool.free_head, Some(child));
-        pool.debug_check([root], []);
+        pool.debug_check([root], []).unwrap();
 
-        let reused = pool.new_node();
+        let reused = pool.new_node().unwrap();
         assert_eq!(reused, child);
         assert!(pool.node_is_live(reused));
         assert!(pool.node(reused).state_stack.is_empty());
@@ -1319,28 +1411,28 @@ mod tests {
         #[cfg(feature = "tree")]
         assert!(pool.node(reused).tree_stack.capacity() >= tree_cap);
         pool.add_child(root, reused);
-        pool.debug_check([reused], []);
+        pool.debug_check([reused], []).unwrap();
     }
 
     #[test]
     fn intrusive_child_list_detach_and_subtree_removal() {
         let mut pool = NodePool::<DummyData, u16>::default();
-        let root = pool.new_node();
-        let c1 = pool.new_node();
-        let c2 = pool.new_node();
-        let c3 = pool.new_node();
-        let c2a = pool.new_node();
-        let c2b = pool.new_node();
+        let root = pool.new_node().unwrap();
+        let c1 = pool.new_node().unwrap();
+        let c2 = pool.new_node().unwrap();
+        let c3 = pool.new_node().unwrap();
+        let c2a = pool.new_node().unwrap();
+        let c2b = pool.new_node().unwrap();
         pool.add_child(root, c1);
         pool.add_child(root, c2);
         pool.add_child(root, c3);
         pool.add_child(c2, c2a);
         pool.add_child(c2, c2b);
-        pool.debug_check([c1, c2a, c2b, c3], []);
+        pool.debug_check([c1, c2a, c2b, c3], []).unwrap();
 
         // Clone preserves live flags, intrusive links, and passes debug_check.
         let mut cloned = pool.clone();
-        cloned.debug_check([c1, c2a, c2b, c3], []);
+        cloned.debug_check([c1, c2a, c2b, c3], []).unwrap();
 
         // Remove middle subtree `c2` (cascades to free `c2a`, `c2b`, and `c2`, leaving `c1` and `c3`).
         pool.release_node_recursive(c2a);
@@ -1351,11 +1443,11 @@ mod tests {
         assert!(pool.node_is_live(root));
         assert!(pool.node_is_live(c1));
         assert!(pool.node_is_live(c3));
-        pool.debug_check([c1, c3], []);
+        pool.debug_check([c1, c3], []).unwrap();
 
         // Removing an already-dead node is an O(1) no-op.
         pool.release_node_recursive(c2);
-        pool.debug_check([c1, c3], []);
+        pool.debug_check([c1, c3], []).unwrap();
 
         // A pinned descendant keeps the shared prefix alive.
         cloned.pin_node(c2a);
@@ -1365,29 +1457,29 @@ mod tests {
         assert_eq!(cloned.node(c2a).parent, Some(c2));
         assert!(!cloned.node_is_live(c2b));
         assert!(cloned.node_is_live(c2));
-        cloned.debug_check([c1, c3, c2a], [c2a]);
+        cloned.debug_check([c1, c3, c2a], [c2a]).unwrap();
         cloned.unpin_node(c2a);
         cloned.release_node_recursive(c2a);
-        cloned.debug_check([c1, c3], []);
+        cloned.debug_check([c1, c3], []).unwrap();
     }
 
     #[test]
     fn prepare_reduce_node_split_maintains_intrusive_child_list() {
         let mut pool = NodePool::<DummyData, u16>::default();
-        let root = pool.new_node();
-        let mid = pool.new_node();
-        let sibling = pool.new_node();
+        let root = pool.new_node().unwrap();
+        let mid = pool.new_node().unwrap();
+        let sibling = pool.new_node().unwrap();
         pool.add_child(root, mid);
         pool.add_child(root, sibling);
         push_entry(&mut pool, mid, 1, 1);
         push_entry(&mut pool, mid, 2, 2);
         push_entry(&mut pool, mid, 3, 3);
         pool.pin_node(mid);
-        pool.debug_check([mid, sibling], [mid]);
+        pool.debug_check([mid, sibling], [mid]).unwrap();
 
         // Split `mid` at offset 1 (reduce_token_count = 2 out of 3).
-        let reduced = pool.prepare_reduce_node(mid, 2, 2, true);
-        pool.debug_check([mid, reduced, sibling], [mid]);
+        let reduced = pool.prepare_reduce_node(mid, 2, 2, true).unwrap();
+        pool.debug_check([mid, reduced, sibling], [mid]).unwrap();
         assert_eq!(
             pool.node(reduced).data_stack,
             vec![DummyData(2), DummyData(3)]

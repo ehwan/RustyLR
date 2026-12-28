@@ -330,6 +330,10 @@ pub(crate) fn reduce_action_variable_documentation(
 ) -> Option<String> {
     match word {
         "data" => Some(data_documentation(args)),
+        "allocator" => Some(format!(
+            "### allocator ({})\n\nThe context allocator passed to generated collections. [Allocator]({SYNTAX_URL}#allocator-type-optional)",
+            resolved_allocator_type_name(args)
+        )),
         "lookahead" => Some(lookahead_documentation(args)),
         "Err" => Some(err_variant_documentation(args)),
         "@0" | "@$" => Some(current_location_documentation(args, word)),
@@ -340,6 +344,7 @@ pub(crate) fn reduce_action_variable_documentation(
 pub(crate) fn reduce_action_variable_detail(args: &GrammarArgs, word: &str) -> Option<String> {
     match word {
         "data" => Some(format!("data: &mut {}", resolved_userdata_type_name(args))),
+        "allocator" => Some(format!("allocator: {}", resolved_allocator_type_name(args))),
         "lookahead" => Some(format!("lookahead: &{}", token_type_name(args))),
         "Err" => Some(format!("Result::Err({})", resolved_error_type_name(args))),
         "@0" | "@$" => Some(format!(
@@ -566,6 +571,7 @@ pub(super) fn merge_bindings(args: &GrammarArgs, name: &str) -> Vec<(&'static st
         };
         bindings.extend([("lhs", ty.clone()), ("rhs", ty)]);
     }
+    bindings.push(("allocator", resolved_allocator_type_name(args)));
     if !args.userdata_typename.is_empty() {
         let ty = resolved_userdata_type_name(args);
         bindings.extend([("lhs_data", ty.clone()), ("rhs_data", ty)]);
@@ -590,6 +596,10 @@ fn token_type_name(args: &GrammarArgs) -> String {
             resolve_provider_type_name(args, "tokentype")
                 .unwrap_or_else(|| grammar_type_name(&args.token_typename, "()"))
         })
+}
+
+fn resolved_allocator_type_name(args: &GrammarArgs) -> String {
+    resolve_provider_type_name(args, "allocator").unwrap_or_else(|| "A".into())
 }
 
 fn resolved_userdata_type_name(args: &GrammarArgs) -> String {
@@ -622,7 +632,7 @@ fn default_module_type(args: &GrammarArgs, type_name: &str) -> String {
 }
 
 fn type_stream_name(ty: &TokenStream) -> String {
-    normalize_path_spacing(&ty.to_string())
+    normalize_path_spacing(&ty.to_string().replace("__RustyLRAllocator", "A"))
 }
 
 fn resolve_provider_type_name(args: &GrammarArgs, name: &str) -> Option<String> {
@@ -656,6 +666,7 @@ fn provider_stream(args: &GrammarArgs, name: &str) -> Option<TokenStream> {
             .first()
             .map(|(_, stream)| stream.clone())
             .or_else(|| token_stream_from_str("()")),
+        "allocator" => token_stream_from_str("A"),
         "errortype" | "error" => args
             .error_typename
             .first()
@@ -780,7 +791,7 @@ fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<S
             }
         }
         LocationType::ReduceAction => {
-            if matches!(word, "data" | "lookahead" | "Err") {
+            if matches!(word, "data" | "lookahead" | "allocator" | "Err") {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {
@@ -1246,7 +1257,7 @@ pub(crate) fn pattern_type(
         PatternArgs::Plus { base, .. } | PatternArgs::Star { base, .. } => {
             let base_type = pattern_type(args, grammar, base)?;
             Some(HoverRustType {
-                name: format!("Vec<{}>", base_type.name),
+                name: format!("Vec<{}, A>", base_type.name),
                 boxed: false,
             })
         }
@@ -1274,7 +1285,7 @@ pub(crate) fn pattern_type(
         PatternArgs::Sep { base, .. } => {
             let base_type = pattern_type(args, grammar, base)?;
             Some(HoverRustType {
-                name: format!("Vec<{}>", base_type.name),
+                name: format!("Vec<{}, A>", base_type.name),
                 boxed: false,
             })
         }
@@ -1328,6 +1339,8 @@ fn token_type(grammar: &Grammar) -> HoverRustType {
 }
 
 fn rust_type(ty: Option<&TokenStream>, boxed: bool) -> Option<HoverRustType> {
-    let name = ty.map(TokenStream::to_string).filter(|ty| !ty.is_empty())?;
+    let name = ty
+        .map(|t| t.to_string().replace("__RustyLRAllocator", "A"))
+        .filter(|ty| !ty.is_empty())?;
     Some(HoverRustType { name, boxed })
 }

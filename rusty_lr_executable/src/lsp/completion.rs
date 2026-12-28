@@ -38,12 +38,13 @@ pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
     "$tokentype",
     "$location",
     "$userdata",
+    "$allocator",
     "$error",
     "$errortype",
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
-const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "lookahead", "Err"];
+const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "lookahead", "allocator", "Err"];
 
 /// Keywords that are only valid outside a ReduceAction (production pattern / symbol list).
 const PATTERN_KEYWORDS: &[&str] = &["error", "$sep"];
@@ -701,7 +702,7 @@ impl ResolvedTypes {
 
 fn resolved_rust_type(ty: Option<&TokenStream>, boxed: bool) -> ResolvedRustType {
     let name = ty
-        .map(TokenStream::to_string)
+        .map(|t| t.to_string().replace("__RustyLRAllocator", "A"))
         .filter(|ty| !ty.is_empty())
         .unwrap_or_else(|| "()".to_string());
     ResolvedRustType { name, boxed }
@@ -1443,6 +1444,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "data" => format!(
             "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"
         ),
+        "allocator" => format!("The current context’s allocator. [Allocator]({SYNTAX_URL}#allocator-type-optional)"),
         "lookahead" => format!(
             "Inspect the token that triggered this reduction.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Inspecting the next token]({SYNTAX_URL}#advanced-glr-reduce-controls)"
         ),
@@ -1460,6 +1462,11 @@ pub(crate) fn substitution_documentation(label: &str) -> Option<String> {
     let documentation = match label {
         "$tokentype" => "`$tokentype` substitutes to the type defined by `%tokentype`.",
         "$location" => "`$location` substitutes to the type defined by `%location`.",
+        "$allocator" => {
+            return Some(format!(
+                "`$allocator` is the allocator type inferred by `Context::new_in`. It defaults to `Global`. Use `allocator` in an action to access the handle.\n\n```rustylr\nWord(Vec<char, $allocator>) : letters=['a'-'z']+ {{ letters }};\n```\n\n[Choosing an allocator]({SYNTAX_URL}#allocator-type-optional)"
+            ));
+        }
         "$userdata" => "`$userdata` substitutes to the type defined by `%userdata`.",
         "$error" => "`$error` substitutes to the configured reduce-action error type.",
         "$errortype" => "`$errortype` is an alias for the configured reduce-action error type.",

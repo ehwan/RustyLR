@@ -6,7 +6,7 @@ mod characters {
     lr1! {
         %tokentype char;
         %start Fields;
-        Fields((Vec<char>, Vec<char>, Option<char>))
+        Fields((Vec<char, $allocator>, Vec<char, $allocator>, Option<char>))
             : word=['a'-'z']+ digits=['0'-'9']*? mark=['!']? { (word, digits, mark) }
             ;
     }
@@ -17,7 +17,7 @@ mod characters {
             ("abc12!", (vec!['a', 'b', 'c'], vec!['1', '2'], Some('!'))),
             ("x", (vec!['x'], vec![], None)),
         ] {
-            let mut ctx = FieldsContext::with_default_userdata();
+            let mut ctx = FieldsContext::with_default_userdata().unwrap();
             for c in input.chars() {
                 ctx.feed(c).unwrap();
             }
@@ -32,12 +32,12 @@ mod bytes {
     lr1! {
         %tokentype u8;
         %start List;
-        List(Vec<u8>) : $sep([b'0'-b'9'], b',', +);
+        List(Vec<u8, $allocator>) : $sep([b'0'-b'9'], b',', +);
     }
 
     #[test]
     fn separated_byte_range() {
-        let mut ctx = ListContext::with_default_userdata();
+        let mut ctx = ListContext::with_default_userdata().unwrap();
         for &b in b"1,2,3" {
             ctx.feed(b).unwrap();
         }
@@ -59,15 +59,15 @@ mod named {
         %location std::ops::Range<usize>;
         %start Types;
         %start Repeated;
-        Repeated(Vec<Token>) : r#type+;
-        Types((Token, Vec<Token>, std::ops::Range<usize>))
+        Repeated(Vec<Token, $allocator>) : r#type+;
+        Types((Token, Vec<Token, $allocator>, std::ops::Range<usize>))
             : r#type tail=[r#type]* { (r#type, tail, @r#type) }
             ;
     }
 
     #[test]
     fn raw_terminal_repetition() {
-        let mut ctx = RepeatedContext::with_default_userdata();
+        let mut ctx = RepeatedContext::with_default_userdata().unwrap();
         ctx.feed(Token::Type).unwrap();
         ctx.feed(Token::Type).unwrap();
         assert_eq!(ctx.accept().unwrap().0, vec![Token::Type, Token::Type]);
@@ -75,7 +75,7 @@ mod named {
 
     #[test]
     fn raw_terminal_identifier() {
-        let mut ctx = TypesContext::with_default_userdata();
+        let mut ctx = TypesContext::with_default_userdata().unwrap();
         ctx.feed_location(Token::Type, 0..4).unwrap();
         ctx.feed_location(Token::Type, 5..9).unwrap();
         assert_eq!(

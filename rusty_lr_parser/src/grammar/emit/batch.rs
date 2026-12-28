@@ -301,9 +301,17 @@ impl Grammar {
         Some(quote! {
             if input.skip_prefix(#m::parser::input::Prefix::Literal(#literal)) != 0 {
                 *consumed += #n;
-                states.resize(states.len() + #n - 1, I::from_usize_unchecked(#dest));
+                // The literal matched completely. Reserve both suffixes
+                // before writing them, including the last transition.
+                states.try_reserve(#n)?;
+                values.try_reserve(#n)?;
+                for _ in 1..#n {
+                    states.push(I::from_usize_unchecked(#dest));
+                }
                 states.push(I::from_usize_unchecked(#target));
-                values.resize_with(values.len() + #n, Self::new_empty);
+                for _ in 0..#n {
+                    values.push(Self::new_empty());
+                }
                 state = #target;
                 break;
             }
@@ -431,8 +439,8 @@ impl Grammar {
                 #[inline(always)]
                 fn append_run<T: #m::parser::input::BatchInput>(
                     state: usize, rule: usize, values: &mut [Self], input: &mut T,
-                ) -> usize {
-                    match (state, rule) { #valued _ => 0 }
+                ) -> #m::parser::allocation::AllocResult<usize> {
+                    Ok(match (state, rule) { #valued _ => 0 })
                 }
             }
         });
@@ -469,6 +477,7 @@ impl Grammar {
     pub(super) fn emit_compiled_batch(
         &self,
         appends: &std::collections::BTreeMap<usize, TokenStream>,
+        counts: &std::collections::BTreeMap<usize, TokenStream>,
         byte_runs: bool,
     ) -> TokenStream {
         use rusty_lr_core::{TerminalSymbol::Terminal, parser::table::FoldAction};
@@ -527,6 +536,56 @@ impl Grammar {
         };
         let mut has_prefixes = false;
         let mut loop_label = None;
+        // An incremental caller can start inside a stack-neutral token
+        // run. Skip its first transition before entering the full state
+        // dispatch. Batch continuations still use the unrolled loop below.
+        let mut ignored_runs = BTreeMap::<usize, Vec<usize>>::new();
+        if !scan && !self.error_used {
+            for (id, row) in self.states.iter().enumerate() {
+                if row.chain.is_some() {
+                    continue;
+                }
+                for &(symbol, shift) in &row.shift_goto_map_term {
+                    if matches!(symbol, Terminal(_))
+                        && shift.state == id
+                        && !shift.push
+                        && matches!(shift.fold, FoldAction::AppendEmptyLoop { pop_extra: 0, .. })
+                    {
+                        ignored_runs
+                            .entry(self.terminal_index(symbol))
+                            .or_default()
+                            .push(id);
+                    }
+                }
+            }
+        }
+        let entry = (!ignored_runs.is_empty()).then(|| {
+            let tests = ignored_runs
+                .iter()
+                .map(|(key, ids)| quote!((matches!(state,#(#ids)|*) && *class==#key)));
+            quote! {
+                if !::core::mem::needs_drop::<Self::Term>() && matches!(
+                    current.as_ref(),Some((#m::TerminalSymbol::Terminal(_),_,class))
+                    if #(#tests)||*) {
+                    *consumed+=1;
+                    let Some((t,l,c))=input.next() else {return Ok(())};
+                    current=Some((#m::TerminalSymbol::Terminal(t),l,c));
+                }
+            }
+        });
+        // In a token loop the next dispatch depends on the state. Commit
+        // it before moving the payload. Either failed growth invalidates
+        // the entire branch. No action runs between these two writes.
+        let shift_pair = |value: &TokenStream, to: usize| {
+            let data = quote!(values.push_value(#value)?;);
+            let state = quote!(states.push_value(I::from_usize_unchecked(#to))?;);
+            if entry.is_some() && !self.is_tokentype_boxed {
+                quote!(#state #data)
+            } else {
+                quote!(#data #state)
+            }
+        };
+
         // Allow an initial and a recurring entry to scan immediately.
         // For widely shared loops (e.g. optional whitespace), put the
         // probe on the common loop to limit code growth.
@@ -544,7 +603,7 @@ impl Grammar {
         let mut patterns_left = 1024usize;
         let shifted_value = |push: bool| {
             if push {
-                quote!(Self::new_terminal(t))
+                quote!(Self::new_terminal(t, *values.allocator())?)
             } else {
                 quote!(Self::new_empty())
             }
@@ -657,7 +716,7 @@ impl Grammar {
                             } else {
                                 (id, (j + 1) as u16)
                             };
-                            let item = shifted_value(live);
+                            let item = shift_pair(&shifted_value(live), to);
                             tail.extend(quote! {
                                 *consumed+=1;
                                 {
@@ -666,19 +725,18 @@ impl Grammar {
                                         *look=Some((#m::TerminalSymbol::Terminal(t),l,class));
                                         return Ok(());
                                     }
-                                    values.push(#item);
-                                    states.push(I::from_usize_unchecked(#to));
+                                    #item
                                     *offset=#offset;
                                 }
                             });
                         }
                         let target = chain.target;
+                        let first = shift_pair(&value, dest);
                         steps.extend(quote! {
                             (0,#key)=>{
                                 {
                                     let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
-                                    values.push(#value);
-                                    states.push(I::from_usize_unchecked(#dest));
+                                    #first
                                     *offset=#next;
                                 }
                                 #tail
@@ -691,9 +749,9 @@ impl Grammar {
                     steps.extend(quote! {
                         (#i,#key)=>{
                             let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
-                            values.push(#value);
+                            values.push_value(#value)?;
                             *offset=#next;
-                            states.push(I::from_usize_unchecked(#dest));
+                            states.push_value(I::from_usize_unchecked(#dest))?;
                             state=#dest;
                             break;
                         }
@@ -714,8 +772,8 @@ impl Grammar {
             }
             for ((dest, push, fold), keys) in shifts {
                 let value = shifted_value(push);
-                let store = quote!(values.push(#value););
-                let push_state = quote!(states.push(I::from_usize_unchecked(#dest)););
+                let store = quote!(values.push_value(#value)?;);
+                let shift = shift_pair(&value, dest);
                 let more = match FoldAction::from_packed(fold) {
                     FoldAction::InitEmpty { .. } if entries[dest] > 2 => None,
                     FoldAction::InitEmpty { .. }
@@ -727,16 +785,16 @@ impl Grammar {
                         })
                     }
                     FoldAction::AppendLoop { rule, .. } if byte_runs => Some(quote! {
-                        *consumed += Self::append_run(#dest, #rule as usize, values, input);
+                        *consumed += Self::append_run(#dest, #rule as usize, values, input)?;
                     }),
                     _ => None,
                 };
                 // These are the same verified terminal folds as parser::fold.
                 // A loop keeps the list state and removes the separator.
                 let commit = match FoldAction::from_packed(fold) {
-                    FoldAction::None | FoldAction::InitEmpty { .. } => quote!(#store #push_state),
+                    FoldAction::None | FoldAction::InitEmpty { .. } => quote!(#shift),
                     FoldAction::Init { rule } => {
-                        quote!(#store #push_state Self::fold_init(values,#rule as usize);)
+                        quote!(#shift Self::fold_init(values,#rule as usize)?;)
                     }
                     FoldAction::AppendLoop { rule, pop_extra }
                         if push && appends.contains_key(&(rule as usize)) =>
@@ -752,7 +810,7 @@ impl Grammar {
                         quote! {
                             #store
                             states.truncate(states.len() - #pop_extra as usize);
-                            Self::fold_append(values, #rule as usize, #pop_extra as usize);
+                            Self::fold_append(values, #rule as usize, #pop_extra as usize)?;
                         }
                     }
                     FoldAction::AppendEmptyLoop { pop_extra, .. } => {
@@ -774,19 +832,32 @@ impl Grammar {
                     )
                 {
                     loop_label = Some(quote!('tokens:));
+                    // Unroll only a discarded, stack-neutral self-loop.
+                    // Keep each iteration scoped: a token must be dropped
+                    // before the next call to the iterator.
+                    let steps = if matches!(
+                        FoldAction::from_packed(fold),
+                        FoldAction::AppendEmptyLoop { pop_extra: 0, .. }
+                    ) {
+                        4
+                    } else {
+                        1
+                    };
+                    let next = quote! {{
+                        *consumed += 1;
+                        let Some((t,l,class)) = input.next() else { return Ok(()) };
+                        if !matches!(class,#(#keys)|*) {
+                            current=Some((#m::TerminalSymbol::Terminal(t),l,class));
+                            continue 'tokens;
+                        }
+                        #commit
+                    }};
+                    let steps = ::core::iter::repeat_n(&next, steps);
                     cases.extend(quote! {
                         #(#keys)|* => {
                             let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
                             { #commit }
-                            loop {
-                                *consumed += 1;
-                                let Some((t,l,class)) = input.next() else { return Ok(()) };
-                                if !matches!(class,#(#keys)|*) {
-                                    current=Some((#m::TerminalSymbol::Terminal(t),l,class));
-                                    continue 'tokens;
-                                }
-                                #commit
-                            }
+                            loop { #(#steps)* }
                         }
                     });
                     continue;
@@ -829,8 +900,8 @@ impl Grammar {
                                         *consumed+=1;
                                         let next=input.next();
                                         if !matches!(next,Some((_,_,#(#keys)|*))) {
-                                            states.push(I::from_usize_unchecked(#id));
-                                            values.push(Self::new_empty());
+                                            states.push_value(I::from_usize_unchecked(#id))?;
+                                            values.push_value(Self::new_empty())?;
                                             state=#id;
                                             current=next.map(|(t,l,c)|(#m::TerminalSymbol::Terminal(t),l,c));
                                             continue 'tokens;
@@ -875,21 +946,36 @@ impl Grammar {
                                     quote!(::core::str::from_utf8(__bytes).unwrap().chars())
                                 };
 
-                                cycle = Some(quote! {
-                                    let mut t = t;
-                                    let (__bytes, _) = input.take_run(#ranges, None);
-                                    for next in #iter {
-                                        #store
-                                        *consumed += 1;
-                                        let term = #m::TerminalSymbol::Terminal(next);
-                                        let base = states[states.len() - 2].into_usize();
-                                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
-                                        if let Err(e)=Self::reduce_action(values,loc,true,#rule,&term,user,&mut reduced){
-                                            *look=Some((term,l,class));return Err((base,e));
+                                // A private scalar length accumulator does not observe
+                                // the element. Each matched lookahead commits its
+                                // predecessor. Keep the last token pending as usual.
+                                if let Some(count) = counts.get(&rule).filter(|_| push) {
+                                    cycle = Some(quote! {
+                                        let mut t=t;
+                                        let (__bytes,__n)=input.take_run(#ranges,None);
+                                        if let Some(last)=#iter.next_back() {
+                                            #count
+                                            *consumed+=__n;
+                                            t=last;
                                         }
-                                        t = next;
-                                    }
-                                });
+                                    });
+                                } else {
+                                    cycle = Some(quote! {
+                                        let mut t = t;
+                                        let (__bytes, _) = input.take_run(#ranges, None);
+                                        for next in #iter {
+                                            #store
+                                            *consumed += 1;
+                                            let term = #m::TerminalSymbol::Terminal(next);
+                                            let base = states[states.len() - 2].into_usize();
+                                            let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
+                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,&term,user,&mut reduced){
+                                                *look=Some((term,l,class));return Err(e.at(base));
+                                            }
+                                            t = next;
+                                        }
+                                    });
+                                }
                             }
                         }
                     }
@@ -1020,8 +1106,8 @@ impl Grammar {
                         });
                         cases.extend(quote! {
                             #(#keys)|* => {
-                                values.push(Self::new_empty());
-                                states.push(I::from_usize_unchecked(#dest));
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(#dest))?;
                                 #repeat
                                 #dest
                             }
@@ -1060,7 +1146,7 @@ impl Grammar {
                                 let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                                 if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&term,user,&mut reduced){
                                     let origin=states[states.len()-#len-1].into_usize();
-                                    *look=Some((term,l,class));return Err((origin,e));
+                                    *look=Some((term,l,class));return Err(e.at(origin));
                                 }
                             };
                             len += second.rhs.len() - 1;
@@ -1080,24 +1166,44 @@ impl Grammar {
                     });
                     continue;
                 }
-                let finish = if fuse {
+                let delimiter = if fuse {
                     self.delimiter_shift(target, &keys)
                 } else {
                     None
-                }
-                .map(|to| {
-                    quote! {
-                        values.push(Self::new_empty());
-                        states.push(I::from_usize_unchecked(#to));
-                        state=#to;
-                        break;
-                    }
-                })
-                .unwrap_or_else(|| quote!(dest));
-                let update = if len == 0 {
-                    quote!(states.push(I::from_usize_unchecked(dest));)
+                };
+                // A reduction of at least two symbols followed by a
+                // proven delimiter shift fits in the consumed suffix.
+                // Reuse the second state slot instead of regrowing it.
+                let (update, finish) = if let (2.., Some(to)) = (len, delimiter) {
+                    (
+                        quote! {
+                            states[depth]=I::from_usize_unchecked(dest);
+                            states[depth+1]=I::from_usize_unchecked(#to);
+                            states.truncate(depth+2);
+                        },
+                        quote! {
+                            values.push_value(Self::new_empty())?;
+                            state=#to;
+                            break;
+                        },
+                    )
                 } else {
-                    quote!(states[depth]=I::from_usize_unchecked(dest);states.truncate(depth+1);)
+                    let update = if len == 0 {
+                        quote!(states.push_value(I::from_usize_unchecked(dest))?;)
+                    } else {
+                        quote!(states[depth]=I::from_usize_unchecked(dest);states.truncate(depth+1);)
+                    };
+                    let finish = delimiter
+                        .map(|to| {
+                            let shift = shift_pair(&quote!(Self::new_empty()), to);
+                            quote! {
+                                #shift
+                                state=#to;
+                                break;
+                            }
+                        })
+                        .unwrap_or_else(|| quote!(dest));
+                    (update, finish)
                 };
                 cases.extend(quote!{
                     #(#keys)|* =>{
@@ -1108,7 +1214,7 @@ impl Grammar {
                         let cell=#goto;
                         let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                         if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,&term,user,&mut reduced){
-                            *look=Some((term,l,class));return Err((base,e));
+                            *look=Some((term,l,class));return Err(e.at(base));
                         }
                         let dest=cell&0x7fff;
                         #update
@@ -1180,8 +1286,8 @@ impl Grammar {
                 macro_rules! __shift {
                     ($dest:expr,$t:ident,$value:expr)=>{{
                         let #m::TerminalSymbol::Terminal($t)=term else{unreachable!()};
-                        values.push($value);
-                        states.push(I::from_usize_unchecked($dest));
+                        values.push_value($value)?;
+                        states.push_value(I::from_usize_unchecked($dest))?;
                         state=$dest;
                     }}
                 }
@@ -1196,11 +1302,11 @@ impl Grammar {
                         let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
                         if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,&term,user,&mut reduced){
                             *look=Some((term,l,class));
-                            return Err(($base,e));
+                            return Err(e.at($base));
                         }
                         let dest=cell&0x7fff;
                         if $len==0 {
-                            states.push(I::from_usize_unchecked(dest));
+                            states.push_value(I::from_usize_unchecked(dest))?;
                         } else {
                             states[depth]=I::from_usize_unchecked(dest);
                             states.truncate(depth+1);
@@ -1222,12 +1328,13 @@ impl Grammar {
             #[allow(unreachable_code,unused_assignments)]
             fn compiled_batch<I:#m::parser::table::Index,T:#input_trait<Item=(Self::Term,Self::Location,usize)>>(
                 cursor:#m::parser::semantic_value::BinaryRun<'_,Self,I,T>,
-                values:&mut Vec<Self>,loc:&mut Vec<Self::Location>,offset:&mut u16
-            )->Result<(),(usize,Self::ReduceActionError)>{
+                values:&mut Vec<Self,__RustyLRAllocator>,loc:&mut Vec<Self::Location,__RustyLRAllocator>,offset:&mut u16
+            )->Result<(),#m::parser::Failure<(usize,Self::ReduceActionError)>>{
                 let #m::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
                 let mut state=states.last().unwrap().into_usize();
                 // On a miss the ordinary driver must see the same lookahead.
                 let mut current=look.take();
+                #entry
                 #loop_label while let Some((term,l,class))=current { #common
                     loop{
                         state=match state{#rows _=>{#miss}};

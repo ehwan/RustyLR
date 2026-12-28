@@ -145,10 +145,10 @@ RuleLines(Vec<RuleLineArgs>)
 RuleLine(box RuleLineArgs)
     : MappedSymbol* PrecDef* Action {
         RuleLineArgs {
-            tokens: MappedSymbol,
+            tokens: MappedSymbol.into_iter().collect(),
             reduce_action: Action.map(|action| action.to_token_stream()),
             separator_location: Location::default(), // will be set later in RuleLines
-            precs: PrecDef,
+            precs: PrecDef.into_iter().collect(),
         }
     }
     ;
@@ -289,7 +289,7 @@ TerminalSet(TerminalSet)
     : lbracket caret? TerminalSetItem* rbracket {
         TerminalSet {
             negate: caret.is_some(),
-            items: TerminalSetItem,
+            items: TerminalSetItem.into_iter().collect(),
             open_location: @lbracket,
             close_location: @rbracket,
         }
@@ -358,7 +358,7 @@ Pattern(PatternArgs): ident {
     PatternArgs::TerminalSet( TerminalSet )
 }
 | lparen $sep( Pattern*, pipe, + ) rparen {
-    PatternArgs::Group { alternatives: Pattern, open_location: @lparen, close_location: @rparen }
+    PatternArgs::Group { alternatives: Pattern.into_iter().map(|items|items.into_iter().collect()).collect(), open_location: @lparen, close_location: @rparen }
 }
 | lparen error rparen {
     data.error_recovered.push( RecoveredError {
@@ -672,7 +672,7 @@ Directive
         });
     }
     | percent left IdentOrLiteral+ semicolon {
-        data.precedences.push( (@left, Some(Associativity::Left), IdentOrLiteral) );
+        data.precedences.push( (@left, Some(Associativity::Left), IdentOrLiteral.into_iter().collect()) );
     }
     | percent left error semicolon {
         data.error_recovered.push( RecoveredError {
@@ -682,7 +682,7 @@ Directive
         });
     }
     | percent right IdentOrLiteral+ semicolon {
-        data.precedences.push( (@right, Some(Associativity::Right), IdentOrLiteral) );
+        data.precedences.push( (@right, Some(Associativity::Right), IdentOrLiteral.into_iter().collect()) );
     }
     | percent right error semicolon {
         data.error_recovered.push( RecoveredError {
@@ -692,7 +692,7 @@ Directive
         });
     }
     | percent precedence IdentOrLiteral+ semicolon {
-        data.precedences.push( (@precedence, None, IdentOrLiteral) );
+        data.precedences.push( (@precedence, None, IdentOrLiteral.into_iter().collect()) );
     }
     | percent precedence error semicolon {
         data.error_recovered.push( RecoveredError {

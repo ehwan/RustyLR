@@ -226,7 +226,7 @@ impl Pattern {
                     ruletype_boxed: false,
                     name: newrule_name.clone(),
                     pretty_name: self.pretty_name.clone(),
-                    ruletype: Some(quote! { Vec<#base_typename> }),
+                    ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                     rules: vec![line1, line2],
                     root_location: Some(root_location),
                     protected: false,
@@ -240,7 +240,7 @@ impl Pattern {
                 Ok(PatternToToken {
                     name: newrule_name,
                     symbol: Symbol::NonTerminal(newrule_idx),
-                    ruletype: Some(quote! { Vec<#base_typename> }),
+                    ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                     mapto: base_rule.mapto.clone(),
                 })
             }
@@ -286,7 +286,7 @@ impl Pattern {
                         ruletype_boxed: false,
                         name: newrule_name.clone(),
                         pretty_name: self.pretty_name.clone(),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         rules: vec![exit_line],
                         root_location: Some(root_location),
                         protected: false,
@@ -300,7 +300,7 @@ impl Pattern {
                     Ok(PatternToToken {
                         name: newrule_name,
                         symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         mapto: base_rule.mapto.clone(),
                     })
                 } else {
@@ -439,7 +439,7 @@ impl Pattern {
                         ruletype_boxed: false,
                         name: newrule_name.clone(),
                         pretty_name: self.pretty_name.clone(),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         rules: vec![line1, line2],
                         root_location: Some(root_location),
                         protected: false,
@@ -453,7 +453,7 @@ impl Pattern {
                     Ok(PatternToToken {
                         name: newrule_name,
                         symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         mapto: base_rule.mapto.clone(),
                     })
                 } else {
@@ -1002,7 +1002,7 @@ impl Pattern {
                     ruletype_boxed: false,
                     name: newrule_name.clone(),
                     pretty_name: self.pretty_name.clone(),
-                    ruletype: Some(quote! { Vec<#base_typename> }),
+                    ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                     rules: vec![rule1, rule2],
                     root_location: Some(root_location),
                     protected: false,
@@ -1016,7 +1016,7 @@ impl Pattern {
                 Ok(PatternToToken {
                     name: newrule_name,
                     symbol: Symbol::NonTerminal(newrule_idx),
-                    ruletype: Some(quote! { Vec<#base_typename> }),
+                    ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                     mapto: base_rule.mapto.clone(),
                 })
             }
@@ -1060,7 +1060,7 @@ impl Pattern {
                         ruletype_boxed: false,
                         name: newrule_name.clone(),
                         pretty_name: self.pretty_name.clone(),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         rules: vec![exit_line],
                         root_location: Some(root_location),
                         protected: false,
@@ -1074,7 +1074,7 @@ impl Pattern {
                     Ok(PatternToToken {
                         name: newrule_name,
                         symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         mapto: base_rule.mapto.clone(),
                     })
                 } else {
@@ -1218,7 +1218,7 @@ impl Pattern {
                         ruletype_boxed: false,
                         name: newrule_name.clone(),
                         pretty_name: self.pretty_name.clone(),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         rules: vec![line1, line2],
                         root_location: Some(root_location),
                         protected: false,
@@ -1232,7 +1232,7 @@ impl Pattern {
                     Ok(PatternToToken {
                         name: newrule_name,
                         symbol: Symbol::NonTerminal(newrule_idx),
-                        ruletype: Some(quote! { Vec<#base_typename> }),
+                        ruletype: Some(quote! {Vec<#base_typename,__RustyLRAllocator>}),
                         mapto: base_rule.mapto.clone(),
                     })
                 } else {

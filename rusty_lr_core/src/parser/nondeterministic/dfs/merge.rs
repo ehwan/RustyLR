@@ -16,12 +16,12 @@ enum Action<I> {
 // Keep the common forced action inline instead of allocating an option
 // vector and cloning that allocation into every replay step.
 #[derive(Clone)]
-enum Choices<I> {
+enum Choices<I, A: alloc::alloc::Allocator> {
     One(Action<I>),
-    Many(Vec<Action<I>>),
+    Many(Vec<Action<I>, A>),
 }
 
-impl<I> core::ops::Deref for Choices<I> {
+impl<I, A: alloc::alloc::Allocator> core::ops::Deref for Choices<I, A> {
     type Target = [Action<I>];
     fn deref(&self) -> &Self::Target {
         match self {
@@ -31,30 +31,30 @@ impl<I> core::ops::Deref for Choices<I> {
     }
 }
 
-struct Step<I> {
-    options: Choices<I>,
+struct Step<I, A: alloc::alloc::Allocator> {
+    options: Choices<I, A>,
     selected: usize,
 }
 
-enum Cursor<I> {
-    Pending(Choices<I>),
+enum Cursor<I, A: alloc::alloc::Allocator> {
+    Pending(Choices<I, A>),
     Plan(usize),
     Fresh,
     Hit,
 }
 
-struct Replay<U, I, L> {
+struct Replay<U, I, L, A: alloc::alloc::Allocator> {
     branch: ActiveBranch<U>,
     pos: usize,
     error: Option<L>,
     // Number of higher priority checkpoints. All edits are to the right
     // of this gap, including those made by nested frames.
     gap: usize,
-    route: VecDeque<Step<I>>,
+    route: ReplayBuffer<Step<I, A>, A>,
 }
 
-struct Frame<U, I, L, N> {
-    leader: Replay<U, I, L>,
+struct Frame<U, I, L, N, A: alloc::alloc::Allocator> {
+    leader: Replay<U, I, L, A>,
     symbol: N,
     scan: usize,
 }
@@ -72,31 +72,44 @@ where
     Data::Term: Clone,
     Data::UserData: Clone,
 {
-    fn options(plans: &FeedPlanContainer<P::NonTerm, I>, id: usize) -> Choices<I> {
+    fn options(
+        plans: &FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
+        id: usize,
+    ) -> AllocResult<Choices<I, Data::Allocator>> {
         let plan = plans.plans[id];
         if let Some(r) = plan.first_reduction() {
             let red = plans.reductions[r];
             if red.next_sibling.is_none() && plan.shift.is_none() {
-                return Choices::One(Action::Reduce(red.rule_index, Some(red.next_plan)));
+                return Ok(Choices::One(Action::Reduce(
+                    red.rule_index,
+                    Some(red.next_plan),
+                )));
             }
         } else if let Some(target) = plan.shift {
-            return Choices::One(Action::Shift(target, plan.next_sub_offset, plan.fold()));
+            return Ok(Choices::One(Action::Shift(
+                target,
+                plan.next_sub_offset,
+                plan.fold(),
+            )));
         }
-        let mut options = Vec::new();
+        let mut options = Vec::new_in(*plans.plans.allocator());
         let mut cursor = plan.first_reduction();
         while let Some(i) = cursor {
             let red = plans.reductions[i];
-            options.push(Action::Reduce(red.rule_index, Some(red.next_plan)));
+            options.push_checked(Action::Reduce(red.rule_index, Some(red.next_plan)))?;
             cursor = red.next_sibling;
         }
         if let Some(target) = plan.shift {
             let shift = Action::Shift(target, plan.next_sub_offset, plan.fold());
             match plan.shift_reduce_order {
-                ShiftReduceOrder::ShiftFirst => options.insert(0, shift),
-                ShiftReduceOrder::ReduceFirst => options.push(shift),
+                ShiftReduceOrder::ShiftFirst => {
+                    options.try_reserve(1)?;
+                    options.insert(0, shift)
+                }
+                ShiftReduceOrder::ReduceFirst => options.push_checked(shift)?,
             }
         }
-        Choices::Many(options)
+        Ok(Choices::Many(options))
     }
 
     // Save a contiguous run of choices under one pin. A leading shift
@@ -108,7 +121,7 @@ where
         error: Option<&Data::Location>,
         mut gap: usize,
         mut choices: &[Action<I>],
-    ) -> usize {
+    ) -> AllocResult<usize> {
         while !choices.is_empty() {
             let mut remaining_reduces = ArrayVec::new();
             let mut pending_shift = None;
@@ -140,6 +153,7 @@ where
                 },
             };
             self.pool.pin_node(branch.node);
+            self.checkpoints.try_reserve(1)?;
             self.checkpoints.insert(
                 self.checkpoints.len() - gap,
                 Checkpoint {
@@ -151,20 +165,25 @@ where
             );
             gap += 1;
         }
-        gap
+        Ok(gap)
     }
 
     // Only reached after normal paths are exhausted. Expose the next
     // recovery choices to the probe without executing their user actions.
-    pub(super) fn park_recovery(&mut self, mut branch: ActiveBranch<Data::UserData>, pos: usize) {
-        let Some((target, len, popped, id)) = self.find_panic_unwind_target(branch.node) else {
+    pub(super) fn park_recovery(
+        &mut self,
+        mut branch: ActiveBranch<Data::UserData>,
+        pos: usize,
+    ) -> AllocResult<()> {
+        let Some((target, len, popped, id)) = self.find_panic_unwind_target(branch.node)? else {
             self.pool.release_node_recursive(branch.node);
-            return;
+            return Ok(());
         };
         let loc = Data::Location::new(self.pool.location_iter(branch.node), popped);
-        branch.node = self.unwind_node_preserving_shared(branch.node, target, len);
-        let choices = Self::options(&self.feed_plan_container, id);
-        self.park_choices(&branch, pos, Some(&loc), 0, &choices);
+        branch.node = self.unwind_node_preserving_shared(branch.node, target, len)?;
+        let choices = Self::options(&self.feed_plan_container, id)?;
+        self.park_choices(&branch, pos, Some(&loc), 0, &choices)?;
+        Ok(())
     }
 
     // A freshly reduced leader owns its top slot exclusively. If its
@@ -190,14 +209,14 @@ where
     fn route(
         &self,
         cp: &Checkpoint<Data::UserData, I, Data::Location, N>,
-        frame: &Frame<Data::UserData, I, Data::Location, P::NonTerm>,
+        frame: &Frame<Data::UserData, I, Data::Location, P::NonTerm, Data::Allocator>,
         (base, index): (NodeId, usize),
         end_class: P::TermClass,
-        plans: &mut FeedPlanContainer<P::NonTerm, I>,
-    ) -> Option<VecDeque<Step<I>>> {
+        plans: &mut FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
+    ) -> AllocResult<Option<ReplayBuffer<Step<I, Data::Allocator>, Data::Allocator>>> {
         let end = frame.leader.pos;
         if cp.input_index > end {
-            return None;
+            return Ok(None);
         }
 
         let mut above = 0;
@@ -205,11 +224,17 @@ where
         while node != base {
             let n = self.pool.node(node);
             above += n.len();
-            node = n.parent?;
+            node = match n.parent {
+                Some(v) => v,
+                None => return Ok(None),
+            };
         }
         // The prefix slot was obtained from this same live segment.
         // sub_offset selects a chain transition, never a shorter stack.
-        above += self.pool.node(node).len().checked_sub(index + 1)?;
+        above += match self.pool.node(node).len().checked_sub(index + 1) {
+            Some(v) => v,
+            None => return Ok(None),
+        };
 
         let error = matches!(cp.kind, CheckpointKind::PendingErrorActions { .. });
         let initial = match &cp.kind {
@@ -227,30 +252,37 @@ where
                     ([], Some(shift)) if error || cp.input_index < end => {
                         Choices::One(Action::Shift(*shift, 0, FoldAction::None))
                     }
-                    ([], Some(_)) => return None,
+                    ([], Some(_)) => return Ok(None),
                     ([only], None) => Choices::One(Action::Reduce(*only, None)),
-                    _ => Choices::Many(
-                        remaining_reduces
-                            .iter()
-                            .rev()
-                            .map(|&rule| Action::Reduce(rule, None))
-                            .chain(
-                                pending_shift
-                                    .iter()
-                                    .map(|&t| Action::Shift(t, 0, FoldAction::None)),
-                            )
-                            .collect::<Vec<_>>(),
-                    ),
+                    _ => Choices::Many({
+                        let mut out = Vec::new_in(self.allocator);
+                        out.try_reserve(remaining_reduces.len() + 1)?;
+                        out.extend(
+                            remaining_reduces
+                                .iter()
+                                .rev()
+                                .map(|&rule| Action::Reduce(rule, None))
+                                .chain(
+                                    pending_shift
+                                        .iter()
+                                        .map(|&t| Action::Shift(t, 0, FoldAction::None)),
+                                ),
+                        );
+                        out
+                    }),
                 };
                 // A direct first hit needs no simulated stack or DFS work list.
                 if cp.input_index == end && error == frame.leader.error.is_some() {
                     if let Some(Action::Reduce(rule, _)) = choices.first() {
                         let info = self.tables.rule(*rule);
                         if above == info.len && info.lhs.to_usize() == frame.symbol.to_usize() {
-                            return Some(VecDeque::from([Step {
-                                options: choices,
-                                selected: 0,
-                            }]));
+                            return Ok(Some(ReplayBuffer::one(
+                                Step {
+                                    options: choices,
+                                    selected: 0,
+                                },
+                                self.allocator,
+                            )?));
                         }
                     }
                 }
@@ -259,33 +291,42 @@ where
             CheckpointKind::PanicRecovery => unreachable!(),
         };
         let sim = SimStack {
-            node_range: FeedPlanContainer::<P::NonTerm, I>::node_subrange(&self.pool, cp.node),
-            extra: vec![],
+            node_range: FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::node_subrange(
+                &self.pool, cp.node,
+            ),
+            extra: Vec::new_in(self.allocator),
             sub_offset: self.pool.sub_offset(cp.node),
         };
         plans.clear_plans();
-        let mut seen = FxHashSet::default();
+        let mut seen = empty_frontier(self.allocator);
         let mut forked = false;
-        let mut scratch = Vec::new();
+        let mut scratch = Vec::new_in(self.allocator);
         // DFS always finishes the full subtree before visiting a sibling.
         // Store just the length of its common prefix, never a copy of the path.
-        let mut path = VecDeque::new();
-        let mut work = vec![(cp.input_index, sim, above, error, false, initial, 0, None)];
+        let mut path = ReplayBuffer::new_in(self.allocator);
+        let mut work = singleton(
+            (cp.input_index, sim, above, error, false, initial, 0, None),
+            self.allocator,
+        )?;
         while let Some((pos, mut stack, depth, error, retry, cursor, prefix, last)) = work.pop() {
             debug_assert!(prefix <= path.len());
             path.truncate(prefix);
             if let Some(step) = last {
-                path.push_back(step);
+                path.push_back(step)?;
             }
             let mut options = match cursor {
-                Cursor::Hit => return Some(path),
+                Cursor::Hit => return Ok(Some(path)),
                 Cursor::Pending(options) => options,
-                Cursor::Plan(id) => Self::options(plans, id),
+                Cursor::Plan(id) => Self::options(plans, id)?,
                 Cursor::Fresh => {
                     // A forced reduction follows a finite plan. Returning to
                     // Fresh consumes input or finishes one synthetic shift,
                     // so the same configuration cannot recur before a fork.
-                    if forked && !seen.insert((pos, error, retry, stack.clone())) {
+                    if forked {
+                        seen.try_reserve(1)
+                            .map_err(|_| crate::parser::AllocationError)?;
+                    }
+                    if forked && !seen.insert((pos, error, retry, stack.try_copy()?)) {
                         continue;
                     }
                     let class = if error {
@@ -295,7 +336,9 @@ where
                     } else {
                         self.input_buffer[pos - self.buffer_start_index].class
                     };
-                    scratch.clone_from(&stack.extra);
+                    scratch.clear();
+                    scratch.try_reserve(stack.extra.len())?;
+                    scratch.extend_from_slice(&stack.extra);
                     match plans.plan_feed_impl::<true, _, _>(
                         &self.pool,
                         self.tables,
@@ -303,8 +346,8 @@ where
                         stack.node_range,
                         stack.sub_offset,
                         class,
-                    ) {
-                        Some(id) => Self::options(plans, id),
+                    )? {
+                        Some(id) => Self::options(plans, id)?,
                         None if retry && pos < end => Choices::One(Action::Absorb),
                         None => continue,
                     }
@@ -340,11 +383,11 @@ where
                 let mut s = if selected == 0 {
                     SimStack {
                         node_range: stack.node_range,
-                        extra: core::mem::take(&mut stack.extra),
+                        extra: core::mem::replace(&mut stack.extra, Vec::new_in(self.allocator)),
                         sub_offset: stack.sub_offset,
                     }
                 } else {
-                    stack.clone()
+                    stack.try_copy()?
                 };
                 // Siblings are queued in reverse priority. The last one
                 // queued can take ownership of both the stack and the choices.
@@ -352,7 +395,10 @@ where
                     options: if selected == 0 {
                         core::mem::replace(&mut options, Choices::One(action))
                     } else {
-                        options.clone()
+                        match &options {
+                            Choices::One(a) => Choices::One(*a),
+                            Choices::Many(v) => Choices::Many(copy_vec(v)?),
+                        }
                     },
                     selected,
                 };
@@ -366,10 +412,10 @@ where
                         {
                             // Explore higher priority siblings first.
                             if selected == 0 {
-                                path.push_back(step);
-                                return Some(path);
+                                path.push_back(step)?;
+                                return Ok(Some(path));
                             }
-                            work.push((
+                            work.push_checked((
                                 pos,
                                 s,
                                 depth,
@@ -378,7 +424,7 @@ where
                                 Cursor::Hit,
                                 path.len(),
                                 Some(step),
-                            ));
+                            ))?;
                             continue;
                         }
                         (s.node_range, _, _, _) = FeedPlanContainer::simulate_planned_reduction(
@@ -387,24 +433,25 @@ where
                             &mut s.extra,
                             s.node_range,
                             rule,
-                        );
+                        )?;
                         s.sub_offset = 0;
                     }
                     Action::Shift(target, offset, fold) => {
                         if let Some(rule) = fold.rule() {
-                            s.node_range = FeedPlanContainer::<P::NonTerm, I>::pop_simulated(
-                                &self.pool,
-                                &mut s.extra,
-                                s.node_range,
-                                self.tables.rule(rule as usize).len - 1,
-                            );
+                            s.node_range =
+                                FeedPlanContainer::<P::NonTerm, I, Data::Allocator>::pop_simulated(
+                                    &self.pool,
+                                    &mut s.extra,
+                                    s.node_range,
+                                    self.tables.rule(rule as usize).len - 1,
+                                );
                         }
-                        s.extra.push(target.state);
+                        s.extra.push_checked(target.state)?;
                         s.sub_offset = offset;
                     }
                     Action::Absorb => {}
                 }
-                work.push((
+                work.push_checked((
                     next,
                     s,
                     delta,
@@ -413,10 +460,10 @@ where
                     cont.map_or(Cursor::Fresh, Cursor::Plan),
                     path.len(),
                     Some(step),
-                ));
+                ))?;
             }
         }
-        None
+        Ok(None)
     }
 
     fn join(
@@ -425,7 +472,7 @@ where
         other: ActiveBranch<Data::UserData>,
         symbol: P::NonTerm,
         term: &TerminalSymbol<Data::Term>,
-    ) -> ActiveBranch<Data::UserData> {
+    ) -> AllocResult<ActiveBranch<Data::UserData>> {
         // Both top slots were just created by prepare_reduce_node. Any
         // parked sibling owns the pre-reduction stack, never these slots.
         debug_assert!(pool.node(other.node).is_exclusive());
@@ -450,23 +497,27 @@ where
             (rhs, other.userdata),
             term,
             loc,
-        );
+            *left.data_stack.allocator(),
+        )?;
 
-        left.data_stack.push(value);
+        left.data_stack.push_checked(value)?;
         #[cfg(feature = "tree")]
         {
             use crate::tree::Tree;
             if let Some(Tree::Packed(alts)) = left.tree_stack.last_mut() {
-                alts.push(tree);
+                alts.push_checked(tree)?;
             } else {
                 let first = left.tree_stack.pop().unwrap();
-                left.tree_stack.push(Tree::Packed(vec![first, tree]));
+                let mut alts = Vec::new_in(*left.tree_stack.allocator());
+                alts.push_checked(first)?;
+                alts.push_checked(tree)?;
+                left.tree_stack.push_checked(Tree::Packed(alts))?;
             }
         }
-        ActiveBranch {
+        Ok(ActiveBranch {
             node: leader.node,
             userdata: data,
-        }
+        })
     }
 
     pub(super) fn collect_merges(
@@ -478,8 +529,11 @@ where
         class: P::TermClass,
         lookahead: &Lookahead<Data::Term>,
         error: Option<&Data::Location>,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> Data::UserData {
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<Data::UserData> {
         // Avoid allocating the first frame if the predecessor is local
         // to this exclusive node and no checkpoint can share it.
         if self.checkpoints.is_empty()
@@ -489,21 +543,24 @@ where
                 symbol,
                 self.pool.node_mut(node).data_stack.last_mut().unwrap(),
             );
-            return userdata;
+            return Ok(userdata);
         }
-        let mut plans = FeedPlanContainer::default();
+        let mut plans = FeedPlanContainer::new_in(self.allocator);
         let leader = Replay {
             branch: ActiveBranch { node, userdata },
             pos: end,
             error: error.cloned(),
             gap: 0,
-            route: VecDeque::new(),
+            route: ReplayBuffer::new_in(self.allocator),
         };
-        let mut frames = vec![Frame {
-            leader,
-            symbol,
-            scan: 0,
-        }];
+        let mut frames = singleton(
+            Frame {
+                leader,
+                symbol,
+                scan: 0,
+            },
+            self.allocator,
+        )?;
         'scan: loop {
             let frame = frames.last_mut().unwrap();
             let end_class = if frame.leader.pos == end {
@@ -513,19 +570,15 @@ where
             };
             // All candidates in this scan see the same immutable stack.
             // A replay can split a segment, so compute the slot again next time.
-            let candidate = self
-                .shared_merge_prefix(frame.leader.branch.node)
-                .and_then(|slot| {
-                    self.checkpoints
-                        .iter()
-                        .rev()
-                        .enumerate()
-                        .skip(frame.scan)
-                        .find_map(|(gap, cp)| {
-                            self.route(cp, frame, slot, end_class, &mut plans)
-                                .map(|route| (gap, route))
-                        })
-                });
+            let mut candidate = None;
+            if let Some(slot) = self.shared_merge_prefix(frame.leader.branch.node) {
+                for (gap, cp) in self.checkpoints.iter().rev().enumerate().skip(frame.scan) {
+                    if let Some(route) = self.route(cp, frame, slot, end_class, &mut plans)? {
+                        candidate = Some((gap, route));
+                        break;
+                    }
+                }
+            }
             let mut job = if let Some((gap, route)) = candidate {
                 frame.scan = gap;
                 let cp = self.checkpoints.remove(self.checkpoints.len() - 1 - gap);
@@ -557,7 +610,7 @@ where
                         .unwrap(),
                 );
                 if frames.is_empty() {
-                    return leader.branch.userdata;
+                    return Ok(leader.branch.userdata);
                 }
                 leader
             };
@@ -570,14 +623,14 @@ where
                     job.error.as_ref(),
                     job.gap,
                     &options[..selected],
-                );
+                )?;
                 self.park_choices(
                     &job.branch,
                     job.pos,
                     job.error.as_ref(),
                     job.gap,
                     &options[selected + 1..],
-                );
+                )?;
                 match options[selected] {
                     Action::Shift(target, offset, fold) => {
                         let (term, loc) = if let Some(loc) = job.error.take() {
@@ -594,7 +647,7 @@ where
                             offset,
                             Some(term),
                             loc,
-                        );
+                        )?;
                     }
                     Action::Absorb => {
                         if !Data::ELIDE_NOOP_LOCATION_STACK {
@@ -630,17 +683,19 @@ where
                             term,
                             true,
                             &mut job.branch.userdata,
-                        ) {
+                        )
+                        .separate()?
+                        {
                             Err(failure) => {
                                 // execute_reduce released the rejected node.
                                 // As in ordinary replay only failures on the
                                 // current token contribute to diagnostics.
                                 if job.pos == self.next_input_index {
-                                    errors.push(ParseErrorBranch::reduce_action(
+                                    errors.push_checked(ParseErrorBranch::reduce_action(
                                         failure.state,
                                         failure.source,
                                         job.branch.userdata,
-                                    ));
+                                    ))?;
                                 }
                                 continue 'scan;
                             }
@@ -659,16 +714,16 @@ where
                                 job.branch,
                                 lhs,
                                 term,
-                            );
-                            frames.push(frame);
+                            )?;
+                            frames.push_checked(frame)?;
                             continue 'scan;
                         }
                         if Data::is_merge_target(lhs) {
-                            frames.push(Frame {
+                            frames.push_checked(Frame {
                                 scan: job.gap,
                                 symbol: lhs,
                                 leader: job,
-                            });
+                            })?;
                             continue 'scan;
                         }
                     }

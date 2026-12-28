@@ -2,7 +2,7 @@
 name = "glr"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.101"
 
 [dependencies]
 rusty_lr = { path = "../../rusty_lr", features = ["derive", "tree"] }

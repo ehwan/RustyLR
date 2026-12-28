@@ -48,7 +48,7 @@ fn type_inference_simple_identity_multi_step_repetition_and_cycle() {
                 .as_ref()
                 .unwrap()
                 .to_string(),
-            quote! { Vec<char> }.to_string()
+            quote! { Vec<char,__RustyLRAllocator> }.to_string()
         );
     }
     for nt in &rep.nonterminals {

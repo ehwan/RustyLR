@@ -261,7 +261,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                 let location = Location::Range(location, location + 1);
                 match ident_to_keyword(ident.clone()) {
                     Some(keyword) => {
-                        if context.can_feed(&keyword) {
+                        if context.can_feed(&keyword)? {
                             feed_location(context, keyword, location)?;
                         } else {
                             feed_location(context, Lexed::Ident(ident), location)?;
@@ -297,7 +297,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
             TokenTree::Group(group) => match group.delimiter() {
                 Delimiter::Parenthesis => {
                     let token = Lexed::ParenGroup(group);
-                    if context.can_feed(&token) {
+                    if context.can_feed(&token)? {
                         let location = context.userdata_mut().span_manager.add_span(span);
                         let location = Location::Range(location, location + 1);
                         feed_location(context, token, location)?;
@@ -334,7 +334,7 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                 }
                 Delimiter::Bracket => {
                     let token = Lexed::BracketGroup(group);
-                    if context.can_feed(&token) {
+                    if context.can_feed(&token)? {
                         let location = context.userdata_mut().span_manager.add_span(span);
                         let location = Location::Range(location, location + 1);
                         feed_location(context, token, location)?;

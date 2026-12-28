@@ -58,15 +58,21 @@
 //! #     ;
 //! # }
 //! # }
-//! let mut context = parser::ExprContext::with_default_userdata();
-//! let (first, _) = context.parse("7-3-1").unwrap();
+//! # fn main() -> Result<(), parser::ParseError> {
+//! let mut context = parser::ExprContext::with_default_userdata()?;
+//! let (first, _) = context.parse("7-3-1")?;
 //!
-//! context.reset(());
-//! let results = context.parse_all("7-3-1").unwrap();
-//! let mut values: Vec<_> = results.map(|(n, _)| n).collect();
+//! context.reset(())?;
+//! let mut values = Vec::new();
+//! for result in context.parse_all("7-3-1")? {
+//!     let (value, _) = result?;
+//!     values.push(value);
+//! }
 //! assert_eq!(values[0], first);
 //! values.sort_unstable();
 //! assert_eq!(values, [3, 5]);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Each `%start` generates a context, here `ExprContext`.
@@ -75,10 +81,61 @@
 //! the context for a new parse.
 //! [`parse_all()`](parser::nondeterministic::Context::parse_all) finds that same
 //! pair immediately and returns an iterator that searches for more results on
-//! demand. Dropping it skips any unexplored branches.
+//! demand. Each item is a `Result` because backtracking can run out of storage.
+//! After an allocation error the iterator ends. Dropping it skips any unexplored branches.
 //!
 //! To choose left associativity, replace `%allow shift_reduce_conflict('-');`
 //! with `%left '-';`. The parser then returns only `3`.
+//!
+//! ## Choosing an allocator and handling failures
+//!
+//! Generated contexts use `Global` by default. Pass a handle to `new_in` to
+//! use a different allocator for the parser and generated semantic values.
+//! A reference can serve as the handle. In a grammar, `$allocator` names its
+//! type and `allocator` gives a reduce action the handle itself.
+//!
+//! The generated `ParseError<A>` is a [`Failure`](parser::Failure) in both
+//! cases. Only `Failure::Syntax` carries an input position. The `?` operator
+//! also converts [`AllocationError`](parser::AllocationError) from a constructor,
+//! query, reset or iterator item into `Failure::Allocation`.
+//!
+#![cfg_attr(feature = "derive", doc = "```rust")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! use rusty_lr::parser::Failure;
+//! use std::alloc::System;
+//!
+//! mod parser {
+//!     rusty_lr::lr1! {
+//!         %tokentype char;
+//!         %start Word;
+//!         Word(Vec<char, $allocator>): letters=['a'-'z']+ { letters };
+//!     }
+//! }
+//!
+//! fn read(input: &str) -> Result<Vec<char>, parser::ParseError> {
+//!     let mut context = parser::WordContext::new(())?;
+//!     let (letters, _) = context.parse(input)?;
+//!     Ok(letters)
+//! }
+//!
+//! match read("abc") {
+//!     Ok(word) => assert_eq!(word, ['a', 'b', 'c']),
+//!     Err(Failure::Syntax(e)) => eprintln!("Rejected token {}", e.input_index),
+//!     Err(Failure::Allocation(e)) => eprintln!("{e}"),
+//! }
+//!
+//! let arena = System;
+//! let mut context = parser::WordContext::new_in((), &arena).unwrap();
+//! let (word, _) = context.parse("abc").unwrap();
+//! drop(context);
+//! let _: &Vec<char, &System> = &word;
+//! assert!(std::ptr::eq(*word.allocator(), &arena));
+//! ```
+//!
+//! The allocator must outlive values that retain it. Ordinary Rust allocations
+//! inside user code, such as `vec![]` and `String::new()` followed by `push`,
+//! follow that code's own allocator and failure policy. See
+//! [`AllocationError`](parser::AllocationError) for recovery after a failure.
 //!
 //! ## Working with a partially parsed input
 //!
@@ -89,13 +146,14 @@
 //! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider
 //! saved alternatives without running Rust actions. An action can still reject
 //! a path that these queries consider possible. With the `tree` feature, call
-//! `context.to_tree_list()` to inspect the active syntax tree.
+//! `context.to_tree_list()?` to inspect the active syntax tree. A failed
+//! query leaves the active search usable.
 //!
 //! Use `userdata_mut()` to edit the active branch. Put updates that need to run
 //! again during replay in a reduce action. To abandon the current branch, call
 //! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).
-//! It returns the discarded user data. Check `!context.is_invalid()` to see if another
-//! branch survived.
+//! On success it returns the discarded user data if a branch existed.
+//! Check `!context.is_invalid()` to see if another branch survived.
 //!
 //! ## Checking a grammar
 //!

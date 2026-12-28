@@ -10,6 +10,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Write a rule | [Productions](#production-rules), [return types and `_`](#productiontype-optional), [actions](#reduceaction-optional) |
 | Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [discarding values with `!`](#discarding-values) |
 | Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
+| Choose storage for generated values | [`$allocator` and `allocator`](#allocator-type-optional) |
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
 | Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
 | Combine alternative subtrees | [`%merge`](#merge) |
@@ -145,15 +146,15 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 | Greedy | Lazy | Count | Value |
 | --- | --- | --- | --- |
 | `P?` | `P??` | Zero or one | `Option<T>` |
-| `P*` | `P*?` | Zero or more | `Vec<T>` |
-| `P+` | `P+?` | One or more | `Vec<T>` |
-| `$sep(P, Sep, *)` | `$sep(P, Sep, *?)` | Zero or more, separated by `Sep` | `Vec<T>` |
-| `$sep(P, Sep, +)` | `$sep(P, Sep, +?)` | One or more, separated by `Sep` | `Vec<T>` |
+| `P*` | `P*?` | Zero or more | `Vec<T, $allocator>` |
+| `P+` | `P+?` | One or more | `Vec<T, $allocator>` |
+| `$sep(P, Sep, *)` | `$sep(P, Sep, *?)` | Zero or more, separated by `Sep` | `Vec<T, $allocator>` |
+| `$sep(P, Sep, +)` | `$sep(P, Sep, +?)` | One or more, separated by `Sep` | `Vec<T, $allocator>` |
 
 `$sep(P, Sep)` defaults to `*`. The vector contains the items in input order and omits separators. This rule accepts `()` and `(1,2,3)` when `Expr` returns `i32`.
 
 ```rust
-Args(Vec<i32>) : '('! items=$sep(Expr, ',') ')'! { items };
+Args(Vec<i32, $allocator>) : '('! items=$sep(Expr, ',') ')'! { items };
 ```
 
 ### Greedy and lazy quantifiers
@@ -161,10 +162,10 @@ Args(Vec<i32>) : '('! items=$sep(Expr, ',') ')'! { items };
 When the parser can extend a match or finish it, a greedy quantifier tries to extend it first. A lazy one tries to finish first. Both keep the other choice available for [backtracking](README.md#how-backtracking-works).
 
 ```rust
-Comment(Vec<char>) : "/*" body=.*? "*/" { body };
+Comment(Vec<char, $allocator>) : "/*" body=.*? "*/" { body };
 ```
 
-In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T>>`.
+In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T, $allocator>>`.
 
 If greedy and lazy preferences compete on the same token in one state, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
 
@@ -242,9 +243,51 @@ Sum(i32)
     ;
 ```
 
-With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
+With `SumContext::new(0)?`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
 
 Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
+
+<a name="allocator-type-optional"></a>
+
+### Choosing an allocator
+
+Each generated context has an allocator parameter that defaults to `Global`. For example, `NameContext<A = Global>` accepts any `A: core::alloc::Allocator + Copy`. Select the allocator when constructing the context. One grammar works with multiple allocator types.
+
+```rust
+#[derive(Clone)]
+pub struct MyName<A: core::alloc::Allocator> {
+    pub chars: Vec<char, A>,
+    pub handle: A,
+}
+
+%%
+%tokentype char;
+%start Name;
+
+Name(MyName<$allocator>) : chars=['a'-'z']+ {
+    let chars: Vec<char, $allocator> = chars;
+    MyName { chars, handle: allocator }
+};
+```
+
+```rust
+let mut ordinary = NameContext::new(())?;
+let (first, _) = ordinary.parse("abc")?;
+let _: &Vec<char> = &first.chars;
+
+let mut local = NameContext::new_in((), &arena)?;
+let (second, _) = local.parse("abc")?;
+drop(local);
+assert!(core::ptr::eq(second.handle, &arena));
+```
+
+Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capacity, handle)` to reserve stack space. The substitution `$allocator` names the inferred type. The binding `allocator` holds the current handle in an action. Generated repetition lists and `box` modifiers use this handle. Keep the underlying storage alive until all returned values, errors and iterators have been dropped.
+
+When returning a repetition list directly, declare `Vec<T, $allocator>` even if all current callers use `Global`. The rule must type-check for every supported allocator. A user-written `Vec<T>` always means `Vec<T, Global>`.
+
+The generated `ParseError<A>` is `rusty_lr::parser::Failure<SyntaxError<A>>`. [Error handling](#locations-and-errors) is the same for all allocators. Check both the return value and each item when [enumerating results](README.md#one-result-or-many).
+
+Rust code in actions controls its own allocations. For example, `Vec::new()` still uses `Global`. Use `Vec::new_in(allocator)` to create a new vector with the context handle. A user-defined semantic type can implement `rusty_lr::parser::allocation::TryBranchClone` for fallible copies on shared GLR branches. Ordinary `Clone` implementations, input iterators, formatting, user data, locations and `Shared<T>` may allocate independently. The parser cannot recover from an allocator that aborts or panics.
 
 <a name="advanced-glr-reduce-controls"></a>
 
@@ -327,6 +370,7 @@ RustyLR expands `$name` in Rust fragments inside the grammar, including directiv
 | --- | --- | --- |
 | `$tokentype` | Input token type | Required |
 | `$userdata` | User data type | `()` |
+| `$allocator` | [Context allocator type](#allocator-type-optional) | `Global` |
 | `$location` | Location type | `rusty_lr::DefaultLocation` |
 | `$error` or `$errortype` | Reduce action error type | `rusty_lr::DefaultReduceActionError` |
 | `$Expr` | Declared type of nonterminal `Expr` | |
@@ -359,7 +403,7 @@ Here `$number` expands to `Token::Number(n)`. The plain `number` on the right ho
 | Reject one interpretation from Rust | `%error` and `return Err(...)` |
 | Continue parsing after unexpected input | The reserved terminal `error` |
 
-If a context method returns a parse error, start a new parse with `context.reset(userdata)`. Batch methods may read past the failing token. Use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure.
+After a parse error, start a new parse with `context.reset(userdata)?`. Batch methods may read past the failing token. For `Failure::Syntax(error)`, use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure. `Failure::Allocation` ends the search without constructing branch diagnostics.
 
 ### Location tracking
 

@@ -11,6 +11,7 @@ extern crate std;
 /// Names used by generated parsers that are missing from the core prelude.
 #[doc(hidden)]
 pub mod __prelude {
+    pub use alloc::alloc::{Allocator, Global};
     pub use alloc::boxed::Box;
     pub use alloc::vec;
     pub use alloc::vec::Vec;

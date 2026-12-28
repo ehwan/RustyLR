@@ -16,17 +16,20 @@ fn batches_match_incremental_json_at_every_boundary() {
         ws
     );
     let bytes = input.as_bytes();
-    let mut fast = JsonContext::with_default_userdata();
-    let mut slow = JsonContext::with_default_userdata();
+    let mut fast = JsonContext::with_default_userdata().unwrap();
+    let mut slow = JsonContext::with_default_userdata().unwrap();
     let expected = slow.parse(bytes.iter().copied()).unwrap();
     assert_eq!(
-        fast.parse_all(bytes).unwrap().collect::<Vec<_>>(),
+        fast.parse_all(bytes)
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         [expected]
     );
     for i in 0..=bytes.len() {
         let (prefix, suffix) = bytes.split_at(i);
-        fast.reset(());
-        slow.reset(());
+        fast.reset(()).unwrap();
+        slow.reset(()).unwrap();
         fast.feed_many(prefix).unwrap();
         for &b in prefix {
             slow.feed(b).unwrap();
@@ -35,9 +38,15 @@ fn batches_match_incremental_json_at_every_boundary() {
         assert_eq!(fast.parse(suffix).unwrap(), expected);
         let mut bad = prefix.to_vec();
         bad.push(0);
-        fast.reset(());
+        fast.reset(()).unwrap();
         let error = fast.parse(&bad).unwrap_err();
         let reference = slow.feed(0).unwrap_err();
+        let rusty_lr::parser::Failure::Syntax(error) = error else {
+            panic!("unexpected allocation failure")
+        };
+        let rusty_lr::parser::Failure::Syntax(reference) = reference else {
+            panic!("unexpected allocation failure")
+        };
         assert_eq!(error.input_index, i);
         assert_eq!(error.term, reference.term);
         assert!(error.states().eq(reference.states()), "invalid byte at {i}");

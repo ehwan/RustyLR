@@ -16,11 +16,11 @@ mod eof_choices {
     #[test]
     fn parse_all_owns_the_lazy_search_across_reset() {
         let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
-        let mut results = ctx.parse_all("x").unwrap();
+        let mut ctx = SContext::new(calls.clone()).unwrap();
+        let mut results = ctx.parse_all("x").unwrap().map(Result::unwrap);
         assert!(ctx.is_invalid());
         assert_eq!(calls.get(), 1);
-        ctx.reset(Rc::default());
+        ctx.reset(Rc::default()).unwrap();
         assert_eq!(results.next().unwrap().0, ctx.parse(['x']).unwrap().0);
         assert_eq!(calls.get(), 1);
         assert_eq!(results.next().unwrap().0, 7);
@@ -31,14 +31,21 @@ mod eof_choices {
     #[test]
     fn eof_alternatives_are_lazy_and_preserve_duplicates() {
         let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
+        let mut ctx = SContext::new(calls.clone()).unwrap();
         ctx.feed('x').unwrap();
         assert_eq!(ctx.checkpoint_count(), 0);
         let mut fork = ctx.clone();
-        let mut results = ctx.accept_all().unwrap();
+        let mut results = ctx.accept_all().unwrap().map(Result::unwrap);
         assert!(ctx.is_invalid());
         #[cfg(not(debug_assertions))]
-        assert!(ctx.accept_all().err().unwrap().is_invalid_context());
+        assert!(
+            ctx.accept_all()
+                .err()
+                .unwrap()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
         drop(ctx);
         assert_eq!(calls.get(), 1);
         assert_eq!(results.next().unwrap().0, 7);
@@ -48,7 +55,12 @@ mod eof_choices {
         drop(results);
         assert_eq!(Rc::strong_count(&calls), 2);
         assert_eq!(calls.get(), 2);
-        let all: Vec<_> = fork.accept_all().unwrap().map(|p| p.0).collect();
+        let all: Vec<_> = fork
+            .accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .map(|p| p.0)
+            .collect();
         assert_eq!(all, [7, 7, 7]);
         assert_eq!(calls.get(), 5);
     }
@@ -73,9 +85,9 @@ mod nested {
 
     #[test]
     fn semantic_failure_consumes_every_eof_path() {
-        let mut ctx = SContext::new(vec![2]);
+        let mut ctx = SContext::new(vec![2]).unwrap();
         ctx.feed('x').unwrap();
-        let error = ctx.accept_all().err().unwrap();
+        let error = ctx.accept_all().err().unwrap().into_syntax().unwrap();
         assert_eq!(error.branch_errors.len(), 2);
         assert!(
             error
@@ -84,18 +96,25 @@ mod nested {
                 .all(|e| e.reduce_action_error() == Some(&"rejected"))
         );
         #[cfg(not(debug_assertions))]
-        assert!(ctx.accept_all().err().unwrap().is_invalid_context());
+        assert!(
+            ctx.accept_all()
+                .err()
+                .unwrap()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
     }
 
     #[test]
     fn replay_and_eof_choices_survive_semantic_pruning() {
         for len in 1..=9 {
-            let mut ctx = SContext::new(vec![]);
+            let mut ctx = SContext::new(vec![]).unwrap();
             for _ in 0..len {
                 ctx.feed('x').unwrap();
             }
             let first = ctx.clone().accept().unwrap();
-            let results: Vec<_> = ctx.accept_all().unwrap().collect();
+            let results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
             assert_eq!(results[0], first);
             // For this grammar each conflict tries A before B, including at EOF.
             // Check the traversal order as well as the multiset of surviving paths.
@@ -124,36 +143,48 @@ mod recovery {
     #[test]
     fn parse_all_with_locations_preserves_spans_and_branch_order() {
         let input = [('a', 1..2), ('b', 2..3), ('!', 3..6), (';', 6..7)];
-        let mut ctx = SContext::new(Vec::new());
+        let mut ctx = SContext::new(Vec::new()).unwrap();
         let first = ctx.parse_with_locations(input.clone()).unwrap();
-        ctx.reset(Vec::new());
+        ctx.reset(Vec::new()).unwrap();
         ctx.feed_location('a', 1..2).unwrap();
         let results: Vec<_> = ctx
             .parse_all_with_locations(input.into_iter().skip(1))
             .unwrap()
+            .map(Result::unwrap)
             .collect();
         assert_eq!(results[0], first);
         assert_eq!(results, [(3..6, vec!['A']), (3..6, vec!['B'])]);
 
-        ctx.reset(Vec::new());
-        let error = ctx.parse_all_with_locations([('x', 8..9)]).err().unwrap();
+        ctx.reset(Vec::new()).unwrap();
+        let error = ctx
+            .parse_all_with_locations([('x', 8..9)])
+            .err()
+            .unwrap()
+            .into_syntax()
+            .unwrap();
         assert_eq!((error.input_index, error.location), (0, 8..9));
         assert!(ctx.is_invalid());
     }
 
     #[test]
     fn cloned_branches_keep_their_own_data_and_recover() {
-        let mut ctx = SContext::new(Vec::new());
+        let mut ctx = SContext::new(Vec::new()).unwrap();
         ctx.feed_location('a', 0..1).unwrap();
         ctx.feed_location('b', 1..2).unwrap();
         let active = ctx.userdata()[0];
         ctx.userdata_mut().push('*');
-        let err = ctx.clone().accept_all().err().unwrap();
+        let err = ctx
+            .clone()
+            .accept_all()
+            .err()
+            .unwrap()
+            .into_syntax()
+            .unwrap();
         assert_eq!(err.branch_errors.len(), 2);
-        ctx.debug_check();
+        ctx.debug_check().unwrap();
         ctx.feed_location('!', 2..3).unwrap();
         ctx.feed_location(';', 3..4).unwrap();
-        let mut results: Vec<_> = ctx.accept_all().unwrap().collect();
+        let mut results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
         results.sort_by_key(|(_, data)| data[0]);
         let mut expected = [(2..3, vec!['A']), (2..3, vec!['B'])];
         expected[usize::from(active == 'B')].1.push('*');

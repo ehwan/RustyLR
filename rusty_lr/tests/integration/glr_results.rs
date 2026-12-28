@@ -32,23 +32,28 @@ mod ambiguous_and_dprec {
 
     #[test]
     fn ambiguous_trees_state_stacks_errors_and_dprec() {
-        let init = SContext::with_default_userdata();
+        let init = SContext::with_default_userdata().unwrap();
         assert_eq!(init.state_stack().count(), 1);
 
-        let mut ambig = SContext::with_default_userdata();
+        let mut ambig = SContext::with_default_userdata().unwrap();
         for ch in "aaa".chars() {
             ambig.feed(ch).unwrap();
         }
-        let mut results: Vec<_> = ambig.accept_all().unwrap().map(|(v, _)| v).collect();
+        let mut results: Vec<_> = ambig
+            .accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .map(|(v, _)| v)
+            .collect();
         results.sort();
         assert_eq!(results, ["((aa)a)", "(a(aa))"]);
 
-        let mut die = SContext::with_default_userdata();
+        let mut die = SContext::with_default_userdata().unwrap();
         assert!(die.feed('b').is_err());
 
-        let mut dfs = dprec_grammar::SContext::with_default_userdata();
+        let mut dfs = dprec_grammar::SContext::with_default_userdata().unwrap();
         dfs.feed('x').unwrap();
-        dfs.debug_check();
+        dfs.debug_check().unwrap();
         assert_eq!(dfs.accept().unwrap(), (2, ()));
     }
 }
@@ -110,9 +115,9 @@ mod userdata_and_issue_89 {
 
     #[test]
     fn userdata_cloning_and_issue_89_optional_empty_branch() {
-        let mut ud_ctx = userdata_branches::SContext::new(Vec::new());
+        let mut ud_ctx = userdata_branches::SContext::new(Vec::new()).unwrap();
         ud_ctx.feed('a').unwrap();
-        let mut results: Vec<_> = ud_ctx.accept_all().unwrap().collect();
+        let mut results: Vec<_> = ud_ctx.accept_all().unwrap().map(Result::unwrap).collect();
         results.sort_by_key(|(v, _)| *v);
         assert_eq!(results, [(1, vec!["left"]), (2, vec!["right"])]);
 
@@ -126,13 +131,16 @@ mod userdata_and_issue_89 {
             ),
         ];
         for (tokens, expected) in cases {
-            let mut dfs = ParamContext::with_default_userdata();
+            let mut dfs = ParamContext::with_default_userdata().unwrap();
             for tok in *tokens {
                 dfs.feed(tok.clone()).unwrap();
-                dfs.debug_check();
+                dfs.debug_check().unwrap();
             }
             assert_eq!(
-                dfs.accept_all().unwrap().collect::<Vec<_>>(),
+                dfs.accept_all()
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect::<Vec<_>>(),
                 [(expected.clone(), ())]
             );
         }
@@ -156,23 +164,23 @@ mod can_feed_probes {
     #[test]
     fn repeated_probes_preserve_branches_and_reuse_reduce_chain_planning() {
         for terminal in [None, Some('x'), Some('y')] {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SContext::with_default_userdata().unwrap();
             let stack = ctx.state_stack().collect::<Vec<_>>();
             for _ in 0..8 {
-                assert!(ctx.can_accept());
-                assert!(ctx.can_feed(&'x'));
-                assert!(ctx.can_feed(&'y'));
-                assert!(!ctx.can_feed(&'z'));
+                assert!(ctx.can_accept().unwrap());
+                assert!(ctx.can_feed(&'x').unwrap());
+                assert!(ctx.can_feed(&'y').unwrap());
+                assert!(!ctx.can_feed(&'z').unwrap());
                 let cur = ctx.state_stack().collect::<Vec<_>>();
                 assert_eq!(cur, stack);
-                ctx.debug_check();
+                ctx.debug_check().unwrap();
             }
             if let Some(ch) = terminal {
                 ctx.feed(ch).unwrap();
-                ctx.debug_check();
-                assert!(ctx.can_accept());
-                assert!(!ctx.can_feed(&'x'));
-                assert!(!ctx.can_feed(&'y'));
+                ctx.debug_check().unwrap();
+                assert!(ctx.can_accept().unwrap());
+                assert!(!ctx.can_feed(&'x').unwrap());
+                assert!(!ctx.can_feed(&'y').unwrap());
             }
             let expected = match terminal {
                 Some('x') => "x",
@@ -181,8 +189,8 @@ mod can_feed_probes {
                 _ => unreachable!(),
             };
             assert_eq!(ctx.accept().unwrap(), (expected, ()));
-            assert!(!ctx.can_accept());
-            assert!(!ctx.can_feed(&'x'));
+            assert!(!ctx.can_accept().unwrap());
+            assert!(!ctx.can_feed(&'x').unwrap());
         }
     }
 }
@@ -374,37 +382,43 @@ mod error_lifecycle_and_cleanup {
     #[test]
     fn glr_error_lifecycle_no_action_reuse_and_reduce_consumption() {
         // Recovery feeds sync token through reduce chain
-        let mut rec = recovery_sync_chain::SContext::new(Vec::new());
+        let mut rec = recovery_sync_chain::SContext::new(Vec::new()).unwrap();
         rec.feed_location('s', 0..1).unwrap();
         let (val, spans) = rec.accept().unwrap();
         assert_eq!(val, "recovered");
         assert_eq!(spans, [0..0]);
 
         // Success and failure both invalidate the context.
-        let mut ok = accept_and_noaction::SContext::with_default_userdata();
+        let mut ok = accept_and_noaction::SContext::with_default_userdata().unwrap();
         ok.feed('x').unwrap();
         assert_eq!(ok.accept().unwrap(), ('x', ()));
         #[cfg(not(debug_assertions))]
-        assert!(ok.feed('x').unwrap_err().is_invalid_context());
-        assert!(!ok.can_accept());
+        assert!(
+            ok.feed('x')
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
+        assert!(!ok.can_accept().unwrap());
 
-        let mut reuse_feed = accept_and_noaction::SContext::with_default_userdata();
-        let err = reuse_feed.feed('y').unwrap_err();
+        let mut reuse_feed = accept_and_noaction::SContext::with_default_userdata().unwrap();
+        let err = reuse_feed.feed('y').unwrap_err().into_syntax().unwrap();
         assert_eq!(err.branch_errors.len(), 1);
         assert!(err.branch_errors[0].reduce_action_error().is_none());
         assert!(!err.is_invalid_context());
         assert!(reuse_feed.is_invalid());
 
-        let mut reuse_acc = accept_and_noaction::SContext::with_default_userdata();
-        let err = reuse_acc.accept().unwrap_err();
+        let mut reuse_acc = accept_and_noaction::SContext::with_default_userdata().unwrap();
+        let err = reuse_acc.accept().unwrap_err().into_syntax().unwrap();
         assert!(!err.is_invalid_context());
-        assert!(!reuse_acc.can_accept());
+        assert!(!reuse_acc.can_accept().unwrap());
         assert!(reuse_acc.is_invalid());
 
         // ReduceAction error does not enter panic-mode recovery
-        let mut sem = semantic_error_no_recovery::ItemContext::new(Vec::new());
+        let mut sem = semantic_error_no_recovery::ItemContext::new(Vec::new()).unwrap();
         sem.feed('x').unwrap();
-        let err = sem.feed('y').unwrap_err();
+        let err = sem.feed('y').unwrap_err().into_syntax().unwrap();
         assert_eq!(err.branch_errors.len(), 1);
         assert_eq!(
             err.branch_errors[0].reduce_action_error(),
@@ -413,14 +427,26 @@ mod error_lifecycle_and_cleanup {
         assert_eq!(err.branch_errors[0].userdata(), &vec!["rejected branch"]);
         assert!(sem.userdata_all().all(|u| u.is_empty()));
         #[cfg(not(debug_assertions))]
-        assert!(sem.feed('y').unwrap_err().is_invalid_context());
+        assert!(
+            sem.feed('y')
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
         #[cfg(not(debug_assertions))]
-        assert!(sem.accept().unwrap_err().is_invalid_context());
+        assert!(
+            sem.accept()
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
 
         // Multiple branch reduce errors stay grouped per branch
-        let mut multi = multi_branch_reduce_errors::SContext::with_default_userdata();
+        let mut multi = multi_branch_reduce_errors::SContext::with_default_userdata().unwrap();
         multi.feed('x').unwrap();
-        let err = multi.feed('y').unwrap_err();
+        let err = multi.feed('y').unwrap_err().into_syntax().unwrap();
         assert_eq!(err.branch_errors.len(), 2);
         let mut msgs: Vec<_> = err
             .branch_errors
@@ -431,24 +457,38 @@ mod error_lifecycle_and_cleanup {
         assert_eq!(msgs, ["bad a", "bad b"]);
         assert!(!err.is_invalid_context());
         #[cfg(not(debug_assertions))]
-        assert!(multi.feed('y').unwrap_err().is_invalid_context());
+        assert!(
+            multi
+                .feed('y')
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
         #[cfg(not(debug_assertions))]
-        assert!(multi.accept().unwrap_err().is_invalid_context());
+        assert!(
+            multi
+                .accept()
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
     }
 
     #[test]
     fn glr_partial_errors_branch_diagnostics_and_gss_node_cleanup() {
         // A rejected reduction leaves its sibling shift available.
-        let mut partial = partial_errors::SContext::with_default_userdata();
+        let mut partial = partial_errors::SContext::with_default_userdata().unwrap();
         partial.feed('x').unwrap();
         partial.feed('y').unwrap();
         assert_eq!(partial.accept().unwrap(), ("shift path", ()));
 
         // Mixed ReduceAction + NoAction reports both failures on feed() and accept()
-        let mut mf = mixed_failure_reuse::SContext::with_default_userdata();
+        let mut mf = mixed_failure_reuse::SContext::with_default_userdata().unwrap();
         mf.feed('x').unwrap();
         mf.feed('p').unwrap();
-        let err = mf.clone().feed('q').unwrap_err();
+        let err = mf.clone().feed('q').unwrap_err().into_syntax().unwrap();
         assert!(!err.is_invalid_context());
         assert_eq!(
             err.branch_errors
@@ -457,52 +497,58 @@ mod error_lifecycle_and_cleanup {
                 .count(),
             1
         );
-        assert!(mf.can_feed(&'r'));
+        assert!(mf.can_feed(&'r').unwrap());
         mf.feed('r').unwrap();
         assert_eq!(mf.accept().unwrap(), ("b", ()));
 
-        let mut ma = mixed_accept_reuse::SContext::with_default_userdata();
+        let mut ma = mixed_accept_reuse::SContext::with_default_userdata().unwrap();
         ma.feed('x').unwrap();
         ma.feed('p').unwrap();
-        let err = ma.clone().accept_all().err().unwrap();
+        let err = ma
+            .clone()
+            .accept_all()
+            .err()
+            .unwrap()
+            .into_syntax()
+            .unwrap();
         assert!(!err.is_invalid_context());
         assert_eq!(err.branch_errors.len(), 2);
-        assert!(ma.can_feed(&'r'));
+        assert!(ma.can_feed(&'r').unwrap());
         ma.feed('r').unwrap();
         assert_eq!(ma.accept().unwrap(), ("b", ()));
 
         // Recovery branch partial error
-        let mut rec = recovery_partial_errors::SContext::with_default_userdata();
+        let mut rec = recovery_partial_errors::SContext::with_default_userdata().unwrap();
         rec.feed('x').unwrap();
-        rec.debug_check();
+        rec.debug_check().unwrap();
         rec.feed('s').unwrap();
-        rec.debug_check();
+        rec.debug_check().unwrap();
         assert_eq!(rec.accept().unwrap(), ("recovered", ()));
 
         // Failed reduce sibling cleanup
-        let mut sib = failed_sibling_cleanup::SContext::with_default_userdata();
+        let mut sib = failed_sibling_cleanup::SContext::with_default_userdata().unwrap();
         sib.feed('x').unwrap();
-        sib.debug_check();
+        sib.debug_check().unwrap();
         assert_eq!(sib.accept().unwrap(), ("good", ()));
 
         // NoAction sibling cleanup
-        let mut na = no_action_sibling_cleanup::SContext::with_default_userdata();
+        let mut na = no_action_sibling_cleanup::SContext::with_default_userdata().unwrap();
         na.feed('x').unwrap();
         na.feed('p').unwrap();
-        na.debug_check();
+        na.debug_check().unwrap();
         na.feed('q').unwrap();
-        na.debug_check();
+        na.debug_check().unwrap();
         assert_eq!(na.accept().unwrap(), ("a", ()));
 
         // Panic mode popped node cleanup
-        let mut p_dfs = panic_popped_cleanup::SContext::with_default_userdata();
+        let mut p_dfs = panic_popped_cleanup::SContext::with_default_userdata().unwrap();
         for ch in ['a', 'b'] {
             p_dfs.feed(ch).unwrap();
         }
-        assert!(p_dfs.can_panic());
+        assert!(p_dfs.can_panic().unwrap());
         for ch in ['x', 's'] {
             p_dfs.feed(ch).unwrap();
-            p_dfs.debug_check();
+            p_dfs.debug_check().unwrap();
         }
         assert_eq!(p_dfs.accept().unwrap(), ("recovered", ()));
     }
@@ -565,11 +611,11 @@ mod conflict_free_zero_clone {
         DATA_CLONES.store(0, Ordering::SeqCst);
         WATCHED_LOCATION_CLONES.store(0, Ordering::SeqCst);
 
-        let mut dfs = SContext::with_default_userdata();
+        let mut dfs = SContext::with_default_userdata().unwrap();
         for ch in ['a', 'b', 'c'] {
             dfs.feed_location(ch, CloneWatchedLocation { reduced: false })
                 .unwrap();
-            dfs.debug_check();
+            dfs.debug_check().unwrap();
         }
         assert_eq!(dfs.accept().unwrap().0, CloneWatchedValue("item"));
         assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
@@ -617,7 +663,7 @@ mod single_result {
             %token semi Token::Semi;
             %token junk Token::Junk;
 
-            Items(Vec<i32>): items=Item* { items };
+            Items(Vec<i32, $allocator>): items=Item* { items };
             Item(i32)
                 : num semi { let Token::Num(n) = num else { unreachable!() }; n }
                 | error semi { data.push(@error.clone()); -1 }
@@ -648,14 +694,15 @@ mod single_result {
             "",
         ] {
             let results = (|| {
-                let mut ctx = glr_expr::ExprContext::new(Vec::new());
+                let mut ctx = glr_expr::ExprContext::new(Vec::new()).unwrap();
                 for ch in sample.chars() {
                     ctx.feed(ch).map_err(|_| ())?;
-                    ctx.debug_check();
+                    ctx.debug_check().unwrap();
                 }
                 let first = ctx.clone().accept().map_err(|_| ());
                 let all = ctx
                     .accept_all()
+                    .map(|iter| iter.map(Result::unwrap))
                     .map(|items| items.collect::<Vec<_>>())
                     .map_err(|_| ());
                 assert_eq!(all, first.clone().map(|item| vec![item]));
@@ -679,15 +726,16 @@ mod single_result {
         ];
         for tokens in rec_samples {
             let results = (|| {
-                let mut ctx = glr_rec::ItemsContext::new(Vec::new());
+                let mut ctx = glr_rec::ItemsContext::new(Vec::new()).unwrap();
                 for (tok, loc) in *tokens {
                     ctx.feed_location(tok.clone(), loc.clone())
                         .map_err(|_| ())?;
-                    ctx.debug_check();
+                    ctx.debug_check().unwrap();
                 }
                 let first = ctx.clone().accept().map_err(|_| ());
                 let all = ctx
                     .accept_all()
+                    .map(|iter| iter.map(Result::unwrap))
                     .map(|items| items.collect::<Vec<_>>())
                     .map_err(|_| ());
                 assert_eq!(all, first.clone().map(|item| vec![item]));
@@ -698,14 +746,15 @@ mod single_result {
 
         for sample in ["-1,2,3", "9", "-4,-5,0,9", "", "1,", ",1"] {
             let results = (|| {
-                let mut ctx = glr_pat::CsvContext::with_default_userdata();
+                let mut ctx = glr_pat::CsvContext::with_default_userdata().unwrap();
                 for ch in sample.chars() {
                     ctx.feed(ch).map_err(|_| ())?;
-                    ctx.debug_check();
+                    ctx.debug_check().unwrap();
                 }
                 let first = ctx.clone().accept().map_err(|_| ());
                 let all = ctx
                     .accept_all()
+                    .map(|iter| iter.map(Result::unwrap))
                     .map(|items| items.collect::<Vec<_>>())
                     .map_err(|_| ());
                 assert_eq!(all, first.clone().map(|item| vec![item]));
@@ -738,11 +787,16 @@ mod disjoint_after_precedence {
             ("pqbxu", 'A'),
             ("pqbyv", 'B'),
         ] {
-            let mut ctx = SContext::with_default_userdata();
+            let mut ctx = SContext::with_default_userdata().unwrap();
             for ch in word.chars() {
                 ctx.feed(ch).unwrap();
             }
-            let values: Vec<_> = ctx.accept_all().unwrap().map(|v| v.0).collect();
+            let values: Vec<_> = ctx
+                .accept_all()
+                .unwrap()
+                .map(Result::unwrap)
+                .map(|v| v.0)
+                .collect();
             assert_eq!(values, [result]);
         }
     }

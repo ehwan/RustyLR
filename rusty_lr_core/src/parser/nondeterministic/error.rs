@@ -2,9 +2,21 @@ use alloc::vec::Vec;
 use core::fmt::Debug;
 use core::fmt::Display;
 
-/// Failure to feed a token or finish a parse.
-#[derive(Clone, Debug)]
-pub struct ParseError<Term, Location, ReduceActionError, UserData> {
+/// Syntax and action diagnostics for a failed parse.
+///
+/// Generated modules call this type `SyntaxError<A>`. Their public `ParseError<A>`
+/// wraps it in [`Failure::Syntax`](crate::parser::Failure::Syntax) and can
+/// also represent an [allocation failure](crate::parser::AllocationError).
+/// The diagnostic owns its branch data and can outlive the context. A borrowed
+/// allocator must remain valid until this diagnostic is dropped.
+#[derive(Clone)]
+pub struct ParseError<
+    Term,
+    Location,
+    ReduceActionError,
+    UserData,
+    A: alloc::alloc::Allocator = alloc::alloc::Global,
+> {
     /// The terminal symbol that caused the error.
     pub term: crate::TerminalSymbol<Term>,
     /// Location of the terminal symbol.
@@ -12,9 +24,25 @@ pub struct ParseError<Term, Location, ReduceActionError, UserData> {
     /// Zero-based logical token position. EOF follows the final token.
     pub input_index: usize,
     /// Failures from the branches that reached this token.
-    pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>>,
+    pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>, A>,
     /// Whether this error was produced by using a context after it had already been consumed.
     pub invalid_context: bool,
+}
+
+// The allocator need not implement Debug, in particular when borrowed
+// through a trait object. Only the branch diagnostics are printed.
+impl<T: Debug, L: Debug, E: Debug, U: Debug, A: alloc::alloc::Allocator> Debug
+    for ParseError<T, L, E, U, A>
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ParseError")
+            .field("term", &self.term)
+            .field("location", &self.location)
+            .field("input_index", &self.input_index)
+            .field("branch_errors", &self.branch_errors)
+            .field("invalid_context", &self.invalid_context)
+            .finish()
+    }
 }
 
 /// Errors observed while processing one branch for a single lookahead.
@@ -50,8 +78,8 @@ pub enum ParseErrorBranch<ReduceActionError, UserData> {
     },
 }
 
-impl<Term, Location, ReduceActionError, UserData>
-    ParseError<Term, Location, ReduceActionError, UserData>
+impl<Term, Location, ReduceActionError, UserData, A: alloc::alloc::Allocator>
+    ParseError<Term, Location, ReduceActionError, UserData, A>
 {
     pub fn location(&self) -> &Location {
         &self.location
@@ -125,8 +153,8 @@ impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> 
     }
 }
 
-impl<Term, Location, ReduceActionError, UserData> Display
-    for ParseError<Term, Location, ReduceActionError, UserData>
+impl<Term, Location, ReduceActionError, UserData, A: alloc::alloc::Allocator> Display
+    for ParseError<Term, Location, ReduceActionError, UserData, A>
 where
     Term: Display,
 {
@@ -134,11 +162,12 @@ where
         if self.invalid_context {
             return write!(f, "InvalidContext: {}", self.term);
         }
-        let states: Vec<_> = self.states().collect();
         write!(
             f,
-            "ParseError at token {}: {}, States: {:?}",
-            self.input_index, self.term, states
-        )
+            "ParseError at token {}: {}, States: ",
+            self.input_index, self.term
+        )?;
+        // A diagnostic may itself be emitted under memory pressure.
+        f.debug_list().entries(self.states()).finish()
     }
 }

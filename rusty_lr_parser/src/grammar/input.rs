@@ -47,39 +47,28 @@ impl Grammar {
     }
 
     pub fn parse_args(input: TokenStream) -> Result<GrammarArgs, (ParseArgError, SpanManager)> {
-        let mut context = GrammarContext::new(GrammarArgs::default());
-
-        match crate::parser::lexer::feed_recursive(input, &mut context) {
-            Ok(_) => {}
-            Err(err) => {
-                let message = err.to_string();
-                return Err((
-                    ParseArgError::MacroLineParse {
-                        location: err.location().clone(),
-                        message,
-                    },
-                    context.userdata().span_manager.clone(),
-                ));
-            }
-        }
-
-        let span_manager = context.userdata().span_manager.clone();
-        let (_, grammar_args) = match context.accept() {
-            Ok(result) => result,
-            Err(err) => {
-                let message = err.to_string();
-                return Err((
-                    ParseArgError::MacroLineParse {
-                        location: *err.location(),
-                        message,
-                    },
-                    span_manager,
-                ));
-            }
-        };
-
-        Ok(grammar_args)
+        // A failed feed consumes the active branch. Its diagnostics now
+        // own the span table, and a failed allocation may have no spans.
+        let mut context = GrammarContext::new(GrammarArgs::default())
+            .map_err(|error| (ParseArgError::Allocation(error), SpanManager::new()))?;
+        crate::parser::lexer::feed_recursive(input, &mut context)
+            .and_then(|()| context.accept())
+            .map(|(_, args)| args)
+            .map_err(|failure| match failure {
+                rusty_lr_core::parser::Failure::Allocation(error) => {
+                    (ParseArgError::Allocation(error), SpanManager::new())
+                }
+                rusty_lr_core::parser::Failure::Syntax(error) => {
+                    let message = error.to_string();
+                    let (location, spans) = match error.branch_errors.into_iter().next() {
+                        Some(branch) => (error.location, branch.into_userdata().span_manager),
+                        None => (Location::CallSite, SpanManager::new()),
+                    };
+                    (ParseArgError::MacroLineParse { location, message }, spans)
+                }
+            })
     }
+
     pub fn arg_check_error(grammar_args: &GrammarArgs) -> Result<(), ArgError> {
         // %error
         if grammar_args.error_typename.len() > 1 {
@@ -417,6 +406,19 @@ impl Grammar {
                                 )?;
                                 result.extend(resolved);
                                 continue;
+                            } else if ident_name == "allocator" {
+                                iter.next();
+                                let resolved = resolve_provider(
+                                    "allocator",
+                                    providers,
+                                    span_manager,
+                                    stack,
+                                    depth,
+                                    max_depth,
+                                    ref_loc,
+                                )?;
+                                result.extend(resolved);
+                                continue;
                             } else if ident_name == "error" || ident_name == "errortype" {
                                 iter.next();
                                 let resolved = resolve_provider(
@@ -543,6 +545,17 @@ impl Grammar {
                 name: "userdata".to_string(),
                 location: userdata_loc,
                 stream: Some(userdata_stream),
+                state: ResolveState::Unresolved,
+            },
+        );
+
+        // The generated context binds this parameter at construction.
+        providers.insert(
+            "allocator".into(),
+            ProviderInfo {
+                name: "allocator".into(),
+                location: Location::CallSite,
+                stream: Some(quote! {__RustyLRAllocator}),
                 state: ResolveState::Unresolved,
             },
         );
