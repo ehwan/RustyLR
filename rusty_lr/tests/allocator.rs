@@ -913,3 +913,11 @@ fn every_failed_query_reservation_leaves_forks_usable() {
         Ok(())
     });
 }
+
+#[test]
+fn borrowed_byte_vector_can_use_an_independent_allocator() {
+    let mut input = Vec::new_in(&System);
+    input.extend_from_slice(b"abcdefghijklmnop");
+    let mut ctx = literal::SContext::new(()).unwrap();
+    assert_eq!(ctx.parse(&input).unwrap().0, input.len());
+}

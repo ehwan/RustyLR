@@ -8,8 +8,9 @@ use alloc::vec::Vec;
 /// [`feed_many`](super::nondeterministic::Context::feed_many).
 ///
 /// The compiler infers `Kind`. Generic callers can keep using
-/// `impl IntoIterator<Item = T>`. The separate kinds let borrowed byte slices
-/// and UTF-8 strings coexist with the blanket iterator implementation.
+/// `impl IntoIterator<Item = T>`. The separate kinds let borrowed byte slices,
+/// borrowed byte vectors with any allocator, and UTF-8 strings coexist with
+/// the blanket iterator implementation.
 pub trait FeedInput<T, Kind> {
     #[doc(hidden)]
     type Tokens: Iterator<Item = T>;
@@ -74,7 +75,7 @@ impl Iterator for Bytes<'_> {
 trait ByteSource: AsRef<[u8]> {}
 impl ByteSource for [u8] {}
 impl<const N: usize> ByteSource for [u8; N] {}
-impl ByteSource for Vec<u8> {}
+impl<A: alloc::alloc::Allocator> ByteSource for Vec<u8, A> {}
 impl ByteSource for str {}
 impl ByteSource for String {}
 
