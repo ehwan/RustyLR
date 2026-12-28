@@ -252,7 +252,7 @@ RustyLR enables `std` by default. To run a generated parser on a target with `al
 
 ```toml
 [dependencies]
-rusty_lr = { version = "6", default-features = false }
+rusty_lr = { version = "5", default-features = false }
 ```
 
 The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)?` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
