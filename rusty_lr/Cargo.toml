@@ -1,6 +1,6 @@
 [package]
 name = "rusty_lr"
-version = "5.0.0"
+version = "5.1.0"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT OR Apache-2.0"
@@ -11,9 +11,9 @@ keywords = ["parser", "grammar", "backtracking", "ambiguity", "compiler"]
 categories = ["parsing", "compilers", "parser-implementations"]
 
 [dependencies]
-rusty_lr_core = { version = "5.0.0", path = "../rusty_lr_core", default-features = false }
-rusty_lr_derive = { version = "3.0.0", path = "../rusty_lr_derive", optional = true }
-rusty_lr_buildscript = { version = "0.75.0", path = "../rusty_lr_buildscript", optional = true }
+rusty_lr_core = { version = "5.1.0", path = "../rusty_lr_core", default-features = false }
+rusty_lr_derive = { version = "3.1.0", path = "../rusty_lr_derive", optional = true }
+rusty_lr_buildscript = { version = "0.76.0", path = "../rusty_lr_buildscript", optional = true }
 
 [features]
 default = ["std"]
