@@ -1183,7 +1183,7 @@ impl Grammar {
                     .ruletype_boxed
                     .then(|| quote! {let (lhs,rhs)=(*lhs,*rhs);});
                 let value = if nt.ruletype_boxed {
-                    quote! {#module::parser::allocation::try_box_in(__value,allocator)?}
+                    quote! {#module::parser::allocation::try_box_in(__value,__rustylr_allocator)?}
                 } else {
                     quote! {__value}
                 };
@@ -1215,7 +1215,7 @@ impl Grammar {
                 NonTerminals::#name=>{
                     #values
                     #data
-                    #bind = {#action};
+                    #bind = {let allocator=__rustylr_allocator; #action};
                     (#wrap,#result)
                 },
             });
@@ -1234,7 +1234,7 @@ impl Grammar {
             }
             fn merge(symbol:Self::NonTerm,(__left,__left_data):(Self,Self::UserData),
                 (__right,__right_data):(Self,Self::UserData),
-                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location,allocator:Self::Allocator
+                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location,__rustylr_allocator:Self::Allocator
             )->#module::parser::allocation::AllocResult<(Self,Self::UserData)>{
                 Ok(match symbol {#arms _=>unreachable!()})
             }
@@ -1481,7 +1481,7 @@ impl Grammar {
         let init_list = |first: TokenStream| {
             quote! {{
                 let __first=#first;
-                #module_prefix::parser::allocation::start_list(__first,allocator)?
+                #module_prefix::parser::allocation::start_list(__first,__rustylr_allocator)?
             }}
         };
 
@@ -1604,6 +1604,15 @@ impl Grammar {
         for (i, action) in self.custom_reduce_actions.iter().enumerate() {
             let fn_name = format_ident!("custom_reduce_action_{}", i);
 
+            // An inlined unit action receives the symbol as a parameter. Do
+            // not shadow a parameter named allocator with the context handle.
+            let expose_allocator = (!action
+                .input_type
+                .as_ref()
+                .is_some_and(|(name, _)| name == "allocator")
+                && action.body.contains_ident("allocator"))
+            .then(|| quote!(let allocator = __rustylr_allocator;));
+
             let data_arg = action
                 .input_type
                 .as_ref()
@@ -1638,10 +1647,10 @@ impl Grammar {
                 fn #fn_name(
                     #data_arg
                     #location_arg
-                    allocator:__RustyLRAllocator,
+                    __rustylr_allocator:__RustyLRAllocator,
                     #user_data_parameter_name: &mut #user_data_typename,
-                    __rustylr_location0: &mut #location_typename,
                 ) -> Result<#output_type, #reduce_error_typename> {
+                    #expose_allocator
                     Ok(#body)
                 }
             });
@@ -2301,9 +2310,8 @@ impl Grammar {
                                 let #data_varname = Self::#fn_name(
                                     #data_arg
                                     #location_arg
-                                    allocator,
+                                    __rustylr_allocator,
                                     #user_data_parameter_name,
-                                    __rustylr_location0,
                                 ).map_err(#module_prefix::parser::Failure::Syntax)?;
                             });
                         }
@@ -2335,6 +2343,14 @@ impl Grammar {
                         debug_tag_check_stream = TokenStream::new();
                     }
                     let list = lists.storage.get(&nonterm_idx);
+                    // Bind the public handle before extracting user symbols so
+                    // a symbol named allocator shadows only the public binding.
+                    let expose_allocator = matches!(&rule.reduce_action, Some(ReduceAction::Custom(action)) if action.contains_ident("allocator"))
+                        .then(|| quote!(let allocator = __rustylr_allocator;));
+                    let bind_allocator = quote! {
+                        let __rustylr_allocator = #handle;
+                        #expose_allocator
+                    };
                     let reduce_action_body = match &rule.reduce_action {
                         Some(ReduceAction::Custom(custom)) => {
                             let body = lists
@@ -2398,7 +2414,7 @@ impl Grammar {
                             }
                         }
                         Some(ReduceAction::VecEmpty) => list.map_or_else(
-                            || quote!(#module_prefix::__prelude::Vec::new_in(allocator)),
+                            || quote!(#module_prefix::__prelude::Vec::new_in(__rustylr_allocator)),
                             |a| a.seed.clone(),
                         ),
                         Some(ReduceAction::OptionSome(elem_idx)) => {
@@ -2422,7 +2438,7 @@ impl Grammar {
                             quote! { #reduce_action_body }
                         };
                         let push_val = if nonterm.ruletype_boxed {
-                            quote! { #module_prefix::parser::allocation::try_box_in(__res,allocator)? }
+                            quote! { #module_prefix::parser::allocation::try_box_in(__res,__rustylr_allocator)? }
                         } else {
                             quote! { __res }
                         };
@@ -2532,8 +2548,8 @@ impl Grammar {
                                             __rustylr_location0:&mut #location_typename
                                         )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                             let __push_data=true;
-                                            let allocator=#handle;
-                                        #extract_data_stream
+                                            #bind_allocator
+                                            #extract_data_stream
                                             #alias_stream
                                             #custom_reduce_action_stream
                                             let __res=#res_expr;
@@ -2557,7 +2573,7 @@ impl Grammar {
                                     )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                         let __push_data=true;
                                         #restore
-                                        let allocator=#handle;
+                                        #bind_allocator
                                         #extract_data_stream
                                         #alias_stream
                                         #custom_reduce_action_stream
@@ -2616,7 +2632,7 @@ impl Grammar {
                                     #debug_tag_check_stream
                                 }
 
-                                let allocator=#handle;
+                                #bind_allocator
                                         #extract_data_stream
                                 #alias_stream
                                 #custom_reduce_action_stream
@@ -2649,7 +2665,7 @@ impl Grammar {
                                     #debug_tag_check_stream
                                 }
 
-                                let allocator=#handle;
+                                #bind_allocator
                                         #extract_data_stream
                                 #alias_stream
                                 #custom_reduce_action_stream
@@ -3067,7 +3083,7 @@ impl Grammar {
                     _ => unreachable!("unexpected fold_init reduce action"),
                 };
                 let lhs_val = if nonterm.ruletype_boxed {
-                    quote! { #module_prefix::parser::allocation::try_box_in(__res,allocator)? }
+                    quote! { #module_prefix::parser::allocation::try_box_in(__res,__rustylr_allocator)? }
                 } else {
                     quote! { __res }
                 };
@@ -3086,7 +3102,7 @@ impl Grammar {
             quote! {
                 #[inline]
                 fn fold_init(data_stack: &mut Vec<Self,__RustyLRAllocator>, rule_index: usize) -> #module_prefix::parser::allocation::AllocResult<()> {
-                    let allocator=*data_stack.allocator();
+                    let __rustylr_allocator=*data_stack.allocator();
                     match rule_index {
                         #arms
                         _ => unreachable!("Invalid fold_init rule: {}", rule_index),
@@ -3188,7 +3204,7 @@ impl Grammar {
             quote! {
                 #[inline]
                 fn fold_append(data_stack: &mut Vec<Self,__RustyLRAllocator>, rule_index: usize, pop_extra: usize) -> #module_prefix::parser::allocation::AllocResult<()> {
-                    let allocator=*data_stack.allocator();
+                    let __rustylr_allocator=*data_stack.allocator();
                     match rule_index {
                         #arms
                         _ => unreachable!("Invalid fold_append rule: {}", rule_index),

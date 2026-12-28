@@ -30,7 +30,7 @@ impl CustomReduceAction {
         Self::fetch_idents(&mut idents_used, body.clone());
         Self { body, idents_used }
     }
-    fn contains_ident(&self, name: &str) -> bool {
+    pub(crate) fn contains_ident(&self, name: &str) -> bool {
         self.idents_used.contains(name)
     }
 }

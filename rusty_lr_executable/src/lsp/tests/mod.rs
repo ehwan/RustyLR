@@ -321,8 +321,11 @@ fn allocator_in_list_type_hints() {
 %%
 %tokentype char;
 %start S;
-S(usize): items='x'+ { items.len() };
+S(usize): allocator='x'+ { allocator.len() };
 "#;
+    // Both the declaration and its use are semantic value bindings.
+    let tokens = semantic_tokens(grammar).unwrap();
+    assert_eq!(tokens.data.iter().filter(|t| t.token_type == 3).count(), 2);
     let hints = inlay_hints(
         grammar,
         Range::new(Position::new(0, 0), Position::new(100, 0)),
@@ -332,5 +335,19 @@ S(usize): items='x'+ { items.len() };
             .iter()
             .any(|h| matches!(&h.label,InlayHintLabel::String(s) if s==": Vec<char, A>")),
         "{hints:?}"
+    );
+}
+
+#[test]
+fn allocator_dependent_token_type_reports_the_directive() {
+    let source = "%%\n%tokentype Token<$allocator>;\n%start S; %token x Token::X; S: x;";
+    let diagnostics = super::diagnostics::compile_and_get_diagnostics(source);
+    assert_eq!(diagnostics.len(), 1);
+    let error = &diagnostics[0];
+    assert_eq!(error.severity, Some(DiagnosticSeverity::ERROR));
+    assert!(error.message.contains("%tokentype") && error.message.contains("$allocator"));
+    assert_eq!(
+        error.range,
+        Range::new(Position::new(1, 1), Position::new(1, 10))
     );
 }

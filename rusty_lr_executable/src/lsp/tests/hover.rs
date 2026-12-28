@@ -361,3 +361,13 @@ fn allocator_type_and_action_handle_have_distinct_docs() {
     let binding = hover_markup(source, source.rfind("allocator").unwrap() + 1);
     assert!(binding.contains("allocator (A)") && binding.contains("#allocator-type-optional"));
 }
+
+#[test]
+fn allocator_hover_respects_the_token_type_and_named_bindings() {
+    let source = "%%\n%tokentype Token<$allocator>; %start S; S: ;";
+    let ty = hover_markup(source, source.find("$allocator").unwrap() + 1);
+    assert!(ty.contains("%tokentype"));
+    let source = "%%\n%tokentype char; %start S; S(box char): allocator='x' { allocator };";
+    let binding = hover_markup(source, source.rfind("allocator").unwrap() + 1);
+    assert!(binding.contains("allocator: char"), "{binding}");
+}

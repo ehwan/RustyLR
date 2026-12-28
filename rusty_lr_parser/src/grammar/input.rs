@@ -407,6 +407,13 @@ impl Grammar {
                                 result.extend(resolved);
                                 continue;
                             } else if ident_name == "allocator" {
+                                // The same provider may be valid in a semantic value.
+                                // Report the directive that requires a fixed token type.
+                                if stack.first().is_some_and(|root| root == "tokentype") {
+                                    return Err(ParseError::AllocatorInTokenType(
+                                        providers["tokentype"].location,
+                                    ));
+                                }
                                 iter.next();
                                 let resolved = resolve_provider(
                                     "allocator",
@@ -646,8 +653,10 @@ impl Grammar {
             );
         }
 
-        // Resolve providers
-        let provider_keys: Vec<String> = providers.keys().cloned().collect();
+        // Resolve the token type first so transitive uses of $allocator are
+        // visible before any of its dependencies have been cached.
+        let mut provider_keys: Vec<String> = providers.keys().cloned().collect();
+        provider_keys.sort_unstable_by_key(|key| key != "tokentype");
         let mut stack = Vec::new();
         for key in provider_keys {
             let loc = providers[&key].location;

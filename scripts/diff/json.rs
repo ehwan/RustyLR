@@ -551,7 +551,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }

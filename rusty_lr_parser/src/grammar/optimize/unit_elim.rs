@@ -105,7 +105,12 @@ impl Grammar {
             let custom_action = match &rule.reduce_action {
                 None | Some(ReduceAction::Identity(_)) => None,
                 Some(ReduceAction::Custom(body)) => {
-                    if rule.reduce_action_contains_ident(utils::LOOKAHEAD_PARAMETER_NAME) {
+                    // Inlining runs the action in the enclosing production. Its
+                    // lookahead and mutable reduction location (@$ or @0) may
+                    // differ, even when the single input location (@1) is known.
+                    if rule.reduce_action_contains_ident(utils::LOOKAHEAD_PARAMETER_NAME)
+                        || rule.reduce_action_contains_ident("__rustylr_location0")
+                    {
                         continue;
                     }
                     let output_type = nonterm.ruletype.clone();

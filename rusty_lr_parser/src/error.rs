@@ -129,6 +129,9 @@ pub enum ParseError {
     /// type inference failed for NonTerminal's ruletype placeholder '_'
     TypeInferenceFailed(Location),
 
+    /// Token classification is shared by every context allocator.
+    AllocatorInTokenType(Location),
+
     /// Circular dependency detected in variable substitution
     CircularDependency {
         location: Location,
@@ -311,6 +314,7 @@ impl ParseError {
             ParseError::BisonVariableZero(loc) => vec![*loc],
             ParseError::BisonVariableOutOfRange { location, .. } => vec![*location],
             ParseError::TypeInferenceFailed(location) => vec![*location],
+            ParseError::AllocatorInTokenType(location) => vec![*location],
             ParseError::CircularDependency { location, .. } => vec![*location],
             ParseError::MaxSubstitutionDepthExceeded { location, .. } => vec![*location],
             ParseError::InvalidMerge { location, .. } => vec![*location],
@@ -383,6 +387,9 @@ impl ParseError {
             }
             ParseError::TypeInferenceFailed(_) => {
                 "Type inference failed for NonTerminal rule type".to_string()
+            }
+            ParseError::AllocatorInTokenType(_) => {
+                "`%tokentype` cannot depend on `$allocator`. Use a concrete token type shared by all contexts.".into()
             }
             ParseError::CircularDependency { path, .. } => {
                 format!(

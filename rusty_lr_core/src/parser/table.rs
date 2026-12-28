@@ -713,6 +713,22 @@ pub trait ParserTables {
         self.chain_step(state, 0).is_some()
     }
 
+    /// Candidate lookaheads for this row, including reduce-only cells.
+    /// A reduction still has to lead to a shift on the same lookahead.
+    /// Compressed chains are queried separately at the actual cursor offset.
+    ///
+    /// The default supports older table implementations by considering every
+    /// possible final shift. Row-based implementations can return the keys
+    /// directly. Callers must tolerate duplicates.
+    fn action_terminals(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+        (0..self.state_count())
+            .flat_map(|s| {
+                self.expected_shift_term(s)
+                    .chain(self.chain_step(s, 0).map(|step| step.expected))
+            })
+            .filter(move |&class| self.term_action(state, class).is_some())
+    }
+
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_;
 
     fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_;
@@ -1035,6 +1051,17 @@ where
         self.term_rows[state].is_chain()
     }
 
+    fn action_terminals(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+        let meta = self.term_rows[state];
+        let row = if meta.is_chain() {
+            &[]
+        } else {
+            let start = meta.offset as usize;
+            &self.term_actions[start..start + meta.len as usize]
+        };
+        row.iter().map(|&(term, _)| term)
+    }
+
     fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
         let meta = self.term_rows[state];
         let row = if meta.is_chain() {
@@ -1104,7 +1131,7 @@ pub struct DenseFlatTables<TermClass, NonTerm, RuleContainer, StateIndex> {
     term_fold_targets: Vec<(ShiftTarget<StateIndex>, FoldAction)>,
     /// Row boundaries into `term_keys`, used for diagnostics and expected-token reporting.
     term_keys_offsets: Vec<usize>,
-    /// Terminal classes that have a shift side in each row.
+    /// Terminal classes with an action in each row, including reduce-only cells.
     term_keys: Vec<TermClass>,
     /// Per-state dense nonterminal goto row metadata (`offset`, `min`, `len`).
     nonterm_rows: Vec<DenseRowMeta>,
@@ -1230,6 +1257,7 @@ where
                                 }
                                 Ordering::Greater => {
                                     let (term, rules) = reduces.next().unwrap();
+                                    term_keys.push(term);
                                     let idx = term_base + term.to_usize() - term_min;
                                     term_actions[idx] =
                                         Some(TermAction::Reduce(RuleContainer::from_set(rules)));
@@ -1248,6 +1276,7 @@ where
                         }
                         (None, Some(_)) => {
                             let (term, rules) = reduces.next().unwrap();
+                            term_keys.push(term);
                             let idx = term_base + term.to_usize() - term_min;
                             term_actions[idx] =
                                 Some(TermAction::Reduce(RuleContainer::from_set(rules)));
@@ -1365,10 +1394,15 @@ where
         self.term_rows[state].is_chain()
     }
 
-    fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+    fn action_terminals(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
         self.term_keys[self.term_keys_offsets[state]..self.term_keys_offsets[state + 1]]
             .iter()
             .copied()
+    }
+
+    fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+        self.action_terminals(state)
+            .filter(move |&class| self.shift_goto_class(state, class).is_some())
     }
 
     fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_ {
@@ -1516,7 +1550,6 @@ where
                             FoldAction::None,
                             "shift/reduce conflict must never carry a FoldAction"
                         );
-                        term_keys.push(term);
                         let rules = RuleContainer::from_set(
                             reduce
                                 .into_iter()
@@ -1533,7 +1566,6 @@ where
                     }
                     (Some((st, _)), Some((rt, _))) if st < rt => {
                         let (term, shift) = shifts.next().unwrap();
-                        term_keys.push(term);
                         let action = if shift.fold == FoldAction::None {
                             TermAction::Shift(shift.compact_target())
                         } else {
@@ -1557,7 +1589,6 @@ where
                     }
                     (Some(_), None) => {
                         let (term, shift) = shifts.next().unwrap();
-                        term_keys.push(term);
                         let action = if shift.fold == FoldAction::None {
                             TermAction::Shift(shift.compact_target())
                         } else {
@@ -1581,6 +1612,7 @@ where
                     }
                     (None, None) => unreachable!(),
                 };
+                term_keys.push(term);
                 let term_idx = term.to_usize();
                 assert!(
                     term_idx < TERM_STRIDE,
@@ -1710,10 +1742,15 @@ where
             .is_some_and(|slot| slot.is_some())
     }
 
-    fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+    fn action_terminals(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
         self.term_keys[self.term_keys_offsets[state]..self.term_keys_offsets[state + 1]]
             .iter()
             .copied()
+    }
+
+    fn expected_shift_term(&self, state: usize) -> impl Iterator<Item = Self::TermClass> + '_ {
+        self.action_terminals(state)
+            .filter(move |&class| self.shift_goto_class(state, class).is_some())
     }
 
     fn expected_shift_nonterm(&self, state: usize) -> impl Iterator<Item = Self::NonTerm> + '_ {
@@ -2531,6 +2568,16 @@ mod tests {
             assert!(a4.shift().is_none());
             assert!(a4.shift_with_fold().is_none());
 
+            assert_eq!(
+                tables.action_terminals(0).collect::<Vec<_>>(),
+                vec![
+                    TestTerm(0),
+                    TestTerm(1),
+                    TestTerm(2),
+                    TestTerm(3),
+                    TestTerm(4)
+                ]
+            );
             let expected_shifts: Vec<_> = tables.expected_shift_term(0).collect();
             assert_eq!(
                 expected_shifts,

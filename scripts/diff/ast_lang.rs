@@ -739,7 +739,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 7);
         }
@@ -807,7 +807,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 5);
         }
@@ -848,7 +848,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -894,7 +894,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -946,7 +946,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 6);
         }
@@ -999,7 +999,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1044,7 +1044,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -1088,7 +1088,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1128,7 +1128,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1169,7 +1169,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1210,7 +1210,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1251,7 +1251,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1297,7 +1297,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -1333,7 +1333,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1366,7 +1366,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1399,7 +1399,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1442,7 +1442,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1471,7 +1471,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1479,7 +1479,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -1505,7 +1505,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1537,7 +1537,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant3(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1545,7 +1545,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant7(__res);
         Ok(())
@@ -1576,7 +1576,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant7(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -1603,9 +1603,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.push_value(Self::__variant7(__res))?;
         Ok(())
     }
@@ -1631,7 +1631,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1659,7 +1659,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1680,7 +1680,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.push_value(Self::__variant8(__res))?;
@@ -1703,7 +1703,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1711,7 +1711,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant9(__res);
         Ok(())
@@ -1737,7 +1737,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant9(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1769,7 +1769,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant5(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1777,7 +1777,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant4(__res);
         Ok(())
@@ -1803,7 +1803,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant4(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1829,9 +1829,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.push_value(Self::__variant4(__res))?;
         Ok(())
     }
@@ -1857,7 +1857,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -1885,7 +1885,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1906,7 +1906,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.push_value(Self::__variant8(__res))?;
@@ -1929,7 +1929,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -1950,7 +1950,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.push_value(Self::__variant10(__res))?;
@@ -1978,7 +1978,7 @@ impl<
                 __RustyLRAllocator > ::Empty))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -2006,7 +2006,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant4(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -2027,7 +2027,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.push_value(Self::__variant11(__res))?;
@@ -2050,7 +2050,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant6(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -2058,7 +2058,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
@@ -2089,7 +2089,7 @@ impl<
                 __Data:: < __RustyLRAllocator > ::__variant12(_)))
             );
         }
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -2116,9 +2116,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = *__data_stack.allocator();
+        let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.push_value(Self::__variant12(__res))?;
         Ok(())
     }
@@ -2759,7 +2759,7 @@ impl<
         data_stack: &mut Vec<Self, __RustyLRAllocator>,
         rule_index: usize,
     ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
-        let allocator = *data_stack.allocator();
+        let __rustylr_allocator = *data_stack.allocator();
         match rule_index {
             18usize => {
                 let slot = data_stack.last_mut().unwrap();
@@ -2769,7 +2769,10 @@ impl<
                 };
                 let __res = {
                     let __first = __elem;
-                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                    ::rusty_lr::parser::allocation::start_list(
+                        __first,
+                        __rustylr_allocator,
+                    )?
                 };
                 *slot = Self::__variant1(__res);
             }
@@ -2781,7 +2784,10 @@ impl<
                 };
                 let __res = {
                     let __first = __elem;
-                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                    ::rusty_lr::parser::allocation::start_list(
+                        __first,
+                        __rustylr_allocator,
+                    )?
                 };
                 *slot = Self::__variant7(__res);
             }
@@ -2793,7 +2799,10 @@ impl<
                 };
                 let __res = {
                     let __first = __elem;
-                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                    ::rusty_lr::parser::allocation::start_list(
+                        __first,
+                        __rustylr_allocator,
+                    )?
                 };
                 *slot = Self::__variant9(__res);
             }
@@ -2805,7 +2814,10 @@ impl<
                 };
                 let __res = {
                     let __first = __elem;
-                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                    ::rusty_lr::parser::allocation::start_list(
+                        __first,
+                        __rustylr_allocator,
+                    )?
                 };
                 *slot = Self::__variant4(__res);
             }
@@ -2817,7 +2829,10 @@ impl<
                 };
                 let __res = {
                     let __first = __elem;
-                    ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                    ::rusty_lr::parser::allocation::start_list(
+                        __first,
+                        __rustylr_allocator,
+                    )?
                 };
                 *slot = Self::__variant12(__res);
             }
@@ -2831,7 +2846,7 @@ impl<
         rule_index: usize,
         pop_extra: usize,
     ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
-        let allocator = *data_stack.allocator();
+        let __rustylr_allocator = *data_stack.allocator();
         match rule_index {
             19usize => {
                 let __elem = match data_stack.pop().unwrap() {
@@ -10373,7 +10388,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 7);
         }
@@ -10402,7 +10417,7 @@ impl<
             .__variant1
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10415,7 +10430,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 7);
         }
@@ -10454,7 +10469,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 7);
         }
@@ -10492,7 +10507,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 5);
         }
@@ -10505,7 +10520,7 @@ impl<
             .__variant1
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10518,7 +10533,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 5);
         }
@@ -10541,7 +10556,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 5);
         }
@@ -10564,7 +10579,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10582,7 +10597,7 @@ impl<
             .__variant7
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10596,7 +10611,7 @@ impl<
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_local_term = __data_stack.__terminals.pop().unwrap();
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10614,7 +10629,7 @@ impl<
             .__variant7
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10628,7 +10643,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10669,7 +10684,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10696,7 +10711,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 6);
         }
@@ -10719,7 +10734,7 @@ impl<
             .__variant4
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10732,7 +10747,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 6);
         }
@@ -10765,7 +10780,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 6);
         }
@@ -10797,7 +10812,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10810,7 +10825,7 @@ impl<
             .__variant4
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10823,7 +10838,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10846,7 +10861,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -10868,7 +10883,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -10889,7 +10904,7 @@ impl<
             .__variant4
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10902,7 +10917,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -10933,7 +10948,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -10963,7 +10978,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -10976,7 +10991,7 @@ impl<
             .__variant4
             .push_value({
                 let __first = __res;
-                ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+                ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
             })?;
         Ok(())
     }
@@ -10989,7 +11004,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -11012,7 +11027,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -11036,7 +11051,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11061,7 +11076,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11086,7 +11101,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11111,7 +11126,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11136,7 +11151,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 4);
         }
@@ -11164,7 +11179,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11191,7 +11206,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11218,7 +11233,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11245,7 +11260,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11253,7 +11268,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         __data_stack.__variant1.push_value(__res)?;
         Ok(())
@@ -11269,7 +11284,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -11290,7 +11305,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11298,7 +11313,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         __data_stack.__variant7.push_value(__res)?;
         Ok(())
@@ -11314,7 +11329,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11335,9 +11350,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.__variant7.push_value(__res)?;
         Ok(())
     }
@@ -11352,7 +11367,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11373,7 +11388,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.__variant8.push_value(__res)?;
@@ -11390,7 +11405,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11398,7 +11413,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         __data_stack.__variant9.push_value(__res)?;
         Ok(())
@@ -11414,7 +11429,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -11435,7 +11450,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11443,7 +11458,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         __data_stack.__variant4.push_value(__res)?;
         Ok(())
@@ -11459,7 +11474,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -11480,9 +11495,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.__variant4.push_value(__res)?;
         Ok(())
     }
@@ -11497,7 +11512,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11518,7 +11533,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.__variant8.push_value(__res)?;
@@ -11535,7 +11550,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11556,7 +11571,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.__variant10.push_value(__res)?;
@@ -11573,7 +11588,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11594,7 +11609,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
         let __res = None;
         __data_stack.__variant11.push_value(__res)?;
@@ -11611,7 +11626,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -11619,7 +11634,7 @@ impl<
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
-            ::rusty_lr::parser::allocation::start_list(__first, allocator)?
+            ::rusty_lr::parser::allocation::start_list(__first, __rustylr_allocator)?
         };
         __data_stack.__variant12.push_value(__res)?;
         Ok(())
@@ -11635,7 +11650,7 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -11656,9 +11671,9 @@ impl<
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
-        let allocator = __data_stack.allocator;
+        let __rustylr_allocator = __data_stack.allocator;
         debug_assert!(__push_data);
-        let __res = ::rusty_lr::__prelude::Vec::new_in(allocator);
+        let __res = ::rusty_lr::__prelude::Vec::new_in(__rustylr_allocator);
         __data_stack.__variant12.push_value(__res)?;
         Ok(())
     }

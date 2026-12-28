@@ -870,3 +870,74 @@ fn writing_a_syntax_error_needs_no_temporary_global_vector() {
         diagnostic.states().collect::<Vec<_>>()
     )));
 }
+
+mod query_forks {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %allow reduce_reduce_conflict($);
+        S(usize): 'x' tail=S { tail + 1 } | 'x' tail=S { tail + 2 } | 'x' { 1 };
+    }
+}
+
+#[test]
+fn equivalent_reduction_paths_share_query_work_only() {
+    // A query has just one distinct stack per depth despite 2^63 derivations.
+    let mut ctx = query_forks::SContext::new_in((), Budget(47)).unwrap();
+    ctx.feed_many(['x'; 64]).unwrap();
+    let (terms, _) = ctx.expected_token_str().unwrap();
+    assert_eq!(terms.collect::<Vec<_>>(), ["'x'", "eof"]);
+    assert!(ctx.can_accept().unwrap());
+    ctx.reset(()).unwrap();
+    assert_eq!(ctx.parse_all("xxx").unwrap().map(Result::unwrap).count(), 4);
+}
+
+#[test]
+fn every_failed_query_reservation_leaves_forks_usable() {
+    inject(|| {
+        let mut ctx = query_forks::SContext::new_in((), Budget(47))?;
+        ctx.feed_many("xxx").map_err(failure)?;
+        let result = ctx.expected_token();
+        if result.is_err() {
+            // The failed request was the only refusal. Verify the original
+            // context can still enumerate every result in the same order.
+            ctx.debug_check().unwrap();
+            let values = ctx
+                .accept_all()
+                .unwrap()
+                .map(|r| r.unwrap().0)
+                .collect::<Vec<_>>();
+            assert_eq!(values, [3, 4, 4, 5]);
+        }
+        result?;
+        Ok(())
+    });
+}
+
+#[test]
+fn borrowed_byte_vector_can_use_an_independent_allocator() {
+    let mut input = Vec::new_in(&System);
+    input.extend_from_slice(b"abcdefghijklmnop");
+    let mut ctx = literal::SContext::new(()).unwrap();
+    assert_eq!(ctx.parse(&input).unwrap().0, input.len());
+}
+
+mod allocator_binding {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        S(box char): allocator='x' { allocator }
+            | allocator='y' Value { assert_eq!(Value, 'v'); allocator.to_ascii_uppercase() }
+            | Named '!' { Named };
+        Value(char): 'v' { let _: $allocator = allocator; 'v' };
+        Named(char): allocator='z' { allocator.to_ascii_uppercase() };
+    }
+}
+
+#[test]
+fn symbol_named_allocator_only_shadows_the_action_handle() {
+    for (input, expected) in [("x", 'x'), ("yv", 'Y'), ("z!", 'Z')] {
+        let mut ctx = allocator_binding::SContext::new_in((), &System).unwrap();
+        assert_eq!(ctx.parse(input).unwrap().0, expected);
+    }
+}
