@@ -10,10 +10,18 @@ on:
 jobs:
   bootstrap-test:
     runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+
+    # Runner images can lag behind the stable release required by the workspace.
+    - name: Update stable Rust
+      run: |
+        rustup update stable --no-self-update
+        rustc --version
 
     - name: Run bootstrap test
       run: |

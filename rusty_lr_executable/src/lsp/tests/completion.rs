@@ -389,3 +389,20 @@ fn merge_action_has_owned_bindings_and_a_shared_location() {
     let pos = offset_to_position(src, src.find("%merge E").unwrap() + 7);
     assert!(labels(completions(src, pos)).contains("E"));
 }
+
+#[test]
+fn allocator_completions_distinguish_type_and_value() {
+    let source = "%%\n%tokentype char;\n%start S;\nS(Vec<char, $allocator>): xs='x'+ { let _ = allocator; xs };";
+    for (offset, label) in [
+        (source.find("$allocator").unwrap(), "$allocator"),
+        (source.rfind("allocator").unwrap(), "allocator"),
+    ] {
+        let entries = items(completions(source, offset_to_position(source, offset + 1)));
+        let item = entries
+            .iter()
+            .find(|i| i.label == label)
+            .expect("allocator completion");
+        assert!(markdown_value(item).contains("#allocator-type-optional"));
+        assert!(!entries.iter().any(|i| i.label == "%allocator"));
+    }
+}

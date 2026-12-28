@@ -85,7 +85,7 @@ macro_rules! measure {
     ($parser:ident,$input:expr,$iter:expr,$length:expr,$expected:expr) => {{
         use $parser::{Data, Parser, RowsContext};
         assert!(Data::HAS_BYTE_RUNS);
-        let mut ctx = RowsContext::with_default_userdata();
+        let mut ctx = RowsContext::with_default_userdata().unwrap();
         let mut peak = 0;
         let mut tokens = 0;
         for t in $iter {
@@ -101,23 +101,33 @@ macro_rules! measure {
             $length,
             tokens
         );
-        let mut ctx = RowsContext::with_default_userdata();
+        let mut ctx = RowsContext::with_default_userdata().unwrap();
         assert_eq!(
-            ctx.parse_all($input).unwrap().collect::<Vec<_>>(),
+            ctx.parse_all($input)
+                .unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>(),
             [($expected, ())]
         );
-        ctx.reset(());
+        ctx.reset(()).unwrap();
         assert_eq!(
-            ctx.parse_all($iter).unwrap().collect::<Vec<_>>(),
+            ctx.parse_all($iter)
+                .unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>(),
             [($expected, ())]
         );
         for all in [false, true] {
             let name = if all { "parse_all" } else { "parse" };
             macro_rules! run {
                 ($tokens:expr) => {{
-                    let mut ctx = RowsContext::with_default_userdata();
+                    let mut ctx = RowsContext::with_default_userdata().unwrap();
                     if all {
-                        ctx.parse_all($tokens).unwrap().map(|v| v.0).sum::<usize>()
+                        ctx.parse_all($tokens)
+                            .unwrap()
+                            .map(Result::unwrap)
+                            .map(|v| v.0)
+                            .sum::<usize>()
                     } else {
                         ctx.parse($tokens).unwrap().0
                     }

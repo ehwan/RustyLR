@@ -57,7 +57,7 @@ fn main() {
 
     let start = Instant::now();
     for _ in 0..1000 {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::new(Vec::new()).unwrap();
         context
             .parse_with_locations(tokens(TEST_JSON))
             .expect("Failed to parse JSON");
@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn test_json_parse_success() {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::new(Vec::new()).unwrap();
         let input = r#"{"name": "test", "active": true}"#;
 
         let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn test_json_error_recovery_exact_location() {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::new(Vec::new()).unwrap();
 
         // "invalid" causes syntax error inside { }
         let input = r#"{"name": "test", invalid}"#;
@@ -93,10 +93,14 @@ mod tests {
 
     #[test]
     fn test_unclosed_object_eof_location() {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::new(Vec::new()).unwrap();
         let input = r#"{"name": "test""#; // unclosed {
 
-        let error = context.parse_with_locations(tokens(input)).unwrap_err();
+        let error = context
+            .parse_with_locations(tokens(input))
+            .unwrap_err()
+            .into_syntax()
+            .unwrap();
         assert_eq!(error.location, input.len()..input.len());
     }
 }

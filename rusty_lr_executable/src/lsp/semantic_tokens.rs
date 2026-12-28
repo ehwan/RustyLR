@@ -402,6 +402,7 @@ fn traverse_tokens(
                 let name = ident.to_string();
                 if in_action {
                     if name == "lookahead"
+                        || name == "allocator"
                         || (!in_merge && name == "data")
                         || (in_merge
                             && matches!(name.as_str(), "lhs" | "rhs" | "lhs_data" | "rhs_data"))

@@ -41,11 +41,11 @@ use crate::tokens::{AstExpr, AstItem, AstStmt, AstToken};
 %left plus minus;
 %left star slash;
 
-Module(Vec<AstItem>)
+Module(Vec<AstItem<$allocator>, $allocator>)
     : items=Item+ { items }
     ;
 
-Item(AstItem)
+Item(AstItem<$allocator>)
     : kw_fn! name=ident lparen! params=$sep(Param, comma, *) rparen! ret=(arrow! ident)? body=Block {
         let AstToken::Ident(name) = name else { unreachable!() };
         let ret = ret.map(|t| {
@@ -67,11 +67,11 @@ Param((String, String))
     }
     ;
 
-Block(Vec<AstStmt>)
+Block(Vec<AstStmt<$allocator>, $allocator>)
     : lbrace! stmts=Stmt* rbrace! { stmts }
     ;
 
-Stmt(AstStmt)
+Stmt(AstStmt<$allocator>)
     : kw_let! name=ident ty=(colon! ident)? eq! value=Expr semi! {
         let AstToken::Ident(name) = name else { unreachable!() };
         let ty = ty.map(|t| {
@@ -91,7 +91,7 @@ Stmt(AstStmt)
     }
     ;
 
-Expr(AstExpr)
+Expr(AstExpr<$allocator>)
     : a=Expr plus! b=Expr { AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) }
     | a=Expr minus! b=Expr { AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) }
     | a=Expr star! b=Expr { AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) }

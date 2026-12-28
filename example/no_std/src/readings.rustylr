@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 %tokentype u8;
 %start Readings;
 
-Readings(Vec<Option<u8>>): values=Reading+ { values };
+Readings(Vec<Option<u8>, $allocator>): values=Reading+ { values };
 
 Reading(box Option<u8>)
     : digit=[b'0'-b'9'] b';' { Some(digit - b'0') }

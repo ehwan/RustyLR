@@ -39,6 +39,6 @@ The default configuration uses automatic server discovery. To select a specific 
 
 Check `rustylr --version` in a terminal. Cargo normally installs binaries in `~/.cargo/bin` on Unix. If VS Code cannot find the executable, use the [custom path settings](#extension-settings) above.
 
-RustyLR LSP 0.2.0 requires the `rustylr` 2.x CLI. The extension accepts minor and patch differences. If you still use `rustylr` 1.x, keep the extension at 0.1.4 until you upgrade the CLI.
+RustyLR LSP 0.3.0 requires the `rustylr` 3.x CLI. The extension accepts minor and patch differences. Use 0.2.0 with CLI 2.x and 0.1.4 with CLI 1.x.
 
 Inside the RustyLR repository, automatic discovery checks `target/debug` and `target/release` before `PATH`. If none contains the executable, the extension starts the server through Cargo.

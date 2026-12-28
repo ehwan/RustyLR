@@ -1,3 +1,4 @@
+use super::allocation::{AllocResult, CheckedVec, Failure};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
@@ -5,14 +6,22 @@ use alloc::vec::Vec;
 ///
 /// Generated parsers implement this trait for the enum that represents terminal,
 /// non-terminal, and empty semantic values. Parser contexts store these values
-/// directly in `Vec<Self>`.
+/// directly in `Vec<Self, Self::Allocator>`.
 pub trait SemanticValue: Sized {
+    /// The allocator handle copied into each stack and parser buffer.
+    /// A borrowed allocator can be used without copying its backing storage.
+    type Allocator: alloc::alloc::Allocator + Copy;
+
     #[doc(hidden)]
     const COMPILED_BATCH: bool = false;
 
     /// Exchange an empty root allocation with a generated thread-local slot.
     #[doc(hidden)]
-    fn exchange_spare<I: 'static>(_stack: &mut super::nondeterministic::SpareStack<Self, I>) {}
+    fn exchange_spare<I: 'static>(_stack: &mut super::nondeterministic::SpareStack<Self, I>)
+    where
+        Self: 'static,
+    {
+    }
 
     /// A direct parser can consume runs without replaying individual shifts.
     #[doc(hidden)]
@@ -29,8 +38,8 @@ pub trait SemanticValue: Sized {
         _rule: usize,
         _values: &mut [Self],
         _input: &mut T,
-    ) -> usize {
-        0
+    ) -> AllocResult<usize> {
+        Ok(0)
     }
 
     #[doc(hidden)]
@@ -48,10 +57,10 @@ pub trait SemanticValue: Sized {
         T: super::input::BatchInput<Item = (Self::Term, Self::Location, usize)>,
     >(
         _cursor: BinaryRun<'_, Self, I, T>,
-        _values: &mut Vec<Self>,
-        _loc: &mut Vec<Self::Location>,
+        _values: &mut Vec<Self, Self::Allocator>,
+        _loc: &mut Vec<Self::Location, Self::Allocator>,
         _offset: &mut u16,
-    ) -> Result<(), (usize, Self::ReduceActionError)> {
+    ) -> Result<(), Failure<(usize, Self::ReduceActionError)>> {
         Ok(())
     }
 
@@ -60,8 +69,8 @@ pub trait SemanticValue: Sized {
     const TYPED_STACK: bool = false;
 
     #[doc(hidden)]
-    fn payloads() -> impl PayloadStack<Self> {
-        Vec::new()
+    fn payloads(alloc: Self::Allocator) -> impl PayloadStack<Self> {
+        Vec::new_in(alloc)
     }
     /// Type for terminal symbols.
     type Term: 'static;
@@ -95,7 +104,8 @@ pub trait SemanticValue: Sized {
         _right: (Self, Self::UserData),
         _lookahead: &crate::TerminalSymbol<Self::Term>,
         _location: &Self::Location,
-    ) -> (Self, Self::UserData) {
+        _allocator: Self::Allocator,
+    ) -> AllocResult<(Self, Self::UserData)> {
         unreachable!("no merge action for this nonterminal")
     }
 
@@ -103,7 +113,12 @@ pub trait SemanticValue: Sized {
     fn finish_merge(_lhs: Self::NonTerm, _value: &mut Self) {}
 
     fn new_empty() -> Self;
-    fn new_terminal(term: Self::Term) -> Self;
+    fn new_terminal(term: Self::Term, allocator: Self::Allocator) -> AllocResult<Self>;
+    /// Clone a semantic value for a shared GLR branch.
+    #[doc(hidden)]
+    fn copy_branch(&self, clone: fn(&Self) -> Self) -> AllocResult<Self> {
+        Ok(clone(self))
+    }
 
     /// Performs a reduce action with the given production rule index.
     ///
@@ -112,8 +127,8 @@ pub trait SemanticValue: Sized {
     fn reduce_action(
         // the child values for the reduction
         // the caller (usually from generated code) must pop all of the values used for this reduce_action
-        data_stack: &mut Vec<Self>,
-        location_stack: &mut Vec<Self::Location>,
+        data_stack: &mut Vec<Self, Self::Allocator>,
+        location_stack: &mut Vec<Self::Location, Self::Allocator>,
         push_data: bool,
 
         // the index of the production rule to reduce
@@ -125,7 +140,7 @@ pub trait SemanticValue: Sized {
         userdata: &mut Self::UserData,
         // location of this non-terminal, e.g. `@$`
         location0: &mut Self::Location,
-    ) -> Result<(), Self::ReduceActionError>;
+    ) -> Result<(), Failure<Self::ReduceActionError>>;
 
     /// Generated contexts use this flag to size each forced reduction's fold
     /// storage. Terminal folds live on table shifts and need no plan slot.
@@ -141,7 +156,10 @@ pub trait SemanticValue: Sized {
 
     /// Performs an in-place length-1 pure pattern fold (`VecInit` or `OptionSome`)
     /// on the incoming element at the top of `data_stack`.
-    fn fold_init(_data_stack: &mut Vec<Self>, rule_index: usize) {
+    fn fold_init(
+        _data_stack: &mut Vec<Self, Self::Allocator>,
+        rule_index: usize,
+    ) -> AllocResult<()> {
         unreachable!("Invalid fold_init rule: {}", rule_index);
     }
 
@@ -149,7 +167,11 @@ pub trait SemanticValue: Sized {
     ///
     /// Pops the incoming element from the top of `data_stack`, discards `pop_extra` intermediate
     /// entries (e.g., separator tokens), and pushes the element into the `Vec` now at the top.
-    fn fold_append(_data_stack: &mut Vec<Self>, rule_index: usize, _pop_extra: usize) {
+    fn fold_append(
+        _data_stack: &mut Vec<Self, Self::Allocator>,
+        rule_index: usize,
+        _pop_extra: usize,
+    ) -> AllocResult<()> {
         unreachable!("Invalid fold_append rule: {}", rule_index);
     }
 }
@@ -180,13 +202,13 @@ pub mod count {
     }
 
     pub struct Select<const COPY: bool>;
-    pub trait Storage<T> {
+    pub trait Storage<T, A: alloc::alloc::Allocator> {
         type List;
     }
-    impl<T> Storage<T> for Select<false> {
-        type List = alloc::vec::Vec<T>;
+    impl<T, A: alloc::alloc::Allocator> Storage<T, A> for Select<false> {
+        type List = alloc::vec::Vec<T, A>;
     }
-    impl<T: Copy> Storage<T> for Select<true> {
+    impl<T: Copy, A: alloc::alloc::Allocator> Storage<T, A> for Select<true> {
         type List = Count;
     }
 
@@ -194,8 +216,9 @@ pub mod count {
     pub struct Count(usize);
     impl Count {
         #[inline]
-        pub fn push<T: Copy>(&mut self, _: T) {
+        pub fn push_value<T: Copy>(&mut self, _: T) -> super::super::allocation::AllocResult<()> {
             self.0 += 1;
+            Ok(())
         }
         #[inline]
         pub fn len(&self) -> usize {
@@ -254,7 +277,7 @@ impl<T: Clone> core::ops::DerefMut for Shared<T> {
 /// the next unshifted token, including on a rejected semantic action.
 #[doc(hidden)]
 pub struct BinaryRun<'a, D: SemanticValue, I, T> {
-    pub states: &'a mut Vec<I>,
+    pub states: &'a mut Vec<I, D::Allocator>,
     pub tables: &'a crate::parser::table::DirectTables,
     pub user: &'a mut D::UserData,
     pub input: &'a mut T,
@@ -266,36 +289,49 @@ pub struct BinaryRun<'a, D: SemanticValue, I, T> {
 /// single-token feeds. Other parsers use () and pay no space overhead.
 #[doc(hidden)]
 pub trait StreamStorage<D: SemanticValue>: Default {
-    type Columns: PayloadStack<D> + Default;
+    type Columns: PayloadStack<D>;
+    fn empty_columns(alloc: D::Allocator) -> Self::Columns;
     const ENABLED: bool;
+    fn columns_mut(&mut self) -> Option<&mut Self::Columns> {
+        None
+    }
     fn columns(&self) -> Option<&Self::Columns> {
         None
     }
-    fn take_columns(&mut self) -> Option<Box<Self::Columns>>;
-    fn keep_columns(&mut self, columns: Box<Self::Columns>);
+    fn take_columns(&mut self) -> Option<Box<Self::Columns, D::Allocator>>;
+    fn keep_columns(&mut self, columns: Box<Self::Columns, D::Allocator>);
 }
 
 impl<D: SemanticValue> StreamStorage<D> for () {
-    type Columns = Vec<D>;
+    type Columns = Vec<D, D::Allocator>;
+    fn empty_columns(alloc: D::Allocator) -> Self::Columns {
+        Vec::new_in(alloc)
+    }
     const ENABLED: bool = false;
-    fn take_columns(&mut self) -> Option<Box<Self::Columns>> {
+    fn take_columns(&mut self) -> Option<Box<Self::Columns, D::Allocator>> {
         None
     }
-    fn keep_columns(&mut self, _: Box<Self::Columns>) {
+    fn keep_columns(&mut self, _: Box<Self::Columns, D::Allocator>) {
         unreachable!()
     }
 }
 
-impl<D: SemanticValue, C: PayloadStack<D> + Default> StreamStorage<D> for Option<Box<C>> {
+impl<D: SemanticValue, C: PayloadStack<D>> StreamStorage<D> for Option<Box<C, D::Allocator>> {
     type Columns = C;
+    fn empty_columns(allocator: D::Allocator) -> Self::Columns {
+        C::new_in(allocator)
+    }
     const ENABLED: bool = true;
+    fn columns_mut(&mut self) -> Option<&mut C> {
+        self.as_deref_mut()
+    }
     fn columns(&self) -> Option<&C> {
         self.as_deref()
     }
-    fn take_columns(&mut self) -> Option<Box<C>> {
+    fn take_columns(&mut self) -> Option<Box<C, D::Allocator>> {
         self.take()
     }
-    fn keep_columns(&mut self, columns: Box<C>) {
+    fn keep_columns(&mut self, columns: Box<C, D::Allocator>) {
         *self = Some(columns);
     }
 }
@@ -306,6 +342,15 @@ impl<D: SemanticValue, C: PayloadStack<D> + Default> StreamStorage<D> for Option
 /// that type, so an explicit offset per occurrence is unnecessary.
 #[doc(hidden)]
 pub trait PayloadStack<D: SemanticValue> {
+    /// Materialize a snapshot without mutating the original columns.
+    fn snapshot<I: crate::parser::table::Index>(
+        &self,
+        _states: &[I],
+        _dst: &mut Vec<D, D::Allocator>,
+    ) -> AllocResult<()> {
+        unreachable!("only typed stream columns need a snapshot")
+    }
+    fn new_in(allocator: D::Allocator) -> Self;
     /// Generated Data prints only its variant name. Expose the same
     /// labels for a packed stack without cloning any user payloads.
     fn debug_name<I: crate::parser::table::Index>(&self, _states: &[I], _i: usize) -> &'static str {
@@ -314,13 +359,13 @@ pub trait PayloadStack<D: SemanticValue> {
 
     fn reduce(
         &mut self,
-        loc: &mut Vec<D::Location>,
+        loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
         t: &crate::TerminalSymbol<D::Term>,
         u: &mut D::UserData,
         l: &mut D::Location,
-    ) -> Result<(), D::ReduceActionError>;
+    ) -> Result<(), Failure<D::ReduceActionError>>;
     #[inline(always)]
     fn has_runs(&self) -> bool {
         false
@@ -331,51 +376,62 @@ pub trait PayloadStack<D: SemanticValue> {
     fn run<I: crate::parser::table::Index, T: Iterator<Item = (D::Term, D::Location, usize)>>(
         &mut self,
         _cursor: BinaryRun<'_, D, I, T>,
-    ) -> Result<(), (usize, D::ReduceActionError)> {
+    ) -> Result<(), Failure<(usize, D::ReduceActionError)>> {
         Ok(())
     }
-    fn reserve_tags(&mut self) {}
+    fn reserve_tags(&mut self) -> AllocResult<()> {
+        Ok(())
+    }
     #[inline(always)]
-    fn shift(&mut self, term: D::Term, push: bool) {
+    fn shift(&mut self, term: D::Term, push: bool, allocator: D::Allocator) -> AllocResult<()> {
         self.store(if push {
-            D::new_terminal(term)
+            D::new_terminal(term, allocator)?
         } else {
             D::new_empty()
-        });
+        })
     }
-    fn store(&mut self, value: D);
+    fn store(&mut self, value: D) -> AllocResult<()>;
     fn take(&mut self) -> Option<D>;
     /// Reconstitute the ordinary value stack for incremental feeds and EOF.
     #[inline(always)]
-    fn restore<I: crate::parser::table::Index>(&mut self, _states: &[I], values: &mut Vec<D>) {
+    fn restore<I: crate::parser::table::Index>(
+        &mut self,
+        _states: &[I],
+        values: &mut Vec<D, D::Allocator>,
+    ) -> AllocResult<()> {
         while let Some(x) = self.take() {
-            values.push(x);
+            values.push_checked(x)?;
         }
         values.reverse();
+        Ok(())
     }
     #[inline(always)]
-    fn load_rhs(&mut self, values: &mut Vec<D>, count: usize) {
+    fn load_rhs(&mut self, values: &mut Vec<D, D::Allocator>, count: usize) -> AllocResult<()> {
         debug_assert!(values.is_empty());
         for _ in 0..count {
-            values.push(self.take().unwrap());
+            values.push_checked(self.take().unwrap())?;
         }
         values.reverse();
+        Ok(())
     }
 }
-impl<D: SemanticValue> PayloadStack<D> for Vec<D> {
+impl<D: SemanticValue> PayloadStack<D> for Vec<D, D::Allocator> {
+    fn new_in(allocator: D::Allocator) -> Self {
+        Vec::new_in(allocator)
+    }
     fn reduce(
         &mut self,
-        loc: &mut Vec<D::Location>,
+        loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
         t: &crate::TerminalSymbol<D::Term>,
         u: &mut D::UserData,
         l: &mut D::Location,
-    ) -> Result<(), D::ReduceActionError> {
+    ) -> Result<(), Failure<D::ReduceActionError>> {
         D::reduce_action(self, loc, push, id, t, u, l)
     }
-    fn store(&mut self, value: D) {
-        self.push(value);
+    fn store(&mut self, value: D) -> AllocResult<()> {
+        self.push_checked(value)
     }
     fn take(&mut self) -> Option<D> {
         self.pop()
@@ -387,13 +443,13 @@ impl<D: SemanticValue> PayloadStack<D> for Vec<D> {
 #[doc(hidden)]
 pub struct Slot<const INLINE: bool>;
 #[doc(hidden)]
-pub trait PayloadStorage<T, const N: usize = 1> {
+pub trait PayloadStorage<T, A: alloc::alloc::Allocator, const N: usize = 1> {
     type Stack;
 }
-impl<T, const N: usize> PayloadStorage<T, N> for Slot<false> {
-    type Stack = Vec<T>;
+impl<T, A: alloc::alloc::Allocator, const N: usize> PayloadStorage<T, A, N> for Slot<false> {
+    type Stack = Vec<T, A>;
 }
-impl<T, const N: usize> PayloadStorage<T, N> for Slot<true> {
+impl<T, A: alloc::alloc::Allocator, const N: usize> PayloadStorage<T, A, N> for Slot<true> {
     type Stack = arrayvec::ArrayVec<T, N>;
 }
 
@@ -401,20 +457,20 @@ impl<T, const N: usize> PayloadStorage<T, N> for Slot<true> {
 /// values inline. Move full chunks to a single growable buffer in
 /// insertion order, so a pop can check the inline part first.
 #[doc(hidden)]
-pub trait RecursiveStorage<T, const N: usize> {
+pub trait RecursiveStorage<T, A: alloc::alloc::Allocator, const N: usize> {
     type Stack;
 }
-impl<T, const N: usize> RecursiveStorage<T, N> for Slot<false> {
-    type Stack = Vec<T>;
+impl<T, A: alloc::alloc::Allocator, const N: usize> RecursiveStorage<T, A, N> for Slot<false> {
+    type Stack = Vec<T, A>;
 }
-impl<T, const N: usize> RecursiveStorage<T, N> for Slot<true> {
-    type Stack = PayloadColumn<T, N>;
+impl<T, A: alloc::alloc::Allocator, const N: usize> RecursiveStorage<T, A, N> for Slot<true> {
+    type Stack = PayloadColumn<T, N, A>;
 }
 
 #[doc(hidden)]
 #[derive(Clone)]
-pub struct PayloadColumn<T, const N: usize> {
-    older: Vec<T>,
+pub struct PayloadColumn<T, const N: usize, A: alloc::alloc::Allocator = alloc::alloc::Global> {
+    older: Vec<T, A>,
     recent: arrayvec::ArrayVec<T, N>,
 }
 
@@ -427,20 +483,23 @@ impl<T, const N: usize> Default for PayloadColumn<T, N> {
     }
 }
 
-impl<T, const N: usize> PayloadColumn<T, N> {
+impl<T, const N: usize, A: alloc::alloc::Allocator> PayloadColumn<T, N, A> {
     #[inline(always)]
-    pub fn push(&mut self, value: T) {
-        if self.recent.is_full() {
-            self.spill(value);
-        } else {
-            self.recent.push(value);
+    pub fn push_value(&mut self, value: T) -> AllocResult<()> {
+        // A full inline column returns ownership of the element.
+        // Leave the fallible spill out of the common push path.
+        if let Err(full) = self.recent.try_push(value) {
+            self.spill(full.element())?;
         }
+        Ok(())
     }
 
     #[cold]
-    fn spill(&mut self, value: T) {
+    fn spill(&mut self, value: T) -> AllocResult<()> {
+        self.older.try_reserve(self.recent.len())?;
         self.older.extend(self.recent.drain(..));
         self.recent.push(value);
+        Ok(())
     }
 
     #[inline(always)]
@@ -480,14 +539,14 @@ mod column_tests {
         let mut reference = Vec::new();
         for n in [1, 2, 3, 4, 17, 2049, 5, 1] {
             for i in 0..n {
-                column.push(i.to_string());
+                column.push_value(i.to_string()).unwrap();
                 reference.push(i.to_string());
             }
             for i in 0..n {
                 column.last_mut().unwrap().push('!');
                 reference.last_mut().unwrap().push('!');
                 if i % 3 == 1 {
-                    column.push("extra".to_owned());
+                    column.push_value("extra".to_owned()).unwrap();
                     reference.push("extra".to_owned());
                     assert_eq!(column.pop(), reference.pop());
                 }
@@ -507,4 +566,46 @@ fn shared_data_detaches_on_write() {
     branch.push(2);
     assert_eq!(*original, [1]);
     assert_eq!(*branch, [1, 2]);
+}
+
+/// Construct typed stack columns without a Default bound on the allocator.
+#[doc(hidden)]
+pub trait Column<A> {
+    fn empty_in(allocator: A) -> Self;
+}
+impl<T, A: alloc::alloc::Allocator> Column<A> for Vec<T, A> {
+    fn empty_in(allocator: A) -> Self {
+        Vec::new_in(allocator)
+    }
+}
+impl<T, const N: usize, A> Column<A> for arrayvec::ArrayVec<T, N> {
+    fn empty_in(_: A) -> Self {
+        Self::new()
+    }
+}
+impl<T, const N: usize, A: alloc::alloc::Allocator> Column<A> for PayloadColumn<T, N, A> {
+    fn empty_in(allocator: A) -> Self {
+        Self {
+            older: Vec::new_in(allocator),
+            recent: arrayvec::ArrayVec::new(),
+        }
+    }
+}
+impl<A> Column<A> for count::Count {
+    fn empty_in(_: A) -> Self {
+        Self::default()
+    }
+}
+
+impl<T, const N: usize, A: alloc::alloc::Allocator> core::ops::Index<usize>
+    for PayloadColumn<T, N, A>
+{
+    type Output = T;
+    fn index(&self, i: usize) -> &T {
+        if i < self.older.len() {
+            &self.older[i]
+        } else {
+            &self.recent[i - self.older.len()]
+        }
+    }
 }

@@ -30,13 +30,16 @@ use crate::tokens::GlrToken;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Alias of [`StartDfsContext`].
+///Parse `Start` with `Global` by default. Use `StartContext::new(data)?` or `StartContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`StartDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
-pub type StartContext = StartDfsContext;
+pub type StartContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = StartDfsContext<
+    __RustyLRAllocator,
+>;
 #[allow(non_camel_case_types, dead_code)]
-pub type StartDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
+/// Depth-first parsing context. The allocator can be a borrowed handle.
+pub type StartDfsContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
-    Data,
+    __Data<__RustyLRAllocator>,
     StartExtracter,
     u8,
     2usize,
@@ -48,11 +51,26 @@ pub type StartDfsContext = ::rusty_lr::parser::nondeterministic::DfsContext<
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-pub type ParseError = ::rusty_lr::parser::nondeterministic::ParseError<
+/// Error returned by parsing, including when using the default `Global` allocator.
+///
+/// Match `Failure::Syntax(error)` for [`SyntaxError`] diagnostics and
+/// `Failure::Allocation(_)` if the search ran out of storage. Reset
+/// the context before starting another parse. After `parse_all`
+/// returns an iterator, check each item for a late allocation failure.
+pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
+    SyntaxError<__RustyLRAllocator>,
+>;
+#[allow(unused_imports)]
+use ::rusty_lr::parser::allocation::PushValue as _;
+#[allow(dead_code)]
+/// Input position and branch diagnostics carried by `Failure::Syntax`.
+/// Its branch storage uses the same allocator as the context.
+pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     GlrToken,
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
     (),
+    __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes
 #[allow(non_camel_case_types, dead_code)]
@@ -235,13 +253,24 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
 #[allow(unused_braces, unused_parens, non_snake_case, non_camel_case_types)]
 #[doc(hidden)]
 #[derive(Clone)]
-pub enum __RustyLRData<__RustyLRData0, __RustyLRData1, __RustyLRData2> {
+pub enum __RustyLRData<
+    __RustyLRAllocator,
+    __RustyLRData0,
+    __RustyLRData1,
+    __RustyLRData2,
+> {
+    __Allocator(
+        ::core::convert::Infallible,
+        ::core::marker::PhantomData<__RustyLRAllocator>,
+    ),
     __terminals(__RustyLRData0),
     __variant1(__RustyLRData1),
     __variant2(__RustyLRData2),
     Empty,
 }
-pub type Data = __RustyLRData<
+#[doc(hidden)]
+pub type __Data<__RustyLRAllocator> = __RustyLRData<
+    __RustyLRAllocator,
     GlrToken,
     u64,
     <::rusty_lr::parser::semantic_value::count::Select<
@@ -250,11 +279,17 @@ pub type Data = __RustyLRData<
             use ::rusty_lr::parser::semantic_value::count::Fallback as _;
             ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
         },
-    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List,
+    > as ::rusty_lr::parser::semantic_value::count::Storage<
+        GlrToken,
+        __RustyLRAllocator,
+    >>::List,
 >;
-impl ::core::fmt::Debug for Data {
+pub type Data = __Data<::rusty_lr::__prelude::Global>;
+impl<__RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy> ::core::fmt::Debug
+for __Data<__RustyLRAllocator> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         match self {
+            Self::__Allocator(never, _) => match *never {}
             Self::__terminals(..) => f.write_str(stringify!(__terminals)),
             Self::__variant1(..) => f.write_str(stringify!(__variant1)),
             Self::__variant2(..) => f.write_str(stringify!(__variant2)),
@@ -265,13 +300,16 @@ impl ::core::fmt::Debug for Data {
 #[doc(hidden)]
 #[allow(non_camel_case_types, dead_code)]
 pub struct StartExtracter;
-impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for StartExtracter {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> ::rusty_lr::parser::semantic_value::StartExtractor<__Data<__RustyLRAllocator>>
+for StartExtracter {
     type StartType = u64;
     const BRANCH_INDEX: u32 = 0u32;
-    fn extract(value: Data) -> Option<Self::StartType> {
+    fn extract(value: __Data<__RustyLRAllocator>) -> Option<Self::StartType> {
         #[allow(unreachable_patterns, unused_variables)]
         match value {
-            Data::__variant1(val) => Some(val),
+            __Data::<__RustyLRAllocator>::__variant1(val) => Some(val),
             _ => None,
         }
     }
@@ -286,10 +324,12 @@ impl ::rusty_lr::parser::semantic_value::StartExtractor<Data> for StartExtracter
     dead_code,
     unreachable_patterns
 )]
-impl Data {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> __Data<__RustyLRAllocator> {
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> GlrToken {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
@@ -301,7 +341,7 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant1<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> u64 {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
@@ -313,14 +353,17 @@ impl Data {
     }
     #[inline(always)]
     fn __take__variant2<const KEEP: bool>(
-        stack: &mut ::rusty_lr::__prelude::Vec<Self>,
+        stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
     ) -> <::rusty_lr::parser::semantic_value::count::Select<
         {
             #[allow(unused_imports)]
             use ::rusty_lr::parser::semantic_value::count::Fallback as _;
             ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
         },
-    > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List {
+    > as ::rusty_lr::parser::semantic_value::count::Storage<
+        GlrToken,
+        __RustyLRAllocator,
+    >>::List {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -332,24 +375,25 @@ impl Data {
     ///Start -> tag_expr AmbigExpr
     #[inline]
     fn reduce_Start_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -362,58 +406,63 @@ impl Data {
     ///Start -> tag_backtrack BacktrackSeg+
     #[inline]
     fn reduce_Start_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
         let mut segs = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { segs };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ segs })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///AmbigExpr -> AmbigExpr plus AmbigExpr
     #[inline]
     fn reduce_AmbigExpr_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -421,35 +470,39 @@ impl Data {
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { a.wrapping_add(b).wrapping_add(1) };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ a.wrapping_add(b).wrapping_add(1) })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///AmbigExpr -> AmbigExpr star AmbigExpr
     #[inline]
     fn reduce_AmbigExpr_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
@@ -457,126 +510,144 @@ impl Data {
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { a.wrapping_mul(b).wrapping_add(3) };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ a.wrapping_mul(b).wrapping_add(3) })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///AmbigExpr -> num
     #[inline]
     fn reduce_AmbigExpr_2(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = {
-            let GlrToken::Num(v) = n else { unreachable!() };
-            v
-        };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({
+                let GlrToken::Num(v) = n else { unreachable!() };
+                v
+            })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///BacktrackSeg -> tok_a+ tok_a tok_b
     #[inline]
     fn reduce_BacktrackSeg_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_) | & Data::Empty))
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
         __data_stack.truncate(__data_stack.len() - 2);
         let mut a = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { (a.len() as u64).wrapping_mul(10).wrapping_add(1) };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ (a.len() as u64).wrapping_mul(10).wrapping_add(1) })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///BacktrackSeg -> tok_a*? tok_a tok_c
     #[inline]
     fn reduce_BacktrackSeg_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::Empty))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__terminals(_) | & Data::Empty))
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
         __data_stack.truncate(__data_stack.len() - 2);
         let mut a = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = { (a.len() as u64).wrapping_mul(10).wrapping_add(2) };
+        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+            Ok({ (a.len() as u64).wrapping_mul(10).wrapping_add(2) })
+        })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
     ///BacktrackSeg+ -> BacktrackSeg
     #[inline]
     fn reduce__BacktrackSegPlusInner3_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -594,24 +665,25 @@ impl Data {
     ///BacktrackSeg+ -> BacktrackSeg+ BacktrackSeg
     #[inline]
     fn reduce__BacktrackSegPlusInner3_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__variant1(_)))
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -636,20 +708,21 @@ impl Data {
     ///tok_a+ -> tok_a
     #[inline]
     fn reduce__tok_aPlusInner5_0(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
@@ -662,7 +735,10 @@ impl Data {
                     use ::rusty_lr::parser::semantic_value::count::Fallback as _;
                     ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
                 },
-            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = <<::rusty_lr::parser::semantic_value::count::Select<
+            > as ::rusty_lr::parser::semantic_value::count::Storage<
+                GlrToken,
+                __RustyLRAllocator,
+            >>::List = <<::rusty_lr::parser::semantic_value::count::Select<
                 {
                     #[allow(unused_imports)]
                     use ::rusty_lr::parser::semantic_value::count::Fallback as _;
@@ -670,8 +746,11 @@ impl Data {
                 },
             > as ::rusty_lr::parser::semantic_value::count::Storage<
                 GlrToken,
-            >>::List>::default();
-            __list.push(A);
+                __RustyLRAllocator,
+            >>::List as ::rusty_lr::parser::semantic_value::Column<
+                _,
+            >>::empty_in(allocator);
+            __list.push_value(A)?;
             __list
         };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
@@ -680,24 +759,25 @@ impl Data {
     ///tok_a+ -> tok_a+ tok_a
     #[inline]
     fn reduce__tok_aPlusInner5_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                Data::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                Data::__variant2(_)))
+                __Data:: < __RustyLRAllocator > ::__variant2(_)))
             );
         }
+        let allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
@@ -711,8 +791,11 @@ impl Data {
                     use ::rusty_lr::parser::semantic_value::count::Fallback as _;
                     ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY
                 },
-            > as ::rusty_lr::parser::semantic_value::count::Storage<GlrToken>>::List = Ap;
-            __list.push(A);
+            > as ::rusty_lr::parser::semantic_value::count::Storage<
+                GlrToken,
+                __RustyLRAllocator,
+            >>::List = Ap;
+            __list.push_value(A)?;
             __list
         };
         *__data_stack.last_mut().unwrap() = Self::__variant2(__res);
@@ -721,14 +804,15 @@ impl Data {
     ///tok_a*? ->
     #[inline]
     fn reduce__tok_aStarLazy7_1(
-        __data_stack: &mut Vec<Self>,
-        __location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
         lookahead: &::rusty_lr::TerminalSymbol<GlrToken>,
         data: &mut (),
         __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
-    ) -> Result<(), ::rusty_lr::DefaultReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
+        let allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = <<::rusty_lr::parser::semantic_value::count::Select<
             {
@@ -738,8 +822,9 @@ impl Data {
             },
         > as ::rusty_lr::parser::semantic_value::count::Storage<
             GlrToken,
-        >>::List>::default();
-        __data_stack.push(Self::__variant2(__res));
+            __RustyLRAllocator,
+        >>::List as ::rusty_lr::parser::semantic_value::Column<_>>::empty_in(allocator);
+        __data_stack.push_value(Self::__variant2(__res))?;
         Ok(())
     }
 }
@@ -751,7 +836,39 @@ impl Data {
     non_camel_case_types,
     unused_variables
 )]
-impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
+impl<
+    __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
+> ::rusty_lr::parser::semantic_value::SemanticValue for __Data<__RustyLRAllocator> {
+    type Allocator = __RustyLRAllocator;
+    #[inline]
+    fn copy_branch(
+        &self,
+        _: fn(&Self) -> Self,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<Self> {
+        #[allow(unused_imports)]
+        use ::rusty_lr::parser::allocation::Ordinary as _;
+        Ok(
+            match self {
+                Self::__terminals(__value) => {
+                    Self::__terminals(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::__variant1(__value) => {
+                    Self::__variant1(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::__variant2(__value) => {
+                    Self::__variant2(
+                        (&::rusty_lr::parser::allocation::Leaf(__value)).copy_value()?,
+                    )
+                }
+                Self::Empty => Self::Empty,
+                Self::__Allocator(never, _) => match *never {}
+            },
+        )
+    }
     type Term = GlrToken;
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
@@ -761,19 +878,22 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
     fn new_empty() -> Self {
         Self::Empty
     }
-    fn new_terminal(term: Self::Term) -> Self {
-        Self::__terminals(term)
+    fn new_terminal(
+        term: Self::Term,
+        allocator: Self::Allocator,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<Self> {
+        Ok(Self::__terminals(term))
     }
     #[inline]
     fn reduce_action(
-        data_stack: &mut Vec<Self>,
-        location_stack: &mut Vec<::rusty_lr::DefaultLocation>,
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
         lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
         location0: &mut Self::Location,
-    ) -> Result<(), Self::ReduceActionError> {
+    ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
                 Self::reduce_Start_0(
@@ -919,7 +1039,11 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
         }
     }
     #[inline]
-    fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+    fn fold_init(
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        rule_index: usize,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
+        let allocator = *data_stack.allocator();
         match rule_index {
             7usize => {
                 let slot = data_stack.last_mut().unwrap();
@@ -937,9 +1061,15 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             _ => unreachable!("Invalid fold_init rule: {}", rule_index),
         }
+        Ok(())
     }
     #[inline]
-    fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+    fn fold_append(
+        data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        rule_index: usize,
+        pop_extra: usize,
+    ) -> ::rusty_lr::parser::allocation::AllocResult<()> {
+        let allocator = *data_stack.allocator();
         match rule_index {
             8usize => {
                 let __elem = match data_stack.pop().unwrap() {
@@ -964,6 +1094,7 @@ impl ::rusty_lr::parser::semantic_value::SemanticValue for Data {
             }
             _ => unreachable!("Invalid fold_append rule: {}", rule_index),
         }
+        Ok(())
     }
 }
 #[allow(non_camel_case_types, dead_code)]
@@ -1273,15 +1404,15 @@ impl ::rusty_lr::parser::Parser for Parser {
     }
     #[doc(hidden)]
     fn __rusty_lr_parser_version() -> (usize, usize, usize) {
-        (5, 0, 0)
+        (6, 0, 0)
     }
     #[doc(hidden)]
     fn __rustylr_version() -> (usize, usize, usize) {
-        (2, 0, 0)
+        (3, 0, 0)
     }
     #[doc(hidden)]
     fn __rusty_lr_version() -> (usize, usize, usize) {
-        (5, 0, 0)
+        (6, 0, 0)
     }
 }
 

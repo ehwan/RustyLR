@@ -16,7 +16,7 @@ fn main() {
         Token::RParen,
     ];
 
-    let mut context = parser::EContext::new(0);
+    let mut context = parser::EContext::new(0).unwrap();
     let (res, userdata) = context.parse(input).expect("Invalid expression");
     println!("{}", res);
     println!("userdata: {}", userdata);
@@ -41,7 +41,7 @@ mod tests {
             Token::RParen,
         ];
 
-        let mut context = parser::EContext::new(0);
+        let mut context = parser::EContext::new(0).unwrap();
         let (res, userdata) = context.parse(input).unwrap();
         assert_eq!(res, 15);
         assert_eq!(userdata, 2);

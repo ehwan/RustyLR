@@ -119,42 +119,119 @@ pub enum AstToken {
     Slash,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstExpr {
-    BinOp(u8, Box<AstExpr>, Box<AstExpr>),
-    Call { callee: String, args: Vec<AstExpr> },
+#[derive(Debug, Clone)]
+pub enum AstExpr<A: std::alloc::Allocator = std::alloc::Global> {
+    BinOp(u8, Box<AstExpr<A>>, Box<AstExpr<A>>),
+    Call {
+        callee: String,
+        args: Vec<AstExpr<A>, A>,
+    },
     Ident(String),
     StrLit(String),
     Int(i64),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstStmt {
+#[derive(Debug, Clone)]
+pub enum AstStmt<A: std::alloc::Allocator = std::alloc::Global> {
     Let {
         name: String,
         ty: Option<String>,
-        value: AstExpr,
+        value: AstExpr<A>,
     },
-    Return(Option<AstExpr>),
+    Return(Option<AstExpr<A>>),
     If {
-        cond: AstExpr,
-        then_blk: Vec<AstStmt>,
-        else_blk: Option<Vec<AstStmt>>,
+        cond: AstExpr<A>,
+        then_blk: Vec<AstStmt<A>, A>,
+        else_blk: Option<Vec<AstStmt<A>, A>>,
     },
-    Expr(AstExpr),
+    Expr(AstExpr<A>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AstItem {
+#[derive(Debug, Clone)]
+pub enum AstItem<A: std::alloc::Allocator = std::alloc::Global> {
     Func {
         name: String,
-        params: Vec<(String, String)>,
+        params: Vec<(String, String), A>,
         ret: Option<String>,
-        body: Vec<AstStmt>,
+        body: Vec<AstStmt<A>, A>,
     },
-    Raw(Vec<AstToken>),
+    Raw(Vec<AstToken, A>),
 }
 
+// Derive would require the allocator itself to implement PartialEq.
+// Only the syntax and payloads participate in the untimed cross-check.
+impl<A: std::alloc::Allocator> PartialEq for AstExpr<A> {
+    fn eq(&self, rhs: &Self) -> bool {
+        use AstExpr::*;
+        match (self, rhs) {
+            (BinOp(x, a, b), BinOp(y, c, d)) => (x, a, b) == (y, c, d),
+            (Call { callee: a, args: b }, Call { callee: c, args: d }) => (a, b) == (c, d),
+            (Ident(a), Ident(b)) | (StrLit(a), StrLit(b)) => a == b,
+            (Int(a), Int(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+impl<A: std::alloc::Allocator> Eq for AstExpr<A> {}
+impl<A: std::alloc::Allocator> PartialEq for AstStmt<A> {
+    fn eq(&self, rhs: &Self) -> bool {
+        use AstStmt::*;
+        match (self, rhs) {
+            (
+                Let {
+                    name: a,
+                    ty: b,
+                    value: c,
+                },
+                Let {
+                    name: d,
+                    ty: e,
+                    value: f,
+                },
+            ) => (a, b, c) == (d, e, f),
+            (Return(a), Return(b)) => a == b,
+            (
+                If {
+                    cond: a,
+                    then_blk: b,
+                    else_blk: c,
+                },
+                If {
+                    cond: d,
+                    then_blk: e,
+                    else_blk: f,
+                },
+            ) => (a, b, c) == (d, e, f),
+            (Expr(a), Expr(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+impl<A: std::alloc::Allocator> Eq for AstStmt<A> {}
+impl<A: std::alloc::Allocator> PartialEq for AstItem<A> {
+    fn eq(&self, rhs: &Self) -> bool {
+        use AstItem::*;
+        match (self, rhs) {
+            (
+                Func {
+                    name: a,
+                    params: b,
+                    ret: c,
+                    body: d,
+                },
+                Func {
+                    name: e,
+                    params: f,
+                    ret: g,
+                    body: h,
+                },
+            ) => (a, b, c, d) == (e, f, g, h),
+            (Raw(a), Raw(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+impl<A: std::alloc::Allocator> Eq for AstItem<A> {}
 impl AstItem {
     pub fn checksum(&self) -> u64 {
         match self {

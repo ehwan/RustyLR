@@ -1,0 +1,872 @@
+#![cfg(feature = "derive")]
+use rusty_lr::parser::{AllocationError, Failure};
+use std::alloc::{AllocError, Allocator, Layout};
+use std::cell::Cell;
+use std::ptr::NonNull;
+
+thread_local! {
+    static COUNT:Cell<usize>=const{Cell::new(0)};
+    static REFUSE:Cell<usize>=const{Cell::new(0)};
+    static LIVE:Cell<usize>=const{Cell::new(0)};
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct Budget(usize);
+
+// SAFETY: successful allocations use System with the supplied layout.
+// The per-thread counter changes only whether a request is permitted.
+unsafe impl Allocator for Budget {
+    fn allocate(&self, l: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        assert_eq!(self.0, 47);
+        COUNT.set(COUNT.get() + 1);
+        if REFUSE.get() == COUNT.get() {
+            return Err(AllocError);
+        }
+        let p = Allocator::allocate(&System, l)?;
+        LIVE.set(LIVE.get() + 1);
+        Ok(p)
+    }
+    unsafe fn deallocate(&self, p: NonNull<u8>, l: Layout) {
+        LIVE.set(LIVE.get() - 1);
+        unsafe { Allocator::deallocate(&System, p, l) }
+    }
+}
+
+mod ast {
+
+    #[derive(Debug, Clone)]
+    pub struct Ast<A: std::alloc::Allocator> {
+        pub items: Vec<char, A>,
+    }
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        S(Ast<$allocator>): items='x'+ {
+            let items: Vec<_, $allocator> = items;
+            let _: &$allocator = items.allocator();
+            let _: $allocator = allocator;
+            Ast{items}
+        };
+    }
+}
+mod ambiguous {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %allow shift_reduce_conflict('+');
+        %start S;
+        S(u32): Expr { Expr };
+        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {1};
+    }
+}
+
+fn inject(mut run: impl FnMut() -> Result<(), AllocationError>) {
+    COUNT.set(0);
+    REFUSE.set(0);
+    run().unwrap();
+    assert_eq!(LIVE.get(), 0);
+    let n = COUNT.get();
+    eprintln!("custom allocator requests checked: {n}");
+    assert!(n > 0);
+    for i in 1..=n {
+        COUNT.set(0);
+        REFUSE.set(i);
+        let result = run();
+        REFUSE.set(0);
+        assert_eq!(result, Err(AllocationError), "request {i} of {n}");
+        assert_eq!(LIVE.get(), 0, "request {i} of {n}");
+    }
+}
+fn failure<E>(e: Failure<E>) -> AllocationError {
+    match e {
+        Failure::Allocation(e) => e,
+        _ => panic!("unexpected syntax error"),
+    }
+}
+#[test]
+fn generated_list_returns_its_allocator() {
+    inject(|| {
+        let mut ctx = ast::SContext::new_in((), Budget(47))?;
+        let ast = ctx.parse("xxxxxxxxxxxxxxxxxxxxx").map_err(failure)?.0;
+        drop(ctx);
+        assert_eq!(ast.items.len(), 21);
+        assert_eq!(*ast.items.allocator(), Budget(47));
+        Ok(())
+    });
+}
+#[test]
+fn lazy_all_or_error() {
+    let mut late = 0;
+    inject(|| {
+        let mut ctx = ambiguous::SContext::new_in((), Budget(47))?;
+        let mut results = match ctx.parse_all("x+x+x+x+x") {
+            Ok(iter) => iter,
+            Err(e) => {
+                assert!(ctx.is_invalid());
+                ctx.reset(())?;
+                assert_eq!(ctx.parse("x").unwrap().0, 1);
+                return Err(failure(e));
+            }
+        };
+        drop(ctx);
+        let mut n = 0;
+        while let Some(value) = results.next() {
+            match value {
+                Ok((5, ())) => n += 1,
+                Err(e) => {
+                    assert!(n > 0);
+                    assert!(results.next().is_none());
+                    late += 1;
+                    return Err(e);
+                }
+                _ => panic!(),
+            }
+        }
+        assert_eq!(n, 14);
+        Ok(())
+    });
+    assert!(late > 0);
+    eprintln!("failures observed after yielding the first result: {late}");
+}
+
+use std::alloc::{GlobalAlloc, System};
+struct Monitor;
+#[global_allocator]
+static GLOBAL: Monitor = Monitor;
+thread_local! {
+    static DIRECT:Cell<usize>=const{Cell::new(0)};
+    static REFUSE_GLOBAL:Cell<usize>=const{Cell::new(0)};
+    static TRACK:Cell<bool>=const{Cell::new(false)};
+}
+unsafe impl GlobalAlloc for Monitor {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if TRACK.get() {
+            DIRECT.set(DIRECT.get() + 1);
+            if DIRECT.get() == REFUSE_GLOBAL.get() {
+                return std::ptr::null_mut();
+            }
+        }
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(p, layout) }
+    }
+}
+
+mod recovery {
+    rusty_lr::lr1! {
+        %optimize none;
+        %tokentype char;
+        %userdata u32;
+        %start S;
+        %merge S {let _: $allocator = allocator;lhs_data+rhs_data};
+        %allow reduce_reduce_conflict('b');
+        S: A 'b' error ';' | B 'b' error ';' | B 'b' 'c';
+        A: 'a' {*data+=1;};
+        B: 'a' {*data+=2;};
+    }
+}
+mod columns {
+    rusty_lr::lr1! {
+        %optimize speed;
+        %tokentype char;
+        %start S;
+        %left '+';
+        S([usize;16]): a=S '+' b=S { [a[0]+b[0];16] }
+            | '(' S ')' {S}
+            | 'x' {[1;16]};
+    }
+}
+#[test]
+fn recovery_and_merge() {
+    inject(|| {
+        let mut ctx = recovery::SContext::new_in(0, Budget(47))?;
+        let ((), n) = ctx.parse("ab!;").map_err(failure)?;
+        assert_eq!(n, 3);
+        Ok(())
+    });
+}
+#[test]
+fn expected_does_not_change_search() {
+    inject(|| {
+        let mut ctx = recovery::SContext::new_in(0, Budget(47))?;
+        ctx.feed_many("ab").map_err(failure)?;
+        ctx.debug_check()?;
+        let (terms, nonterms) = ctx.expected_token()?;
+        assert_eq!(*terms.allocator(), Budget(47));
+        assert_eq!(*nonterms.allocator(), Budget(47));
+        assert!(ctx.can_feed(&'c')?);
+        let _ = ctx.can_accept()?;
+        let _ = ctx.can_panic()?;
+        assert_eq!(ctx.parse("c").map_err(failure)?.1, 2);
+        Ok(())
+    });
+}
+#[test]
+fn typed_restore() {
+    use rusty_lr::parser::semantic_value::SemanticValue;
+    assert!(columns::Data::TYPED_STACK);
+    let text = "x+(".repeat(40) + "x" + &")".repeat(40);
+    inject(|| {
+        let mut ctx = columns::SContext::new_in((), Budget(47))?;
+        for t in text.chars() {
+            ctx.feed(t).map_err(failure)?;
+        }
+        assert_eq!(ctx.accept().map_err(failure)?.0[0], 41);
+        ctx.reset(())?;
+        assert_eq!(ctx.parse(text.as_str()).map_err(failure)?.0[0], 41);
+        Ok(())
+    });
+}
+
+#[test]
+fn probe_global() {
+    TRACK.set(true);
+    DIRECT.set(0);
+    let direct = ast::SContext::new_in((), Budget(47))
+        .unwrap()
+        .parse("xxxxxxxxxxxx");
+    drop(direct.unwrap());
+    let mut ctx = ambiguous::SContext::new_in((), Budget(47)).unwrap();
+    let all = ctx.parse_all("x+x+x+x+x").unwrap();
+    assert_eq!(all.map(Result::unwrap).count(), 14);
+    drop(ctx);
+    let mut ctx = recovery::SContext::new_in(0, Budget(47)).unwrap();
+    ctx.feed_many("ab").unwrap();
+    ctx.debug_check().unwrap();
+    drop(ctx.expected_token().unwrap());
+    ctx.parse("!;").unwrap();
+    drop(ctx);
+    TRACK.set(false);
+    assert_eq!(
+        DIRECT.get(),
+        0,
+        "an allocation bypassed the context allocator"
+    );
+    assert_eq!(LIVE.get(), 0);
+}
+
+#[test]
+fn snapshot_partial_columns() {
+    inject(|| {
+        let mut ctx = columns::SContext::new_in((), Budget(47))?;
+        for ch in "x+(x+".chars() {
+            ctx.feed(ch).map_err(failure)?;
+        }
+        let mut copy = ctx.try_clone()?;
+        assert_eq!(copy.parse("x)").map_err(failure)?.0[0], 3);
+        assert_eq!(ctx.parse("x+x)").map_err(failure)?.0[0], 4);
+        Ok(())
+    });
+}
+
+mod pair {
+    rusty_lr::lr1! {
+        %optimize none;
+        %tokentype char;
+        %start S;
+        %userdata u8;
+        %error u8;
+        %allow reduce_reduce_conflict('b');
+        S(u8): first=A 'b' { first } | second=B 'b' { second };
+        A(u8): 'a' { if *data==0{return Err(1);} 1 };
+        B(u8): 'a' { if *data==0{return Err(2);} 2 };
+    }
+}
+
+#[test]
+fn competing_reductions_and_explicit_discard() {
+    inject(|| {
+        let mut ctx = pair::SContext::new_in(1, Budget(47))?;
+        ctx.feed('a').map_err(failure)?;
+        ctx.feed('b').map_err(failure)?;
+        ctx.debug_check()?;
+        assert_eq!(ctx.checkpoint_count(), 1);
+        let mut snapshot = ctx.try_clone()?;
+        assert_eq!(snapshot.discard_branch()?, Some(1));
+        assert_eq!(snapshot.accept().map_err(failure)?.0, 2);
+        let mut results = ctx.accept_all().map_err(failure)?;
+        assert_eq!(results.next().unwrap()?.0, 1);
+        assert_eq!(results.next().unwrap()?.0, 2);
+        assert!(results.next().is_none());
+        Ok(())
+    });
+    let mut ctx = pair::SContext::new_in(0, Budget(47)).unwrap();
+    let err = ctx.parse("ab").unwrap_err().into_syntax().unwrap();
+    let errors: Vec<_> = err
+        .branch_errors
+        .iter()
+        .map(|e| *e.reduce_action_error().unwrap())
+        .collect();
+    assert_eq!(errors, [1, 2]);
+}
+
+mod global {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %allow shift_reduce_conflict('+');
+        %start S;
+        S(u32): Expr { Expr };
+        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {1};
+    }
+}
+
+// Exercise the actual default Global implementation. An infallible
+// allocation inside the tested operation would abort this test binary.
+#[test]
+fn global_refusal_reaches_existing_result() {
+    fn run() -> Result<(), AllocationError> {
+        let mut ctx = global::SContext::new(())?;
+        let mut count = 0;
+        for result in ctx.parse_all("x+x+x+x+x").map_err(failure)? {
+            assert_eq!(result?.0, 5);
+            count += 1;
+        }
+        assert_eq!(count, 14);
+        Ok(())
+    }
+    let track = |i| {
+        DIRECT.set(0);
+        REFUSE_GLOBAL.set(i);
+        TRACK.set(true);
+        let result = run();
+        TRACK.set(false);
+        REFUSE_GLOBAL.set(0);
+        result
+    };
+    track(0).unwrap();
+    let total = DIRECT.get();
+    eprintln!("Global requests checked: {total}");
+    assert!(total > 0);
+    for i in 1..=total {
+        assert_eq!(
+            track(i),
+            Err(AllocationError),
+            "global request {i} of {total}"
+        );
+    }
+}
+
+mod custom {
+    use super::{AllocationError, Allocator};
+    use rusty_lr::parser::allocation::{TryBranchClone, copy_list};
+
+    #[derive(Debug)]
+    pub struct Value<A: Allocator>(pub Vec<char, A>);
+    impl<A: Allocator> Clone for Value<A> {
+        fn clone(&self) -> Self {
+            panic!("unexpected infallible copy")
+        }
+    }
+    impl<A: Allocator + Copy> TryBranchClone for Value<A> {
+        fn try_branch_clone(&self) -> Result<Self, AllocationError> {
+            Ok(Self(copy_list(&self.0, |v| Ok(*v))?))
+        }
+    }
+    rusty_lr::lr1! {
+        %tokentype box char;
+        %start S;
+        %optimize none;
+        S(usize): v=Values '!' { v.0.len() };
+        Values(box Value<$allocator>): vs='x'+ { Value(vs) };
+    }
+}
+#[test]
+fn boxed_token_and_custom_snapshot() {
+    inject(|| {
+        let mut ctx = custom::SContext::new_in((), Budget(47))?;
+        ctx.feed_many("xxxx!").map_err(failure)?;
+        let mut copy = ctx.try_clone()?;
+        assert_eq!(copy.accept().map_err(failure)?.0, 4);
+        assert_eq!(ctx.accept().map_err(failure)?.0, 4);
+        Ok(())
+    });
+}
+mod right {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %error u8;
+        %userdata usize;
+        S(usize): 'x' tail=S {
+            if tail==*data {return Err(99);}
+            tail+1
+        } | 'x' {1};
+    }
+}
+
+#[test]
+fn repeated_eof_reports_original_rejection_and_resets() {
+    let input = "x".repeat(1000);
+    let mut ctx = right::SContext::new_in(234, Budget(47)).unwrap();
+    let err = ctx
+        .parse(input.as_str())
+        .unwrap_err()
+        .into_syntax()
+        .unwrap();
+    assert_eq!(err.input_index, 1000);
+    assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&99));
+    ctx.reset(1001).unwrap();
+    assert_eq!(ctx.parse(input.as_str()).unwrap().0, 1000);
+}
+
+#[cfg(feature = "tree")]
+#[test]
+fn deeply_nested_trees_need_no_drop_allocation() {
+    let input = "x".repeat(10_000);
+    let mut ctx = right::SContext::new_in(20_000, Budget(47)).unwrap();
+    ctx.feed_many(input.as_str()).unwrap();
+    let (value, _) = ctx.accept().unwrap();
+    assert_eq!(value, 10_000);
+    drop(ctx);
+    assert_eq!(LIVE.get(), 0);
+}
+
+#[test]
+fn failed_query_and_snapshot_preserve_the_search() {
+    let mut ctx = recovery::SContext::new_in(0, Budget(47)).unwrap();
+    ctx.feed_many("ab").unwrap();
+    let checkpoints = ctx.checkpoint_count();
+    REFUSE.set(COUNT.get() + 1);
+    assert!(matches!(ctx.expected_token(), Err(AllocationError)));
+    REFUSE.set(COUNT.get() + 1);
+    assert!(matches!(ctx.try_clone(), Err(AllocationError)));
+    REFUSE.set(0);
+    assert_eq!(ctx.checkpoint_count(), checkpoints);
+    ctx.debug_check().unwrap();
+    assert!(ctx.can_feed(&'c').unwrap());
+    assert_eq!(ctx.parse("c").unwrap().1, 2);
+}
+
+#[test]
+fn diagnostic_allocation_failure_stops_the_parse() {
+    inject(|| {
+        let mut ctx = ast::SContext::new_in((), Budget(47))?;
+        match ctx.parse("!") {
+            Err(Failure::Syntax(error)) => {
+                assert_eq!(error.input_index, 0);
+                assert_eq!(*error.branch_errors.allocator(), Budget(47));
+                Ok(())
+            }
+            Err(Failure::Allocation(error)) => {
+                assert!(ctx.is_invalid());
+                Err(error)
+            }
+            Ok(_) => panic!("expected rejection"),
+        }
+    });
+}
+
+#[test]
+fn identical_grammar_with_different_handles() {
+    let mut ordinary: ast::SContext = ast::SContext::new(()).unwrap();
+    let default: ast::Ast<std::alloc::Global> = ordinary.parse("xxx").unwrap().0;
+    let _: &Vec<char> = &default.items;
+    let handle = Budget(47);
+    let mut local = ast::SContext::new_in((), &handle).unwrap();
+    let borrowed: ast::Ast<&Budget> = local.parse("xxx").unwrap().0;
+    drop(local);
+    assert!(std::ptr::eq(*borrowed.items.allocator(), &handle));
+    let mut system = ast::SContext::with_stack_capacity_in((), 16, System).unwrap();
+    let result: ast::Ast<System> = system.parse("xxx").unwrap().0;
+    assert_eq!(default.items, borrowed.items);
+    assert_eq!(default.items, result.items);
+    let erased: &dyn Allocator = &handle;
+    let mut generic = ast::SContext::new_in((), erased).unwrap();
+    assert_eq!(generic.parse("xxx").unwrap().0.items, default.items);
+}
+
+#[test]
+fn typed_column_storage_for_global_and_borrowed() {
+    use rusty_lr::parser::semantic_value::SemanticValue;
+    assert!(columns::Data::TYPED_STACK);
+    assert!(columns::__Data::<&Budget>::TYPED_STACK);
+    let handle = Budget(47);
+    let mut standard = columns::SContext::new(()).unwrap();
+    let mut borrowed = columns::SContext::new_in((), &handle).unwrap();
+    for token in "x+(x+".chars() {
+        standard.feed(token).unwrap();
+        borrowed.feed(token).unwrap();
+    }
+    let mut snapshot = borrowed.try_clone().unwrap();
+    assert_eq!(standard.parse("x)").unwrap(), borrowed.parse("x)").unwrap());
+    assert_eq!(snapshot.parse("x+x)").unwrap().0[0], 4);
+}
+
+#[test]
+fn borrowed_handle_survives_reset_and_detached_iteration() {
+    let handle = Budget(47);
+    inject(|| {
+        let mut ctx: ambiguous::SContext<&Budget> = ambiguous::SContext::new_in((), &handle)?;
+        let mut iter = ctx.parse_all("x+x+x+x+x").map_err(failure)?;
+        assert_eq!(iter.next().unwrap()?.0, 5);
+        ctx.reset(())?;
+        assert!(std::ptr::eq(ctx.allocator(), &handle));
+        ctx.feed('x').map_err(failure)?;
+        assert_eq!(ctx.accept().map_err(failure)?.0, 1);
+        drop(ctx);
+        let mut count = 1;
+        for result in iter {
+            assert_eq!(result?.0, 5);
+            count += 1;
+        }
+        assert_eq!(count, 14);
+        Ok(())
+    });
+}
+mod borrowed_box {
+    #[derive(Clone)]
+    pub struct Both<A: std::alloc::Allocator> {
+        pub letters: Vec<char, A>,
+        pub other: Box<u8, A>,
+    }
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Root;
+        Root(Both<$allocator>): letters='x'+ {
+            let other=Box::new_in(7,allocator);
+            Both{letters,other}
+        };
+    }
+}
+#[test]
+fn explicit_box_and_generated_list_share_the_handle() {
+    let handle = Budget(47);
+    let mut ctx = borrowed_box::RootContext::new_in((), &handle).unwrap();
+    let both = ctx.parse("xx").unwrap().0;
+    drop(ctx);
+    assert!(std::ptr::eq(*both.letters.allocator(), &handle));
+    assert!(std::ptr::eq(*Box::allocator(&both.other), &handle));
+    assert_eq!(*both.other, 7);
+    drop(both);
+    assert_eq!(LIVE.get(), 0);
+}
+
+mod state {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %userdata Option<Vec<char,$allocator>>;
+        %start Root;
+        Root: letters='x'+ { *data=Some(letters); };
+    }
+}
+#[test]
+fn store_repetition_in_typed_userdata() {
+    let handle = Budget(47);
+    let mut ctx = state::RootContext::new_in(None, &handle).unwrap();
+    let ((), Some(chars)) = ctx.parse("xxx").unwrap() else {
+        panic!("missing list")
+    };
+    drop(ctx);
+    assert_eq!(chars, ['x'; 3]);
+    assert!(std::ptr::eq(*chars.allocator(), &handle));
+    drop(chars);
+    assert_eq!(LIVE.get(), 0);
+}
+
+#[test]
+fn capacity_overflow_returns_the_same_error_with_both_allocators() {
+    assert!(matches!(
+        ast::SContext::with_stack_capacity((), usize::MAX),
+        Err(AllocationError)
+    ));
+    let handle = Budget(47);
+    assert!(matches!(
+        ast::SContext::with_stack_capacity_in((), usize::MAX, &handle),
+        Err(AllocationError)
+    ));
+    assert_eq!(LIVE.get(), 0);
+}
+#[test]
+fn both_allocators_share_the_parse_error_contract() {
+    fn classify<A: Allocator + Copy>(e: ast::ParseError<A>) -> Result<usize, AllocationError> {
+        match e {
+            Failure::Syntax(syntax) => Ok(syntax.input_index),
+            Failure::Allocation(cause) => Err(cause),
+        }
+    }
+    let mut ordinary = ast::SContext::new(()).unwrap();
+    let handle = Budget(47);
+    let mut borrowed = ast::SContext::new_in((), &handle).unwrap();
+    assert_eq!(classify(ordinary.parse("!").unwrap_err()), Ok(0));
+    assert_eq!(classify(borrowed.parse("!").unwrap_err()), Ok(0));
+    drop(borrowed);
+    assert_eq!(LIVE.get(), 0);
+}
+
+#[test]
+fn list_first_item_uses_its_allocator_and_drops_once() {
+    use rusty_lr::parser::allocation::start_list;
+    #[repr(align(128))]
+    struct Item<'a>(&'a Cell<usize>);
+    impl Drop for Item<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+    let drops = Cell::new(0);
+    COUNT.set(0);
+    REFUSE.set(1);
+    assert!(matches!(
+        start_list(Item(&drops), Budget(47)),
+        Err(AllocationError)
+    ));
+    assert_eq!(drops.get(), 1);
+    assert_eq!(LIVE.get(), 0);
+    REFUSE.set(0);
+    {
+        let mut v = start_list(Item(&drops), Budget(47)).unwrap();
+        assert_eq!(v.as_ptr().align_offset(128), 0);
+        assert_eq!(v.capacity(), 4);
+        assert_eq!(LIVE.get(), 1);
+        for _ in 1..9 {
+            v.push(Item(&drops));
+        }
+        assert_eq!(drops.get(), 1);
+        assert_eq!(LIVE.get(), 1);
+    }
+    assert_eq!(drops.get(), 10);
+    assert_eq!(LIVE.get(), 0);
+    let large = start_list([7u8; 1025], Budget(47)).unwrap();
+    assert_eq!(large.capacity(), 1);
+    assert_eq!(large[0], [7; 1025]);
+    drop(large);
+    let byte = start_list(42u8, Budget(47)).unwrap();
+    assert_eq!(byte.capacity(), 8);
+    assert_eq!(byte[0], 42);
+    drop(byte);
+    assert_eq!(LIVE.get(), 0);
+    thread_local! {static ZST_DROPS:Cell<usize>=const{Cell::new(0)};}
+    struct Empty;
+    impl Drop for Empty {
+        fn drop(&mut self) {
+            ZST_DROPS.set(ZST_DROPS.get() + 1);
+        }
+    }
+    COUNT.set(0);
+    let z = start_list(Empty, Budget(47)).unwrap();
+    assert_eq!(z.len(), 1);
+    assert_eq!(COUNT.get(), 0);
+    assert_eq!(ZST_DROPS.get(), 0);
+    drop(z);
+    assert_eq!(ZST_DROPS.get(), 1);
+}
+
+mod literal {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        S(usize): b"abcdefghijklmnop" {16} | b"q" {1};
+    }
+}
+
+#[test]
+fn matched_literal_grows_both_stacks_fallibly() {
+    #[cfg(not(feature = "tree"))]
+    use rusty_lr::parser::semantic_value::SemanticValue;
+    #[cfg(not(feature = "tree"))]
+    assert!(literal::Data::COMPILED_BATCH);
+    inject(|| {
+        let mut ctx = literal::SContext::with_stack_capacity_in((), 1, Budget(47))?;
+        let parsed = ctx.parse(&b"abcdefghijklmnop"[..]);
+        if matches!(parsed, Err(Failure::Allocation(_))) {
+            assert!(ctx.is_invalid());
+            ctx.reset(())?;
+            assert_eq!(ctx.parse(&b"q"[..]).unwrap().0, 1);
+        }
+        assert_eq!(parsed.map_err(failure)?.0, 16);
+        Ok(())
+    });
+}
+
+mod count_run {
+    // Different actions consume the same token class. Escapes end the
+    // plain suffix and may still produce a single logical element.
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        S(usize): '"' seq=Unit* '"' { seq.len() };
+        Unit(char): c=([^'"' '\\']) { c } | '\\' escaped='n' {escaped};
+    }
+}
+#[test]
+fn counted_run_preserves_boundaries_and_locations() {
+    let mut ctx = count_run::SContext::new_in((), Budget(47)).unwrap();
+    for body in [
+        "",
+        "x",
+        "ab",
+        "abc",
+        "αβ가🦀",
+        "abcd\\n한글어Rust한",
+        "\\n\\n",
+        "abcdefghijk\\nxyz",
+    ] {
+        let input = format!("\"{body}\"");
+        let expected = body.chars().count() - body.matches("\\n").count();
+        ctx.reset(()).unwrap();
+        assert_eq!(ctx.parse(input.as_str()).unwrap().0, expected);
+        ctx.reset(()).unwrap();
+        assert_eq!(ctx.parse(input.chars()).unwrap().0, expected);
+        for (i, _) in input.char_indices() {
+            ctx.reset(()).unwrap();
+            ctx.feed_many(&input[..i]).unwrap();
+            ctx.feed_many(&input[i..]).unwrap();
+            assert_eq!(ctx.accept().unwrap().0, expected);
+        }
+    }
+    for input in ["\"abcdef가\\x\"", "\"abcdefg", "\"abc\\n한글\"x"] {
+        ctx.reset(()).unwrap();
+        let e = ctx.parse(input).unwrap_err().into_syntax().unwrap();
+        ctx.reset(()).unwrap();
+        let r = ctx.parse(input.chars()).unwrap_err().into_syntax().unwrap();
+        assert_eq!(e.input_index, r.input_index);
+    }
+}
+
+#[test]
+fn compiled_feed_root_reset_and_invalid_context() {
+    let mut ctx = literal::SContext::new_in((), Budget(47)).unwrap();
+    ctx.feed(b'q').unwrap();
+    assert_eq!(ctx.accept().unwrap().0, 1);
+    assert!(ctx.is_invalid());
+    #[cfg(not(debug_assertions))]
+    {
+        let err = ctx.feed(b'q').unwrap_err().into_syntax().unwrap();
+        assert!(err.is_invalid_context());
+    }
+    ctx.reset(()).unwrap();
+    ctx.feed(b'a').unwrap();
+    ctx.feed_many(&b"bcde"[..]).unwrap();
+    let mut copied = ctx.try_clone().unwrap();
+    for byte in b"fghijklmnop" {
+        ctx.feed(*byte).unwrap();
+    }
+    assert_eq!(ctx.accept().unwrap().0, 16);
+    copied.feed_many(&b"fghijklmnop"[..]).unwrap();
+    assert_eq!(copied.accept_all().unwrap().next().unwrap().unwrap().0, 16);
+}
+
+mod discarded {
+    #[derive(Clone, Copy, Debug)]
+    pub enum Tok {
+        Item,
+        Done,
+    }
+    rusty_lr::lr1! {
+        %tokentype Tok;
+        %start S;
+        %token item Tok::Item;
+        %token done Tok::Done;
+        S(usize): item+! done! {1};
+    }
+}
+
+#[test]
+fn discarded_token_loop_preserves_cursor_and_split_points() {
+    use discarded::Tok::{Done, Item};
+    #[cfg(not(feature = "tree"))]
+    use rusty_lr::parser::semantic_value::SemanticValue;
+    #[cfg(not(feature = "tree"))]
+    assert!(discarded::Data::COMPILED_BATCH);
+    let items = [Item; 17];
+    let mut ctx = discarded::SContext::new_in((), Budget(47)).unwrap();
+    for split in 0..=items.len() {
+        ctx.reset(()).unwrap();
+        for &t in &items[..split] {
+            ctx.feed(t).unwrap();
+        }
+        let mut copy = ctx.try_clone().unwrap();
+        ctx.feed_many(items[split..].iter().copied().chain([Done]))
+            .unwrap();
+        assert_eq!(ctx.accept().unwrap().0, 1);
+        copy.feed_many(items[split..].iter().copied()).unwrap();
+        copy.feed(Done).unwrap();
+        let mut all = copy.accept_all().unwrap();
+        assert_eq!(all.next().unwrap().unwrap().0, 1);
+        assert!(all.next().is_none());
+        ctx.reset(()).unwrap();
+        ctx.feed_many(items[..split].iter().copied()).unwrap();
+        for &t in &items[split..] {
+            ctx.feed(t).unwrap();
+        }
+        assert_eq!(
+            ctx.accept().unwrap_err().into_syntax().unwrap().input_index,
+            items.len()
+        );
+    }
+    drop(ctx);
+    inject(|| {
+        let mut ctx = discarded::SContext::with_stack_capacity_in((), 1, Budget(47))?;
+        let result = ctx
+            .parse(items.into_iter().chain([Done]))
+            .map_err(failure)?;
+        assert_eq!(result.0, 1);
+        Ok(())
+    });
+}
+
+#[test]
+fn default_parse_reports_allocation_failure_and_can_restart() {
+    let mut ctx = ast::SContext::new(()).unwrap();
+
+    // The generated list must allocate even when the root stack was cached.
+    // Restrict the refusal to parsing on this thread, outside test assertions.
+    DIRECT.set(0);
+    REFUSE_GLOBAL.set(1);
+    TRACK.set(true);
+    let result = ctx.parse("xxx");
+    TRACK.set(false);
+    REFUSE_GLOBAL.set(0);
+
+    assert!(matches!(result, Err(Failure::Allocation(AllocationError))));
+    assert!(ctx.is_invalid());
+    assert_eq!(ctx.checkpoint_count(), 0);
+    ctx.reset(()).unwrap();
+    assert_eq!(ctx.parse("xx").unwrap().0.items, ['x', 'x']);
+    ctx.reset(()).unwrap();
+    let error = ctx.parse("!").unwrap_err();
+    assert_eq!(error.as_syntax().unwrap().input_index, 0);
+}
+
+#[test]
+fn reset_failure_does_not_poison_detached_results() {
+    let handle = Budget(47);
+    let mut ctx = ambiguous::SContext::new_in((), &handle).unwrap();
+    let mut results = ctx.parse_all("x+x+x").unwrap();
+    assert_eq!(results.next().unwrap().unwrap().0, 3);
+
+    // The iterator owns the old pool. Reject construction of the new root.
+    REFUSE.set(COUNT.get() + 1);
+    let failed = ctx.reset(());
+    REFUSE.set(0);
+    assert_eq!(failed, Err(AllocationError));
+    assert!(ctx.is_invalid());
+    ctx.reset(()).unwrap();
+    assert_eq!(ctx.parse("x").unwrap().0, 1);
+    drop(ctx);
+
+    assert_eq!(results.next().unwrap().unwrap().0, 3);
+    assert!(results.next().is_none());
+    drop(results);
+    assert_eq!(LIVE.get(), 0);
+}
+
+#[test]
+fn writing_a_syntax_error_needs_no_temporary_global_vector() {
+    use std::fmt::Write;
+    let mut ctx = ast::SContext::new_in((), Budget(47)).unwrap();
+    let err = ctx.parse("!").unwrap_err();
+    let diagnostic = err.as_syntax().unwrap();
+    assert!(diagnostic.states().next().is_some());
+    let mut text = String::with_capacity(512);
+    DIRECT.set(0);
+    TRACK.set(true);
+    let result = write!(text, "{err}");
+    TRACK.set(false);
+    result.unwrap();
+    assert_eq!(DIRECT.get(), 0);
+    assert!(text.ends_with(&format!(
+        "States: {:?}",
+        diagnostic.states().collect::<Vec<_>>()
+    )));
+}

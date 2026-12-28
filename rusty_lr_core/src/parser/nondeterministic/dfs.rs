@@ -1,18 +1,20 @@
+use super::storage::{ReplayBuffer, singleton};
+use crate::parser::allocation::Failure;
+use crate::parser::allocation::Separate;
+use crate::parser::allocation::{AllocResult, CheckedVec};
 #[cfg(not(feature = "tree"))]
 mod direct;
 mod merge;
 
-use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
-use alloc::collections::VecDeque;
-use alloc::vec;
+use super::storage::copy_vec;
+
 use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::hash::Hash;
 use core::hash::Hasher;
 use core::num::NonZeroUsize;
 
-use crate::hash::HashSet as FxHashSet;
+use super::storage::{Frontier, frontier as empty_frontier};
 use arrayvec::ArrayVec;
 
 use super::Node;
@@ -120,7 +122,10 @@ impl<Term> Lookahead<'_, Term> {
     #[inline]
     fn term<'a, Class, Location>(
         &'a self,
-        buffer: &'a VecDeque<BufferedInput<Term, Class, Location>>,
+        buffer: &'a ReplayBuffer<
+            BufferedInput<Term, Class, Location>,
+            impl alloc::alloc::Allocator,
+        >,
     ) -> &'a TerminalSymbol<Term> {
         match self {
             Self::Borrowed(t) => t,
@@ -137,6 +142,13 @@ struct Preview<'a, Class> {
 }
 
 enum FeedPath<StateIndex> {
+    Pair(
+        usize,
+        usize,
+        ShiftTarget<StateIndex>,
+        ShiftTarget<StateIndex>,
+    ),
+    Fork(usize, ShiftTarget<StateIndex>, ShiftTarget<StateIndex>),
     Shift(ShiftTarget<StateIndex>, u16, FoldAction),
     Plan(usize),
 }
@@ -201,13 +213,22 @@ enum ReplayTarget<'a, Term, TermClass, Location> {
 
 /// Deduplication key for pure-CFG checkpoint simulation in `can_feed` / `expected_token`.
 #[derive(Clone)]
-struct SimStack<StateIndex> {
+struct SimStack<StateIndex, A: alloc::alloc::Allocator> {
     node_range: Option<NodeSubRange>,
-    extra: Vec<StateIndex>,
+    extra: Vec<StateIndex, A>,
     sub_offset: u16,
 }
 
-impl<StateIndex: Index> PartialEq for SimStack<StateIndex> {
+impl<I: Index, A: alloc::alloc::Allocator + Copy> SimStack<I, A> {
+    fn try_copy(&self) -> AllocResult<Self> {
+        Ok(Self {
+            node_range: self.node_range,
+            extra: copy_vec(&self.extra)?,
+            sub_offset: self.sub_offset,
+        })
+    }
+}
+impl<StateIndex: Index, A: alloc::alloc::Allocator> PartialEq for SimStack<StateIndex, A> {
     fn eq(&self, other: &Self) -> bool {
         self.node_range == other.node_range
             && self.sub_offset == other.sub_offset
@@ -220,9 +241,9 @@ impl<StateIndex: Index> PartialEq for SimStack<StateIndex> {
     }
 }
 
-impl<StateIndex: Index> Eq for SimStack<StateIndex> {}
+impl<StateIndex: Index, A: alloc::alloc::Allocator> Eq for SimStack<StateIndex, A> {}
 
-impl<StateIndex: Index> Hash for SimStack<StateIndex> {
+impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex, A> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.node_range.hash(state);
         self.sub_offset.hash(state);
@@ -259,6 +280,24 @@ impl<StateIndex: Index> Hash for SimStack<StateIndex> {
 /// uses one slot per forced reduction when it can combine item and list reductions
 /// and zero otherwise. The default of one keeps older five-argument aliases working.
 ///
+/// # Allocators and failures
+///
+/// Use [`Self::new`] for `Global` or [`Self::new_in`] to supply an allocator.
+/// Both report the same [`AllocationError`](crate::parser::AllocationError).
+///
+/// | Operation | On allocation failure |
+/// | --- | --- |
+/// | Construction | No context is returned. |
+/// | [`Self::parse`], [`Self::feed`], [`Self::accept`] and their variants | [`Failure::Allocation`] stops every branch. Start a new parse with [`Self::reset`]. |
+/// | [`Self::discard_branch`] or [`Self::reset`] | The context needs a successful reset before more input. |
+/// | Queries or [`Self::try_clone`] | The original search remains usable. |
+/// | Advancing a result iterator | One `Err`, then `None`. Earlier results remain valid. |
+///
+/// The allocator also backs generated lists and automatic boxes. A borrowed
+/// allocator must outlive any output values, diagnostics, snapshots and
+/// detached iterators that retain its handle. User code controls allocations
+/// in actions, input iterators and ordinary [`Clone`] implementations.
+///
 /// # Query semantics
 ///
 /// `&self` query methods ([`Context::can_feed`], [`Context::can_accept`], [`Context::can_panic`],
@@ -276,6 +315,7 @@ pub struct Context<
     const LIST_FOLD_SLOTS: usize = 1,
     Store: StreamStorage<Data> = (),
 > {
+    allocator: Data::Allocator,
     columns: Store,
     pool: NodePool<Data, StateIndex>,
 
@@ -283,13 +323,17 @@ pub struct Context<
     active: Option<ActiveBranch<Data::UserData>>,
 
     /// Stack of DFS backtracking checkpoints in reverse exploration order.
-    checkpoints: Vec<Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>>,
+    checkpoints: Vec<
+        Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>,
+        Data::Allocator,
+    >,
 
     /// Ring buffer of accepted tokens from `buffer_start_index` up to `next_input_index`.
     ///
     /// Kept empty whenever no live checkpoint exists so deterministic spans pay zero buffering
     /// and zero token cloning overhead.
-    input_buffer: VecDeque<BufferedInput<P::Term, P::TermClass, Data::Location>>,
+    input_buffer:
+        ReplayBuffer<BufferedInput<P::Term, P::TermClass, Data::Location>, Data::Allocator>,
 
     /// Logical token index of `input_buffer[0]` (equals `next_input_index` when buffer is empty).
     buffer_start_index: usize,
@@ -298,14 +342,18 @@ pub struct Context<
     next_input_index: usize,
 
     /// Forced reductions, including eligible folds within this lookahead.
-    linear: Vec<LinearReduction<StateIndex, LIST_FOLD_SLOTS>>,
-    simulated: Vec<StateIndex>,
+    linear: Vec<LinearReduction<StateIndex, LIST_FOLD_SLOTS>, Data::Allocator>,
+    simulated: Vec<StateIndex, Data::Allocator>,
 
     /// Reusable CFG-only feed plan container.
-    feed_plan_container: FeedPlanContainer<P::NonTerm, StateIndex>,
+    feed_plan_container: FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
 
     /// Reusable plan container for `&self` query methods (`can_feed`, `can_accept`, `can_panic`).
-    can_feed_plan_container: RefCell<FeedPlanContainer<P::NonTerm, StateIndex>>,
+    can_feed_plan_container: RefCell<FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>>,
+
+    // Only Global constructors install this hook. A context created with
+    // new_in may borrow a local allocator and must never escape into TLS.
+    return_root: Option<fn(&mut NodePool<Data, StateIndex>)>,
 
     /// Decoded parser tables shared across all branches.
     tables: &'static P::Tables,
@@ -326,8 +374,11 @@ impl<
 {
     #[inline]
     fn drop(&mut self) {
-        if self.active.is_none() {
-            super::node::store_spare::<P, Data>(&mut self.pool);
+        if super::node::reuse_root::<Data>()
+            && self.active.is_none()
+            && let Some(recycle) = self.return_root
+        {
+            recycle(&mut self.pool);
         }
     }
 }
@@ -342,10 +393,39 @@ impl<
     Store: StreamStorage<Data>,
 > Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 {
-    /// Create a parsing context initialized with `userdata`.
+    /// Start a parse with `userdata` and the default `Global` allocator.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// initial parser storage cannot be allocated. Use [`Self::new_in`] to
+    /// choose a different allocator.
     #[inline]
-    pub fn new(userdata: Data::UserData) -> Self {
+    pub fn new(userdata: Data::UserData) -> AllocResult<Self>
+    where
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
         Self::with_stack_capacity(userdata, 0)
+    }
+    /// Start a parse with `userdata` and the supplied allocator.
+    ///
+    /// The generated context infers its allocator type from this argument.
+    /// Pass `&arena` to borrow an allocator that does not implement `Copy`.
+    /// Explicit handles bypass the thread-local cache, even for `Global`.
+    /// [`Self::reset`] retains the same handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// initial parser storage cannot be allocated.
+    #[inline]
+    pub fn new_in(userdata: Data::UserData, allocator: Data::Allocator) -> AllocResult<Self> {
+        Self::with_stack_capacity_in(userdata, 0, allocator)
+    }
+    /// Return the handle used by this context.
+    pub fn allocator(&self) -> Data::Allocator {
+        self.allocator
     }
 
     /// Start with space for at least `capacity` LR states and values in
@@ -353,14 +433,54 @@ impl<
     /// grow. The hint does not reserve storage for ASTs or typed payloads.
     /// Use a measured stack depth for similar inputs. For untrusted data,
     /// cap the hint independently of the input length.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// capacity is too large or the initial allocation fails.
     #[inline]
-    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> Self {
+    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> AllocResult<Self>
+    where
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        if super::node::reuse_root::<Data>() {
+            let mut context = Self::allocate(
+                userdata,
+                capacity,
+                alloc::alloc::Global,
+                Some(Data::exchange_spare),
+            )?;
+            context.return_root = Some(super::node::store_spare::<P, Data>);
+            Ok(context)
+        } else {
+            Self::with_stack_capacity_in(userdata, capacity, alloc::alloc::Global)
+        }
+    }
+    /// Like [`Self::with_stack_capacity`], using the handle from [`Self::new_in`].
+    /// The capacity hint includes the virtual start symbol.
+    #[inline]
+    pub fn with_stack_capacity_in(
+        userdata: Data::UserData,
+        capacity: usize,
+        allocator: Data::Allocator,
+    ) -> AllocResult<Self> {
+        Self::allocate(userdata, capacity, allocator, None)
+    }
+
+    #[inline(always)]
+    fn allocate(
+        userdata: Data::UserData,
+        capacity: usize,
+        allocator: Data::Allocator,
+        exchange: Option<fn(&mut super::node::SpareStack<Data, StateIndex>)>,
+    ) -> AllocResult<Self> {
         const {
             assert!(LIST_FOLD_SLOTS <= 1);
             assert!(!Data::HAS_LIST_FOLDS || LIST_FOLD_SLOTS == 1);
         }
         P::__assert_rusty_lr_parser_version_compatible();
-        let mut context = Self::empty(P::get_tables());
+        let mut context = Self::empty(P::get_tables(), allocator);
         // Even a short input starts with the virtual symbol. Give the
         // initial prefix room for a pair of operands before a first split,
         // without making the same reservation for each branch segment.
@@ -373,19 +493,33 @@ impl<
         } else {
             32
         };
-        let root_node = super::node::new_root::<P, Data>(&mut context.pool, capacity);
+        let root_node = super::node::new_root::<P, Data>(&mut context.pool, capacity, exchange)?;
         context.active = Some(ActiveBranch {
             node: root_node,
             userdata,
         });
-        context.init_start_branch(Start::BRANCH_INDEX);
-        context
+        context.init_start_branch(Start::BRANCH_INDEX)?;
+        Ok(context)
     }
 
     /// Begin a new parse at token zero, discarding any pending branches.
     /// Reuses available stack storage. Iterators from [Self::parse_all] and
     /// [Self::accept_all] own their search buffers and remain usable independently.
-    pub fn reset(&mut self, userdata: Data::UserData) {
+    ///
+    /// # Errors
+    ///
+    /// Reset may need fresh storage, for example after a result iterator
+    /// took ownership of the previous stacks. On failure [`Self::is_invalid`]
+    /// remains true. Retry `reset` with new user data or drop the context.
+    pub fn reset(&mut self, userdata: Data::UserData) -> AllocResult<()> {
+        let result = self.reset_inner(userdata);
+        if result.is_err() {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn reset_inner(&mut self, userdata: Data::UserData) -> AllocResult<()> {
         self.columns = Store::default();
         self.active = None;
         self.checkpoints.clear();
@@ -397,39 +531,61 @@ impl<
         self.simulated.clear();
         self.feed_plan_container.clear_plans();
         self.can_feed_plan_container.get_mut().clear_plans();
-        let node = self.pool.new_node();
+        let node = self.pool.new_node()?;
         self.active = Some(ActiveBranch { node, userdata });
-        self.init_start_branch(Start::BRANCH_INDEX);
+        self.init_start_branch(Start::BRANCH_INDEX)?;
+        Ok(())
     }
 
-    fn empty(tables: &'static P::Tables) -> Self {
+    // An unsuccessful growth can leave partially moved stacks. Never try
+    // to replay another branch or inspect the mismatched columns.
+    #[cold]
+    #[inline(never)]
+    fn abandon(&mut self) {
+        self.active = None;
+        self.columns = Store::default();
+        self.checkpoints.clear();
+        self.input_buffer.clear();
+        self.pool.clear();
+        self.buffer_start_index = self.next_input_index;
+        self.linear.clear();
+        self.simulated.clear();
+        self.feed_plan_container.clear_plans();
+        self.can_feed_plan_container.get_mut().clear_plans();
+    }
+
+    fn empty(tables: &'static P::Tables, allocator: Data::Allocator) -> Self {
         Self {
+            allocator,
             columns: Store::default(),
-            pool: Default::default(),
+            return_root: None,
+            pool: NodePool::new_in(allocator),
             active: None,
-            checkpoints: Vec::new(),
-            input_buffer: VecDeque::new(),
+            checkpoints: Vec::new_in(allocator),
+            input_buffer: ReplayBuffer::new_in(allocator),
             buffer_start_index: 0,
             next_input_index: 0,
-            linear: Vec::new(),
-            simulated: Vec::new(),
-            feed_plan_container: Default::default(),
-            can_feed_plan_container: Default::default(),
+            linear: Vec::new_in(allocator),
+            simulated: Vec::new_in(allocator),
+            feed_plan_container: FeedPlanContainer::new_in(allocator),
+            can_feed_plan_container: RefCell::new(FeedPlanContainer::new_in(allocator)),
             tables,
             _phantom: core::marker::PhantomData,
         }
     }
 
-    /// Create a parsing context using `Default::default()` as user data.
+    /// Like [`Self::new`], using `Default::default()` as user data and `Global` as the allocator.
     #[inline]
-    pub fn with_default_userdata() -> Self
+    pub fn with_default_userdata() -> AllocResult<Self>
     where
         Data::UserData: Default,
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
     {
         Self::new(Default::default())
     }
 
-    fn init_start_branch(&mut self, branch_idx: u32) {
+    fn init_start_branch(&mut self, branch_idx: u32) -> AllocResult<()> {
         let class = P::TermClass::from_virtual_start(branch_idx);
         // Generated virtual starts have a single plain shift.
         let shift_to = P::DIRECT
@@ -445,19 +601,22 @@ impl<
             });
         let root_node_idx = self.active.as_ref().unwrap().node;
         let root_node = self.pool.node_mut(root_node_idx);
-        root_node.state_stack.push(shift_to);
-        root_node.data_stack.push(Data::new_empty());
+        root_node.state_stack.push_checked(shift_to)?;
+        root_node.data_stack.push_checked(Data::new_empty())?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             root_node
                 .location_stack
-                .push(Data::Location::new(core::iter::empty(), 0));
+                .push_checked(Data::Location::new(core::iter::empty(), 0))?;
         }
         #[cfg(feature = "tree")]
         {
-            root_node.tree_stack.push(crate::tree::Tree::new_terminal(
-                TerminalSymbol::VirtualStart(branch_idx),
-            ));
+            root_node
+                .tree_stack
+                .push_checked(crate::tree::Tree::new_terminal(
+                    TerminalSymbol::VirtualStart(branch_idx),
+                ))?;
         }
+        Ok(())
     }
 
     /// Returns `true` when no active parse branch remains (the context has been consumed).
@@ -522,9 +681,45 @@ impl<
             .flat_map(|branch| self.pool.state_iter(branch.node))
     }
 
+    /// Copy the current branch, checkpoints and buffered tokens using the same allocator.
+    ///
+    /// Prefer this method to [`Clone::clone`] when allocation failures must
+    /// be reported. The generated parser can use
+    /// [`TryBranchClone`](crate::parser::allocation::TryBranchClone) for
+    /// semantic values. User data and input tokens still use ordinary `Clone`.
+    ///
+    /// # Errors
+    ///
+    /// A failed reservation returns [`AllocationError`](crate::parser::AllocationError)
+    /// and leaves the original search usable.
+    pub fn try_clone(&self) -> AllocResult<Self>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+    {
+        let mut copy = Self::empty(self.tables, self.allocator);
+        copy.return_root = self.return_root;
+        copy.pool = self.pool.try_copy()?;
+        if let (Some(columns), Some(active)) = (self.columns.columns(), &self.active) {
+            let top = copy.pool.node_mut(active.node);
+            debug_assert!(top.data_stack.is_empty());
+            columns.snapshot(&top.state_stack, &mut top.data_stack)?;
+        }
+        copy.active = self.active.clone();
+        copy.checkpoints =
+            crate::parser::allocation::copy_list(&self.checkpoints, |cp| Ok(cp.clone()))?;
+        copy.input_buffer = self.input_buffer.try_copy()?;
+        copy.buffer_start_index = self.buffer_start_index;
+        copy.next_input_index = self.next_input_index;
+        Ok(copy)
+    }
+
     /// For debugging: get the syntax tree list of the active branch from root to top.
     #[cfg(feature = "tree")]
-    pub fn to_tree_list(&self) -> crate::tree::TreeList<Data::Term, Data::NonTerm>
+    pub fn to_tree_list(
+        &self,
+    ) -> AllocResult<crate::tree::TreeList<Data::Term, Data::NonTerm, Data::Allocator>>
     where
         Data::Term: Clone,
         Data::NonTerm: Clone,
@@ -533,20 +728,23 @@ impl<
             .active
             .as_ref()
             .expect("to_tree_list() requires an active parse branch");
-        let mut trees: Vec<_> = self.pool.tree_iter(branch.node).cloned().collect();
+        let mut trees = Vec::new_in(self.allocator);
+        for tree in self.pool.tree_iter(branch.node) {
+            trees.push_checked(tree.try_copy()?)?;
+        }
         trees.reverse();
-        crate::tree::TreeList { trees }
+        Ok(crate::tree::TreeList { trees })
     }
 
     /// For debugging: verifies node-pool reachability, reference counts, and buffer invariants.
-    pub fn debug_check(&self) {
+    pub fn debug_check(&self) -> AllocResult<()> {
         let roots = self
             .active
             .iter()
             .map(|branch| branch.node)
             .chain(self.checkpoints.iter().map(|cp| cp.node));
         let cp_nodes = self.checkpoints.iter().map(|cp| cp.node);
-        self.pool.debug_check(roots, cp_nodes);
+        self.pool.debug_check(roots, cp_nodes)?;
 
         // Verify checkpoint ordering and input buffer bounds.
         if !Data::HAS_MERGES {
@@ -571,13 +769,21 @@ impl<
                 "input_buffer must be empty when no checkpoints exist"
             );
         }
+        Ok(())
     }
 
+    #[cold]
     fn invalid_context_error(
         &self,
         term: TerminalSymbol<P::Term>,
         location: Data::Location,
-    ) -> ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData> {
+    ) -> ParseError<
+        Data::Term,
+        Data::Location,
+        Data::ReduceActionError,
+        Data::UserData,
+        Data::Allocator,
+    > {
         debug_assert!(
             !self.is_invalid(),
             "cannot feed or accept an invalid parser context"
@@ -585,7 +791,7 @@ impl<
         ParseError {
             term,
             location,
-            branch_errors: Vec::new(),
+            branch_errors: Vec::new_in(self.allocator),
             input_index: self.next_input_index,
             invalid_context: true,
         }
@@ -621,8 +827,8 @@ impl<
         &mut self,
         input: BufferedInput<P::Term, P::TermClass, Data::Location>,
         input_index: usize,
-    ) {
-        if !self.checkpoints.is_empty() {
+    ) -> AllocResult<()> {
+        Ok(if !self.checkpoints.is_empty() {
             if self.input_buffer.is_empty() {
                 self.buffer_start_index = input_index;
             }
@@ -630,8 +836,8 @@ impl<
                 self.buffer_start_index + self.input_buffer.len(),
                 input_index
             );
-            self.input_buffer.push_back(input);
-        }
+            self.input_buffer.push_back(input)?;
+        })
     }
 
     /// Validate the whole lookahead before executing any semantic action. Only a
@@ -642,14 +848,17 @@ impl<
         node: NodeId,
         class: P::TermClass,
         first_rule: Option<usize>,
-    ) -> Option<FeedPath<StateIndex>> {
-        let mut range =
-            FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, node);
+    ) -> AllocResult<Option<FeedPath<StateIndex>>> {
+        let mut range = FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
+            &self.pool, node,
+        );
         let extra = &mut self.simulated;
         extra.clear();
         self.linear.clear();
         let mut state =
-            FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(&self.pool, extra, range);
+            FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::simulated_state(
+                &self.pool, extra, range,
+            );
         // A direct lookup can supply the first rule. Replay and EOF start
         // with a fresh lookup. In either case, the stack stays speculative.
         let mut pending = first_rule;
@@ -660,24 +869,26 @@ impl<
                 let info = self.tables.rule(rule);
                 let pop = match (self.linear.last(), info.len) {
                     (Some(last), 0) => {
-                        extra.push(last.goto.state);
+                        extra.push_checked(last.goto.state)?;
                         0
                     }
                     (Some(_), len) => len - 1,
                     (None, len) => len,
                 };
-                range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                range = FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::pop_simulated(
                     &self.pool, extra, range, pop,
                 );
-                let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
-                    &self.pool, extra, range,
-                );
+                let base =
+                    FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::simulated_state(
+                        &self.pool, extra, range,
+                    );
                 let goto = self
                     .tables
                     .shift_goto_nonterm(base, info.lhs)
                     .expect("missing goto after reduction");
                 let fold = [Data::planned_list_fold(rule); LIST_FOLD_SLOTS];
-                self.linear.push(LinearReduction { rule, goto, fold });
+                self.linear
+                    .push_checked(LinearReduction { rule, goto, fold })?;
                 state = goto.state.into_usize();
             }
             // Replay often crosses shared stack segments. Use the same
@@ -687,23 +898,23 @@ impl<
                 if let Some(direct) = P::DIRECT {
                     let cell = direct.actions[state * direct.width + class.to_usize()];
                     if cell >> 16 == 1 {
-                        return Some(FeedPath::Shift(
+                        return Ok(Some(FeedPath::Shift(
                             ShiftTarget::new(
                                 StateIndex::from_usize_unchecked((cell & 0x7fff) as usize),
                                 cell & 0x8000 != 0,
                             ),
                             0,
                             FoldAction::None,
-                        ));
+                        )));
                     }
                     if cell >> 31 != 0 {
                         let len = ((cell >> 22) & 511) as usize;
                         if len > 0 {
                             let pop = len - usize::from(!self.linear.is_empty());
-                            range = FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                            range = FeedPlanContainer::<P::NonTerm, StateIndex,Data::Allocator>::pop_simulated(
                                 &self.pool, extra, range, pop,
                             );
-                            let base = FeedPlanContainer::<P::NonTerm, StateIndex>::simulated_state(
+                            let base = FeedPlanContainer::<P::NonTerm, StateIndex,Data::Allocator>::simulated_state(
                                 &self.pool, extra, range,
                             );
                             let rule = (cell & 0xfff) as usize;
@@ -714,11 +925,11 @@ impl<
                                 StateIndex::from_usize_unchecked(state),
                                 raw & 0x8000 != 0,
                             );
-                            self.linear.push(LinearReduction {
+                            self.linear.push_checked(LinearReduction {
                                 rule,
                                 goto,
                                 fold: [Data::planned_list_fold(rule); LIST_FOLD_SLOTS],
-                            });
+                            })?;
                             pending = None;
                             continue;
                         }
@@ -732,17 +943,20 @@ impl<
                     } else {
                         0
                     };
-                    let step = self.tables.chain_step(state, offset as usize)?;
-                    return (class.to_usize() == step.expected.to_usize()).then_some(
+                    let step = match self.tables.chain_step(state, offset as usize) {
+                        Some(v) => v,
+                        None => return Ok(None),
+                    };
+                    return Ok((class.to_usize() == step.expected.to_usize()).then_some(
                         FeedPath::Shift(step.target, step.next_offset, FoldAction::None),
-                    );
+                    ));
                 }
-                return None;
+                return Ok(None);
             };
             let Some(rules) = action.reduce() else {
-                return action
+                return Ok(action
                     .shift_with_fold()
-                    .map(|(target, fold)| FeedPath::Shift(target, 0, fold));
+                    .map(|(target, fold)| FeedPath::Shift(target, 0, fold)));
             };
             let mut rules = rules.to_iter();
             // With live alternatives the first merge target ends the linear
@@ -756,15 +970,65 @@ impl<
                         || !Data::is_merge_target(self.tables.rule(rule).lhs)
                 });
             let Some(rule) = forced else {
+                if !P::ERROR_USED
+                    && !Data::HAS_MERGES
+                    && extra.is_empty()
+                    && let TermActionRef::ReduceThenShift(left, ids) = action
+                    && ids.to_iter().len() == 1
+                {
+                    let rule = ids.to_iter().next().unwrap().into_usize();
+                    let info = self.tables.rule(rule);
+                    if info.len > 0 {
+                        let pop = info.len - usize::from(!self.linear.is_empty());
+                        let r=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::pop_simulated(&self.pool,extra,range,pop);
+                        let base=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::simulated_state(&self.pool,extra,r);
+                        if let Some(dest) = self.tables.shift_goto_nonterm(base, info.lhs)
+                            && let Some(TermActionRef::Shift(right)) =
+                                self.tables.term_action(dest.state.into_usize(), class)
+                        {
+                            return Ok(Some(FeedPath::Fork(rule, left, right)));
+                        }
+                    }
+                }
                 // The general planner reads its top from the simulated stack.
+                // Two reductions of the same positive width may both end
+                // immediately in a shift. The base stack is identical. No
+                // reusable plan needs to survive this fork.
+                if !P::ERROR_USED
+                    && !Data::HAS_MERGES
+                    && extra.is_empty()
+                    && let TermActionRef::Reduce(ids) = action
+                    && ids.to_iter().len() == 2
+                {
+                    let mut rules = ids.to_iter();
+                    let first = rules.next().unwrap().into_usize();
+                    let second = rules.next().unwrap().into_usize();
+                    let a = self.tables.rule(first);
+                    let b = self.tables.rule(second);
+                    if a.len != 0 && a.len == b.len {
+                        let pop = a.len - usize::from(!self.linear.is_empty());
+                        let r=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::pop_simulated(&self.pool,extra,range,pop);
+                        let base=FeedPlanContainer::<P::NonTerm,StateIndex,Data::Allocator>::simulated_state(&self.pool,extra,r);
+                        let target = |nt| {
+                            let dest = self.tables.shift_goto_nonterm(base, nt)?;
+                            match self.tables.term_action(dest.state.into_usize(), class)? {
+                                TermActionRef::Shift(target) => Some(target),
+                                _ => None,
+                            }
+                        };
+                        if let (Some(left), Some(right)) = (target(a.lhs), target(b.lhs)) {
+                            return Ok(Some(FeedPath::Pair(first, second, left, right)));
+                        }
+                    }
+                }
                 if let Some(last) = self.linear.last() {
-                    extra.push(last.goto.state);
+                    extra.push_checked(last.goto.state)?;
                 }
                 // Continue from the simulated stack. A failed suffix rejects the entire prefix.
-                return self
+                return Ok(self
                     .feed_plan_container
-                    .plan_feed(&self.pool, self.tables, extra, range, 0, class)
-                    .map(FeedPath::Plan);
+                    .plan_feed(&self.pool, self.tables, extra, range, 0, class)?
+                    .map(FeedPath::Plan));
             };
             pending = Some(rule);
         }
@@ -793,7 +1057,7 @@ impl<
         node: NodeId,
         term: &TerminalSymbol<P::Term>,
         userdata: &mut Data::UserData,
-    ) -> Result<usize, ReduceFailure<Data::ReduceActionError>> {
+    ) -> Result<usize, Failure<ReduceFailure<Data::ReduceActionError>>> {
         let top = pool.node_mut(node);
         if !top.is_exclusive() {
             return Ok(0);
@@ -818,12 +1082,14 @@ impl<
                 term,
                 userdata,
                 &mut location,
-            ) {
+            )
+            .separate()?
+            {
                 // A rejected reduction reports the state after popping its RHS.
                 top.state_stack.truncate(depth);
                 let state = pool.state(node);
                 pool.release_node_recursive(node);
-                return Err(ReduceFailure { state, source });
+                return Err(Failure::Syntax(ReduceFailure { state, source }));
             }
             if Data::HAS_MERGES {
                 Self::finish_linear_merge(tables, step.rule, top);
@@ -850,7 +1116,7 @@ impl<
         first_rule: Option<usize>,
     ) -> Result<
         (ActiveBranch<Data::UserData>, FeedPath<StateIndex>),
-        StepOutcome<Data::UserData, Data::ReduceActionError>,
+        Failure<StepOutcome<Data::UserData, Data::ReduceActionError>>,
     >
     where
         Data: Clone,
@@ -865,23 +1131,23 @@ impl<
             && self.pool.node(branch.node).state_stack.len() >= 32
         {
             let top = self.pool.node_mut(branch.node);
-            if let Some(result) = Self::deep_eof(top, &mut branch.userdata) {
+            if let Some(result) = Self::deep_eof(top, &mut branch.userdata)? {
                 *feedable = true;
                 return match result {
                     Ok(target) => Ok((branch, FeedPath::Shift(target, 0, FoldAction::None))),
                     Err(err) => {
                         self.pool.release_node_recursive(branch.node);
-                        Err(StepOutcome::ReduceError {
+                        Err(Failure::Syntax(StepOutcome::ReduceError {
                             state: err.state,
                             source: err.source,
                             userdata: branch.userdata,
-                        })
+                        }))
                     }
                 };
             }
         }
-        let Some(path) = self.plan_feed_for_node(branch.node, class, first_rule) else {
-            return Err(StepOutcome::NoAction(branch));
+        let Some(path) = self.plan_feed_for_node(branch.node, class, first_rule)? else {
+            return Err(Failure::Syntax(StepOutcome::NoAction(branch)));
         };
         *feedable = true;
         let term = lookahead.term(&self.input_buffer);
@@ -899,12 +1165,13 @@ impl<
                     &mut branch.userdata,
                 ) {
                     Ok(done) => done,
-                    Err(err) => {
-                        return Err(StepOutcome::ReduceError {
+                    Err(Failure::Allocation(e)) => return Err(e.into()),
+                    Err(Failure::Syntax(err)) => {
+                        return Err(Failure::Syntax(StepOutcome::ReduceError {
                             state: err.state,
                             source: err.source,
                             userdata: branch.userdata,
-                        });
+                        }));
                     }
                 }
             } else {
@@ -924,7 +1191,7 @@ impl<
                     self.linear[index - 1].goto,
                     step.goto,
                     fold,
-                )
+                )?
             {
                 continue;
             }
@@ -943,12 +1210,13 @@ impl<
                         Self::finish_linear_merge(self.tables, step.rule, self.pool.node_mut(next));
                     }
                 }
-                Err(err) => {
-                    return Err(StepOutcome::ReduceError {
+                Err(Failure::Allocation(e)) => return Err(e.into()),
+                Err(Failure::Syntax(err)) => {
+                    return Err(Failure::Syntax(StepOutcome::ReduceError {
                         state: err.state,
                         source: err.source,
                         userdata: branch.userdata,
-                    });
+                    }));
                 }
             }
         }
@@ -964,7 +1232,7 @@ impl<
         term: &TerminalSymbol<P::Term>,
         can_reuse_node_for_reduce: bool,
         userdata: &mut Data::UserData,
-    ) -> Result<NodeId, ReduceFailure<Data::ReduceActionError>>
+    ) -> Result<NodeId, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
         P::Term: Clone,
@@ -991,7 +1259,8 @@ impl<
             Data::Location::new(pool.location_iter(node), count)
         };
 
-        let node_to_shift = pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce);
+        let node_to_shift =
+            pool.prepare_reduce_node(node, count, count, can_reuse_node_for_reduce)?;
 
         // A resumed checkpoint has only a rule index. Fresh plans already computed the goto.
         let next_nonterm_shift = match planned_goto {
@@ -1012,10 +1281,11 @@ impl<
             (lhs, count),
         ) {
             Ok(()) => Ok(node_to_shift),
-            Err(source) => {
+            Err(Failure::Allocation(e)) => Err(e.into()),
+            Err(Failure::Syntax(source)) => {
                 let state = pool.state(node_to_shift);
                 pool.release_node_recursive(node_to_shift);
-                Err(ReduceFailure { state, source })
+                Err(Failure::Syntax(ReduceFailure { state, source }))
             }
         }
     }
@@ -1031,9 +1301,14 @@ impl<
         userdata: &mut Data::UserData,
         mut location: Data::Location,
         #[cfg(feature = "tree")] (lhs, count): (P::NonTerm, usize),
-    ) -> Result<(), Data::ReduceActionError> {
+    ) -> Result<(), Failure<Data::ReduceActionError>> {
         #[cfg(feature = "tree")]
-        let trees = node.tree_stack.split_off(node.tree_stack.len() - count);
+        let trees = {
+            let mut rest = Vec::new_in(*node.tree_stack.allocator());
+            let at = node.tree_stack.len() - count;
+            super::storage::move_suffix(&mut node.tree_stack, &mut rest, at)?;
+            rest
+        };
         Data::reduce_action(
             &mut node.data_stack,
             &mut node.location_stack,
@@ -1043,14 +1318,14 @@ impl<
             userdata,
             &mut location,
         )?;
-        node.state_stack.push(goto.state);
+        node.state_stack.push_checked(goto.state)?;
         node.sub_offset = 0;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            node.location_stack.push(location);
+            node.location_stack.push_checked(location)?;
         }
         #[cfg(feature = "tree")]
         node.tree_stack
-            .push(crate::tree::Tree::new_nonterminal(lhs, trees));
+            .push_checked(crate::tree::Tree::new_nonterminal(lhs, trees))?;
         Ok(())
     }
 
@@ -1060,12 +1335,12 @@ impl<
     fn reduce_linear_prefix(
         pool: &mut NodePool<Data, StateIndex>,
         tables: &'static P::Tables,
-        plans: &FeedPlanContainer<P::NonTerm, StateIndex>,
+        plans: &FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
         mut id: usize,
         node: &mut NodeId,
         term: &TerminalSymbol<P::Term>,
         userdata: &mut Data::UserData,
-    ) -> Result<PlanEnd<StateIndex>, ReduceFailure<Data::ReduceActionError>>
+    ) -> Result<PlanEnd<StateIndex>, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
         P::Term: Clone,
@@ -1106,11 +1381,11 @@ impl<
         next_sub_offset: u16,
         term: Option<TerminalSymbol<P::Term>>,
         location: Data::Location,
-    ) -> NodeId
+    ) -> AllocResult<NodeId>
     where
         P::Term: Clone,
     {
-        self.pool.shift_terminal::<P>(
+        Ok(self.pool.shift_terminal::<P>(
             node,
             self.tables,
             fold,
@@ -1118,10 +1393,104 @@ impl<
             next_sub_offset,
             term,
             location,
-        )
+        )?)
     }
 
     /// Pin the branch before exploring competing actions.
+    #[inline]
+    fn pair_entry(
+        &mut self,
+        node: NodeId,
+        user: Data::UserData,
+        index: usize,
+        first: usize,
+        second: usize,
+        left: ShiftTarget<StateIndex>,
+        right: ShiftTarget<StateIndex>,
+        mut ahead: Option<Preview<'_, P::TermClass>>,
+    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
+    where
+        Data::UserData: Clone,
+    {
+        let reduce = |rule_index, can_reuse_node| StepEntry::Reduce {
+            rule_index,
+            can_reuse_node,
+            next_plan: None,
+        };
+        if let Some(ahead) = &mut ahead {
+            let a = Self::viable(self.tables, ahead, left, 0);
+            let b = Self::viable(self.tables, ahead, right, 0);
+            if a != b {
+                return Ok((user, reduce(if a { first } else { second }, true)));
+            }
+        }
+        let other = user.clone();
+        let mut remaining_reduces = ArrayVec::new();
+        remaining_reduces.push(second);
+        self.checkpoints.push_checked(Checkpoint {
+            node,
+            userdata: user,
+            input_index: index,
+            kind: CheckpointKind::PendingActions {
+                remaining_reduces,
+                pending_shift: None,
+            },
+        })?;
+        self.pool.pin_node(node);
+        Ok((other, reduce(first, false)))
+    }
+
+    #[inline]
+    fn compact_fork(
+        &mut self,
+        node: NodeId,
+        user: Data::UserData,
+        index: usize,
+        rule: usize,
+        shift: ShiftTarget<StateIndex>,
+        next: ShiftTarget<StateIndex>,
+        mut ahead: Option<Preview<'_, P::TermClass>>,
+    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
+    where
+        Data::UserData: Clone,
+    {
+        if let Some(ahead) = &mut ahead {
+            let keep_a = Self::viable(self.tables, ahead, shift, 0);
+            let keep_b = Self::viable(self.tables, ahead, next, 0);
+            if keep_a && !keep_b {
+                return Ok((user, StepEntry::ResumeShift(shift, 0, FoldAction::None)));
+            }
+            if !keep_a && keep_b {
+                return Ok((
+                    user,
+                    StepEntry::Reduce {
+                        rule_index: rule,
+                        can_reuse_node: true,
+                        next_plan: None,
+                    },
+                ));
+            }
+        }
+        let other = user.clone();
+        self.checkpoints.push_checked(Checkpoint {
+            node,
+            userdata: user,
+            input_index: index,
+            kind: CheckpointKind::PendingActions {
+                remaining_reduces: ArrayVec::new(),
+                pending_shift: Some(shift),
+            },
+        })?;
+        self.pool.pin_node(node);
+        Ok((
+            other,
+            StepEntry::Reduce {
+                rule_index: rule,
+                can_reuse_node: false,
+                next_plan: None,
+            },
+        ))
+    }
     #[inline]
     fn enter_conflict(
         &mut self,
@@ -1130,7 +1499,7 @@ impl<
         userdata: Data::UserData,
         input_index: usize,
         error_location: Option<&Data::Location>,
-    ) -> (Data::UserData, StepEntry<StateIndex>)
+    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
     where
         Data::UserData: Clone,
     {
@@ -1178,13 +1547,13 @@ impl<
         };
         let branch_userdata = userdata.clone();
         self.pool.pin_node(node);
-        self.checkpoints.push(Checkpoint {
+        self.checkpoints.push_checked(Checkpoint {
             node,
             userdata,
             input_index,
             kind,
-        });
-        (branch_userdata, entry)
+        })?;
+        Ok((branch_userdata, entry))
     }
 
     /// The input buffer stays fixed until shift. Resolve replay tokens by index so
@@ -1200,7 +1569,10 @@ impl<
         lookahead: Lookahead<P::Term>,
         error_location: Option<&Data::Location>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
     ) -> Result<
         (
             NodeId,
@@ -1209,7 +1581,7 @@ impl<
             u16,
             FoldAction,
         ),
-        StepOutcome<Data::UserData, Data::ReduceActionError>,
+        Failure<StepOutcome<Data::UserData, Data::ReduceActionError>>,
     >
     where
         Data: Clone,
@@ -1234,6 +1606,31 @@ impl<
                         match path {
                             FeedPath::Shift(target, offset, fold) => {
                                 return Ok((node, userdata, target, offset, fold));
+                            }
+                            FeedPath::Pair(first, second, left, right) => {
+                                (userdata, entry) = self.pair_entry(
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    first,
+                                    second,
+                                    left,
+                                    right,
+                                    None,
+                                )?;
+                                continue;
+                            }
+                            FeedPath::Fork(rule, shift, next) => {
+                                (userdata, entry) = self.compact_fork(
+                                    node,
+                                    userdata,
+                                    input_index,
+                                    rule,
+                                    shift,
+                                    next,
+                                    None,
+                                )?;
+                                continue;
                             }
                             FeedPath::Plan(id) => id,
                         }
@@ -1263,7 +1660,7 @@ impl<
                                 userdata,
                                 input_index,
                                 error_location,
-                            );
+                            )?;
                         }
                         continue;
                     }
@@ -1280,16 +1677,17 @@ impl<
                             return Ok((node, userdata, target, offset, fold));
                         }
                         Ok(PlanEnd::Conflict(id)) => id,
-                        Err(err) => {
-                            return Err(StepOutcome::ReduceError {
+                        Err(Failure::Allocation(e)) => return Err(e.into()),
+                        Err(Failure::Syntax(err)) => {
+                            return Err(Failure::Syntax(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
                                 userdata,
-                            });
+                            }));
                         }
                     };
                     (userdata, entry) =
-                        self.enter_conflict(plan_id, node, userdata, input_index, error_location);
+                        self.enter_conflict(plan_id, node, userdata, input_index, error_location)?;
                 }
                 StepEntry::Reduce {
                     rule_index,
@@ -1320,17 +1718,30 @@ impl<
                                         &lookahead,
                                         error_location,
                                         errors,
-                                    );
+                                    )?;
+                                }
+                            }
+                            if next_plan.is_none() && !Data::HAS_MERGES && !P::ERROR_USED {
+                                if let Some(DirectAction::Shift(shift, offset, fold)) =
+                                    super::plan::direct_action::<P, _>(
+                                        &self.pool,
+                                        self.tables,
+                                        node,
+                                        class,
+                                    )
+                                {
+                                    return Ok((node, userdata, shift, offset, fold));
                                 }
                             }
                             entry = next_plan.map_or(StepEntry::Fresh, StepEntry::Planned);
                         }
-                        Err(err) => {
-                            return Err(StepOutcome::ReduceError {
+                        Err(Failure::Allocation(e)) => return Err(e.into()),
+                        Err(Failure::Syntax(err)) => {
+                            return Err(Failure::Syntax(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
                                 userdata,
-                            });
+                            }));
                         }
                     }
                 }
@@ -1354,14 +1765,67 @@ impl<
         userdata: Data::UserData,
         input_index: usize,
         entry: StepEntry<StateIndex>,
-    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
+        #[cfg(not(feature = "tree"))]
+        let mut userdata = userdata;
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
+        #[cfg(not(feature = "tree"))]
+        if matches!(entry, StepEntry::Fresh)
+            && !P::ERROR_USED
+            && !Data::HAS_MERGES
+            && Data::ELIDE_NOOP_LOCATION_STACK
+            && let Some(direct) = P::DIRECT
+        {
+            let top = self.pool.node_mut(node);
+            if top.is_exclusive()
+                && let Some(result) = Self::local_path(
+                    &direct,
+                    top,
+                    &mut userdata,
+                    class,
+                    &self.input_buffer[buf_pos].term,
+                    self.tables,
+                    None,
+                    None,
+                )?
+            {
+                let target = match result {
+                    Ok(target) => target,
+                    Err(err) => {
+                        self.pool.release_node_recursive(node);
+                        return Ok(StepOutcome::ReduceError {
+                            state: err.state,
+                            source: err.source,
+                            userdata,
+                        });
+                    }
+                };
+                let term = if self.checkpoints.is_empty() && input_index == self.buffer_start_index
+                {
+                    self.buffer_start_index += 1;
+                    Some(self.input_buffer.pop_front().unwrap().term)
+                } else if target.push {
+                    Some(self.input_buffer[buf_pos].term.clone())
+                } else {
+                    None
+                };
+                top.shift_terminal::<P>(
+                    self.tables,
+                    FoldAction::None,
+                    target,
+                    0,
+                    term,
+                    Data::Location::new(core::iter::empty(), 0),
+                )?;
+                return Ok(StepOutcome::Shifted(ActiveBranch { node, userdata }));
+            }
+        }
         let forced = match entry {
             StepEntry::ResumeShift(shift, offset, fold) => {
                 Some(DirectAction::Shift(shift, offset, fold))
@@ -1373,19 +1837,22 @@ impl<
         };
         let (node, userdata, shift_target, next_sub_offset, fold) = match forced {
             Some(DirectAction::Shift(shift, offset, fold)) => (node, userdata, shift, offset, fold),
-            _ => match self.run_reductions(
-                node,
-                userdata,
-                input_index,
-                entry,
-                class,
-                Lookahead::Buffered(buf_pos),
-                None,
-                &mut false,
-                &mut Vec::new(),
-            ) {
+            _ => match self
+                .run_reductions(
+                    node,
+                    userdata,
+                    input_index,
+                    entry,
+                    class,
+                    Lookahead::Buffered(buf_pos),
+                    None,
+                    &mut false,
+                    &mut Vec::new_in(self.allocator),
+                )
+                .separate()?
+            {
                 Ok(shift) => shift,
-                Err(failure) => return failure,
+                Err(failure) => return Ok(failure),
             },
         };
 
@@ -1412,11 +1879,11 @@ impl<
             next_sub_offset,
             term_opt,
             location,
-        );
-        StepOutcome::Shifted(ActiveBranch {
+        )?;
+        Ok(StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
-        })
+        }))
     }
 
     /// Run a single-token DFS step for an owned target terminal at `input_index`.
@@ -1432,27 +1899,33 @@ impl<
         input_slot: &mut Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
         let class = input_slot.as_ref().unwrap().class;
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
-            node,
-            userdata,
-            input_index,
-            entry,
-            class,
-            Lookahead::Borrowed(&input_slot.as_ref().unwrap().term),
-            None,
-            feedable_flag,
-            errors,
-        ) {
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self
+            .run_reductions(
+                node,
+                userdata,
+                input_index,
+                entry,
+                class,
+                Lookahead::Borrowed(&input_slot.as_ref().unwrap().term),
+                None,
+                feedable_flag,
+                errors,
+            )
+            .separate()?
+        {
             Ok(shift) => shift,
-            Err(failure) => return failure,
+            Err(failure) => return Ok(failure),
         };
 
         let (term_opt, location) = if self.checkpoints.is_empty() {
@@ -1475,11 +1948,11 @@ impl<
             next_sub_offset,
             term_opt,
             location,
-        );
-        StepOutcome::Shifted(ActiveBranch {
+        )?;
+        Ok(StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
-        })
+        }))
     }
 
     // A long right-recursive suffix often ends with the same reduction at
@@ -1490,10 +1963,14 @@ impl<
     fn deep_eof(
         top: &mut Node<Data, StateIndex>,
         userdata: &mut Data::UserData,
-    ) -> Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>> {
-        let direct = P::DIRECT?;
+    ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
+    {
+        let direct = match P::DIRECT {
+            Some(v) => v,
+            None => return Ok(None),
+        };
         if !top.is_exclusive() || top.parent.is_some() {
-            return None;
+            return Ok(None);
         }
         struct Run {
             rule: usize,
@@ -1504,12 +1981,16 @@ impl<
         let mut runs = ArrayVec::<Run, 8>::new();
         let states = &mut top.state_stack;
         let mut depth = states.len();
-        let mut state = states.last()?.into_usize();
+        let mut state = (match states.last() {
+            Some(v) => v,
+            None => return Ok(None),
+        })
+        .into_usize();
         let shift = loop {
             let action = direct.actions[state * direct.width + P::TermClass::EOF.to_usize()];
             if action & (1 << 31) == 0 {
                 if action >> 16 != 1 {
-                    return None;
+                    return Ok(None);
                 }
                 break ShiftTarget::new(
                     StateIndex::from_usize_unchecked((action & 0x7fff) as usize),
@@ -1519,7 +2000,10 @@ impl<
             // A nonempty RHS consumes the pending goto. Epsilon needs
             // additional stack slots, so defer it to the general planner.
             let len = (action >> 22 & 0x1ff) as usize;
-            let stride = len.checked_sub(1)?;
+            let stride = match len.checked_sub(1) {
+                Some(v) => v,
+                None => return Ok(None),
+            };
             depth -= stride;
             let base = states[depth - 2].into_usize();
             let lhs = (action >> 12 & 0x3ff) as usize;
@@ -1529,18 +2013,36 @@ impl<
             if next == state && stride != 0 {
                 // Same state and lookahead imply the same rule. Equal
                 // predecessor states imply the same goto and push flag.
+                // Binary right recursion has adjacent predecessors. Verify
+                // a whole block before skipping it. Leave a mismatching
+                // block to the scalar walk to find the precise boundary.
+                if stride == 1 {
+                    while depth >= 10
+                        && states[depth - 10..depth - 2]
+                            .iter()
+                            .fold(true, |same, &s| same & (s.into_usize() == base))
+                    {
+                        depth -= 8;
+                        count += 8;
+                    }
+                }
                 while depth >= stride + 2 && states[depth - stride - 2].into_usize() == base {
                     count += 1;
                     depth -= stride;
                 }
             }
-            runs.try_push(Run {
-                rule: (action & 0xfff) as usize,
-                len,
-                push: goto & 0x8000 != 0,
-                count,
-            })
-            .ok()?;
+            (match runs
+                .try_push(Run {
+                    rule: (action & 0xfff) as usize,
+                    len,
+                    push: goto & 0x8000 != 0,
+                    count,
+                })
+                .ok()
+            {
+                Some(v) => v,
+                None => return Ok(None),
+            });
             state = next;
         };
         let mut remaining = states.len();
@@ -1556,11 +2058,13 @@ impl<
                     &TerminalSymbol::Eof,
                     userdata,
                     &mut location,
-                ) {
-                    return Some(Err(ReduceFailure {
+                )
+                .separate()?
+                {
+                    return Ok(Some(Err(ReduceFailure {
                         state: states[remaining - 2].into_usize(),
                         source,
-                    }));
+                    })));
                 }
             }
         }
@@ -1568,7 +2072,7 @@ impl<
         states.truncate(depth);
         states[depth - 1] = StateIndex::from_usize_unchecked(state);
         top.sub_offset = 0;
-        Some(Ok(shift))
+        Ok(Some(Ok(shift)))
     }
 
     /// Run a single-token DFS step for `TerminalSymbol::Eof` at `input_index`.
@@ -1580,8 +2084,11 @@ impl<
         input_index: usize,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -1595,21 +2102,28 @@ impl<
             Data::Location::new(self.pool.location_iter(node), 0)
         };
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Eof;
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
-            node,
-            userdata,
-            input_index,
-            entry,
-            P::TermClass::EOF,
-            Lookahead::Borrowed(&term_sym),
-            None,
-            feedable_flag,
-            errors,
-        ) {
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self
+            .run_reductions(
+                node,
+                userdata,
+                input_index,
+                entry,
+                P::TermClass::EOF,
+                Lookahead::Borrowed(&term_sym),
+                None,
+                feedable_flag,
+                errors,
+            )
+            .separate()?
+        {
             Ok(shift) => shift,
-            Err(failure) => return failure,
+            Err(failure) => return Ok(failure),
         };
 
+        if Data::ELIDE_NOOP_LOCATION_STACK && !Data::HAS_MERGES && !cfg!(feature = "tree") {
+            debug_assert_eq!(fold, FoldAction::None);
+            return Ok(StepOutcome::Shifted(ActiveBranch { node, userdata }));
+        }
         let shift_node = self.shift_node_for_terminal(
             node,
             fold,
@@ -1617,11 +2131,11 @@ impl<
             next_sub_offset,
             Some(TerminalSymbol::Eof),
             eof_location,
-        );
-        StepOutcome::Shifted(ActiveBranch {
+        )?;
+        Ok(StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
-        })
+        }))
     }
 
     /// Run a single-token DFS step for `TerminalSymbol::Error` during panic-mode recovery at
@@ -1634,27 +2148,33 @@ impl<
         input_index: usize,
         error_location: Data::Location,
         entry: StepEntry<StateIndex>,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> StepOutcome<Data::UserData, Data::ReduceActionError>
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
         let term_sym: TerminalSymbol<P::Term> = TerminalSymbol::Error;
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self.run_reductions(
-            node,
-            userdata,
-            input_index,
-            entry,
-            P::TermClass::ERROR,
-            Lookahead::Borrowed(&term_sym),
-            Some(&error_location),
-            &mut false,
-            errors,
-        ) {
+        let (node, userdata, shift_target, next_sub_offset, fold) = match self
+            .run_reductions(
+                node,
+                userdata,
+                input_index,
+                entry,
+                P::TermClass::ERROR,
+                Lookahead::Borrowed(&term_sym),
+                Some(&error_location),
+                &mut false,
+                errors,
+            )
+            .separate()?
+        {
             Ok(shift) => shift,
-            Err(failure) => return failure,
+            Err(failure) => return Ok(failure),
         };
 
         let shift_node = self.shift_node_for_terminal(
@@ -1664,11 +2184,11 @@ impl<
             next_sub_offset,
             Some(TerminalSymbol::Error),
             error_location,
-        );
-        StepOutcome::Shifted(ActiveBranch {
+        )?;
+        Ok(StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
-        })
+        }))
     }
 
     /// Scan `start_node` upward (read-only) for the shallowest concrete stack prefix that can
@@ -1676,7 +2196,7 @@ impl<
     fn find_panic_unwind_target(
         &mut self,
         start_node: NodeId,
-    ) -> Option<(NodeId, usize, usize, usize)> {
+    ) -> AllocResult<Option<(NodeId, usize, usize, usize)>> {
         let container = &mut self.feed_plan_container;
         let extra_state_stack = &mut self.simulated;
 
@@ -1712,7 +2232,7 @@ impl<
                     )),
                     eff_offset,
                     P::TermClass::ERROR,
-                ) {
+                )? {
                     found = Some((node, retained_len, total_popped, plan_id));
                     break 'outer;
                 }
@@ -1726,7 +2246,7 @@ impl<
             }
         }
 
-        found
+        Ok(found)
     }
 
     /// Unwind `start_node` to `(target_node, retained_len)` without mutating any node shared by
@@ -1736,7 +2256,7 @@ impl<
         start_node: NodeId,
         target_node: NodeId,
         retained_len: usize,
-    ) -> NodeId {
+    ) -> AllocResult<NodeId> {
         // Release exclusively owned nodes strictly below `target_node`.
         let mut cur = start_node;
         while cur != target_node {
@@ -1750,7 +2270,7 @@ impl<
         }
 
         let target_len = self.pool.node(target_node).len();
-        if self.pool.node(target_node).is_exclusive() {
+        Ok(if self.pool.node(target_node).is_exclusive() {
             let node_ = self.pool.node_mut(target_node);
             node_.state_stack.truncate(retained_len);
             // Chain states have no `ERROR` transition or reductions, so panic unwinding
@@ -1777,25 +2297,45 @@ impl<
                 self.pool.state(target_node)
             );
             debug_assert_eq!(self.pool.sub_offset(target_node), 0);
-            let new_child = self.pool.new_node_with_capacity(1);
+            let new_child = self.pool.new_node_with_capacity(1)?;
             self.pool.add_child(target_node, new_child);
             new_child
         } else {
             // Split `target_node` into `new_parent[..retained_len] <- target_node[retained_len..]`
             // so existing checkpoints pointing to `target_node` keep seeing the full logical stack
             // while recovery branches off `new_parent` with zero semantic value clones.
-            let new_parent = self.pool.new_node();
+            let new_parent = self.pool.new_node()?;
             let node_ = self.pool.node_mut(target_node);
 
-            let mut parent_data = node_.data_stack.split_off(retained_len);
-            let mut parent_state = node_.state_stack.split_off(retained_len);
+            let mut parent_data = {
+                let mut rest = Vec::new_in(*node_.data_stack.allocator());
+                let at = retained_len;
+                super::storage::move_suffix(&mut node_.data_stack, &mut rest, at)?;
+                rest
+            };
+            let mut parent_state = {
+                let mut rest = Vec::new_in(*node_.state_stack.allocator());
+                let at = retained_len;
+                super::storage::move_suffix(&mut node_.state_stack, &mut rest, at)?;
+                rest
+            };
             let mut parent_loc = if Data::ELIDE_NOOP_LOCATION_STACK {
-                Vec::new()
+                Vec::new_in(self.allocator)
             } else {
-                node_.location_stack.split_off(retained_len)
+                {
+                    let mut rest = Vec::new_in(*node_.location_stack.allocator());
+                    let at = retained_len;
+                    super::storage::move_suffix(&mut node_.location_stack, &mut rest, at)?;
+                    rest
+                }
             };
             #[cfg(feature = "tree")]
-            let mut parent_tree = node_.tree_stack.split_off(retained_len);
+            let mut parent_tree = {
+                let mut rest = Vec::new_in(*node_.tree_stack.allocator());
+                let at = retained_len;
+                super::storage::move_suffix(&mut node_.tree_stack, &mut rest, at)?;
+                rest
+            };
 
             core::mem::swap(&mut parent_data, &mut node_.data_stack);
             core::mem::swap(&mut parent_state, &mut node_.state_stack);
@@ -1821,7 +2361,7 @@ impl<
             }
             self.pool.add_child(new_parent, target_node);
 
-            let new_child = self.pool.new_node_with_capacity(1);
+            let new_child = self.pool.new_node_with_capacity(1)?;
             self.pool.add_child(new_parent, new_child);
             debug_assert!(
                 !self.tables.is_chain_state(self.pool.state(new_child)),
@@ -1829,7 +2369,7 @@ impl<
                 self.pool.state(new_child)
             );
             new_child
-        }
+        })
     }
 
     /// After `TerminalSymbol::Error` has been shifted onto `error_node` at `input_index`, either
@@ -1840,10 +2380,15 @@ impl<
         error_branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> Result<
-        ActiveBranch<Data::UserData>,
-        Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<
+        Result<
+            ActiveBranch<Data::UserData>,
+            Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+        >,
     >
     where
         Data: Clone,
@@ -1863,7 +2408,7 @@ impl<
                         StepEntry::Fresh,
                         &mut dummy_feedable,
                         errors,
-                    )
+                    )?
                 }
                 ReplayTarget::Eof(_) | ReplayTarget::None => {
                     unreachable!("panic recovery only runs for concrete terminal feeds")
@@ -1875,10 +2420,10 @@ impl<
                 error_branch.userdata,
                 input_index,
                 StepEntry::Fresh,
-            )
+            )?
         };
 
-        match outcome {
+        Ok(match outcome {
             StepOutcome::Shifted(branch) => Ok(branch),
             StepOutcome::NoAction(branch) => {
                 // Lookahead is absorbed into the `error` symbol's location.
@@ -1927,7 +2472,7 @@ impl<
                     Err(None)
                 }
             }
-        }
+        })
     }
 
     /// Execute a full panic-recovery attempt for one `NoAction` branch at `input_index`.
@@ -1936,10 +2481,15 @@ impl<
         branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> Result<
-        ActiveBranch<Data::UserData>,
-        Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<
+        Result<
+            ActiveBranch<Data::UserData>,
+            Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
+        >,
     >
     where
         Data: Clone,
@@ -1947,47 +2497,49 @@ impl<
         P::Term: Clone,
     {
         let Some((target_node, retained_len, total_popped, plan_id)) =
-            self.find_panic_unwind_target(branch.node)
+            self.find_panic_unwind_target(branch.node)?
         else {
             self.pool.release_node_recursive(branch.node);
-            return Err(None);
+            return Ok(Err(None));
         };
 
         let error_location =
             Data::Location::new(self.pool.location_iter(branch.node), total_popped);
         let unwound_node =
-            self.unwind_node_preserving_shared(branch.node, target_node, retained_len);
+            self.unwind_node_preserving_shared(branch.node, target_node, retained_len)?;
 
         // Unwinding retained exactly the prefix used to validate this plan.
-        match self.run_error_shift_step(
-            unwound_node,
-            branch.userdata,
-            input_index,
-            error_location,
-            StepEntry::Planned(plan_id),
-            errors,
-        ) {
-            StepOutcome::Shifted(error_branch) => {
-                self.process_lookahead_after_error(error_branch, input_index, target, errors)
-            }
-            StepOutcome::NoAction(b) => {
-                self.pool.release_node_recursive(b.node);
-                Err(None)
-            }
-            StepOutcome::ReduceError {
-                state,
-                source,
-                userdata,
-            } => {
-                if input_index == self.next_input_index {
-                    Err(Some(ParseErrorBranch::reduce_action(
-                        state, source, userdata,
-                    )))
-                } else {
+        Ok(
+            match self.run_error_shift_step(
+                unwound_node,
+                branch.userdata,
+                input_index,
+                error_location,
+                StepEntry::Planned(plan_id),
+                errors,
+            )? {
+                StepOutcome::Shifted(error_branch) => {
+                    self.process_lookahead_after_error(error_branch, input_index, target, errors)?
+                }
+                StepOutcome::NoAction(b) => {
+                    self.pool.release_node_recursive(b.node);
                     Err(None)
                 }
-            }
-        }
+                StepOutcome::ReduceError {
+                    state,
+                    source,
+                    userdata,
+                } => {
+                    if input_index == self.next_input_index {
+                        Err(Some(ParseErrorBranch::reduce_action(
+                            state, source, userdata,
+                        )))
+                    } else {
+                        Err(None)
+                    }
+                }
+            },
+        )
     }
 
     /// Replay tokens from `start_index` through `self.next_input_index` (inclusive if `target` is
@@ -1997,35 +2549,40 @@ impl<
         mut branch: ActiveBranch<Data::UserData>,
         start_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>>,
+        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
         reduce_errors_at_target: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
         >,
         feedable_at_target: &mut bool,
-    ) -> Option<ActiveBranch<Data::UserData>>
+    ) -> AllocResult<Option<ActiveBranch<Data::UserData>>>
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
         for idx in start_index..self.next_input_index {
-            match self.run_buffered_token_step(branch.node, branch.userdata, idx, StepEntry::Fresh)
-            {
+            match self.run_buffered_token_step(
+                branch.node,
+                branch.userdata,
+                idx,
+                StepEntry::Fresh,
+            )? {
                 StepOutcome::Shifted(next) => {
                     branch = next;
                 }
                 StepOutcome::NoAction(dead) => {
                     self.pool.release_node_recursive(dead.node);
-                    return None;
+                    return Ok(None);
                 }
                 StepOutcome::ReduceError { .. } => {
-                    return None;
+                    return Ok(None);
                 }
             }
         }
 
         let target_idx = self.next_input_index;
-        match target {
+        Ok(match target {
             ReplayTarget::None => Some(branch),
             ReplayTarget::Terminal { input } => {
                 match self.run_owned_terminal_step(
@@ -2036,10 +2593,10 @@ impl<
                     StepEntry::Fresh,
                     feedable_at_target,
                     reduce_errors_at_target,
-                ) {
+                )? {
                     StepOutcome::Shifted(next) => Some(next),
                     StepOutcome::NoAction(na) => {
-                        no_action_at_target.push(na);
+                        no_action_at_target.push_checked(na)?;
                         None
                     }
                     StepOutcome::ReduceError {
@@ -2047,8 +2604,9 @@ impl<
                         source,
                         userdata,
                     } => {
-                        reduce_errors_at_target
-                            .push(ParseErrorBranch::reduce_action(state, source, userdata));
+                        reduce_errors_at_target.push_checked(ParseErrorBranch::reduce_action(
+                            state, source, userdata,
+                        ))?;
                         None
                     }
                 }
@@ -2062,10 +2620,10 @@ impl<
                     StepEntry::Fresh,
                     feedable_at_target,
                     reduce_errors_at_target,
-                ) {
+                )? {
                     StepOutcome::Shifted(next) => Some(next),
                     StepOutcome::NoAction(na) => {
-                        no_action_at_target.push(na);
+                        no_action_at_target.push_checked(na)?;
                         None
                     }
                     StepOutcome::ReduceError {
@@ -2073,25 +2631,26 @@ impl<
                         source,
                         userdata,
                     } => {
-                        reduce_errors_at_target
-                            .push(ParseErrorBranch::reduce_action(state, source, userdata));
+                        reduce_errors_at_target.push_checked(ParseErrorBranch::reduce_action(
+                            state, source, userdata,
+                        ))?;
                         None
                     }
                 }
             }
-        }
+        })
     }
 
     #[inline(always)]
     fn resume_checkpoint(
         &mut self,
         cp_idx: usize,
-    ) -> ResumePlan<Data::UserData, StateIndex, Data::Location>
+    ) -> AllocResult<ResumePlan<Data::UserData, StateIndex, Data::Location>>
     where
         Data::UserData: Clone,
     {
         debug_assert_eq!(cp_idx + 1, self.checkpoints.len());
-        match &mut self.checkpoints[cp_idx].kind {
+        Ok(match &mut self.checkpoints[cp_idx].kind {
             CheckpointKind::PanicRecovery => {
                 let cp = self.checkpoints.pop().unwrap();
                 self.pool.unpin_node(cp.node);
@@ -2165,7 +2724,7 @@ impl<
                     None => ResumePlan::Action { branch, entry },
                 }
             }
-        }
+        })
     }
 
     // After the first success no remaining branch can contribute to the
@@ -2174,7 +2733,7 @@ impl<
     fn next_accepted(
         &mut self,
         eof: Option<&Data::Location>,
-    ) -> Option<(Start::StartType, Data::UserData)>
+    ) -> AllocResult<Option<(Start::StartType, Data::UserData)>>
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -2185,12 +2744,12 @@ impl<
             let ResumePlan::Action {
                 mut branch,
                 mut entry,
-            } = self.resume_checkpoint(self.checkpoints.len() - 1)
+            } = self.resume_checkpoint(self.checkpoints.len() - 1)?
             else {
                 unreachable!("recovery is disabled")
             };
             while pos < self.next_input_index {
-                match self.run_buffered_token_step(branch.node, branch.userdata, pos, entry) {
+                match self.run_buffered_token_step(branch.node, branch.userdata, pos, entry)? {
                     StepOutcome::Shifted(next) => branch = next,
                     StepOutcome::NoAction(dead) => {
                         self.pool.release_node_recursive(dead.node);
@@ -2201,6 +2760,26 @@ impl<
                 pos += 1;
                 entry = StepEntry::Fresh;
             }
+            #[cfg(not(feature = "tree"))]
+            if Data::ELIDE_NOOP_LOCATION_STACK
+                && matches!(entry, StepEntry::Fresh)
+                && let Some(direct) = P::DIRECT
+            {
+                let top = self.pool.node_mut(branch.node);
+                if top.is_exclusive()
+                    && let Some(result) = Self::short_eof(&direct, top, &mut branch.userdata)?
+                {
+                    if result.is_ok() {
+                        let value = Start::extract(top.data_stack.pop().unwrap()).unwrap();
+                        self.pool.release_node_recursive(branch.node);
+                        return Ok(Some((value, branch.userdata)));
+                    }
+                    if matches!(result, Err((_, Some(_)))) {
+                        self.pool.release_node_recursive(branch.node);
+                        continue 'resume;
+                    }
+                }
+            }
             match self.run_eof_step(
                 eof,
                 branch.node,
@@ -2208,14 +2787,14 @@ impl<
                 pos,
                 entry,
                 &mut false,
-                &mut Vec::new(),
-            ) {
-                StepOutcome::Shifted(done) => return Some(self.finish_branch(done)),
+                &mut Vec::new_in(self.allocator),
+            )? {
+                StepOutcome::Shifted(done) => return Ok(Some(self.finish_branch(done)?)),
                 StepOutcome::NoAction(dead) => self.pool.release_node_recursive(dead.node),
                 StepOutcome::ReduceError { .. } => (),
             }
         }
-        None
+        Ok(None)
     }
 
     /// Backtrack through `self.checkpoints` until a branch succeeds at `target` (or all
@@ -2223,12 +2802,13 @@ impl<
     fn backtrack_until_success(
         &mut self,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>>,
+        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
         reduce_errors_at_target: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
         >,
         feedable_at_target: &mut bool,
-    ) -> Option<ActiveBranch<Data::UserData>>
+    ) -> AllocResult<Option<ActiveBranch<Data::UserData>>>
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -2237,13 +2817,13 @@ impl<
         // Recovery can only park additional branches after a real fork.
         if !P::HAS_CONFLICTS {
             debug_assert!(self.checkpoints.is_empty());
-            return None;
+            return Ok(None);
         }
         while !self.checkpoints.is_empty() {
             let cp_idx = self.checkpoints.len() - 1;
             let cp_input_index = self.checkpoints[cp_idx].input_index;
 
-            let plan = self.resume_checkpoint(cp_idx);
+            let plan = self.resume_checkpoint(cp_idx)?;
 
             let maybe_shifted_at_cp = match plan {
                 ResumePlan::Action { branch, entry } => {
@@ -2257,7 +2837,7 @@ impl<
                                 entry,
                                 feedable_at_target,
                                 reduce_errors_at_target,
-                            ),
+                            )?,
                             ReplayTarget::Eof(location) => self.run_eof_step(
                                 *location,
                                 branch.node,
@@ -2266,7 +2846,7 @@ impl<
                                 entry,
                                 feedable_at_target,
                                 reduce_errors_at_target,
-                            ),
+                            )?,
                             ReplayTarget::None => {
                                 unreachable!(
                                     "PendingActions checkpoint cannot exist at next_input_index during discard_branch"
@@ -2274,9 +2854,9 @@ impl<
                             }
                         };
                         match outcome {
-                            StepOutcome::Shifted(done) => return Some(done),
+                            StepOutcome::Shifted(done) => return Ok(Some(done)),
                             StepOutcome::NoAction(na) => {
-                                no_action_at_target.push(na);
+                                no_action_at_target.push_checked(na)?;
                                 continue;
                             }
                             StepOutcome::ReduceError {
@@ -2284,8 +2864,9 @@ impl<
                                 source,
                                 userdata,
                             } => {
-                                reduce_errors_at_target
-                                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
+                                reduce_errors_at_target.push_checked(
+                                    ParseErrorBranch::reduce_action(state, source, userdata),
+                                )?;
                                 continue;
                             }
                         }
@@ -2295,7 +2876,7 @@ impl<
                             branch.userdata,
                             cp_input_index,
                             entry,
-                        ) {
+                        )? {
                             StepOutcome::Shifted(next) => Some(next),
                             StepOutcome::NoAction(dead) => {
                                 self.pool.release_node_recursive(dead.node);
@@ -2311,16 +2892,16 @@ impl<
                         cp_input_index,
                         target,
                         reduce_errors_at_target,
-                    ) {
+                    )? {
                         Ok(next) => {
                             if cp_input_index == self.next_input_index {
-                                return Some(next);
+                                return Ok(Some(next));
                             }
                             Some(next)
                         }
                         Err(err_opt) => {
                             if let Some(err) = err_opt {
-                                reduce_errors_at_target.push(err);
+                                reduce_errors_at_target.push_checked(err)?;
                             }
                             None
                         }
@@ -2338,23 +2919,23 @@ impl<
                         error_location,
                         entry,
                         reduce_errors_at_target,
-                    ) {
+                    )? {
                         StepOutcome::Shifted(error_branch) => {
                             match self.process_lookahead_after_error(
                                 error_branch,
                                 cp_input_index,
                                 target,
                                 reduce_errors_at_target,
-                            ) {
+                            )? {
                                 Ok(next) => {
                                     if cp_input_index == self.next_input_index {
-                                        return Some(next);
+                                        return Ok(Some(next));
                                     }
                                     Some(next)
                                 }
                                 Err(err_opt) => {
                                     if let Some(err) = err_opt {
-                                        reduce_errors_at_target.push(err);
+                                        reduce_errors_at_target.push_checked(err)?;
                                     }
                                     None
                                 }
@@ -2370,8 +2951,9 @@ impl<
                             userdata,
                         } => {
                             if cp_input_index == self.next_input_index {
-                                reduce_errors_at_target
-                                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
+                                reduce_errors_at_target.push_checked(
+                                    ParseErrorBranch::reduce_action(state, source, userdata),
+                                )?;
                             }
                             None
                         }
@@ -2387,33 +2969,38 @@ impl<
                     no_action_at_target,
                     reduce_errors_at_target,
                     feedable_at_target,
-                ) {
-                    return Some(done);
+                )? {
+                    return Ok(Some(done));
                 }
             }
         }
 
-        None
+        Ok(None)
     }
 
     // Recovery has already had its chance. Move branch data into the
     // diagnostic without cloning it or creating replay checkpoints.
+    #[cold]
     fn finish_failed_branches(
         &mut self,
-        branches: Vec<ActiveBranch<Data::UserData>>,
-        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) {
+        branches: Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
+        errors: &mut Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> AllocResult<()> {
         debug_assert!(self.checkpoints.is_empty());
         for branch in branches {
-            errors.push(ParseErrorBranch::no_action(
+            errors.push_checked(ParseErrorBranch::no_action(
                 self.pool.state(branch.node),
                 branch.userdata,
-            ));
+            ))?;
         }
         self.active = None;
         self.input_buffer.clear();
         self.buffer_start_index = self.next_input_index;
         self.pool.clear();
+        Ok(())
     }
 
     /// Parse the input through EOF and return the first successful `(start_value, userdata)`.
@@ -2431,17 +3018,33 @@ impl<
     /// Each token gets its default location. If you already supplied a prefix with
     /// [Self::feed] or [Self::feed_many], pass only the remaining tokens.
     /// Both success and failure end the parse. Call [Self::reset] before reusing
-    /// this context. The iterator may advance past a failing token, so use
-    /// [ParseError::input_index] to locate it.
+    /// this context. Use [Self::parse_all] to explore alternatives or
+    /// [Self::parse_with_locations] to supply source locations.
+    /// See [Self::feed_location] for action semantics.
     ///
-    /// Use [Self::parse_all] to explore alternatives or [Self::parse_with_locations]
-    /// to supply source locations. See [Self::feed_location] for action semantics.
+    /// # Errors
+    ///
+    /// [`Failure::Syntax`] carries the available diagnostics if no branch
+    /// succeeds. The iterator may advance past a failing token, so use
+    /// [`ParseError::input_index`] to locate it.
+    ///
+    /// [`Failure::Allocation`] ends the search immediately, even during error
+    /// recovery or while constructing diagnostics. This can happen with `Global`
+    /// and custom allocators. See [`AllocationError`](crate::parser::AllocationError).
     pub fn parse<K, I: FeedInput<P::Term, K>>(
         &mut self,
         input: I,
     ) -> Result<
         (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data::Location: Default,
@@ -2460,13 +3063,29 @@ impl<
     /// before returning. The iterator owns the remaining search, so you can reset
     /// the context immediately. Dropping the iterator skips unvisited alternatives.
     /// See [Self::accept_all] for details on duplicate results and `%merge`.
+    ///
+    /// # Errors
+    ///
+    /// Check the outer `Result` for [`Failure::Syntax`] or [`Failure::Allocation`]
+    /// while finding the first result. Each item is also a `Result`. If
+    /// backtracking runs out of storage, the iterator yields one
+    /// `Err(AllocationError)` and then `None`. Results already yielded and
+    /// a context reused via [`Self::reset`] are unaffected.
     pub fn parse_all<K, I: FeedInput<P::Term, K>>(
         &mut self,
         input: I,
     ) -> Result<
-        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
         + use<P, Data, Start, StateIndex, K, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data::Location: Default,
@@ -2487,7 +3106,15 @@ impl<
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,
     ) -> Result<
         (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -2506,9 +3133,17 @@ impl<
         &mut self,
         input: I,
     ) -> Result<
-        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
         + use<P, Data, Start, StateIndex, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         I: IntoIterator<Item = (P::Term, Data::Location)>,
@@ -2524,11 +3159,11 @@ impl<
     // Batch entry and EOF consume ordinary values. Reconstruct only the
     // surviving prefix, once per transition out of incremental mode.
     #[inline(always)]
-    fn restore_columns(&mut self) {
-        if let Some(mut columns) = self.columns.take_columns() {
+    fn restore_columns(&mut self) -> AllocResult<()> {
+        Ok(if let Some(mut columns) = self.columns.take_columns() {
             let top = self.pool.node_mut(self.active.as_ref().unwrap().node);
-            columns.restore(&top.state_stack, &mut top.data_stack);
-        }
+            columns.restore(&top.state_stack, &mut top.data_stack)?;
+        })
     }
 
     /// Feed a terminal with its default location. A returned error ends the parse.
@@ -2537,7 +3172,18 @@ impl<
     pub fn feed(
         &mut self,
         term: Data::Term,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -2567,7 +3213,47 @@ impl<
         &mut self,
         term: P::Term,
         location: Data::Location,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
+    where
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        let result = self.feed_location_inner(term, location);
+        if matches!(result, Err(Failure::Allocation(_))) {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn feed_location_inner(
+        &mut self,
+        term: P::Term,
+        location: Data::Location,
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -2585,27 +3271,49 @@ impl<
         {
             if let Some(ref direct) = P::DIRECT {
                 let Some(branch) = self.active.as_ref() else {
-                    return Err(
-                        self.invalid_context_error(TerminalSymbol::Terminal(term), location)
-                    );
+                    return Err(Failure::Syntax(
+                        self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+                    ));
                 };
                 // Move just the box handle. Errors discard it together
                 // with the rejected branch. The first call may follow
                 // an ordinary batch, so import its entire live prefix.
-                let mut columns = self.columns.take_columns().unwrap_or_else(|| {
+                let class = P::TermClass::from_term(&term).to_usize();
+                if let Some(columns) = self.columns.columns_mut() {
+                    let top = self.pool.node_mut(branch.node);
+                    let state = top.state_stack.last().unwrap().into_usize();
+                    let action = direct.actions[state * direct.width + class];
+                    if action >> 16 == 1 {
+                        top.state_stack
+                            .push_checked(StateIndex::from_usize_unchecked(
+                                (action & 0x7fff) as usize,
+                            ))?;
+                        columns.shift(term, action & 0x8000 != 0, self.allocator)?;
+                        top.sub_offset = 0;
+                        self.next_input_index += 1;
+                        self.buffer_start_index = self.next_input_index;
+                        return Ok(());
+                    }
+                }
+                let mut columns = if let Some(saved) = self.columns.take_columns() {
+                    saved
+                } else {
                     let top = self.pool.node_mut(branch.node);
                     // Reserve states without growing the much wider enum
                     // stack. The live payloads will stay in their columns.
                     top.state_stack
-                        .reserve(32usize.saturating_sub(top.state_stack.len()));
-                    let mut storage = Box::<Store::Columns>::default();
-                    storage.reserve_tags();
-                    for value in top.data_stack.drain(..) {
-                        storage.store(value);
+                        .try_reserve(32usize.saturating_sub(top.state_stack.len()))?;
+                    let mut storage = crate::parser::allocation::try_box_in(
+                        Store::empty_columns(self.allocator),
+                        self.allocator,
+                    )?;
+                    storage.reserve_tags()?;
+                    top.data_stack.reverse();
+                    while let Some(value) = top.data_stack.pop() {
+                        storage.store(value)?;
                     }
                     storage
-                });
-                let class = P::TermClass::from_term(&term).to_usize();
+                };
                 self.drive_direct::<true, true, Store::Columns>(
                     core::iter::once((term, location, class)),
                     direct,
@@ -2653,7 +3361,18 @@ impl<
     pub fn feed_many<K, I: FeedInput<P::Term, K>>(
         &mut self,
         input: I,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         Data::Location: Default,
         P::Term: Clone,
@@ -2661,7 +3380,36 @@ impl<
         Data: Clone,
         Data::UserData: Clone,
     {
-        self.restore_columns();
+        let result = self.feed_many_inner(input);
+        if matches!(result, Err(Failure::Allocation(_))) {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn feed_many_inner<K, I: FeedInput<P::Term, K>>(
+        &mut self,
+        input: I,
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
+    where
+        Data::Location: Default,
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        self.restore_columns()?;
         let tokens = input.into_tokens();
         // Only the exclusive direct driver can skip shifts. Replay, recovery
         // and tree construction need the individual tokens.
@@ -2700,14 +3448,53 @@ impl<
     pub fn feed_many_with_locations(
         &mut self,
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
         Data::UserData: Clone,
     {
-        self.restore_columns();
+        let result = self.feed_many_with_locations_inner(input);
+        if matches!(result, Err(Failure::Allocation(_))) {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn feed_many_with_locations_inner(
+        &mut self,
+        input: impl IntoIterator<Item = (P::Term, Data::Location)>,
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
+    where
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+        Data: Clone,
+        Data::UserData: Clone,
+    {
+        self.restore_columns()?;
         self.feed_batch::<false>(input)
     }
 
@@ -2715,7 +3502,18 @@ impl<
     fn feed_batch<const SINGLE: bool>(
         &mut self,
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -2732,13 +3530,21 @@ impl<
                     (term, location, class)
                 })
                 .fuse();
-            let mut ahead = VecDeque::new();
+            // viable() examines at most eight tokens including the current lookahead.
+            let mut ahead = ArrayVec::<_, 7>::new();
             let mut current = tokens.next();
             while let Some((term, location, class)) = current {
-                current = ahead.pop_front().or_else(|| tokens.next());
+                current = if ahead.is_empty() {
+                    tokens.next()
+                } else {
+                    Some(ahead.remove(0))
+                };
                 let mut more = |index: usize| {
                     while ahead.len() <= index {
-                        ahead.push_back(tokens.next()?);
+                        if ahead.is_full() {
+                            return None;
+                        }
+                        ahead.push(tokens.next()?);
                     }
                     Some(ahead[index].2)
                 };
@@ -2786,9 +3592,9 @@ impl<
 
         let Some(branch) = self.active.as_mut() else {
             return match input.into_iter().next() {
-                Some((term, location)) => {
-                    Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location))
-                }
+                Some((term, location)) => Err(Failure::Syntax(
+                    self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+                )),
                 None => Ok(()),
             };
         };
@@ -2822,7 +3628,7 @@ impl<
                             offset,
                             Some(term),
                             location,
-                        );
+                        )?;
                         // A discarded repetition stays in the same state. Avoid
                         // making the next lookup depend on the loaded target.
                         if !P::HAS_TERMINAL_FOLDS
@@ -2835,7 +3641,9 @@ impl<
                     }
                     None => {
                         self.next_input_index = index;
-                        return Err(self.eager_error(term, location, state, None));
+                        return Err(Failure::Syntax(
+                            self.eager_error(term, location, state, None)?,
+                        ));
                     }
                 };
                 let info = self.tables.rule(rule);
@@ -2851,7 +3659,7 @@ impl<
                     if let Some(item) = previous.replace(goto) {
                         let fold = Data::planned_list_fold(rule);
                         if fold != FoldAction::None
-                            && top.try_fold_list::<P>(self.tables, item, goto, fold)
+                            && top.try_fold_list::<P>(self.tables, item, goto, fold)?
                         {
                             continue;
                         }
@@ -2872,9 +3680,16 @@ impl<
                     reduced_location,
                     #[cfg(feature = "tree")]
                     (info.lhs, info.len),
-                ) {
+                )
+                .separate()?
+                {
                     self.next_input_index = index;
-                    return Err(self.eager_error(term, location, base, Some(source)));
+                    return Err(Failure::Syntax(self.eager_error(
+                        term,
+                        location,
+                        base,
+                        Some(source),
+                    )?));
                 }
             }
         }
@@ -2894,7 +3709,18 @@ impl<
         term: P::Term,
         location: Data::Location,
         direct: &crate::parser::table::DirectTables,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -2902,7 +3728,9 @@ impl<
         Data::UserData: Clone,
     {
         let Some(branch) = self.active.as_mut() else {
-            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
+            return Err(Failure::Syntax(
+                self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+            ));
         };
         let top = self.pool.node_mut(branch.node);
         debug_assert!(top.parent.is_none() && top.is_exclusive());
@@ -2947,23 +3775,23 @@ impl<
                     self.tables,
                     None,
                     Some(class),
-                ) {
+                )? {
                     match result {
                         Ok(shift) => {
-                            top.data_stack.push(Data::new_empty());
-                            top.state_stack.push(shift.state);
+                            top.data_stack.push_checked(Data::new_empty())?;
+                            top.state_stack.push_checked(shift.state)?;
                             top.sub_offset = 0;
                             self.next_input_index += 1;
                             self.buffer_start_index = self.next_input_index;
                             return Ok(());
                         }
                         Err(err) => {
-                            return Err(self.eager_error(
+                            return Err(Failure::Syntax(self.eager_error(
                                 TerminalSymbol::Terminal(term),
                                 location,
                                 err.state,
                                 Some(err.source),
-                            ));
+                            )?));
                         }
                     }
                 }
@@ -2992,9 +3820,9 @@ impl<
                 top.state_stack.truncate(i + 1);
                 top.data_stack.truncate(i + 1);
                 top.sub_offset = 0;
-                top.data_stack.push(Data::new_empty());
+                top.data_stack.push_checked(Data::new_empty())?;
                 top.state_stack
-                    .push(StateIndex::from_usize_unchecked(target));
+                    .push_checked(StateIndex::from_usize_unchecked(target))?;
                 drop((term, location));
                 self.next_input_index += 1;
                 self.buffer_start_index = self.next_input_index;
@@ -3012,7 +3840,18 @@ impl<
         &mut self,
         input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
         direct: &crate::parser::table::DirectTables,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3022,9 +3861,13 @@ impl<
         // A single feed reaches this fallback only when it cannot keep
         // typed columns between calls. Avoid initializing them here.
         if SINGLE {
-            self.drive_direct::<true, false, Vec<Data>>(input, direct, Vec::<Data>::new())
+            self.drive_direct::<true, false, Vec<Data, Data::Allocator>>(
+                input,
+                direct,
+                Vec::new_in(self.allocator),
+            )
         } else {
-            self.drive_direct::<false, false, _>(input, direct, Data::payloads())
+            self.drive_direct::<false, false, _>(input, direct, Data::payloads(self.allocator))
         }
     }
 
@@ -3035,7 +3878,18 @@ impl<
         input: impl crate::parser::input::BatchInput<Item = (P::Term, Data::Location, usize)>,
         direct: &crate::parser::table::DirectTables,
         mut storage: impl core::borrow::BorrowMut<S>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3059,10 +3913,11 @@ impl<
                 && core::mem::size_of::<Data>() > 64
                 && input.size_hint().0 >= 32;
         if split && !STREAM {
-            states.reserve(32usize.saturating_sub(states.len()));
-            slots.reserve_tags();
-            for value in values.drain(..) {
-                slots.store(value);
+            states.try_reserve(32usize.saturating_sub(states.len()))?;
+            slots.reserve_tags()?;
+            values.reverse();
+            while let Some(value) = values.pop() {
+                slots.store(value)?;
             }
         }
         // A long batch commonly grows both stacks several times during
@@ -3075,8 +3930,8 @@ impl<
             && values.capacity() < INITIAL_DEPTH
             && input.size_hint().0 >= INITIAL_DEPTH
         {
-            states.reserve(INITIAL_DEPTH.saturating_sub(states.len()));
-            values.reserve(INITIAL_DEPTH - values.len());
+            states.try_reserve(INITIAL_DEPTH.saturating_sub(states.len()))?;
+            values.try_reserve(INITIAL_DEPTH - values.len())?;
         }
         let mut state = states.last().unwrap().into_usize();
         let mut index = self.next_input_index;
@@ -3099,11 +3954,12 @@ impl<
                     look: &mut look,
                 };
                 let result = if compiled {
-                    let result = Data::compiled_batch(cursor, values, locations, &mut offset);
+                    let result =
+                        Data::compiled_batch(cursor, values, locations, &mut offset).separate()?;
                     top.sub_offset = offset;
                     result
                 } else {
-                    let result = slots.run(cursor);
+                    let result = slots.run(cursor).separate()?;
                     // The typed driver only admits two-step chains. As in
                     // payload restoration, a repeated chain state means
                     // the first step has shifted, even at a chunk boundary.
@@ -3123,7 +3979,12 @@ impl<
                 if let Err((base, source)) = result {
                     let (term, location, _) = look.unwrap();
                     self.next_input_index = index;
-                    return Err(self.eager_error(term, location, base, Some(source)));
+                    return Err(Failure::Syntax(self.eager_error(
+                        term,
+                        location,
+                        base,
+                        Some(source),
+                    )?));
                 }
                 state = states.last().unwrap().into_usize();
                 let Some(current) = look else { break };
@@ -3189,14 +4050,16 @@ impl<
                         Data::Location::new(locations.iter().rev(), len)
                     };
                     let result = if split {
-                        slots.reduce(
-                            locations,
-                            goto & 0x8000 != 0,
-                            rule,
-                            &term,
-                            &mut branch.userdata,
-                            &mut reduced,
-                        )
+                        slots
+                            .reduce(
+                                locations,
+                                goto & 0x8000 != 0,
+                                rule,
+                                &term,
+                                &mut branch.userdata,
+                                &mut reduced,
+                            )
+                            .separate()?
                     } else {
                         Data::reduce_action(
                             values,
@@ -3207,13 +4070,19 @@ impl<
                             &mut branch.userdata,
                             &mut reduced,
                         )
+                        .separate()?
                     };
                     if let Err(source) = result {
                         self.next_input_index = index;
-                        return Err(self.eager_error(term, location, base, Some(source)));
+                        return Err(Failure::Syntax(self.eager_error(
+                            term,
+                            location,
+                            base,
+                            Some(source),
+                        )?));
                     }
                     if !Data::ELIDE_NOOP_LOCATION_STACK {
-                        locations.push(reduced);
+                        locations.push_checked(reduced)?;
                     }
                     state = (goto & 0x7fff) as usize;
                     height = depth + 1;
@@ -3232,7 +4101,7 @@ impl<
                         len == 0
                     };
                     if grow {
-                        states.push(target);
+                        states.push_checked(target)?;
                     } else {
                         states[depth] = target;
                         states.truncate(depth + 1);
@@ -3252,7 +4121,9 @@ impl<
                     };
                     let Some(step) = step else {
                         self.next_input_index = index;
-                        return Err(self.eager_error(term, location, state, None));
+                        return Err(Failure::Syntax(
+                            self.eager_error(term, location, state, None)?,
+                        ));
                     };
                     offset = step.next_offset;
                     (step.target, FoldAction::None)
@@ -3284,23 +4155,26 @@ impl<
                 }
                 state = target.state.into_usize();
                 if !Data::ELIDE_NOOP_LOCATION_STACK {
-                    locations.push(location);
+                    locations.push_checked(location)?;
                 }
                 let TerminalSymbol::Terminal(t) = term else {
                     unreachable!()
                 };
                 if split {
-                    slots.shift(t, target.push);
+                    slots.shift(t, target.push, self.allocator)?;
                 } else {
-                    values.push(if target.push {
-                        Data::new_terminal(t)
+                    values.push_checked(if target.push {
+                        Data::new_terminal(t, self.allocator)?
                     } else {
                         Data::new_empty()
-                    });
+                    })?;
                 }
                 if P::HAS_TERMINAL_FOLDS && fold != FoldAction::None {
                     if split {
-                        slots.load_rhs(values, self.tables.rule(fold.rule().unwrap() as usize).len);
+                        slots.load_rhs(
+                            values,
+                            self.tables.rule(fold.rule().unwrap() as usize).len,
+                        )?;
                     }
                     crate::parser::fold::apply::<P, Data>(
                         states,
@@ -3309,22 +4183,22 @@ impl<
                         self.tables,
                         target,
                         fold,
-                    );
+                    )?;
                     if split {
-                        slots.store(values.pop().unwrap());
+                        slots.store(values.pop().unwrap())?;
                     } else if Data::HAS_BYTE_RUNS && Data::ELIDE_NOOP_LOCATION_STACK {
                         match fold {
                             FoldAction::InitEmpty { .. } => {
                                 index += Data::skip_ignored(state, &mut input)
                             }
                             FoldAction::AppendLoop { rule, .. } => {
-                                index += Data::append_run(state, rule as usize, values, &mut input)
+                                index += Data::append_run(state, rule as usize, values, &mut input)?
                             }
                             _ => {}
                         }
                     }
                 } else {
-                    states.push(target.state);
+                    states.push_checked(target.state)?;
                 }
                 break;
             }
@@ -3332,7 +4206,7 @@ impl<
             top.sub_offset = offset;
         }
         if split && !STREAM {
-            slots.restore(states, values);
+            slots.restore(states, values)?;
         }
         self.next_input_index = index;
         self.buffer_start_index = index;
@@ -3375,20 +4249,28 @@ impl<
         location: Data::Location,
         state: usize,
         source: Option<Data::ReduceActionError>,
-    ) -> ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData> {
+    ) -> AllocResult<
+        ParseError<
+            Data::Term,
+            Data::Location,
+            Data::ReduceActionError,
+            Data::UserData,
+            Data::Allocator,
+        >,
+    > {
         let branch = self.active.take().unwrap();
         self.pool.clear();
         let failure = match source {
             Some(source) => ParseErrorBranch::reduce_action(state, source, branch.userdata),
             None => ParseErrorBranch::no_action(state, branch.userdata),
         };
-        ParseError {
+        Ok(ParseError {
             term,
             location,
-            branch_errors: vec![failure],
+            branch_errors: singleton(failure, self.allocator)?,
             input_index: self.next_input_index,
             invalid_context: false,
-        }
+        })
     }
 
     #[inline]
@@ -3396,7 +4278,18 @@ impl<
         &mut self,
         term: P::Term,
         location: Data::Location,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3404,7 +4297,9 @@ impl<
         Data::UserData: Clone,
     {
         if self.active.is_none() {
-            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
+            return Err(Failure::Syntax(
+                self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+            ));
         }
         let class = P::TermClass::from_term(&term);
         self.feed_classified(term, location, class, None)
@@ -3559,7 +4454,18 @@ impl<
         location: Data::Location,
         class: P::TermClass,
         following: Option<Preview<'_, P::TermClass>>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3567,47 +4473,48 @@ impl<
         Data::UserData: Clone,
     {
         let Some(active) = self.active.as_ref() else {
-            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
+            return Err(Failure::Syntax(
+                self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+            ));
         };
         #[cfg(not(feature = "tree"))]
         if P::HAS_CONFLICTS
             && !P::ERROR_USED
             && !Data::HAS_MERGES
             && Data::ELIDE_NOOP_LOCATION_STACK
-            && self.checkpoints.is_empty()
         {
             if let Some(ref direct) = P::DIRECT {
                 let node = active.node;
                 let top = self.pool.node_mut(node);
-                if top.parent.is_none() && top.is_exclusive() {
+                if top.is_exclusive() && !top.state_stack.is_empty() {
                     let state = top.state_stack.last().unwrap().into_usize();
                     let action = direct.actions[state * direct.width + class.to_usize()];
                     if action >> 16 == 1 {
-                        top.state_stack
-                            .push(StateIndex::from_usize_unchecked((action & 0x7fff) as usize));
-                        top.data_stack.push(if action & 0x8000 != 0 {
-                            Data::new_terminal(term)
-                        } else {
-                            Data::new_empty()
-                        });
-                        top.sub_offset = 0;
-                        self.next_input_index += 1;
-                        self.buffer_start_index = self.next_input_index;
+                        let shift = ShiftTarget::new(
+                            StateIndex::from_usize_unchecked((action & 0x7fff) as usize),
+                            action & 0x8000 != 0,
+                        );
+                        self.commit_shift(
+                            TerminalSymbol::Terminal(term),
+                            class,
+                            location,
+                            shift,
+                            0,
+                            FoldAction::None,
+                        )?;
                         return Ok(());
                     }
                     if P::HAS_CHAINS && action == 0 {
                         if let Some(step) = self.tables.chain_step(state, top.sub_offset as usize) {
                             if step.expected.to_usize() == class.to_usize() {
-                                top.shift_terminal::<P>(
-                                    self.tables,
-                                    FoldAction::None,
+                                self.commit_shift(
+                                    TerminalSymbol::Terminal(term),
+                                    class,
+                                    location,
                                     step.target,
                                     step.next_offset,
-                                    Some(TerminalSymbol::Terminal(term)),
-                                    location,
-                                );
-                                self.next_input_index += 1;
-                                self.buffer_start_index = self.next_input_index;
+                                    FoldAction::None,
+                                )?;
                                 return Ok(());
                             }
                         }
@@ -3622,15 +4529,13 @@ impl<
                         self.tables,
                         following.as_ref().map(|p| p.first),
                         None,
-                    );
+                    )?;
                     let mut following = following;
-                    let path = path.or_else(|| {
-                        if action == 0 {
-                            self.local_fork(state, class, &symbol, following.as_mut())
-                        } else {
-                            None
-                        }
-                    });
+                    let path = if path.is_none() && action == 0 {
+                        self.local_fork(state, class, &symbol, following.as_mut())?
+                    } else {
+                        path
+                    };
                     if let Some(result) = path {
                         match result {
                             Ok(shift) => {
@@ -3641,16 +4546,34 @@ impl<
                                     shift,
                                     0,
                                     FoldAction::None,
-                                );
+                                )?;
                                 return Ok(());
                             }
                             Err(err) => {
-                                return Err(self.eager_error(
+                                if !self.checkpoints.is_empty() {
+                                    let active = self.active.take().unwrap();
+                                    self.pool.release_node_recursive(active.node);
+                                    return self.finish_feed(
+                                        StepOutcome::ReduceError {
+                                            state: err.state,
+                                            source: err.source,
+                                            userdata: active.userdata,
+                                        },
+                                        Some(BufferedInput {
+                                            term: symbol,
+                                            class,
+                                            location,
+                                        }),
+                                        true,
+                                        Vec::new_in(self.allocator),
+                                    );
+                                }
+                                return Err(Failure::Syntax(self.eager_error(
                                     symbol,
                                     location,
                                     err.state,
                                     Some(err.source),
-                                ));
+                                )?));
                             }
                         }
                     }
@@ -3677,7 +4600,7 @@ impl<
                     shift,
                     offset,
                     fold,
-                );
+                )?;
                 return Ok(());
             }
         }
@@ -3693,7 +4616,8 @@ impl<
         shift: ShiftTarget<StateIndex>,
         offset: u16,
         fold: FoldAction,
-    ) where
+    ) -> AllocResult<()>
+    where
         P::Term: Clone,
     {
         let node = self.active.as_ref().unwrap().node;
@@ -3711,15 +4635,16 @@ impl<
                 offset,
                 payload,
                 input.location.clone(),
-            );
-            self.push_accepted_input_if_needed(input, self.next_input_index);
+            )?;
+            self.push_accepted_input_if_needed(input, self.next_input_index)?;
             next
         } else {
             self.buffer_start_index = self.next_input_index + 1;
-            self.shift_node_for_terminal(node, fold, shift, offset, Some(term), location)
+            self.shift_node_for_terminal(node, fold, shift, offset, Some(term), location)?
         };
         self.active.as_mut().unwrap().node = next;
         self.next_input_index += 1;
+        Ok(())
     }
 
     #[inline(never)]
@@ -3730,7 +4655,18 @@ impl<
         location: Data::Location,
         first_rule: Option<usize>,
         following: Option<Preview<'_, P::TermClass>>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3747,17 +4683,20 @@ impl<
 
         let mut reduce_errors_at_target: Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-        > = Vec::new();
+            Data::Allocator,
+        > = Vec::new_in(self.allocator);
         let mut feedable_at_target = false;
 
         // 1. Try the active branch first.
-        let first = self.prepare_step(
-            active_branch,
-            class,
-            &Lookahead::Borrowed(&current_input.as_ref().unwrap().term),
-            &mut feedable_at_target,
-            first_rule,
-        );
+        let first = self
+            .prepare_step(
+                active_branch,
+                class,
+                &Lookahead::Borrowed(&current_input.as_ref().unwrap().term),
+                &mut feedable_at_target,
+                first_rule,
+            )
+            .separate()?;
         let outcome = match first {
             Err(failure) => failure,
             Ok((mut branch, FeedPath::Shift(target, offset, fold)))
@@ -3771,17 +4710,44 @@ impl<
                     offset,
                     Some(input.term),
                     input.location,
-                );
+                )?;
                 self.active = Some(branch);
                 self.next_input_index += 1;
                 self.buffer_start_index = self.next_input_index;
                 return Ok(());
             }
             Ok(_) if !P::HAS_CONFLICTS => unreachable!("a conflict-free feed must end in a shift"),
-            Ok((branch, path)) => {
+            Ok((mut branch, path)) => {
                 let entry = match path {
                     FeedPath::Shift(target, offset, fold) => {
                         StepEntry::ResumeShift(target, offset, fold)
+                    }
+                    FeedPath::Pair(first, second, left, right) => {
+                        let pair = self.pair_entry(
+                            branch.node,
+                            branch.userdata,
+                            target_idx,
+                            first,
+                            second,
+                            left,
+                            right,
+                            following,
+                        )?;
+                        branch.userdata = pair.0;
+                        pair.1
+                    }
+                    FeedPath::Fork(rule, shift, next) => {
+                        let pair = self.compact_fork(
+                            branch.node,
+                            branch.userdata,
+                            target_idx,
+                            rule,
+                            shift,
+                            next,
+                            following,
+                        )?;
+                        branch.userdata = pair.0;
+                        pair.1
                     }
                     FeedPath::Plan(id) => following
                         .map_or(StepEntry::Planned(id), |next| self.prune_conflict(id, next)),
@@ -3794,7 +4760,7 @@ impl<
                     entry,
                     &mut feedable_at_target,
                     &mut reduce_errors_at_target,
-                )
+                )?
             }
         };
         self.finish_feed(
@@ -3813,8 +4779,22 @@ impl<
         outcome: StepOutcome<Data::UserData, Data::ReduceActionError>,
         mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
         mut feedable_at_target: bool,
-        mut reduce_errors_at_target: Vec<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+        mut reduce_errors_at_target: Vec<
+            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            Data::Allocator,
+        >,
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3822,11 +4802,11 @@ impl<
         Data::UserData: Clone,
     {
         let target_idx = self.next_input_index;
-        let mut no_action_at_target = Vec::new();
+        let mut no_action_at_target = Vec::new_in(self.allocator);
         match outcome {
             StepOutcome::Shifted(next_active) => {
                 if let Some(input) = current_input {
-                    self.push_accepted_input_if_needed(input, target_idx);
+                    self.push_accepted_input_if_needed(input, target_idx)?;
                 }
                 self.next_input_index += 1;
                 self.trim_input_buffer();
@@ -3836,10 +4816,14 @@ impl<
             StepOutcome::NoAction(na)
                 if P::ERROR_USED && !feedable_at_target && self.checkpoints.is_empty() =>
             {
-                return self.recover_terminal(na, Vec::new().into_iter(), current_input);
+                return self.recover_terminal(
+                    na,
+                    Vec::new_in(self.allocator).into_iter(),
+                    current_input,
+                );
             }
             StepOutcome::NoAction(na) => {
-                no_action_at_target.push(na);
+                no_action_at_target.push_checked(na)?;
             }
             StepOutcome::ReduceError {
                 state,
@@ -3847,7 +4831,7 @@ impl<
                 userdata,
             } => {
                 reduce_errors_at_target
-                    .push(ParseErrorBranch::reduce_action(state, source, userdata));
+                    .push_checked(ParseErrorBranch::reduce_action(state, source, userdata))?;
             }
         }
 
@@ -3860,13 +4844,13 @@ impl<
             &mut no_action_at_target,
             &mut reduce_errors_at_target,
             &mut feedable_at_target,
-        ) {
+        )? {
             // A checkpoint succeeded: discard all parked `NoAction` branches from earlier failed attempts.
             for branch in no_action_at_target {
                 self.pool.release_node_recursive(branch.node);
             }
             if let Some(input) = current_input {
-                self.push_accepted_input_if_needed(input, target_idx);
+                self.push_accepted_input_if_needed(input, target_idx)?;
             }
             self.next_input_index += 1;
             self.trim_input_buffer();
@@ -3877,15 +4861,15 @@ impl<
         // 3. Every branch reaching `T_k` failed. Check whether panic-mode recovery applies.
         debug_assert!(self.checkpoints.is_empty());
         if !P::ERROR_USED || feedable_at_target || no_action_at_target.is_empty() {
-            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target);
+            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
             let owned = current_input.unwrap();
-            return Err(ParseError {
+            return Err(Failure::Syntax(ParseError {
                 term: owned.term,
                 location: owned.location,
                 branch_errors: reduce_errors_at_target,
                 input_index: self.next_input_index,
                 invalid_context: false,
-            });
+            }));
         }
 
         // 4. Lazy panic-mode recovery:
@@ -3896,12 +4880,24 @@ impl<
 
     // A single failed path needs neither a candidate vector nor an error
     // vector unless recovery itself fails. Preserve the pre-recovery snapshot.
+    #[cold]
     fn recover_terminal(
         &mut self,
         first_candidate: ActiveBranch<Data::UserData>,
-        candidates: alloc::vec::IntoIter<ActiveBranch<Data::UserData>>,
+        candidates: alloc::vec::IntoIter<ActiveBranch<Data::UserData>, Data::Allocator>,
         mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
-    ) -> Result<(), ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>>
+    ) -> Result<
+        (),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
     where
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
@@ -3912,14 +4908,10 @@ impl<
         let snapshot = |branch: &ActiveBranch<Data::UserData>| {
             ParseErrorBranch::no_action(self.pool.state(branch.node), branch.userdata.clone())
         };
-        let initial_errors = (
-            snapshot(&first_candidate),
-            candidates
-                .as_slice()
-                .iter()
-                .map(snapshot)
-                .collect::<Vec<_>>(),
-        );
+        let mut tail = Vec::new_in(self.allocator);
+        tail.try_reserve(candidates.len())?;
+        tail.extend(candidates.as_slice().iter().map(snapshot));
+        let initial_errors = (snapshot(&first_candidate), tail);
 
         // Older buffered inputs `< target_idx` are no longer needed because all recovery candidates
         // are materialized at `target_idx`.
@@ -3928,21 +4920,22 @@ impl<
 
         for branch in candidates.rev() {
             if Data::HAS_MERGES {
-                self.park_recovery(branch, target_idx);
+                self.park_recovery(branch, target_idx)?;
                 continue;
             }
             self.pool.pin_node(branch.node);
-            self.checkpoints.push(Checkpoint {
+            self.checkpoints.push_checked(Checkpoint {
                 node: branch.node,
                 userdata: branch.userdata,
                 input_index: target_idx,
                 kind: CheckpointKind::PanicRecovery,
-            });
+            })?;
         }
 
         let mut recovery_reduce_errors: Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-        > = Vec::new();
+            Data::Allocator,
+        > = Vec::new_in(self.allocator);
         let mut recovery_target = ReplayTarget::Terminal {
             input: &mut current_input,
         };
@@ -3952,26 +4945,26 @@ impl<
             target_idx,
             &mut recovery_target,
             &mut recovery_reduce_errors,
-        ) {
+        )? {
             Ok(active) => Some(active),
             Err(err_opt) => {
                 if let Some(err) = err_opt {
-                    recovery_reduce_errors.push(err);
+                    recovery_reduce_errors.push_checked(err)?;
                 }
-                let mut dummy_na = Vec::new();
+                let mut dummy_na = Vec::new_in(self.allocator);
                 let mut dummy_feedable = false;
                 self.backtrack_until_success(
                     &mut recovery_target,
                     &mut dummy_na,
                     &mut recovery_reduce_errors,
                     &mut dummy_feedable,
-                )
+                )?
             }
         };
 
         if let Some(recovered_active) = recovered {
             if let Some(input) = current_input {
-                self.push_accepted_input_if_needed(input, target_idx);
+                self.push_accepted_input_if_needed(input, target_idx)?;
             }
             self.next_input_index += 1;
             self.trim_input_buffer();
@@ -3989,41 +4982,61 @@ impl<
             // `error` or lookahead replay, surface those; also include original `NoAction` errors
             // when no candidate even shifted `error`.
             if recovery_reduce_errors.is_empty() {
-                recovery_reduce_errors.push(initial_errors.0);
+                recovery_reduce_errors.push_checked(initial_errors.0)?;
+                recovery_reduce_errors.try_reserve(initial_errors.1.len())?;
                 recovery_reduce_errors.extend(initial_errors.1);
             }
             let owned = current_input.unwrap();
-            Err(ParseError {
+            Err(Failure::Syntax(ParseError {
                 term: owned.term,
                 location: owned.location,
                 branch_errors: recovery_reduce_errors,
                 input_index: self.next_input_index,
                 invalid_context: false,
-            })
+            }))
         }
     }
 
     /// Explicitly discard the current active parse branch, returning its `UserData` while
     /// advancing the context to the next valid branch at the current input position.
     ///
-    /// Behaves like an iterator step:
-    /// - Returns `None` if no active branch exists (the context is already consumed).
-    /// - Returns `Some(userdata)` if an active branch existed, regardless of whether another
-    ///   valid branch was found. Use the negation of [`Context::is_invalid`] to check if a next branch
-    ///   is active.
-    pub fn discard_branch(&mut self) -> Option<Data::UserData>
+    /// Returns `Ok(None)` if the context is already consumed. Otherwise
+    /// `Ok(Some(userdata))` contains the discarded branch's data. Use
+    /// [`Self::is_invalid`] to check whether the search is exhausted.
+    ///
+    /// # Errors
+    ///
+    /// If replay fails to allocate, the entire search stops. Call
+    /// [`Self::reset`] successfully before providing new input.
+    pub fn discard_branch(&mut self) -> AllocResult<Option<Data::UserData>>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+    {
+        let result = self.discard_branch_inner();
+        if result.is_err() {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn discard_branch_inner(&mut self) -> AllocResult<Option<Data::UserData>>
     where
         Data: Clone,
         Data::UserData: Clone,
         P::Term: Clone,
     {
         self.columns = Store::default();
-        let ActiveBranch { node, userdata } = self.active.take()?;
+        let ActiveBranch { node, userdata } = match self.active.take() {
+            Some(v) => v,
+            None => return Ok(None),
+        };
         self.pool.release_node_recursive(node);
 
         let mut target = ReplayTarget::None;
-        let mut dummy_na = Vec::new();
-        let mut dummy_re = Vec::new();
+        let mut dummy_na = Vec::new_in(self.allocator);
+        let mut dummy_re = Vec::new_in(self.allocator);
         let mut dummy_feedable = false;
 
         if let Some(next_branch) = self.backtrack_until_success(
@@ -4031,7 +5044,7 @@ impl<
             &mut dummy_na,
             &mut dummy_re,
             &mut dummy_feedable,
-        ) {
+        )? {
             self.active = Some(next_branch);
             self.trim_input_buffer();
         } else {
@@ -4041,7 +5054,7 @@ impl<
             self.pool.clear();
         }
 
-        Some(userdata)
+        Ok(Some(userdata))
     }
 
     /// End this context by feeding EOF and returning the first successful `(start_value, userdata)`.
@@ -4052,7 +5065,15 @@ impl<
         &mut self,
     ) -> Result<
         (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4069,7 +5090,15 @@ impl<
         eof: Data::Location,
     ) -> Result<
         (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4085,7 +5114,15 @@ impl<
         eof: Option<Data::Location>,
     ) -> Result<
         (Start::StartType, Data::UserData),
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4093,13 +5130,41 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
-        self.restore_columns();
+        let result = self.accept_with_eof_inner(eof);
+        if matches!(result, Err(Failure::Allocation(_))) {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn accept_with_eof_inner(
+        &mut self,
+        eof: Option<Data::Location>,
+    ) -> Result<
+        (Start::StartType, Data::UserData),
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+    {
+        self.restore_columns()?;
         #[cfg(not(feature = "tree"))]
         if !P::HAS_CONFLICTS && !Data::HAS_MERGES && Data::ELIDE_NOOP_LOCATION_STACK {
             if let (Some(direct), Some(branch)) = (P::DIRECT, self.active.as_mut()) {
                 let top = self.pool.node_mut(branch.node);
                 if top.is_exclusive() && top.parent.is_none() && top.len() < 32 {
-                    let plan = Self::short_eof(&direct, top, &mut branch.userdata);
+                    let plan = Self::short_eof(&direct, top, &mut branch.userdata)?;
                     match plan {
                         Some(Ok(())) => {
                             let value = Start::extract(top.data_stack.pop().unwrap()).unwrap();
@@ -4108,12 +5173,12 @@ impl<
                             return Ok((value, userdata));
                         }
                         Some(Err((state, source))) => {
-                            return Err(self.eager_error(
+                            return Err(Failure::Syntax(self.eager_error(
                                 TerminalSymbol::Eof,
                                 eof.unwrap_or_else(|| Data::Location::new(core::iter::empty(), 0)),
                                 state,
                                 source,
-                            ));
+                            )?));
                         }
                         None => (),
                     }
@@ -4122,27 +5187,37 @@ impl<
         }
         let branch = self.accept_first(eof.as_ref())?;
         self.checkpoints.clear();
-        let first = self.finish_branch(branch);
+        let first = self.finish_branch(branch)?;
         self.pool.clear();
         self.input_buffer.clear();
         self.buffer_start_index = self.next_input_index;
         Ok(first)
     }
 
-    /// Return one (start value, user data) pair per successful path in depth-first order.
+    /// Iterate over successful paths in depth-first order.
     ///
     /// Finds the first result just like [Self::accept] so that failure has the same error and
     /// termination semantics. On success the iterator owns the remaining search. Advancing it may
     /// replay input and run more reduce actions. Dropping it skips any unvisited alternatives.
+    /// A later allocation failure yields a single error and terminates the
+    /// iterator. Previously returned results remain valid.
     /// Equal results from distinct paths are preserved. For grammars with
     /// `%merge`, visiting a boundary resolves all matching alternatives
     /// before a parent action runs. These alternatives cannot be retried.
     pub fn accept_all(
         &mut self,
     ) -> Result<
-        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4158,9 +5233,17 @@ impl<
         &mut self,
         eof: Data::Location,
     ) -> Result<
-        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4175,9 +5258,17 @@ impl<
         &mut self,
         eof: Option<Data::Location>,
     ) -> Result<
-        impl Iterator<Item = (Start::StartType, Data::UserData)>
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4185,46 +5276,88 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
-        self.restore_columns();
+        let result = self.accept_all_with_eof_inner(eof);
+        if matches!(result, Err(Failure::Allocation(_))) {
+            self.abandon();
+        }
+        result
+    }
+    #[inline(always)]
+    fn accept_all_with_eof_inner(
+        &mut self,
+        eof: Option<Data::Location>,
+    ) -> Result<
+        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
+    >
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+    {
+        self.restore_columns()?;
         let branch = self.accept_first(eof.as_ref())?;
-        let first = self.finish_branch(branch);
+        let first = self.finish_branch(branch)?;
         // Keep the iterator small and avoid allocating for the common single-path case.
         let mut search = if self.checkpoints.is_empty() {
             self.pool.clear();
             self.trim_input_buffer();
             None
         } else {
-            let mut empty = Self::empty(self.tables);
+            let mut empty = Self::empty(self.tables, self.allocator);
             empty.next_input_index = self.next_input_index;
             empty.buffer_start_index = self.next_input_index;
-            Some(Box::new(core::mem::replace(self, empty)))
+            Some(crate::parser::allocation::try_box_in(
+                core::mem::replace(self, empty),
+                self.allocator,
+            )?)
         };
-        Ok(core::iter::once(first).chain(core::iter::from_fn(move || {
-            let ctx = search.as_mut()?;
-            if !P::ERROR_USED && !Data::HAS_MERGES {
-                let result = ctx.next_accepted(eof.as_ref());
-                if ctx.checkpoints.is_empty() {
+        Ok(
+            core::iter::once(Ok(first)).chain(core::iter::from_fn(move || {
+                let ctx = search.as_mut()?;
+                let result = ctx.next_result(eof.as_ref());
+                if ctx.checkpoints.is_empty() || !matches!(result, Ok(Some(_))) {
                     search = None;
                 }
-                return result;
-            }
-            let mut rejected = Vec::new();
-            let next = ctx.backtrack_until_success(
-                &mut ReplayTarget::Eof(eof.as_ref()),
-                &mut rejected,
-                &mut Vec::new(),
-                &mut false,
-            );
-            // Once a path has accepted, EOF failures can no longer be retried.
-            for branch in rejected {
-                ctx.pool.release_node_recursive(branch.node);
-            }
-            let result = next.map(|branch| ctx.finish_branch(branch));
-            if ctx.checkpoints.is_empty() {
-                search = None;
-            }
-            result
-        })))
+                result.transpose()
+            })),
+        )
+    }
+
+    fn next_result(
+        &mut self,
+        eof: Option<&Data::Location>,
+    ) -> AllocResult<Option<(Start::StartType, Data::UserData)>>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+        P::NonTerm: core::fmt::Debug,
+    {
+        if !P::ERROR_USED && !Data::HAS_MERGES {
+            return self.next_accepted(eof);
+        }
+        let mut rejected = Vec::new_in(self.allocator);
+        let next = self.backtrack_until_success(
+            &mut ReplayTarget::Eof(eof),
+            &mut rejected,
+            &mut Vec::new_in(self.allocator),
+            &mut false,
+        )?;
+        for branch in rejected {
+            self.pool.release_node_recursive(branch.node);
+        }
+        next.map(|branch| self.finish_branch(branch)).transpose()
     }
 
     fn accept_first(
@@ -4232,7 +5365,15 @@ impl<
         eof: Option<&Data::Location>,
     ) -> Result<
         ActiveBranch<Data::UserData>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     >
     where
         Data: Clone,
@@ -4240,10 +5381,12 @@ impl<
         P::Term: Clone,
     {
         let Some(active_branch) = self.active.take() else {
-            return Err(self.invalid_context_error(
-                TerminalSymbol::Eof,
-                eof.cloned()
-                    .unwrap_or_else(|| Data::Location::new(core::iter::empty(), 0)),
+            return Err(Failure::Syntax(
+                self.invalid_context_error(
+                    TerminalSymbol::Eof,
+                    eof.cloned()
+                        .unwrap_or_else(|| Data::Location::new(core::iter::empty(), 0)),
+                ),
             ));
         };
 
@@ -4252,30 +5395,33 @@ impl<
             .unwrap_or_else(|| Data::Location::new(self.pool.location_iter(active_branch.node), 0));
         let target_idx = self.next_input_index;
 
-        let mut no_action_at_target: Vec<ActiveBranch<Data::UserData>> = Vec::new();
+        let mut no_action_at_target: Vec<ActiveBranch<Data::UserData>, Data::Allocator> =
+            Vec::new_in(self.allocator);
         let mut reduce_errors_at_target: Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-        > = Vec::new();
+            Data::Allocator,
+        > = Vec::new_in(self.allocator);
         let mut feedable_at_target = false;
 
         let mut target = ReplayTarget::Eof(eof);
-        let accepted = self
-            .replay_from_branch(
-                active_branch,
-                target_idx,
+        let accepted = self.replay_from_branch(
+            active_branch,
+            target_idx,
+            &mut target,
+            &mut no_action_at_target,
+            &mut reduce_errors_at_target,
+            &mut feedable_at_target,
+        )?;
+        let accepted = if accepted.is_some() {
+            accepted
+        } else {
+            self.backtrack_until_success(
                 &mut target,
                 &mut no_action_at_target,
                 &mut reduce_errors_at_target,
                 &mut feedable_at_target,
-            )
-            .or_else(|| {
-                self.backtrack_until_success(
-                    &mut target,
-                    &mut no_action_at_target,
-                    &mut reduce_errors_at_target,
-                    &mut feedable_at_target,
-                )
-            });
+            )?
+        };
 
         if let Some(branch) = accepted {
             for failed in no_action_at_target {
@@ -4283,43 +5429,50 @@ impl<
             }
             Ok(branch)
         } else {
-            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target);
-            Err(ParseError {
+            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
+            Err(Failure::Syntax(ParseError {
                 term: TerminalSymbol::Eof,
                 location: eof_location,
                 branch_errors: reduce_errors_at_target,
                 input_index: self.next_input_index,
                 invalid_context: false,
-            })
+            }))
         }
     }
 
     fn finish_branch(
         &mut self,
         branch: ActiveBranch<Data::UserData>,
-    ) -> (Start::StartType, Data::UserData)
+    ) -> AllocResult<(Start::StartType, Data::UserData)>
     where
         Data: Clone,
     {
-        let value = self.take_start_value_after_eof(branch.node);
+        let value = self.take_start_value_after_eof(branch.node)?;
         if !self.checkpoints.is_empty() {
             self.pool.release_node_recursive(branch.node);
         }
-        (value, branch.userdata)
+        Ok((value, branch.userdata))
     }
 
     /// Extract the start symbol semantic value immediately below the shifted `EOF` slot.
-    fn take_start_value_after_eof(&mut self, mut node: NodeId) -> Start::StartType
+    fn take_start_value_after_eof(&mut self, mut node: NodeId) -> AllocResult<Start::StartType>
     where
         Data: Clone,
     {
         // First skip the 1 shifted `EOF` element.
-        let mut to_skip = 1usize;
+        let mut to_skip = usize::from(
+            !Data::ELIDE_NOOP_LOCATION_STACK || Data::HAS_MERGES || cfg!(feature = "tree"),
+        );
         let start_data = loop {
             // EOF can live in a child of a still-pinned stack segment. Never pop
             // through a shared boundary while another result may need that prefix.
             if !self.checkpoints.is_empty() && !self.pool.node(node).is_exclusive() {
-                break self.pool.data_iter(node).nth(to_skip).unwrap().clone();
+                break self
+                    .pool
+                    .data_iter(node)
+                    .nth(to_skip)
+                    .unwrap()
+                    .copy_branch(Clone::clone)?;
             }
             let data_stack = &mut self.pool.node_mut(node).data_stack;
             if data_stack.len() > to_skip {
@@ -4340,12 +5493,12 @@ impl<
             }
         };
 
-        Start::extract(start_data).unwrap_or_else(|| {
+        Ok(Start::extract(start_data).unwrap_or_else(|| {
             panic!(
                 "Accepted parse produced a value that does not match virtual start branch {}",
                 Start::BRANCH_INDEX
             )
-        })
+        }))
     }
 
     // -------------------------------------------------------------------------
@@ -4354,20 +5507,20 @@ impl<
 
     fn collect_shifted_sim_stacks(
         &self,
-        container: &FeedPlanContainer<P::NonTerm, StateIndex>,
+        container: &FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
         plan_id: usize,
         node_range: Option<NodeSubRange>,
-        extra: &mut Vec<StateIndex>,
-        out: &mut FxHashSet<SimStack<StateIndex>>,
-    ) {
+        extra: &mut Vec<StateIndex, Data::Allocator>,
+        out: &mut Frontier<SimStack<StateIndex, Data::Allocator>, Data::Allocator>,
+    ) -> AllocResult<()> {
         let plan = container.plans[plan_id];
         if let Some(shift) = plan.shift {
-            let mut shifted_extra = extra.clone();
+            let mut shifted_extra = copy_vec(&extra)?;
             let range = match plan.fold() {
                 // An append retains the accumulator and discards the separator.
                 FoldAction::AppendLoop { pop_extra, .. }
                 | FoldAction::AppendEmptyLoop { pop_extra, .. } => {
-                    FeedPlanContainer::<P::NonTerm, StateIndex>::pop_simulated(
+                    FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::pop_simulated(
                         &self.pool,
                         &mut shifted_extra,
                         node_range,
@@ -4375,10 +5528,12 @@ impl<
                     )
                 }
                 _ => {
-                    shifted_extra.push(shift.state);
+                    shifted_extra.push_checked(shift.state)?;
                     node_range
                 }
             };
+            out.try_reserve(1)
+                .map_err(|_| crate::parser::AllocationError)?;
             out.insert(SimStack {
                 node_range: range,
                 extra: shifted_extra,
@@ -4386,37 +5541,37 @@ impl<
             });
         }
         let mut cur_red = plan.first_reduction();
-        while let Some(rid) = cur_red {
+        Ok(while let Some(rid) = cur_red {
             let red = container.reductions[rid];
-            let mut branch_extra = extra.clone();
+            let mut branch_extra = copy_vec(&extra)?;
             let (next_range, _, _, _) =
-                FeedPlanContainer::<P::NonTerm, StateIndex>::simulate_planned_reduction(
+                FeedPlanContainer::<P::NonTerm, StateIndex,Data::Allocator>::simulate_planned_reduction(
                     &self.pool,
                     self.tables,
                     &mut branch_extra,
                     node_range,
                     red.rule_index,
-                );
+                )?;
             self.collect_shifted_sim_stacks(
                 container,
                 red.next_plan,
                 next_range,
                 &mut branch_extra,
                 out,
-            );
+            )?;
             cur_red = red.next_sibling;
-        }
+        })
     }
 
     fn advance_sim_frontier(
         &self,
-        container: &mut FeedPlanContainer<P::NonTerm, StateIndex>,
-        frontier: FxHashSet<SimStack<StateIndex>>,
+        container: &mut FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
+        frontier: Frontier<SimStack<StateIndex, Data::Allocator>, Data::Allocator>,
         class: P::TermClass,
-    ) -> FxHashSet<SimStack<StateIndex>> {
-        let mut next_frontier = FxHashSet::default();
+    ) -> AllocResult<Frontier<SimStack<StateIndex, Data::Allocator>, Data::Allocator>> {
+        let mut next_frontier = empty_frontier(self.allocator);
         for mut stack in frontier {
-            let mut plan_extra = stack.extra.clone();
+            let mut plan_extra = copy_vec(&stack.extra)?;
             if let Some(plan_id) = container.plan_feed(
                 &self.pool,
                 self.tables,
@@ -4424,27 +5579,29 @@ impl<
                 stack.node_range,
                 stack.sub_offset,
                 class,
-            ) {
+            )? {
                 self.collect_shifted_sim_stacks(
                     container,
                     plan_id,
                     stack.node_range,
                     &mut stack.extra,
                     &mut next_frontier,
-                );
+                )?;
             }
         }
-        next_frontier
+        Ok(next_frontier)
     }
 
     fn simulate_checkpoint_to_current(
         &self,
-        container: &mut FeedPlanContainer<P::NonTerm, StateIndex>,
+        container: &mut FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
         cp: &Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>,
-    ) -> FxHashSet<SimStack<StateIndex>> {
+    ) -> AllocResult<Frontier<SimStack<StateIndex, Data::Allocator>, Data::Allocator>> {
         let base_range =
-            FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, cp.node);
-        let mut frontier = FxHashSet::default();
+            FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
+                &self.pool, cp.node,
+            );
+        let mut frontier = empty_frontier(self.allocator);
         let start_replay_idx;
 
         match &cp.kind {
@@ -4454,16 +5611,19 @@ impl<
             } => {
                 let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
                 for &rule_index in remaining_reduces.iter().rev() {
-                    let mut extra = Vec::new();
-                    let (next_range, _, _, _) =
-                        FeedPlanContainer::<P::NonTerm, StateIndex>::simulate_planned_reduction(
-                            &self.pool,
-                            self.tables,
-                            &mut extra,
-                            base_range,
-                            rule_index,
-                        );
-                    let mut plan_extra = extra.clone();
+                    let mut extra = Vec::new_in(self.allocator);
+                    let (next_range, _, _, _) = FeedPlanContainer::<
+                        P::NonTerm,
+                        StateIndex,
+                        Data::Allocator,
+                    >::simulate_planned_reduction(
+                        &self.pool,
+                        self.tables,
+                        &mut extra,
+                        base_range,
+                        rule_index,
+                    )?;
+                    let mut plan_extra = copy_vec(&extra)?;
                     if let Some(plan_id) = container.plan_feed(
                         &self.pool,
                         self.tables,
@@ -4471,20 +5631,23 @@ impl<
                         next_range,
                         0,
                         class,
-                    ) {
+                    )? {
                         self.collect_shifted_sim_stacks(
                             container,
                             plan_id,
                             next_range,
                             &mut extra,
                             &mut frontier,
-                        );
+                        )?;
                     }
                 }
                 if let Some(shift) = *pending_shift {
+                    frontier
+                        .try_reserve(1)
+                        .map_err(|_| crate::parser::AllocationError)?;
                     frontier.insert(SimStack {
                         node_range: base_range,
-                        extra: vec![shift.state],
+                        extra: singleton(shift.state, self.allocator)?,
                         sub_offset: 0,
                     });
                 }
@@ -4492,7 +5655,7 @@ impl<
             }
             CheckpointKind::PanicRecovery => {
                 let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
-                let mut error_frontier = FxHashSet::default();
+                let mut error_frontier = empty_frontier(self.allocator);
                 // Read-only unwind scan for `ERROR`.
                 let mut node = cp.node;
                 let start_sub_offset = self.pool.sub_offset(cp.node);
@@ -4515,15 +5678,15 @@ impl<
                             range,
                             eff_offset,
                             P::TermClass::ERROR,
-                        ) {
-                            let mut empty = Vec::new();
+                        )? {
+                            let mut empty = Vec::new_in(self.allocator);
                             self.collect_shifted_sim_stacks(
                                 container,
                                 plan_id,
                                 range,
                                 &mut empty,
                                 &mut error_frontier,
-                            );
+                            )?;
                             break 'unwind;
                         }
                         total_popped += 1;
@@ -4534,10 +5697,10 @@ impl<
                         break;
                     }
                 }
-                container.put_extra_state_stack(extra_scratch);
+                container.put_extra_state_stack(extra_scratch)?;
 
                 for mut stack in error_frontier {
-                    let mut plan_extra = stack.extra.clone();
+                    let mut plan_extra = copy_vec(&stack.extra)?;
                     if let Some(plan_id) = container.plan_feed(
                         &self.pool,
                         self.tables,
@@ -4545,16 +5708,19 @@ impl<
                         stack.node_range,
                         stack.sub_offset,
                         class,
-                    ) {
+                    )? {
                         self.collect_shifted_sim_stacks(
                             container,
                             plan_id,
                             stack.node_range,
                             &mut stack.extra,
                             &mut frontier,
-                        );
+                        )?;
                     } else {
                         // Lookahead absorbed into `error`.
+                        frontier
+                            .try_reserve(1)
+                            .map_err(|_| crate::parser::AllocationError)?;
                         frontier.insert(stack);
                     }
                 }
@@ -4566,18 +5732,21 @@ impl<
                 ..
             } => {
                 let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
-                let mut error_frontier = FxHashSet::default();
+                let mut error_frontier = empty_frontier(self.allocator);
                 for &rule_index in remaining_reduces.iter().rev() {
-                    let mut extra = Vec::new();
-                    let (next_range, _, _, _) =
-                        FeedPlanContainer::<P::NonTerm, StateIndex>::simulate_planned_reduction(
-                            &self.pool,
-                            self.tables,
-                            &mut extra,
-                            base_range,
-                            rule_index,
-                        );
-                    let mut plan_extra = extra.clone();
+                    let mut extra = Vec::new_in(self.allocator);
+                    let (next_range, _, _, _) = FeedPlanContainer::<
+                        P::NonTerm,
+                        StateIndex,
+                        Data::Allocator,
+                    >::simulate_planned_reduction(
+                        &self.pool,
+                        self.tables,
+                        &mut extra,
+                        base_range,
+                        rule_index,
+                    )?;
+                    let mut plan_extra = copy_vec(&extra)?;
                     if let Some(plan_id) = container.plan_feed(
                         &self.pool,
                         self.tables,
@@ -4585,25 +5754,28 @@ impl<
                         next_range,
                         0,
                         P::TermClass::ERROR,
-                    ) {
+                    )? {
                         self.collect_shifted_sim_stacks(
                             container,
                             plan_id,
                             next_range,
                             &mut extra,
                             &mut error_frontier,
-                        );
+                        )?;
                     }
                 }
                 if let Some(shift) = *pending_shift {
+                    error_frontier
+                        .try_reserve(1)
+                        .map_err(|_| crate::parser::AllocationError)?;
                     error_frontier.insert(SimStack {
                         node_range: base_range,
-                        extra: vec![shift.state],
+                        extra: singleton(shift.state, self.allocator)?,
                         sub_offset: 0,
                     });
                 }
                 for mut stack in error_frontier {
-                    let mut plan_extra = stack.extra.clone();
+                    let mut plan_extra = copy_vec(&stack.extra)?;
                     if let Some(plan_id) = container.plan_feed(
                         &self.pool,
                         self.tables,
@@ -4611,15 +5783,18 @@ impl<
                         stack.node_range,
                         stack.sub_offset,
                         class,
-                    ) {
+                    )? {
                         self.collect_shifted_sim_stacks(
                             container,
                             plan_id,
                             stack.node_range,
                             &mut stack.extra,
                             &mut frontier,
-                        );
+                        )?;
                     } else {
+                        frontier
+                            .try_reserve(1)
+                            .map_err(|_| crate::parser::AllocationError)?;
                         frontier.insert(stack);
                     }
                 }
@@ -4632,22 +5807,23 @@ impl<
                 break;
             }
             let class = self.input_buffer[idx - self.buffer_start_index].class;
-            frontier = self.advance_sim_frontier(container, frontier, class);
+            frontier = self.advance_sim_frontier(container, frontier, class)?;
         }
 
-        frontier
+        Ok(frontier)
     }
 
     fn sim_stack_can_panic(
         &self,
-        container: &mut FeedPlanContainer<P::NonTerm, StateIndex>,
-        stack: &SimStack<StateIndex>,
-        extra_scratch: &mut Vec<StateIndex>,
-    ) -> bool {
+        container: &mut FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
+        stack: &SimStack<StateIndex, Data::Allocator>,
+        extra_scratch: &mut Vec<StateIndex, Data::Allocator>,
+    ) -> AllocResult<bool> {
         let mut total_popped = 0usize;
         // First try prefixes inside `stack.extra` (descending length down to 1).
         for extra_len in (1..=stack.extra.len()).rev() {
             extra_scratch.clear();
+            extra_scratch.try_reserve(extra_len)?;
             extra_scratch.extend_from_slice(&stack.extra[..extra_len]);
             let eff_offset = stack
                 .sub_offset
@@ -4660,16 +5836,16 @@ impl<
                     stack.node_range,
                     eff_offset,
                     P::TermClass::ERROR,
-                )
+                )?
                 .is_some()
             {
-                return true;
+                return Ok(true);
             }
             total_popped += 1;
         }
         // Then try concrete node prefixes down through parents.
         let Some(range) = stack.node_range else {
-            return false;
+            return Ok(false);
         };
         let mut node = range.node();
         let mut len = range.len();
@@ -4686,10 +5862,10 @@ impl<
                     Some(NodeSubRange::new(node, NonZeroUsize::new(len).unwrap())),
                     eff_offset,
                     P::TermClass::ERROR,
-                )
+                )?
                 .is_some()
             {
-                return true;
+                return Ok(true);
             }
             len -= 1;
             total_popped += 1;
@@ -4704,12 +5880,12 @@ impl<
                                 node = next_parent;
                                 len = self.pool.node(node).len();
                             } else {
-                                return false;
+                                return Ok(false);
                             }
                         }
                     }
                 } else {
-                    return false;
+                    return Ok(false);
                 }
             }
         }
@@ -4723,20 +5899,28 @@ impl<
     /// using pure CFG transitions only. A checkpoint that would fail semantically on an
     /// earlier token may temporarily still make `can_feed` return `true`
     /// until replay occurs during `feed()`/`accept()`.
-    pub fn can_feed(&self, term: &P::Term) -> bool {
-        !self.is_invalid() && self.can_feed_class(P::TermClass::from_term(term))
+    ///
+    /// # Errors
+    ///
+    /// If the simulation cannot allocate scratch storage, returns
+    /// [`AllocationError`](crate::parser::AllocationError). The search is unchanged.
+    pub fn can_feed(&self, term: &P::Term) -> AllocResult<bool> {
+        Ok(!self.is_invalid() && self.can_feed_class(P::TermClass::from_term(term))?)
     }
 
-    fn can_feed_class(&self, class: P::TermClass) -> bool {
+    fn can_feed_class(&self, class: P::TermClass) -> AllocResult<bool> {
         let Some(active) = self.active.as_ref() else {
-            return false;
+            return Ok(false);
         };
         let mut container = self.can_feed_plan_container.borrow_mut();
         let mut extra_state_stack = container.take_extra_state_stack();
 
         // Fast path: check active branch first.
         let active_range =
-            FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(&self.pool, active.node);
+            FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
+                &self.pool,
+                active.node,
+            );
         if container
             .plan_feed(
                 &self.pool,
@@ -4745,18 +5929,19 @@ impl<
                 active_range,
                 self.pool.sub_offset(active.node),
                 class,
-            )
+            )?
             .is_some()
         {
-            container.put_extra_state_stack(extra_state_stack);
-            return true;
+            container.put_extra_state_stack(extra_state_stack)?;
+            return Ok(true);
         }
 
         // Fallback: simulate unvisited checkpoints (most recent first) using pure CFG transitions.
         for cp in self.checkpoints.iter().rev() {
-            let frontier = self.simulate_checkpoint_to_current(&mut container, cp);
+            let frontier = self.simulate_checkpoint_to_current(&mut container, cp)?;
             for stack in frontier {
                 extra_state_stack.clear();
+                extra_state_stack.try_reserve(stack.extra.len())?;
                 extra_state_stack.extend_from_slice(&stack.extra);
                 if container
                     .plan_feed(
@@ -4766,62 +5951,62 @@ impl<
                         stack.node_range,
                         stack.sub_offset,
                         class,
-                    )
+                    )?
                     .is_some()
                 {
-                    container.put_extra_state_stack(extra_state_stack);
-                    return true;
+                    container.put_extra_state_stack(extra_state_stack)?;
+                    return Ok(true);
                 }
             }
         }
 
-        container.put_extra_state_stack(extra_state_stack);
-        false
+        container.put_extra_state_stack(extra_state_stack)?;
+        Ok(false)
     }
 
     /// Check if the current context can accept `EOF` according to CFG simulation.
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
-    pub fn can_accept(&self) -> bool {
-        !self.is_invalid() && self.can_feed_class(P::TermClass::EOF)
+    pub fn can_accept(&self) -> AllocResult<bool> {
+        Ok(!self.is_invalid() && self.can_feed_class(P::TermClass::EOF)?)
     }
 
     /// Check if the current context can enter panic mode according to CFG simulation.
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
-    pub fn can_panic(&self) -> bool {
+    pub fn can_panic(&self) -> AllocResult<bool> {
         if self.is_invalid() || !P::ERROR_USED {
-            return false;
+            return Ok(false);
         }
         let active = self.active.as_ref().unwrap();
         let mut container = self.can_feed_plan_container.borrow_mut();
         let mut extra_scratch = container.take_extra_state_stack();
 
         let active_stack = SimStack {
-            node_range: FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(
+            node_range: FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
                 &self.pool,
                 active.node,
             ),
-            extra: Vec::new(),
+            extra: Vec::new_in(self.allocator),
             sub_offset: self.pool.sub_offset(active.node),
         };
-        if self.sim_stack_can_panic(&mut container, &active_stack, &mut extra_scratch) {
-            container.put_extra_state_stack(extra_scratch);
-            return true;
+        if self.sim_stack_can_panic(&mut container, &active_stack, &mut extra_scratch)? {
+            container.put_extra_state_stack(extra_scratch)?;
+            return Ok(true);
         }
 
         for cp in self.checkpoints.iter().rev() {
-            let frontier = self.simulate_checkpoint_to_current(&mut container, cp);
+            let frontier = self.simulate_checkpoint_to_current(&mut container, cp)?;
             for stack in frontier {
-                if self.sim_stack_can_panic(&mut container, &stack, &mut extra_scratch) {
-                    container.put_extra_state_stack(extra_scratch);
-                    return true;
+                if self.sim_stack_can_panic(&mut container, &stack, &mut extra_scratch)? {
+                    container.put_extra_state_stack(extra_scratch)?;
+                    return Ok(true);
                 }
             }
         }
 
-        container.put_extra_state_stack(extra_scratch);
-        false
+        container.put_extra_state_stack(extra_scratch)?;
+        Ok(false)
     }
 
     /// Get next expected `(terminals, non-terminals)` reachable from the active branch and any
@@ -4831,31 +6016,50 @@ impl<
     /// simulated using pure CFG transitions only (see [`Context::can_feed`]). Checkpoints that
     /// would be pruned by a semantic error (`Err`) on an earlier token may
     /// temporarily still contribute expected symbols here until replay occurs.
-    pub fn expected_token(&self) -> (BTreeSet<P::TermClass>, BTreeSet<P::NonTerm>)
+    /// Both vectors are sorted and contain no duplicates. They use the
+    /// context's allocator and can outlive the context.
+    ///
+    /// # Errors
+    ///
+    /// If simulation or collection cannot allocate storage, returns
+    /// [`AllocationError`](crate::parser::AllocationError). The original
+    /// search remains usable. An empty result means no symbols are expected.
+    pub fn expected_token(
+        &self,
+    ) -> AllocResult<(
+        Vec<P::TermClass, Data::Allocator>,
+        Vec<P::NonTerm, Data::Allocator>,
+    )>
     where
         P::TermClass: Ord,
         P::NonTerm: Ord,
     {
-        let mut terms = BTreeSet::new();
-        let mut nonterms = BTreeSet::new();
+        let mut terms = Vec::new_in(self.allocator);
+        let mut nonterms = Vec::new_in(self.allocator);
         let Some(active) = self.active.as_ref() else {
-            return (terms, nonterms);
+            return Ok((terms, nonterms));
         };
 
-        let mut all_stacks = FxHashSet::default();
+        let mut all_stacks = empty_frontier(self.allocator);
+        all_stacks
+            .try_reserve(1)
+            .map_err(|_| crate::parser::AllocationError)?;
         all_stacks.insert(SimStack {
-            node_range: FeedPlanContainer::<P::NonTerm, StateIndex>::node_subrange(
+            node_range: FeedPlanContainer::<P::NonTerm, StateIndex, Data::Allocator>::node_subrange(
                 &self.pool,
                 active.node,
             ),
-            extra: Vec::new(),
+            extra: Vec::new_in(self.allocator),
             sub_offset: self.pool.sub_offset(active.node),
         });
 
         if !self.checkpoints.is_empty() {
             let mut container = self.can_feed_plan_container.borrow_mut();
             for cp in &self.checkpoints {
-                let frontier = self.simulate_checkpoint_to_current(&mut container, cp);
+                let frontier = self.simulate_checkpoint_to_current(&mut container, cp)?;
+                all_stacks
+                    .try_reserve(frontier.len())
+                    .map_err(|_| crate::parser::AllocationError)?;
                 all_stacks.extend(frontier);
             }
         }
@@ -4869,47 +6073,34 @@ impl<
                 stack.sub_offset,
                 &mut terms,
                 &mut nonterms,
-            );
+            )?;
         }
 
-        (terms, nonterms)
+        terms.sort_unstable();
+        terms.dedup();
+        nonterms.sort_unstable();
+        nonterms.dedup();
+        Ok((terms, nonterms))
     }
 
     /// Same as [`Context::expected_token`], returning printable `&'static str` iterators.
     pub fn expected_token_str(
         &self,
-    ) -> (
+    ) -> AllocResult<(
         impl Iterator<Item = &'static str>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         impl Iterator<Item = &'static str>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
-    )
+    )>
     where
         P::TermClass: Ord,
         P::NonTerm: Ord,
     {
-        let (terms, nonterms) = self.expected_token();
-        (
+        let (terms, nonterms) = self.expected_token()?;
+        Ok((
             terms.into_iter().map(|term| term.as_str()),
             nonterms.into_iter().map(|nonterm| nonterm.as_str()),
-        )
-    }
-}
-
-impl<
-    P: Parser<Term = Data::Term, NonTerm = Data::NonTerm, StateIndex = StateIndex>,
-    Data: SemanticValue,
-    Start: StartExtractor<Data>,
-    StateIndex: Index,
-    const MAX_REDUCE_RULES: usize,
-    const LIST_FOLD_SLOTS: usize,
-    Store: StreamStorage<Data>,
-> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
-where
-    Data::UserData: Default,
-{
-    fn default() -> Self {
-        Self::new(Default::default())
+        ))
     }
 }
 
@@ -4923,6 +6114,7 @@ impl<
     Store: StreamStorage<Data>,
 > Clone for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
+    Data: SemanticValue<Allocator = alloc::alloc::Global>,
     Store: Clone,
     Node<Data, StateIndex>: Clone,
     Data::UserData: Clone,
@@ -4931,17 +6123,19 @@ where
 {
     fn clone(&self) -> Self {
         Context {
+            allocator: self.allocator,
             columns: self.columns.clone(),
+            return_root: self.return_root,
             pool: self.pool.clone(),
             active: self.active.clone(),
             checkpoints: self.checkpoints.clone(),
             input_buffer: self.input_buffer.clone(),
             buffer_start_index: self.buffer_start_index,
             next_input_index: self.next_input_index,
-            linear: Vec::new(),
-            simulated: Vec::new(),
-            feed_plan_container: Default::default(),
-            can_feed_plan_container: Default::default(),
+            linear: Vec::new_in(self.allocator),
+            simulated: Vec::new_in(self.allocator),
+            feed_plan_container: FeedPlanContainer::new_in(self.allocator),
+            can_feed_plan_container: RefCell::new(FeedPlanContainer::new_in(self.allocator)),
             tables: self.tables,
             _phantom: core::marker::PhantomData,
         }
@@ -4966,8 +6160,25 @@ where
         s.field("checkpoint_count", &self.checkpoints.len())
             .field("buffered_inputs", &self.input_buffer.len());
         if let Some(active) = self.active.as_ref() {
-            let mut state_stack: Vec<_> = self.pool.state_iter(active.node).collect();
-            state_stack.reverse();
+            // Preserve root-to-leaf order. Only the parent chain needs
+            // scratch space, not every state and value in the parse.
+            struct Entries<I>(I);
+            impl<I: Clone + Iterator<Item: core::fmt::Debug>> core::fmt::Debug for Entries<I> {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    f.debug_list().entries(self.0.clone()).finish()
+                }
+            }
+            let mut path = Vec::new_in(self.allocator);
+            for node in self.pool.node_iter(active.node) {
+                if path.push_checked(node).is_err() {
+                    return s.field("stack", &"allocation failed").finish();
+                }
+            }
+            let state_stack = Entries(
+                path.iter()
+                    .rev()
+                    .flat_map(|node| node.state_stack.iter().map(|state| state.into_usize())),
+            );
             s.field("state", &self.pool.state(active.node))
                 .field("state_stack", &state_stack);
             if let Some(columns) = self.columns.columns() {
@@ -4978,13 +6189,11 @@ where
                     }
                 }
                 let states = &self.pool.node(active.node).state_stack;
-                let labels: Vec<_> = (0..states.len())
-                    .map(|i| Variant(columns.debug_name(states, i)))
-                    .collect();
+                let labels =
+                    Entries((0..states.len()).map(|i| Variant(columns.debug_name(states, i))));
                 s.field("data_stack", &labels);
             } else {
-                let mut data_stack: Vec<_> = self.pool.data_iter(active.node).collect();
-                data_stack.reverse();
+                let data_stack = Entries(path.iter().rev().flat_map(|node| node.data_stack.iter()));
                 s.field("data_stack", &data_stack);
             }
             s.field("userdata", &active.userdata);
@@ -5128,6 +6337,7 @@ mod tests {
     ///   6: Tail -> 'b'            { 0 }          (forces Rep to take all 'a's before 'b')
     ///   7: Rep -> 'a'             { Err("bad") } (extra reduce rule for multi-reduce test)
     impl<const M: bool> SemanticValue for TestData<M> {
+        type Allocator = alloc::alloc::Global;
         const HAS_MERGES: bool = M;
         fn is_merge_target(lhs: TestNonTerm) -> bool {
             matches!(lhs, TestNonTerm::S | TestNonTerm::Rep)
@@ -5138,14 +6348,15 @@ mod tests {
             (right, _): (Self, Self::UserData),
             term: &TerminalSymbol<char>,
             _: &Self::Location,
-        ) -> (Self, Self::UserData) {
+            _: Self::Allocator,
+        ) -> crate::parser::allocation::AllocResult<(Self, Self::UserData)> {
             assert_eq!(lhs, TestNonTerm::S);
             assert!(matches!(term, TerminalSymbol::Eof));
             let (Self::Pair(a, b), Self::Pair(c, d)) = (left, right) else {
                 unreachable!()
             };
             data.push("join");
-            (Self::Pair(a + c, b + d), data)
+            Ok((Self::Pair(a + c, b + d), data))
         }
         type Term = char;
         type NonTerm = TestNonTerm;
@@ -5157,8 +6368,11 @@ mod tests {
             Self::Empty
         }
 
-        fn new_terminal(_term: Self::Term) -> Self {
-            Self::Empty
+        fn new_terminal(
+            _term: Self::Term,
+            _: Self::Allocator,
+        ) -> crate::parser::allocation::AllocResult<Self> {
+            Ok(Self::Empty)
         }
 
         fn reduce_action(
@@ -5169,7 +6383,7 @@ mod tests {
             _lookahead: &TerminalSymbol<Self::Term>,
             user_data: &mut Self::UserData,
             _location0: &mut Self::Location,
-        ) -> Result<(), Self::ReduceActionError> {
+        ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             match rule_index {
                 0 => {
                     data_stack.truncate(data_stack.len() - 3);
@@ -5223,7 +6437,7 @@ mod tests {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
                     user_data.push("rep_fail");
-                    return Err("rep_fail");
+                    return Err(crate::parser::Failure::Syntax("rep_fail"));
                 }
                 _ => unreachable!(),
             }
@@ -5236,13 +6450,19 @@ mod tests {
         macro_rules! check {
             ($parser:ty) => {{
                 for n in 2..12 {
-                    let mut ctx = Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]);
+                    let mut ctx =
+                        Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]).unwrap();
                     for _ in 0..n {
                         ctx.feed('a').unwrap();
-                        ctx.debug_check();
+                        ctx.debug_check().unwrap();
                     }
-                    assert!(ctx.can_accept());
-                    let all = ctx.clone().accept_all().unwrap().collect::<Vec<_>>();
+                    assert!(ctx.can_accept().unwrap());
+                    let all = ctx
+                        .clone()
+                        .accept_all()
+                        .unwrap()
+                        .map(Result::unwrap)
+                        .collect::<Vec<_>>();
                     assert_eq!(all.len(), 1);
                     let sum = n * (n - 1) / 2;
                     assert_eq!(all[0].0, (sum, sum));
@@ -5452,7 +6672,8 @@ mod tests {
         // - 1 branch that shifted all 4 'a's into Rep (accepts after 'b' as (4,0), NoAction on EOF).
         //
         // With ReduceFirst, DFS explores (1,3), then (2,2), then (3,1), then the 4-'a' Rep branch.
-        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut rf =
+            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for ch in ['a', 'a', 'a', 'a'] {
             rf.feed(ch).unwrap();
         }
@@ -5467,23 +6688,24 @@ mod tests {
                 probe_b.feed('b').unwrap();
                 assert_eq!(probe_b.accept().unwrap().0, (4, 0));
             }
-            rf.discard_branch();
+            rf.discard_branch().unwrap();
         }
         assert_eq!(rf_results, vec![(1, 3), (2, 2), (3, 1)]);
 
         // With ShiftFirst, DFS shifts greedily into Rep first:
         // After feeding "aaaa", the active branch is the 4-'a' Rep branch (so feeding 'b' yields (4, 0)),
         // while calling accept() backtracks one step to (3, 1), and discard_branch() visits (3, 1), (2, 2), (1, 3).
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf =
+            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for ch in ['a', 'a', 'a', 'a'] {
             sf.feed(ch).unwrap();
         }
         // Pure-CFG queries must still see EOF as acceptable via the saved reduce checkpoints even
         // though the active branch shifted all 4 'a's into Rep.
-        assert!(sf.can_accept());
-        assert!(sf.can_feed(&'a'));
-        assert!(sf.can_feed(&'b'));
-        let (exp_terms, _) = sf.expected_token();
+        assert!(sf.can_accept().unwrap());
+        assert!(sf.can_feed(&'a').unwrap());
+        assert!(sf.can_feed(&'b').unwrap());
+        let (exp_terms, _) = sf.expected_token().unwrap();
         assert!(exp_terms.contains(&TestTerm::A));
         assert!(exp_terms.contains(&TestTerm::B));
         assert!(exp_terms.contains(&TestTerm::Eof));
@@ -5498,12 +6720,12 @@ mod tests {
         assert_eq!(first_val, (3, 1));
 
         // Discard the 4-'a' active branch, then verify the remaining branches in exact order:
-        sf.discard_branch().unwrap();
+        sf.discard_branch().unwrap().unwrap();
         let mut sf_results = Vec::new();
         while !sf.is_invalid() {
             let mut probe = sf.clone();
             sf_results.push(probe.accept().unwrap().0);
-            sf.discard_branch();
+            sf.discard_branch().unwrap();
         }
         assert_eq!(sf_results, vec![(3, 1), (2, 2), (1, 3)]);
     }
@@ -5512,7 +6734,8 @@ mod tests {
     fn shift_first_greedy_match_without_backtrack_before_b() {
         // Input "aaab": only (3, 0) is valid.
         // ShiftFirst greedily shifts all 3 'a's and directly reduces on 'b' without trying earlier reductions.
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf =
+            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for ch in ['a', 'a', 'a', 'b'] {
             sf.feed(ch).unwrap();
         }
@@ -5527,10 +6750,11 @@ mod tests {
         // Input "aa": active branch shifts both 'a's; on EOF it fails with NoAction, backtracks to
         // checkpoint at index 1 with pending reductions 2 and 7, tries rule 2 first and succeeds with (1, 1).
         let mut sf =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
+                .unwrap();
         sf.feed('a').unwrap();
         sf.feed('a').unwrap();
-        assert!(sf.can_accept());
+        assert!(sf.can_accept().unwrap());
         let (val, log) = sf.accept().unwrap();
         assert_eq!(val, (1, 1));
         assert_eq!(log, vec!["rep_base"]);
@@ -5538,10 +6762,11 @@ mod tests {
         // Now test failure on invalid token: feed 'a', 'a', then invalid 'c' (maps to Error -> NoAction).
         // A failed lookahead discards all saved branches.
         let mut sf_recover =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
+                .unwrap();
         sf_recover.feed('a').unwrap();
         sf_recover.feed('a').unwrap();
-        let err = sf_recover.feed('c').unwrap_err();
+        let err = sf_recover.feed('c').unwrap_err().into_syntax().unwrap();
         assert!(!err.invalid_context);
         assert!(!err.branch_errors.is_empty());
 
@@ -5555,12 +6780,13 @@ mod tests {
         const DEPTH: usize = 500;
 
         // 1. Deep single-step reduction chain on 'b' via `next_plan: Some(...)` continuation.
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf =
+            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for _ in 0..DEPTH {
             sf.feed('a').unwrap();
         }
         sf.feed('b').unwrap();
-        sf.debug_check();
+        sf.debug_check().unwrap();
         let (val, log) = sf.accept().unwrap();
         assert_eq!(val, (DEPTH, 0));
         assert_eq!(log.len(), DEPTH);
@@ -5568,11 +6794,12 @@ mod tests {
 
         // 2. Backtrack from greedy branch on EOF: resumes checkpoint with `next_plan: None`,
         // then completes the remaining (DEPTH - 2) reductions via plan continuation.
-        let mut sf_bt = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf_bt =
+            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for _ in 0..DEPTH {
             sf_bt.feed('a').unwrap();
         }
-        sf_bt.debug_check();
+        sf_bt.debug_check().unwrap();
         let (val, log) = sf_bt.accept().unwrap();
         assert_eq!(val, (DEPTH - 1, 1));
         assert_eq!(log.len(), DEPTH - 1);
@@ -5583,12 +6810,13 @@ mod tests {
     fn plan_continuation_reduce_first_errors_and_discard_branch() {
         // 1. ReduceFirst deep continuation chain on 'b' and branch ordering on discard_branch().
         const DEPTH: usize = 200;
-        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut rf =
+            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for _ in 0..DEPTH {
             rf.feed('a').unwrap();
         }
         rf.feed('b').unwrap();
-        rf.debug_check();
+        rf.debug_check().unwrap();
         let (val, log) = rf.accept().unwrap();
         // ReduceFirst reduces `Rep -> 'a'` on the first 'a', then shifts the remaining
         // DEPTH - 1 'a's into right-recursive `Tail -> 'a' Tail` and unwinds all DEPTH - 1
@@ -5598,19 +6826,19 @@ mod tests {
 
         // Discard branches created across continuation checkpoints in ReduceFirst order.
         let mut rf_discard =
-            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
         for _ in 0..5 {
             rf_discard.feed('a').unwrap();
         }
-        rf_discard.debug_check();
+        rf_discard.debug_check().unwrap();
         let mut results = Vec::new();
         while !rf_discard.is_invalid() {
             let mut probe = rf_discard.clone();
             if let Ok((pair, _)) = probe.accept() {
                 results.push(pair);
             }
-            let _ = rf_discard.discard_branch();
-            rf_discard.debug_check();
+            let _ = rf_discard.discard_branch().unwrap();
+            rf_discard.debug_check().unwrap();
         }
         assert_eq!(results, vec![(1, 4), (2, 3), (3, 2), (4, 1)]);
 
@@ -5619,18 +6847,19 @@ mod tests {
         // (which fails with ReduceAction error and is pruned) and yields all remaining valid
         // ShiftFirst parses in exact order while keeping pool/checkpoint invariants intact.
         let mut mr =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
+                .unwrap();
         for _ in 0..5 {
             mr.feed('a').unwrap();
         }
         mr.feed('b').unwrap();
-        mr.debug_check();
+        mr.debug_check().unwrap();
         let mut mr_results = Vec::new();
         while !mr.is_invalid() {
             let mut probe = mr.clone();
             mr_results.push(probe.accept().unwrap().0);
-            let _ = mr.discard_branch();
-            mr.debug_check();
+            let _ = mr.discard_branch().unwrap();
+            mr.debug_check().unwrap();
         }
         assert_eq!(mr_results, vec![(5, 0), (4, 1), (3, 2), (2, 3), (1, 4)]);
     }

@@ -14,6 +14,10 @@ The first argument is a [grammar file](../SYNTAX.md#grammar-files). The second i
 
 ## Upgrading an existing parser
 
+For `rusty_lr` 6, use Rust 1.101 or later and regenerate your parser with `rustylr` 3. Constructors, `reset` and queries now return `Result`. Use `?` at those call sites and on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
+
+When a grammar returns a generated repetition list, change its type from `Vec<T>` to [`Vec<T, $allocator>`](../SYNTAX.md#allocator-type-optional). A context constructed with `new` still returns `Vec<T>` to its caller.
+
 The `rusty_lr` crate now provides only the runtime by default. Projects with generated parsers can remove `default-features = false`. If you use `lr1!` or `lr1_with_diagnostics!`, enable the `derive` feature explicitly with `cargo add rusty_lr --features derive`.
 
 If you're upgrading from a release with separate parser modes, remove `%glr;`, `--glr` and `Builder::glr` and regenerate checked-in parsers. Replace `<Start>BfsContext` with `<Start>Context` and use [`parse_all()`](../README.md#one-result-or-many) to enumerate successful paths.

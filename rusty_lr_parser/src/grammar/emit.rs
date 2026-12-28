@@ -21,6 +21,7 @@ impl Grammar {
     /// Write type aliases for the generated contexts, rules and errors.
     fn emit_type_aliases(&self, stream: &mut TokenStream) {
         let module_prefix = &self.module_prefix;
+        let global = quote!(#module_prefix::__prelude::Global);
         let rule_typename = Ident::new("Rule", Span::call_site());
         let nonterm_typename = Ident::new("NonTerminals", Span::call_site());
         let parse_error_typename = Ident::new("ParseError", Span::call_site());
@@ -53,18 +54,24 @@ impl Grammar {
             let ctx_name = format_ident!("{}Context", start_rule_name.value());
             let stream_storage = (self.use_payload_stack()
                 && !super::input::is_integer_range(&self.location_typename))
-            .then(|| quote!(, ::core::option::Option<#module_prefix::__prelude::Box<__Payloads>>));
+            .then(|| quote!(, ::core::option::Option<#module_prefix::__prelude::Box<__Payloads<__RustyLRAllocator>,__RustyLRAllocator>>));
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
             let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
-            let ctx_doc = format!("Alias of [`{}`].", dfs_ctx_name);
+            let ctx_doc = format!(
+                "Parse `{start}` with `Global` by default. Use `{ctx_name}::new(data)?` or \
+                 `{ctx_name}::new_in(data, allocator)?`. Both report allocation failures. \
+                 See [`ParseError`] and [`{dfs_ctx_name}`].",
+                start = start_rule_name.value()
+            );
             context_structs.extend(quote! {
                     #[doc = #ctx_doc]
                     #[allow(non_camel_case_types, dead_code)]
-                    pub type #ctx_name = #dfs_ctx_name;
+                    pub type #ctx_name<__RustyLRAllocator=#global> = #dfs_ctx_name<__RustyLRAllocator>;
                     #[allow(non_camel_case_types, dead_code)]
-                    pub type #dfs_ctx_name = #module_prefix::parser::nondeterministic::DfsContext<
-                        #parser_struct_name, #semantic_value_typename, #start_extracter_typename,
+                    /// Depth-first parsing context. The allocator can be a borrowed handle.
+                    pub type #dfs_ctx_name<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::DfsContext<
+                        #parser_struct_name, __Data<__RustyLRAllocator>, #start_extracter_typename,
                         #state_index_typename, #max_reduce_rules,
                         { <#semantic_value_typename as #module_prefix::parser::semantic_value::SemanticValue>::HAS_LIST_FOLDS as usize }
                         #stream_storage
@@ -77,7 +84,19 @@ impl Grammar {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
                 #[allow(non_camel_case_types,dead_code)]
-                pub type #parse_error_typename = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename>;
+                /// Error returned by parsing, including when using the default `Global` allocator.
+                ///
+                /// Match `Failure::Syntax(error)` for [`SyntaxError`] diagnostics and
+                /// `Failure::Allocation(_)` if the search ran out of storage. Reset
+                /// the context before starting another parse. After `parse_all`
+                /// returns an iterator, check each item for a late allocation failure.
+                pub type #parse_error_typename<__RustyLRAllocator=#global> = #module_prefix::parser::Failure<SyntaxError<__RustyLRAllocator>>;
+                #[allow(unused_imports)]
+                use #module_prefix::parser::allocation::PushValue as _;
+                #[allow(dead_code)]
+                /// Input position and branch diagnostics carried by `Failure::Syntax`.
+                /// Its branch storage uses the same allocator as the context.
+                pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename,__RustyLRAllocator>;
             });
     }
 
@@ -1164,7 +1183,7 @@ impl Grammar {
                     .ruletype_boxed
                     .then(|| quote! {let (lhs,rhs)=(*lhs,*rhs);});
                 let value = if nt.ruletype_boxed {
-                    quote! {#module::__prelude::Box::new(__value)}
+                    quote! {#module::parser::allocation::try_box_in(__value,allocator)?}
                 } else {
                     quote! {__value}
                 };
@@ -1215,9 +1234,9 @@ impl Grammar {
             }
             fn merge(symbol:Self::NonTerm,(__left,__left_data):(Self,Self::UserData),
                 (__right,__right_data):(Self,Self::UserData),
-                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location
-            )->(Self,Self::UserData){
-                match symbol {#arms _=>unreachable!()}
+                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location,allocator:Self::Allocator
+            )->#module::parser::allocation::AllocResult<(Self,Self::UserData)>{
+                Ok(match symbol {#arms _=>unreachable!()})
             }
             #finish
         }
@@ -1450,9 +1469,9 @@ impl Grammar {
     fn emit_stack_kind(&self, stream: &mut TokenStream, split: bool) {
         let module_prefix = &self.module_prefix;
         let stack = if split {
-            quote!(__Payloads)
+            quote!(__Payloads<__RustyLRAllocator>)
         } else {
-            quote!(Vec<Self>)
+            quote!(Vec<Self,__RustyLRAllocator>)
         };
         use rusty_lr_core::Symbol;
         use rusty_lr_core::TerminalSymbol;
@@ -1460,33 +1479,16 @@ impl Grammar {
         // Use Vec's amortized growth from the first item. A singleton
         // allocation otherwise has to grow immediately on the second item.
         let init_list = |first: TokenStream| {
-            if split {
-                quote! {{
-                    let __first=#first;
-                    // Make the first allocation explicit for common element sizes.
-                    // Keep amortized growth for bytes and very large values.
-                    let size=::core::mem::size_of_val(&__first);
-                    let mut __items=if (2..=1024).contains(&size){
-                        #module_prefix::__prelude::Vec::with_capacity(4)
-                    }else{#module_prefix::__prelude::Vec::new()};
-                    __items.push(__first);
-                    __items
-                }}
-            } else if self.optimize {
-                quote! {{
-                    let __first = #first;
-                    let mut __items = #module_prefix::__prelude::Vec::new();
-                    __items.push(__first);
-                    __items
-                }}
-            } else {
-                quote! { vec![#first] }
-            }
+            quote! {{
+                let __first=#first;
+                #module_prefix::parser::allocation::start_list(__first,allocator)?
+            }}
         };
 
         let nonterminals_enum_name = format_ident!("NonTerminals");
         let reduce_error_typename = &self.error_typename;
-        let data_enum_typename = format_ident!("Data");
+        let data_enum_typename = quote!(__Data::<__RustyLRAllocator>);
+        let generics = quote!(<__RustyLRAllocator: #module_prefix::__prelude::Allocator + Copy>);
         let token_typename = &self.token_typename;
         let user_data_parameter_name =
             Ident::new(utils::USER_DATA_PARAMETER_NAME, Span::call_site());
@@ -1592,6 +1594,11 @@ impl Grammar {
             std::collections::BTreeMap::new();
 
         // TokenStream to define reduce function for each production rule
+        let handle = if split {
+            quote!(__data_stack.allocator)
+        } else {
+            quote!(*__data_stack.allocator())
+        };
         let mut fn_reduce_for_each_rule_stream = TokenStream::new();
 
         for (i, action) in self.custom_reduce_actions.iter().enumerate() {
@@ -1631,6 +1638,7 @@ impl Grammar {
                 fn #fn_name(
                     #data_arg
                     #location_arg
+                    allocator:__RustyLRAllocator,
                     #user_data_parameter_name: &mut #user_data_typename,
                     __rustylr_location0: &mut #location_typename,
                 ) -> Result<#output_type, #reduce_error_typename> {
@@ -1655,7 +1663,7 @@ impl Grammar {
                 // the user action unwinds. Move the payload exactly once.
                 fn_reduce_for_each_rule_stream.extend(quote! {
                     #[inline(always)]
-                    fn #take<const KEEP: bool>(stack: &mut #module_prefix::__prelude::Vec<Self>) -> #ty {
+                    fn #take<const KEEP: bool>(stack: &mut #module_prefix::__prelude::Vec<Self,__RustyLRAllocator>) -> #ty {
                         let slot = if KEEP {
                             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
                         } else {
@@ -1747,6 +1755,7 @@ impl Grammar {
         }
         let mut terminal_lists = std::collections::BTreeMap::new();
         let mut appended = std::collections::BTreeMap::new();
+        let mut count_appends = std::collections::BTreeMap::new();
         let mut direct_terms = std::collections::BTreeMap::new();
         let mut identity_rules = Vec::new();
         let mut planned_folds = Vec::new();
@@ -2292,9 +2301,10 @@ impl Grammar {
                                 let #data_varname = Self::#fn_name(
                                     #data_arg
                                     #location_arg
+                                    allocator,
                                     #user_data_parameter_name,
                                     __rustylr_location0,
-                                )?;
+                                ).map_err(#module_prefix::parser::Failure::Syntax)?;
                             });
                         }
 
@@ -2331,7 +2341,7 @@ impl Grammar {
                                 .actions
                                 .get(&(nonterm_idx, rule_local_id))
                                 .unwrap_or(&custom.body);
-                            quote! { #body }
+                            quote! { (|| -> Result<_,#reduce_error_typename>{ Ok(#body) })().map_err(#module_prefix::parser::Failure::Syntax)? }
                         }
                         Some(ReduceAction::Identity(identity_idx)) => {
                             let ith_ident = rule.token_binding_ident(*identity_idx);
@@ -2346,20 +2356,51 @@ impl Grammar {
                             }
                         }
                         Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
+                            // A unit production may have been eliminated. Require the
+                            // same representation as the shifted terminal and no
+                            // observable action between the shift and the count.
+                            if !split
+                                && (self.is_u8 || self.is_char)
+                                && !self.is_tokentype_boxed
+                                && !nonterm.ruletype_boxed
+                                && list.is_some_and(|acc| acc.scalar_count())
+                                && *vec_idx == 0
+                                && *elem_idx == 1
+                                && rule.tokens.len() == 2
+                                && rule.tokens[0].symbol == Symbol::NonTerminal(nonterm_idx)
+                                && token_to_variant_name(rule.tokens[1].symbol)
+                                    == &terminal_variant_name
+                                && rule
+                                    .tokens
+                                    .iter()
+                                    .all(|t| t.reduce_action_chains.is_empty())
+                            {
+                                let variant = &variant_names_for_nonterm[nonterm_idx];
+                                count_appends.insert(
+                                    rule_index,
+                                    quote! {
+                                        match values.last_mut().unwrap() {
+                                            Self::#variant(count) => *count += __n,
+                                            _=> unreachable!(),
+                                        }
+                                    },
+                                );
+                            }
                             let vec_ident = rule.token_binding_ident(*vec_idx);
                             let elem_ident = rule.token_binding_ident(*elem_idx);
                             if let Some(acc) = list {
                                 acc.append(quote!(#vec_ident), quote!(#elem_ident))
                             } else {
                                 quote! {{
-                                    #vec_ident.push(#elem_ident);
+                                    #vec_ident.push_value(#elem_ident)?;
                                     #vec_ident
                                 }}
                             }
                         }
-                        Some(ReduceAction::VecEmpty) => {
-                            list.map_or_else(|| quote!(vec![]), |a| a.seed.clone())
-                        }
+                        Some(ReduceAction::VecEmpty) => list.map_or_else(
+                            || quote!(#module_prefix::__prelude::Vec::new_in(allocator)),
+                            |a| a.seed.clone(),
+                        ),
                         Some(ReduceAction::OptionSome(elem_idx)) => {
                             let elem_ident = rule.token_binding_ident(*elem_idx);
                             quote! { Some(#elem_ident) }
@@ -2381,7 +2422,7 @@ impl Grammar {
                             quote! { #reduce_action_body }
                         };
                         let push_val = if nonterm.ruletype_boxed {
-                            quote! { #module_prefix::__prelude::Box::new(__res) }
+                            quote! { #module_prefix::parser::allocation::try_box_in(__res,allocator)? }
                         } else {
                             quote! { __res }
                         };
@@ -2389,7 +2430,7 @@ impl Grammar {
                             let append = if let Some(acc) = list {
                                 acc.update(quote!(__rustylr_items), quote!(#elem))
                             } else {
-                                quote!(__rustylr_items.push(#elem))
+                                quote!(__rustylr_items.push_value(#elem)?)
                             };
                             if split {
                                 quote! {
@@ -2413,9 +2454,9 @@ impl Grammar {
                             let store = if reuse_slot {
                                 quote! { *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val); }
                             } else if !tracked {
-                                quote! {__data_stack.#variant_name.push(#push_val);}
+                                quote! {__data_stack.#variant_name.push_value(#push_val)?;}
                             } else {
-                                quote! { __data_stack.push(Self::#variant_name(#push_val)); }
+                                quote! { __data_stack.push_value(Self::#variant_name(#push_val))?; }
                             };
                             quote! {
                                 debug_assert!(__push_data);
@@ -2433,9 +2474,9 @@ impl Grammar {
                             quote! {
                                 let __res = #res_expr;
                                 if __push_data {
-                                    __data_stack.push(Self::#variant_name(#push_val));
+                                    __data_stack.push_value(Self::#variant_name(#push_val))?;
                                 } else {
-                                    __data_stack.push(Self::Empty);
+                                    __data_stack.push_value(Self::Empty)?;
                                 }
                             }
                         };
@@ -2464,12 +2505,12 @@ impl Grammar {
                                     let initial = init_list(quote!(__res));
                                     (
                                         format_ident!("__start_list_{}_{}", rule_index, next),
-                                        quote!(__data_stack.#field.push(#initial);),
+                                        quote!(__data_stack.#field.push_value(#initial)?;),
                                     )
                                 } else {
                                     (
                                         format_ident!("__append_{}_{}", rule_index, next),
-                                        quote!(__data_stack.#field.last_mut().unwrap().push(__res);),
+                                        quote!(__data_stack.#field.last_mut().unwrap().push_value(__res)?;),
                                     )
                                 };
                                 let restore=terminal_arg.map(|f| {
@@ -2485,13 +2526,14 @@ impl Grammar {
                                         fn #method(
                                             __rustylr_local_term:#token_typename,
                                             __data_stack:&mut #stack,
-                                            __location_stack:&mut Vec<#location_typename>,
+                                            __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
                                             lookahead:&#module_prefix::TerminalSymbol<#token_typename>,
                                             #user_data_parameter_name:&mut #user_data_typename,
                                             __rustylr_location0:&mut #location_typename
-                                        )->Result<(),#reduce_error_typename>{
+                                        )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                             let __push_data=true;
-                                            #extract_data_stream
+                                            let allocator=#handle;
+                                        #extract_data_stream
                                             #alias_stream
                                             #custom_reduce_action_stream
                                             let __res=#res_expr;
@@ -2508,13 +2550,14 @@ impl Grammar {
                                     #[inline(always)]
                                     fn #name(
                                         __data_stack:&mut #stack,
-                                        __location_stack:&mut Vec<#location_typename>,
+                                        __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
                                         lookahead:&#module_prefix::TerminalSymbol<#token_typename>,
                                         #user_data_parameter_name:&mut #user_data_typename,
                                         __rustylr_location0:&mut #location_typename
-                                    )->Result<(),#reduce_error_typename>{
+                                    )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                         let __push_data=true;
                                         #restore
+                                        let allocator=#handle;
                                         #extract_data_stream
                                         #alias_stream
                                         #custom_reduce_action_stream
@@ -2550,7 +2593,7 @@ impl Grammar {
                             extra_arg = quote!(__rustylr_local_term:#token_typename,);
                             fn_reduce_for_each_rule_stream.extend(quote!{
                                 #[inline(always)]
-                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename>,push:bool,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#reduce_error_typename>{
+                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                     let term=data_stack.#field.pop().unwrap();
                                     Self::#method(term,data_stack,loc,push,t,u,l)
                                 }
@@ -2562,18 +2605,19 @@ impl Grammar {
                             fn #method(
                                 #extra_arg
                                 __data_stack: &mut #stack,
-                                __location_stack: &mut Vec<#location_typename>,
+                                __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
                                 lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &mut #location_typename,
-                            ) -> Result<(), #reduce_error_typename> {
+                            ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
                                 {
                                     #debug_tag_check_stream
                                 }
 
-                                #extract_data_stream
+                                let allocator=#handle;
+                                        #extract_data_stream
                                 #alias_stream
                                 #custom_reduce_action_stream
 
@@ -2582,8 +2626,8 @@ impl Grammar {
                             }
                         });
                     } else {
-                        let push_empty =
-                            (!reuse_slot).then(|| quote! { __data_stack.push(Self::Empty); });
+                        let push_empty = (!reuse_slot)
+                            .then(|| quote! { __data_stack.push_value(Self::Empty)?; });
                         let semicolon_or_empty = if reduce_action_body.is_empty() {
                             quote! {}
                         } else {
@@ -2594,18 +2638,19 @@ impl Grammar {
                             #[inline]
                             fn #reduce_fn_ident(
                                 __data_stack: &mut #stack,
-                                __location_stack: &mut Vec<#location_typename>,
+                                __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
                                 lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &mut #location_typename,
-                            ) -> Result<(), #reduce_error_typename> {
+                            ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
                                 {
                                     #debug_tag_check_stream
                                 }
 
-                                #extract_data_stream
+                                let allocator=#handle;
+                                        #extract_data_stream
                                 #alias_stream
                                 #custom_reduce_action_stream
 
@@ -2626,7 +2671,7 @@ impl Grammar {
             // shared identity arm without explicit tags.
             quote!(unreachable!();)
         } else if split {
-            quote!(data_stack.truncate(data_stack.len()-1);data_stack.push(Self::Empty);)
+            quote!(data_stack.truncate(data_stack.len()-1);data_stack.push_value(Self::Empty)?;)
         } else {
             quote!(*data_stack.last_mut().unwrap()=Self::Empty;)
         };
@@ -2647,7 +2692,7 @@ impl Grammar {
         for (rhs_len, rule_indices) in empty_noop_rules_by_len {
             let body = if rhs_len == 0 {
                 quote! {
-                    data_stack.push(Self::Empty);
+                    data_stack.push_value(Self::Empty)?;
                     Ok(())
                 }
             } else if rhs_len == 1 {
@@ -2702,7 +2747,7 @@ impl Grammar {
                     #[allow(non_camel_case_types, dead_code)]
                     pub struct #start_extracter_typename;
 
-                    impl #module_prefix::parser::semantic_value::StartExtractor<#data_enum_typename> for #start_extracter_typename {
+                    impl #generics #module_prefix::parser::semantic_value::StartExtractor<#data_enum_typename> for #start_extracter_typename {
                         type StartType = #s_ruletype;
                         const BRANCH_INDEX: u32 = #branch_idx_u32;
 
@@ -2721,7 +2766,7 @@ impl Grammar {
                     #[allow(non_camel_case_types, dead_code)]
                     pub struct #start_extracter_typename;
 
-                    impl #module_prefix::parser::semantic_value::StartExtractor<#data_enum_typename> for #start_extracter_typename {
+                    impl #generics #module_prefix::parser::semantic_value::StartExtractor<#data_enum_typename> for #start_extracter_typename {
                         type StartType = #s_ruletype;
                         const BRANCH_INDEX: u32 = #branch_idx_u32;
 
@@ -2739,7 +2784,7 @@ impl Grammar {
 
         let push_terminal_body_stream = if terminal_data_used {
             let push_val = if self.is_tokentype_boxed {
-                quote! { #module_prefix::__prelude::Box::new(term) }
+                quote! { #module_prefix::parser::allocation::try_box_in(term,allocator)? }
             } else {
                 quote! { term }
             };
@@ -2788,6 +2833,9 @@ impl Grammar {
             }
         }
         let mut fields = TokenStream::new();
+        let mut init_fields = TokenStream::new();
+        let mut snapshot_arms = TokenStream::new();
+        let mut offsets = TokenStream::new();
         let mut field_params = Vec::new();
         let mut field_types = Vec::new();
         let mut stores = TokenStream::new();
@@ -2798,11 +2846,19 @@ impl Grammar {
             let data_storage_enum_typename = format_ident!("__RustyLRData");
             let mut data_storage_generic_params = Vec::with_capacity(variant_names_in_order.len());
             let mut data_storage_type_args = Vec::with_capacity(variant_names_in_order.len());
+            // Even grammars with no lists or boxed values carry the allocator
+            // type in their storage. The marker has no inhabited variant.
+            data_storage_generic_params.push(format_ident!("__RustyLRAllocator"));
+            data_storage_type_args.push(quote!(__RustyLRAllocator));
+            variants.extend(quote! {
+                __Allocator(::core::convert::Infallible, ::core::marker::PhantomData<__RustyLRAllocator>),
+            });
+            debug_arms.extend(quote!(Self::__Allocator(never,_)=>match *never {},));
             for (idx, (variant_name, typename, boxed)) in variant_names_in_order.iter().enumerate()
             {
                 let storage_type_param = format_ident!("__RustyLRData{}", idx);
                 let storage_type_arg = if *boxed {
-                    quote! { #module_prefix::__prelude::Box<#typename> }
+                    quote! { #module_prefix::__prelude::Box<#typename,__RustyLRAllocator> }
                 } else {
                     quote! { #typename }
                 };
@@ -2816,45 +2872,74 @@ impl Grammar {
                 data_storage_generic_params.push(storage_type_param.clone());
                 if split {
                     let tag = syn::Index::from(idx + 1);
+                    let offset = format_ident!("__column_{}", idx);
+                    offsets.extend(quote!(let mut #offset=0usize;));
+                    let prefix = quote!(#module_prefix::parser::allocation);
+                    let value = if *boxed {
+                        quote!(__item)
+                    } else {
+                        quote!(__value)
+                    };
+                    let mut element = match syn::parse2::<syn::Type>(typename.clone()) {
+                        Ok(ty) => clone_payload(&prefix, &ty, value),
+                        Err(_) => quote!((&#prefix::Leaf(#value)).copy_value()?),
+                    };
+                    if *boxed {
+                        element = quote!(#prefix::copy_box(__value,|__item|Ok(#element))?);
+                    }
+                    snapshot_arms.extend(quote!(#tag=>{
+                        let __value=&self.#variant_name[#offset];
+                        #offset+=1;
+                        #data_enum_typename::#variant_name(#element)
+                    },));
                     // Cap additional inline storage at 16 small fields.
+                    // Generic parameters cannot occur in const expressions.
+                    // Size is a heuristic only. The liveness bound is unchanged.
+                    let global_ty = global_layout_type(storage_type_arg.clone(), module_prefix);
                     let field = if idx < 16
                         && *variant_name != terminal_variant_name
                         && self.singleton_payload(variant_name, &variant_names_for_nonterm)
                     {
                         quote! {<#module_prefix::parser::semantic_value::Slot<{
-                            ::core::mem::size_of::<#storage_type_arg>()<=128
-                        }> as #module_prefix::parser::semantic_value::PayloadStorage<#storage_type_arg>>::Stack}
+                            ::core::mem::size_of::<#global_ty>()<=128
+                        }> as #module_prefix::parser::semantic_value::PayloadStorage<#storage_type_arg,__RustyLRAllocator>>::Stack}
                     } else if let Some(tags) = batch_tags.filter(|_| columns_left > 0) {
                         // A proven bound permits ArrayVec without a spill
                         // path. Otherwise the capacity is only a heuristic.
-                        let storage =
-                            if let Some(n) = self.short_payload_bound(tags, (idx + 1) as u16) {
-                                Some(quote!(PayloadStorage<#storage_type_arg,#n>))
-                            } else if *variant_name == terminal_variant_name {
-                                // Allow for outer bindings as well as operands
-                                // in a nested call before spilling older values.
-                                Some(quote!(RecursiveStorage<#storage_type_arg,4usize>))
-                            } else if empty_kinds.contains(&variant_name.to_string()) {
-                                Some(quote!(RecursiveStorage<#storage_type_arg,2usize>))
-                            } else {
-                                None
-                            };
+                        let storage = if let Some(n) =
+                            self.short_payload_bound(tags, (idx + 1) as u16)
+                        {
+                            Some(quote!(PayloadStorage<#storage_type_arg,__RustyLRAllocator,#n>))
+                        } else if *variant_name == terminal_variant_name {
+                            // Allow for outer bindings as well as operands
+                            // in a nested call before spilling older values.
+                            Some(
+                                quote!(RecursiveStorage<#storage_type_arg,__RustyLRAllocator,4usize>),
+                            )
+                        } else if empty_kinds.contains(&variant_name.to_string()) {
+                            Some(
+                                quote!(RecursiveStorage<#storage_type_arg,__RustyLRAllocator,2usize>),
+                            )
+                        } else {
+                            None
+                        };
                         if let Some(storage) = storage {
                             columns_left -= 1;
                             quote! {<#module_prefix::parser::semantic_value::Slot<{
-                                ::core::mem::size_of::<#storage_type_arg>()<=64
+                                ::core::mem::size_of::<#global_ty>()<=64
                             }> as #module_prefix::parser::semantic_value::#storage>::Stack}
                         } else {
-                            quote!(Vec<#storage_type_arg>)
+                            quote!(Vec<#storage_type_arg,__RustyLRAllocator>)
                         }
                     } else {
-                        quote!(Vec<#storage_type_arg>)
+                        quote!(Vec<#storage_type_arg,__RustyLRAllocator>)
                     };
                     fields.extend(quote! {#variant_name:#storage_type_param,});
+                    init_fields.extend(quote! {#variant_name:#module_prefix::parser::semantic_value::Column::empty_in(allocator),});
                     field_types.push(field);
                     field_params.push(storage_type_param);
                     stores.extend(quote! { #data_enum_typename::#variant_name(x)=>{
-                        self.#variant_name.push(x);#tag
+                        self.#variant_name.push_value(x)?;#tag
                     },});
                     takes.extend(quote! {#tag=>#data_enum_typename::#variant_name(self.#variant_name.pop().unwrap()),});
                 }
@@ -2888,9 +2973,11 @@ impl Grammar {
                     #variants
                 }
 
-                pub type #data_enum_typename = #data_storage_enum_typename #data_storage_type_args;
+                #[doc(hidden)]
+                pub type __Data<__RustyLRAllocator> = #data_storage_enum_typename #data_storage_type_args;
+                pub type Data = __Data<#module_prefix::__prelude::Global>;
 
-                impl ::core::fmt::Debug for #data_enum_typename {
+                impl #generics ::core::fmt::Debug for #data_enum_typename {
                     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                         match self {
                             #debug_arms
@@ -2980,7 +3067,7 @@ impl Grammar {
                     _ => unreachable!("unexpected fold_init reduce action"),
                 };
                 let lhs_val = if nonterm.ruletype_boxed {
-                    quote! { #module_prefix::__prelude::Box::new(__res) }
+                    quote! { #module_prefix::parser::allocation::try_box_in(__res,allocator)? }
                 } else {
                     quote! { __res }
                 };
@@ -2998,11 +3085,13 @@ impl Grammar {
             }
             quote! {
                 #[inline]
-                fn fold_init(data_stack: &mut Vec<Self>, rule_index: usize) {
+                fn fold_init(data_stack: &mut Vec<Self,__RustyLRAllocator>, rule_index: usize) -> #module_prefix::parser::allocation::AllocResult<()> {
+                    let allocator=*data_stack.allocator();
                     match rule_index {
                         #arms
                         _ => unreachable!("Invalid fold_init rule: {}", rule_index),
                     }
+                    Ok(())
                 }
             }
         };
@@ -3039,7 +3128,7 @@ impl Grammar {
                 let append = if let Some(acc) = lists.storage.get(&nonterm_idx) {
                     acc.update(quote!(__vec), quote!(__elem))
                 } else {
-                    quote!(__vec.push(__elem))
+                    quote!(__vec.push_value(__elem)?)
                 };
                 // Batch only generated list updates. Replay the same push
                 // or accumulator update, preserving order and Vec growth.
@@ -3098,11 +3187,13 @@ impl Grammar {
             }
             quote! {
                 #[inline]
-                fn fold_append(data_stack: &mut Vec<Self>, rule_index: usize, pop_extra: usize) {
+                fn fold_append(data_stack: &mut Vec<Self,__RustyLRAllocator>, rule_index: usize, pop_extra: usize) -> #module_prefix::parser::allocation::AllocResult<()> {
+                    let allocator=*data_stack.allocator();
                     match rule_index {
                         #arms
                         _ => unreachable!("Invalid fold_append rule: {}", rule_index),
                     }
+                    Ok(())
                 }
             }
         };
@@ -3110,11 +3201,12 @@ impl Grammar {
         // Make the dispatcher available to the downstream parser loop.
         // Let the compiler decide whether a large match is worth duplicating.
         let byte_runs = self.emit_byte_runs(&run_appends);
-        let compiled_batch = self.emit_compiled_batch(&direct_appends, !byte_runs.is_empty());
+        let compiled_batch =
+            self.emit_compiled_batch(&direct_appends, &count_appends, !byte_runs.is_empty());
         let spare = (!compiled_batch.is_empty()).then(|| {
             quote! {
                 #module_prefix::__rusty_lr_spare_stack!(
-                    #data_enum_typename, <Parser as #module_prefix::parser::Parser>::StateIndex
+                    Data, <Parser as #module_prefix::parser::Parser>::StateIndex
                 );
             }
         });
@@ -3151,18 +3243,19 @@ impl Grammar {
                         fn take(&mut self)->Option<#data_enum_typename>{
                             unreachable!("implicit payloads require the state stack")
                         }
-                        fn restore<I:#module_prefix::parser::table::Index>(&mut self,states:&[I],values:&mut Vec<#data_enum_typename>){
+                        fn restore<I:#module_prefix::parser::table::Index>(&mut self,states:&[I],values:&mut Vec<#data_enum_typename,__RustyLRAllocator>)->#module_prefix::parser::allocation::AllocResult<()>{
+                            values.try_reserve(states.len())?;
                             for i in (0..states.len()).rev(){
                                 let tag=self.__tag(states,i);
                                 values.push(match tag{#takes 0=>#data_enum_typename::Empty,_=>unreachable!()});
                             }
-                            values.reverse();
+                            values.reverse();Ok(())
                         }
                     },
                 )
             } else {
                 (
-                    quote!(tags:Vec<#tag_type>,),
+                    quote!(tags:Vec<#tag_type,__RustyLRAllocator>,),
                     quote! {
                         fn __tag<I:#module_prefix::parser::table::Index>(&self,_states:&[I],i:usize)->usize {
                             self.tags[i] as usize
@@ -3179,7 +3272,7 @@ impl Grammar {
                         fn discard(&mut self){#module_prefix::parser::semantic_value::PayloadStack::take(self);}
                     },
                     quote! {
-                        fn reserve_tags(&mut self){self.tags.reserve(32);}
+                        fn reserve_tags(&mut self)->#module_prefix::parser::allocation::AllocResult<()>{self.tags.try_reserve(32)?;Ok(())}
                         #[inline(always)]
                         fn take(&mut self)->Option<#data_enum_typename>{
                             Some(match self.tags.pop()? {#takes 0=>#data_enum_typename::Empty,_=>unreachable!()})
@@ -3187,23 +3280,24 @@ impl Grammar {
                     },
                 )
             };
+            let init_tags = tracked.then(|| quote!(tags:Vec::new_in(allocator),));
             let record = if tracked {
-                quote!(self.tags.push(tag);)
+                quote!(self.tags.push_value(tag)?;)
             } else {
                 quote!(let _=tag;)
             };
-            let record_terminal = tracked.then(|| quote!(self.tags.push(1);));
-            let record_empty = tracked.then(|| quote!(self.tags.push(0);));
+            let record_terminal = tracked.then(|| quote!(self.tags.push_value(1)?;));
+            let record_empty = tracked.then(|| quote!(self.tags.push_value(0)?;));
             let shift = if terminal_data_used {
                 let value = if self.is_tokentype_boxed {
-                    quote!(#module_prefix::__prelude::Box::new(term))
+                    quote!(#module_prefix::parser::allocation::try_box_in(term,allocator)?)
                 } else {
                     quote!(term)
                 };
                 quote! {
                     // The terminal is always the first nonempty variant.
                     if push {
-                        self.#terminal_variant_name.push(#value);
+                        self.#terminal_variant_name.push_value(#value)?;
                         #record_terminal
                     }else {#record_empty}
                 }
@@ -3215,39 +3309,51 @@ impl Grammar {
                 // Generating a parser alone must not require cloneable values.
                 #[allow(non_snake_case)]
                 #[doc(hidden)]
-                #[derive(Clone,Default)]
-                pub struct __Columns<#(#field_params),*>{#tag_field #fields}
+                #[derive(Clone)]
+                pub struct __Columns<__RustyLRAllocator:#module_prefix::__prelude::Allocator,#(#field_params),*>{allocator:__RustyLRAllocator,#tag_field #fields}
                 #[doc(hidden)]
-                pub type __Payloads = __Columns<#(#field_types),*>;
-                impl __Payloads {
+                pub type __Payloads<__RustyLRAllocator> = __Columns<__RustyLRAllocator,#(#field_types),*>;
+                impl #generics __Payloads<__RustyLRAllocator> {
                     #[inline(always)]
-                    fn push(&mut self,value:#data_enum_typename){
-                        let tag=match value {#stores #data_enum_typename::Empty=>0};
+                    fn push_value(&mut self,value:#data_enum_typename)->#module_prefix::parser::allocation::AllocResult<()>{
+                        let tag=match value {#stores #data_enum_typename::Empty=>0,#data_enum_typename::__Allocator(never,_)=>match never {}};
                         #record
+                        Ok(())
                     }
                     #helpers
                 }
-                impl #module_prefix::parser::semantic_value::PayloadStack<#data_enum_typename> for __Payloads {
+                impl #generics #module_prefix::parser::semantic_value::PayloadStack<#data_enum_typename> for __Payloads<__RustyLRAllocator> {
+                    fn snapshot<I:#module_prefix::parser::table::Index>(&self,states:&[I],dst:&mut Vec<#data_enum_typename,__RustyLRAllocator>)->#module_prefix::parser::allocation::AllocResult<()>{
+                        #[allow(unused_imports)] use #module_prefix::parser::allocation::Ordinary as _;
+                        #offsets
+                        dst.try_reserve(states.len())?;
+                        for i in 0..states.len(){
+                            let value=match self.__tag(states,i){0=>#data_enum_typename::Empty,#snapshot_arms _=>unreachable!()};
+                            dst.push(value);
+                        }
+                        Ok(())
+                    }
                     fn debug_name<I:#module_prefix::parser::table::Index>(&self,states:&[I],i:usize)->&'static str{
                         ["Empty",#(stringify!(#labels)),*][self.__tag(states,i)]
                     }
                     #[inline(always)]
-                    fn store(&mut self,v:#data_enum_typename){self.push(v)}
+                    fn store(&mut self,v:#data_enum_typename)->#module_prefix::parser::allocation::AllocResult<()>{self.push_value(v)}
+                    fn new_in(allocator:__RustyLRAllocator)->Self{Self{allocator,#init_tags #init_fields}}
                     #[inline(always)]
-                    fn shift(&mut self,term:#token_typename,push:bool){#shift}
+                    fn shift(&mut self,term:#token_typename,push:bool,allocator:__RustyLRAllocator)->#module_prefix::parser::allocation::AllocResult<()>{#shift Ok(())}
                     #access
                     #cycles
                     #[inline(always)]
-                    fn reduce(&mut self,loc:&mut Vec<#location_typename>,push:bool,id:usize,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#reduce_error_typename>{
+                    fn reduce(&mut self,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,id:usize,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                         #data_enum_typename::__dispatch(self,loc,push,id,t,u,l)
                     }
                 }
                 #[allow(unused_braces,unused_parens,unused_variables,unused_mut,non_snake_case,unreachable_patterns)]
-                impl #data_enum_typename {
+                impl #generics #data_enum_typename {
                     #run_methods
                     #fn_reduce_for_each_rule_stream
                     #[inline(always)]
-                    fn __dispatch(data_stack:&mut __Payloads, location_stack:&mut Vec<#location_typename>,push_data:bool,rule_index:usize,lookahead:&#module_prefix::TerminalSymbol<#token_typename>,user_data:&mut #user_data_typename,location0:&mut #location_typename)->Result<(),#reduce_error_typename>{
+                    fn __dispatch(data_stack:&mut __Payloads<__RustyLRAllocator>, location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,push_data:bool,rule_index:usize,lookahead:&#module_prefix::TerminalSymbol<#token_typename>,user_data:&mut #user_data_typename,location0:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                         match rule_index {#reduce_action_case_streams _=>unreachable!()}
                     }
                 }
@@ -3258,10 +3364,26 @@ impl Grammar {
             quote! {
                 const TYPED_STACK:bool=true;
                 #[inline(always)]
-                fn payloads()->impl #module_prefix::parser::semantic_value::PayloadStack<Self> {
-                    __Payloads::default()
+                fn payloads(allocator:Self::Allocator)->impl #module_prefix::parser::semantic_value::PayloadStack<Self> {
+                    <__Payloads<__RustyLRAllocator> as #module_prefix::parser::semantic_value::PayloadStack<Self>>::new_in(allocator)
                 }
             }
+        });
+        let allocation = quote!(#module_prefix::parser::allocation);
+        let copies = variant_names_in_order.iter().map(|(variant, ty, boxed)| {
+            let v = if *boxed {
+                quote!(__item)
+            } else {
+                quote!(__value)
+            };
+            let mut expr = match syn::parse2::<syn::Type>(ty.clone()) {
+                Ok(t) => clone_payload(&allocation, &t, v),
+                Err(_) => quote!((&#allocation::Leaf(#v)).copy_value()?),
+            };
+            if *boxed {
+                expr = quote!(#allocation::copy_box(__value,|__item|Ok(#expr))?);
+            }
+            quote!(Self::#variant(__value)=>Self::#variant(#expr),)
         });
         let merge_methods = self.emit_merges(&variant_names_for_nonterm);
         stream.extend(quote! {
@@ -3272,14 +3394,21 @@ impl Grammar {
 
         #[rustfmt::skip]
         #[allow(unused_braces, unused_parens, unused_variables, non_snake_case, unused_mut, dead_code, unreachable_patterns)]
-        impl #data_enum_typename {
+        impl #generics #data_enum_typename {
             #fn_reduce_for_each_rule_stream
         }
 
 
         #[rustfmt::skip]
         #[allow(unused_braces, unused_parens, non_snake_case, non_camel_case_types, unused_variables)]
-        impl #module_prefix::parser::semantic_value::SemanticValue for #data_enum_typename {
+        impl #generics #module_prefix::parser::semantic_value::SemanticValue for #data_enum_typename {
+            type Allocator=__RustyLRAllocator;
+            #[inline]
+            fn copy_branch(&self,_:fn(&Self)->Self)->#allocation::AllocResult<Self>{
+                #[allow(unused_imports)]
+                use #allocation::Ordinary as _;
+                Ok(match self {#(#copies)* Self::Empty=>Self::Empty, Self::__Allocator(never,_)=>match *never {}})
+            }
             type Term = #token_typename;
             type NonTerm = #nonterminals_enum_name;
             type ReduceActionError = #reduce_error_typename;
@@ -3295,20 +3424,20 @@ impl Grammar {
             fn new_empty() -> Self {
                 #push_empty_body_stream
             }
-            fn new_terminal(term: Self::Term) -> Self {
-                #push_terminal_body_stream
+            fn new_terminal(term: Self::Term,allocator:Self::Allocator) -> #module_prefix::parser::allocation::AllocResult<Self> {
+                Ok(#push_terminal_body_stream)
             }
 
             #inline_dispatch
             fn reduce_action(
-                data_stack: &mut Vec<Self>,
-                location_stack: &mut Vec<#location_typename>,
+                data_stack: &mut Vec<Self,__RustyLRAllocator>,
+                location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                 push_data: bool,
                 rule_index: usize,
                 lookahead: &#module_prefix::TerminalSymbol<Self::Term>,
                 user_data: &mut Self::UserData,
                 location0: &mut Self::Location,
-            ) -> Result<(), Self::ReduceActionError> {
+            ) -> Result<(),#module_prefix::parser::Failure<Self::ReduceActionError>> {
                 match rule_index {
                     #reduce_action_case_streams
                     _ => {
@@ -3341,4 +3470,57 @@ impl Grammar {
         self.emit_parser(&mut stream);
         stream
     }
+}
+/// Copy container shapes introduced by patterns and box modifiers.
+/// User-defined leaves retain their normal Clone contract unless they
+/// explicitly provide a fallible branch copy.
+fn clone_payload(prefix: &TokenStream, ty: &syn::Type, value: TokenStream) -> TokenStream {
+    match ty {
+        syn::Type::Path(t) if t.qself.is_none() => {
+            let seg = t.path.segments.last().unwrap();
+            if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+                if let Some(syn::GenericArgument::Type(item)) = args.args.first() {
+                    let elem = clone_payload(prefix, item, quote!(__item));
+                    if seg.ident == "Vec" {
+                        return quote!(#prefix::copy_list(#value,|__item|Ok(#elem))?);
+                    }
+                    if seg.ident == "Box" {
+                        return quote!(#prefix::copy_box(#value,|__item|Ok(#elem))?);
+                    }
+                    if seg.ident == "Option" {
+                        return quote!(match #value {Some(__item)=>Some(#elem),None=>None});
+                    }
+                }
+            }
+        }
+        syn::Type::Tuple(t) => {
+            let fields = t.elems.iter().enumerate().map(|(i, t)| {
+                let i = syn::Index::from(i);
+                clone_payload(prefix, t, quote!(&(#value).#i))
+            });
+            return quote!((#(#fields,)*));
+        }
+        _ => {}
+    }
+    quote!((&#prefix::Leaf(#value)).copy_value()?)
+}
+
+// Only replace the reserved allocator parameter, never a user type alias.
+fn global_layout_type(stream: TokenStream, module: &TokenStream) -> TokenStream {
+    use proc_macro2::{Group, TokenTree};
+    let mut out = TokenStream::new();
+    for tt in stream {
+        match tt {
+            TokenTree::Ident(id) if id == "__RustyLRAllocator" => {
+                out.extend(quote!(#module::__prelude::Global))
+            }
+            TokenTree::Group(g) => {
+                let mut next = Group::new(g.delimiter(), global_layout_type(g.stream(), module));
+                next.set_span(g.span());
+                out.extend([TokenTree::Group(next)]);
+            }
+            t => out.extend([t]),
+        }
+    }
+    out
 }

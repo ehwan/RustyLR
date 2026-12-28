@@ -304,19 +304,24 @@ fn table_meta<P: ParserTrait>() -> (usize, usize) {
 
 #[inline(never)]
 fn parse_json<const ALL: bool>(input: &[u8]) -> u64 {
-    let mut ctx = json::JsonDfsContext::with_default_userdata();
+    let mut ctx = json::JsonDfsContext::with_default_userdata().unwrap();
     for &b in input {
         ctx.feed(b).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_json(input: &[u8]) -> (u64, usize) {
-    let mut dfs = json::JsonContext::with_default_userdata();
+    let mut dfs = json::JsonContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &b in input {
@@ -326,7 +331,10 @@ fn verify_json(input: &[u8]) -> (u64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -335,19 +343,24 @@ fn verify_json(input: &[u8]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_calc<const ALL: bool>(input: &[u8]) -> i64 {
-    let mut ctx = calc_u8::ExprDfsContext::with_default_userdata();
+    let mut ctx = calc_u8::ExprDfsContext::with_default_userdata().unwrap();
     for &b in input {
         ctx.feed(b).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_calc(input: &[u8]) -> (i64, usize) {
-    let mut dfs = calc_u8::ExprContext::with_default_userdata();
+    let mut dfs = calc_u8::ExprContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &b in input {
@@ -357,7 +370,10 @@ fn verify_calc(input: &[u8]) -> (i64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -366,19 +382,24 @@ fn verify_calc(input: &[u8]) -> (i64, usize) {
 
 #[inline(never)]
 fn parse_token_lang<const ALL: bool>(input: &[LangToken]) -> u64 {
-    let mut ctx = token_lang::ProgramDfsContext::with_default_userdata();
+    let mut ctx = token_lang::ProgramDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_token_lang(input: &[LangToken]) -> (u64, usize) {
-    let mut dfs = token_lang::ProgramContext::with_default_userdata();
+    let mut dfs = token_lang::ProgramContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -388,7 +409,10 @@ fn verify_token_lang(input: &[LangToken]) -> (u64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -397,19 +421,24 @@ fn verify_token_lang(input: &[LangToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_rep<const ALL: bool>(input: &[RepToken]) -> u64 {
-    let mut ctx = repetition_stress::StartDfsContext::with_default_userdata();
+    let mut ctx = repetition_stress::StartDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_rep(input: &[RepToken]) -> (u64, usize) {
-    let mut dfs = repetition_stress::StartContext::with_default_userdata();
+    let mut dfs = repetition_stress::StartContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -419,7 +448,10 @@ fn verify_rep(input: &[RepToken]) -> (u64, usize) {
     }
     let (dfs_val, userdata) = first.accept().unwrap();
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, userdata)]
     );
 
@@ -435,13 +467,14 @@ fn verify_rep(input: &[RepToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_ambig<const ALL: bool>(input: &[GlrToken]) -> u64 {
-    let mut ctx = ambiguous_glr::StartDfsContext::with_default_userdata();
+    let mut ctx = ambiguous_glr::StartDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
         ctx.accept_all()
             .unwrap()
+            .map(Result::unwrap)
             .fold(0u64, |acc, (v, _)| acc.wrapping_add(v))
     } else {
         ctx.accept().unwrap().0
@@ -449,14 +482,14 @@ fn parse_ambig<const ALL: bool>(input: &[GlrToken]) -> u64 {
 }
 
 fn verify_ambig(input: &[GlrToken], expected_trees: usize) -> (u64, usize) {
-    let mut dfs = ambiguous_glr::StartDfsContext::with_default_userdata();
+    let mut dfs = ambiguous_glr::StartDfsContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     for &tok in input {
         first.feed(tok).unwrap();
         dfs.feed(tok).unwrap();
     }
     let dfs_val = first.accept().unwrap();
-    let dfs_all: Vec<_> = dfs.accept_all().unwrap().collect();
+    let dfs_all: Vec<_> = dfs.accept_all().unwrap().map(Result::unwrap).collect();
     assert_eq!(dfs_all.first(), Some(&dfs_val));
     assert_eq!(dfs_all.len(), expected_trees);
     (dfs_val.0, dfs_all.len())
@@ -464,19 +497,24 @@ fn verify_ambig(input: &[GlrToken], expected_trees: usize) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_calc_range_loc<const ALL: bool>(input: &[u8]) -> i64 {
-    let mut ctx = calc_range_loc::ExprDfsContext::with_default_userdata();
+    let mut ctx = calc_range_loc::ExprDfsContext::with_default_userdata().unwrap();
     for (i, &b) in input.iter().enumerate() {
         ctx.feed_location(b, i..i + 1).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
-    let mut dfs = calc_range_loc::ExprContext::with_default_userdata();
+    let mut dfs = calc_range_loc::ExprContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for (i, &b) in input.iter().enumerate() {
@@ -486,7 +524,10 @@ fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -495,12 +536,17 @@ fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
 
 #[inline(never)]
 fn parse_ast_lang<const ALL: bool>(input: Vec<AstToken>) -> u64 {
-    let mut ctx = ast_lang::ModuleDfsContext::with_default_userdata();
+    let mut ctx = ast_lang::ModuleDfsContext::with_default_userdata().unwrap();
     for tok in input {
         ctx.feed(tok).unwrap();
     }
     let items = if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     };
@@ -510,7 +556,7 @@ fn parse_ast_lang<const ALL: bool>(input: Vec<AstToken>) -> u64 {
 }
 
 fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
-    let mut dfs = ast_lang::ModuleContext::with_default_userdata();
+    let mut dfs = ast_lang::ModuleContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for tok in input {
@@ -519,7 +565,11 @@ fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
         peak_stack = peak_stack.max(dfs.state_stack().count());
     }
     let dfs_items = first.accept().unwrap().0;
-    let dfs_all = dfs.accept_all().unwrap().collect::<Vec<_>>();
+    let dfs_all = dfs
+        .accept_all()
+        .unwrap()
+        .map(Result::unwrap)
+        .collect::<Vec<_>>();
     assert_eq!(dfs_all.len(), 1);
     assert_eq!(dfs_all[0].0, dfs_items);
     let dfs_val = dfs_items.iter().fold(0u64, |acc, item| {
@@ -531,19 +581,24 @@ fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_large_dsl<const ALL: bool>(input: &[DslToken]) -> u64 {
-    let mut ctx = large_dsl_sparse::ScriptDfsContext::with_default_userdata();
+    let mut ctx = large_dsl_sparse::ScriptDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_large_dsl(input: &[DslToken]) -> (u64, usize) {
-    let mut dfs = large_dsl_sparse::ScriptContext::with_default_userdata();
+    let mut dfs = large_dsl_sparse::ScriptContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -553,7 +608,10 @@ fn verify_large_dsl(input: &[DslToken]) -> (u64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -565,13 +623,15 @@ fn parse_c_ambig<const ALL: bool>(input: Vec<CAmbigToken>, strict_types: bool) -
     let mut ctx = c_ambig_glr::ProgramDfsContext::new(CAmbigUserData {
         strict_types,
         typedefs: Vec::new(),
-    });
+    })
+    .unwrap();
     for tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
         ctx.accept_all()
             .unwrap()
+            .map(Result::unwrap)
             .fold(0u64, |acc, (v, _)| acc.wrapping_add(v))
     } else {
         ctx.accept().unwrap().0
@@ -586,14 +646,15 @@ fn verify_c_ambig(
     let mut dfs = c_ambig_glr::ProgramDfsContext::new(CAmbigUserData {
         strict_types,
         typedefs: Vec::new(),
-    });
+    })
+    .unwrap();
     let mut first = dfs.clone();
     for tok in input {
         first.feed(tok.clone()).unwrap();
         dfs.feed(tok.clone()).unwrap();
     }
     let dfs_val = first.accept().unwrap();
-    let dfs_all: Vec<_> = dfs.accept_all().unwrap().collect();
+    let dfs_all: Vec<_> = dfs.accept_all().unwrap().map(Result::unwrap).collect();
     assert_eq!(dfs_all.first(), Some(&dfs_val));
     assert_eq!(dfs_all.len(), expected_trees);
     (dfs_val.0, dfs_all.len())
@@ -601,19 +662,24 @@ fn verify_c_ambig(
 
 #[inline(never)]
 fn parse_err_recovery<const ALL: bool>(input: &[ErrToken]) -> u64 {
-    let mut ctx = error_recovery::ProgramDfsContext::with_default_userdata();
+    let mut ctx = error_recovery::ProgramDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
-    let mut dfs = error_recovery::ProgramContext::with_default_userdata();
+    let mut dfs = error_recovery::ProgramContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -623,7 +689,10 @@ fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 
@@ -632,19 +701,24 @@ fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_deep_chain<const ALL: bool>(input: &[ChainToken]) -> u64 {
-    let mut ctx = deep_reduce_chain::StartDfsContext::with_default_userdata();
+    let mut ctx = deep_reduce_chain::StartDfsContext::with_default_userdata().unwrap();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
     if ALL {
-        ctx.accept_all().unwrap().last().unwrap().0
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
     } else {
         ctx.accept().unwrap().0
     }
 }
 
 fn verify_deep_chain(input: &[ChainToken]) -> (u64, usize) {
-    let mut dfs = deep_reduce_chain::StartContext::with_default_userdata();
+    let mut dfs = deep_reduce_chain::StartContext::with_default_userdata().unwrap();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -654,7 +728,10 @@ fn verify_deep_chain(input: &[ChainToken]) -> (u64, usize) {
     }
     let dfs_val = first.accept().unwrap().0;
     assert_eq!(
-        dfs.accept_all().unwrap().collect::<Vec<_>>(),
+        dfs.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>(),
         vec![(dfs_val, ())]
     );
 

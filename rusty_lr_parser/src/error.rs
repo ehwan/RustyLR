@@ -11,10 +11,12 @@ use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::builder::ConflictCounterexample;
 use rusty_lr_core::production::ShiftReduceOrder;
 
-/// failed to feed() the token
+/// Failure while parsing a grammar specification.
 #[derive(Debug)]
 pub enum ParseArgError {
-    /// feed() failed; `span` is the byte range `[start, end)` in the source
+    /// The grammar parser could not obtain storage. No input span is available.
+    Allocation(rusty_lr_core::parser::AllocationError),
+    /// Syntax diagnostics with a location in the failed branch's span table.
     MacroLineParse { location: Location, message: String },
 }
 
@@ -240,12 +242,14 @@ impl ParseArgError {
     /// Returns the byte range `[start, end)` of the error location in the source.
     pub fn location(&self) -> Location {
         match self {
+            ParseArgError::Allocation(_) => Location::CallSite,
             ParseArgError::MacroLineParse { location, .. } => *location,
         }
     }
 
     pub fn short_message(&self) -> String {
         match self {
+            ParseArgError::Allocation(error) => error.to_string(),
             ParseArgError::MacroLineParse { message, .. } => message.clone(),
         }
     }

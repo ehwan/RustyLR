@@ -331,6 +331,9 @@ impl Builder {
             Ok(grammar_args) => grammar_args,
             Err((e, sm)) => {
                 let diag = match e {
+                    ParseArgError::Allocation(error) => {
+                        Diagnostic::error().with_message(error.to_string())
+                    }
                     ParseArgError::MacroLineParse { location, message } => Diagnostic::error()
                         .with_message("Parse Failed")
                         .with_labels(vec![

@@ -22,6 +22,12 @@ pub(super) struct Accumulator {
 }
 
 impl Accumulator {
+    // Only primitive length accumulators can skip their element updates.
+    // A fold closure, a user token or an action chain must still run.
+    pub(super) fn scalar_count(&self) -> bool {
+        !self.token_count && self.step.is_none()
+    }
+
     fn storage_type(&self, optional: bool) -> TokenStream {
         let ty = &self.ty;
         if optional {
@@ -34,7 +40,7 @@ impl Accumulator {
     // Both ordinary reductions and fused shifts must use the same operation.
     pub fn update(&self, slot: TokenStream, elem: TokenStream) -> TokenStream {
         if self.token_count {
-            return quote!(#slot.push(#elem));
+            return quote!(#slot.push_value(#elem)?);
         }
         let next = self.append(quote!(*#slot), elem);
         quote!(*#slot = #next)
@@ -46,7 +52,7 @@ impl Accumulator {
             let ty = &self.ty;
             quote! {{
                 let mut __list: #ty = #acc;
-                __list.push(#elem);
+                __list.push_value(#elem)?;
                 __list
             }}
         } else if let Some(step) = &self.step {
@@ -618,9 +624,10 @@ impl Lists {
                 #[allow(unused_imports)]
                 use #count::Fallback as _;
                 #count::Probe::<#item>::IS_COPY
-            }> as #count::Storage<#item>>::List);
+            }> as #count::Storage<#item,__RustyLRAllocator>>::List);
             let ty = &plan.ty;
-            plan.seed = quote!(<#ty>::default());
+            plan.seed =
+                quote!(<#ty as #prefix::parser::semantic_value::Column<_>>::empty_in(allocator));
         }
         for n in group {
             let mut storage = plan.clone();

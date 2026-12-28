@@ -119,7 +119,7 @@ fn hovers_patterns_identifier_sep_inner_and_lazy() {
     ] {
         let m = hover_markup(MOCK_GRAMMAR, offset);
         assert!(m.contains("Pattern `$sep(E, comma, +)`"));
-        assert!(m.contains("Final type: `Vec<i32>`"));
+        assert!(m.contains("Final type: `Vec<i32, A>`"));
         assert!(m.contains("**Non-terminal `E`**"));
         assert!(m.contains("**Terminal `comma`**"));
         assert!(m.contains("Pattern helper for separated repetition"));
@@ -351,4 +351,13 @@ fn merge_hover_handles_incomplete_rules_elsewhere() {
     let src = "%%\n%tokentype char;\n%start Missing;\n%merge E { lhs };\nE(box i32): 'e' {0};";
     let doc = hover_markup(src, src.find("lhs").unwrap() + 1);
     assert!(doc.contains("lhs: i32"), "{doc}");
+}
+
+#[test]
+fn allocator_type_and_action_handle_have_distinct_docs() {
+    let source = "%%\n%tokentype char;\n%start S;\nS(Vec<char, $allocator>): xs='x'+ { let _ = allocator; xs };";
+    let ty = hover_markup(source, source.find("$allocator").unwrap() + 1);
+    assert!(ty.contains("Vec<char, $allocator>") && ty.contains("Context::new_in"));
+    let binding = hover_markup(source, source.rfind("allocator").unwrap() + 1);
+    assert!(binding.contains("allocator (A)") && binding.contains("#allocator-type-optional"));
 }

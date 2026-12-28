@@ -67,7 +67,7 @@ mod clone_trait {
         assert!(implements_clone!(clone_storage::CloneValue));
         assert!(implements_clone!(clone_storage::Data));
         assert!(implements_clone!(clone_storage::SContext));
-        let mut ctx = clone_storage::SContext::with_default_userdata();
+        let mut ctx = clone_storage::SContext::with_default_userdata().unwrap();
         let mut cloned = ctx.clone();
         let _ = ctx.accept().unwrap();
         let _ = cloned.accept().unwrap();
@@ -78,7 +78,8 @@ mod clone_trait {
             std::any::TypeId::of::<clone_storage::SDfsContext>()
         );
 
-        let mut dfs: clone_storage::SDfsContext = clone_storage::SContext::with_default_userdata();
+        let mut dfs: clone_storage::SDfsContext =
+            clone_storage::SContext::with_default_userdata().unwrap();
         let mut dfs_cloned = dfs.clone();
         let _ = dfs.accept().unwrap();
         let _ = dfs_cloned.accept().unwrap();
@@ -131,7 +132,7 @@ mod precedence_and_malformed {
     }
 
     fn parse(input: &str) -> (i32, Vec<&'static str>) {
-        let mut ctx = ExprContext::new(Vec::new());
+        let mut ctx = ExprContext::new(Vec::new()).unwrap();
         for ch in input.chars() {
             ctx.feed(ch).unwrap();
         }
@@ -140,19 +141,19 @@ mod precedence_and_malformed {
 
     #[test]
     fn precedence_associativity_and_malformed_inputs() {
-        let init = ExprContext::new(Vec::new());
+        let init = ExprContext::new(Vec::new()).unwrap();
         assert_eq!(init.state_stack().count(), 1);
 
         assert_eq!(parse("2+3*4+5").0, 19);
         assert_eq!(parse("2^3^2").0, 512);
         assert_eq!(parse("2+3*4").1, ["mul", "add"]);
 
-        let mut bad = ExprContext::new(Vec::new());
+        let mut bad = ExprContext::new(Vec::new()).unwrap();
         bad.feed('2').unwrap();
         bad.feed('+').unwrap();
         assert!(bad.feed('*').is_err());
 
-        let mut incomplete = nonassoc_expr::ExprContext::with_default_userdata();
+        let mut incomplete = nonassoc_expr::ExprContext::with_default_userdata().unwrap();
         for ch in "a=a=".chars() {
             incomplete.feed(ch).unwrap();
         }
@@ -180,17 +181,17 @@ mod pattern_operators {
 
     #[test]
     fn optional_and_separated_patterns_valid_and_invalid() {
-        let mut ctx = CsvContext::with_default_userdata();
+        let mut ctx = CsvContext::with_default_userdata().unwrap();
         for ch in "-1,2,3".chars() {
             ctx.feed(ch).unwrap();
         }
         assert_eq!(ctx.accept().unwrap(), (4, ()));
 
-        let empty = CsvContext::with_default_userdata();
+        let empty = CsvContext::with_default_userdata().unwrap();
         let mut empty = empty;
         assert!(empty.accept().is_err());
 
-        let mut trailing = CsvContext::with_default_userdata();
+        let mut trailing = CsvContext::with_default_userdata().unwrap();
         trailing.feed('1').unwrap();
         trailing.feed(',').unwrap();
         assert!(trailing.accept().is_err());
@@ -218,7 +219,7 @@ mod recovery_and_userdata {
         %token semi Token::Semi;
         %token junk Token::Junk;
 
-        Items(Vec<i32>): items=Item* { items };
+        Items(Vec<i32, $allocator>): items=Item* { items };
 
         Item(i32)
             : num semi {
@@ -253,7 +254,7 @@ mod recovery_and_userdata {
 
     #[test]
     fn panic_mode_recovery_reduce_chain_sync_and_missing_sync() {
-        let mut ctx = ItemsContext::new(Vec::new());
+        let mut ctx = ItemsContext::new(Vec::new()).unwrap();
         ctx.feed_location(Token::Num(7), 0..1).unwrap();
         ctx.feed_location(Token::Semi, 1..2).unwrap();
         ctx.feed_location(Token::Junk, 2..3).unwrap();
@@ -263,11 +264,11 @@ mod recovery_and_userdata {
         assert_eq!(items, [7, -1]);
         assert_eq!(spans, [2..4]);
 
-        let mut no_sync = ItemsContext::new(Vec::new());
+        let mut no_sync = ItemsContext::new(Vec::new()).unwrap();
         no_sync.feed_location(Token::Junk, 0..1).unwrap();
         assert!(no_sync.accept().is_err());
 
-        let mut chain = sync_reduce_chain::SContext::new(Vec::new());
+        let mut chain = sync_reduce_chain::SContext::new(Vec::new()).unwrap();
         chain.feed_location('s', 0..1).unwrap();
         let (val, spans) = chain.accept().unwrap();
         assert_eq!(val, "recovered");
@@ -310,14 +311,14 @@ mod recursion_and_cycles {
 
     #[test]
     fn nullable_left_recursion_and_productive_cycles() {
-        let mut list = ListContext::with_default_userdata();
+        let mut list = ListContext::with_default_userdata().unwrap();
         for ch in "abca".chars() {
             list.feed(ch).unwrap();
         }
         assert_eq!(list.accept().unwrap(), (vec!['a', 'b', 'c', 'a'], ()));
 
         for (input, expected) in [("abx", "abx"), ("ay", "ay")] {
-            let mut s = cycle::SContext::with_default_userdata();
+            let mut s = cycle::SContext::with_default_userdata().unwrap();
             for ch in input.chars() {
                 s.feed(ch).unwrap();
             }
@@ -364,47 +365,54 @@ mod reduce_action_errors_and_lifecycle {
 
     #[test]
     fn reduce_action_rejection_and_context_consumption_vs_reuse() {
-        let mut ok = NumberContext::with_default_userdata();
+        let mut ok = NumberContext::with_default_userdata().unwrap();
         for ch in "255".chars() {
             ok.feed(ch).unwrap();
         }
         assert_eq!(ok.accept().unwrap(), (255, ()));
 
-        let mut too_large = NumberContext::with_default_userdata();
+        let mut too_large = NumberContext::with_default_userdata().unwrap();
         for ch in "256".chars() {
             too_large.feed(ch).unwrap();
         }
         assert!(too_large.accept().is_err());
 
         // Even an early EOF ends the parse.
-        let mut reuse = NumberContext::with_default_userdata();
-        let too_early = reuse.accept().unwrap_err();
+        let mut reuse = NumberContext::with_default_userdata().unwrap();
+        let too_early = reuse.accept().unwrap_err().into_syntax().unwrap();
         assert_eq!(too_early.branch_errors[0].reduce_action_error(), None);
         assert!(!too_early.is_invalid_context());
         assert!(reuse.is_invalid());
-        let mut reuse = NumberContext::with_default_userdata();
+        let mut reuse = NumberContext::with_default_userdata().unwrap();
         reuse.feed('7').unwrap();
         assert_eq!(reuse.accept().unwrap(), (7, ()));
         #[cfg(not(debug_assertions))]
-        assert!(reuse.feed('8').unwrap_err().is_invalid_context());
+        assert!(
+            reuse
+                .feed('8')
+                .unwrap_err()
+                .into_syntax()
+                .unwrap()
+                .is_invalid_context()
+        );
 
         // ReduceAction error moves userdata out and consumes context.
-        let mut ctx = err_userdata::SContext::new(vec!["seed"]);
+        let mut ctx = err_userdata::SContext::new(vec!["seed"]).unwrap();
         ctx.feed('x').unwrap();
-        let err = ctx.feed('y').unwrap_err();
+        let err = ctx.feed('y').unwrap_err().into_syntax().unwrap();
         assert_eq!(
             err.branch_errors[0].reduce_action_error().unwrap(),
             &"bad a"
         );
         assert_eq!(err.branch_errors[0].userdata(), &vec!["seed", "reduced a"]);
         assert!(ctx.userdata_all().next().is_none());
-        assert!(!ctx.can_feed(&'y'));
-        assert!(!ctx.can_accept());
+        assert!(!ctx.can_feed(&'y').unwrap());
+        assert!(!ctx.can_accept().unwrap());
 
         assert!(ctx.is_invalid());
         #[cfg(not(debug_assertions))]
         {
-            let consumed = ctx.feed('y').unwrap_err();
+            let consumed = ctx.feed('y').unwrap_err().into_syntax().unwrap();
             assert!(consumed.is_invalid_context());
             assert!(consumed.branch_errors.is_empty());
         }

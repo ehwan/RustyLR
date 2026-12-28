@@ -850,7 +850,7 @@ fn per_transition_push_and_noop_reduce_deduplication() {
     assert!(
         opt.emit_compiletime()
             .to_string()
-            .contains("| & Data :: Empty")
+            .contains("| & __Data :: < __RustyLRAllocator > :: Empty")
     );
 
     for dir in [quote! { %lalr; }, quote! {}] {
@@ -886,7 +886,7 @@ fn per_transition_push_and_noop_reduce_deduplication() {
         code.contains("# [inline] fn reduce_WithAction_0")
             && code.contains("# [inline] fn reduce_Valued_0")
     );
-    assert!(code.contains("data_stack . push (Self :: Empty)"));
+    assert!(code.contains("data_stack . push_value (Self :: Empty) ?"));
 
     let chained = build_full(quote! {
         %tokentype u8; %userdata usize; %start Root;
@@ -1764,14 +1764,14 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
     };
     let code = emit(fold.clone());
     assert!(code.contains("__step"));
-    assert!(!code.contains("Vec < u8 >"));
-    assert!(emit(quote!(%optimize none; #fold)).contains("Vec < u8 >"));
+    assert!(!code.contains("Vec < u8 , __RustyLRAllocator >"));
+    assert!(emit(quote!(%optimize none; #fold)).contains("Vec < u8 , __RustyLRAllocator >"));
     assert!(
         !emit(quote! {
             Root(usize): b'[' Size b']' { Size };
             Size(usize): xs=b'a'* { xs.len() };
         })
-        .contains("Vec < u8 >")
+        .contains("Vec < u8 , __RustyLRAllocator >")
     );
     for body in [
         quote! { Root(u8): xs=b'a'+ {xs.into_iter().fold(0u8,|a,b|a+b)}; },
@@ -1788,7 +1788,7 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
     ] {
         let code = emit(body.clone());
         assert!(
-            code.contains("Vec < u8 >") && !code.contains("__step"),
+            code.contains("Vec < u8 , __RustyLRAllocator >") && !code.contains("__step"),
             "{body}"
         );
     }
@@ -1797,7 +1797,7 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
             Root(usize): xs=Item+ {xs.len()};
             Item(String): b'a' {String::new()};
         })
-        .contains("Vec < String >")
+        .contains("Vec < String , __RustyLRAllocator >")
     );
 }
 
@@ -1818,7 +1818,10 @@ fn scalar_consumers_compose_and_preserve_their_seeds() {
         let g = build_full(quote! { %tokentype u8; %start Root; #body });
         let code = g.emit_compiletime();
         syn::parse2::<syn::File>(code.clone()).unwrap();
-        assert!(!code.to_string().contains("Vec < u8 >"), "{body}");
+        assert!(
+            !code.to_string().contains("Vec < u8 , __RustyLRAllocator >"),
+            "{body}"
+        );
     }
 }
 
@@ -1837,7 +1840,11 @@ fn optional_fold_seed_requires_an_unmodified_optional_and_literal_fallback() {
             Item(u8): x=b'0' {x};
         });
         let code = g.emit_compiletime().to_string();
-        assert_eq!(!code.contains("Vec < u8 >"), scalar, "{seed}");
+        assert_eq!(
+            !code.contains("Vec < u8 , __RustyLRAllocator >"),
+            scalar,
+            "{seed}"
+        );
         if scalar {
             assert!(code.contains("__step"));
         }
@@ -1864,7 +1871,9 @@ fn grouped_optional_accumulators_require_compatible_consumers() {
             S(usize): xs=(b'('! b'a'+ b')'!)? b';' { #body };
         });
         assert_eq!(
-            !g.emit_compiletime().to_string().contains("Vec < u8 >"),
+            !g.emit_compiletime()
+                .to_string()
+                .contains("Vec < u8 , __RustyLRAllocator >"),
             scalar,
             "{body}"
         );
@@ -1873,7 +1882,11 @@ fn grouped_optional_accumulators_require_compatible_consumers() {
         %tokentype u8; %start S;
         S(usize): xs=(b'a'+ | b'b'+) b';' { xs.len() };
     });
-    assert!(g.emit_compiletime().to_string().contains("Vec < u8 >"));
+    assert!(
+        g.emit_compiletime()
+            .to_string()
+            .contains("Vec < u8 , __RustyLRAllocator >")
+    );
 }
 
 #[test]
@@ -1902,4 +1915,44 @@ fn removed_optimization_spelling_points_to_replacement() {
             .iter()
             .any(|error| error.message.contains("%optimize none;"))
     );
+}
+
+#[test]
+fn scalar_run_requires_an_action_free_append() {
+    let small = |action: proc_macro2::TokenStream| {
+        let g = build_full(quote! {
+            %tokentype u8;
+            %start S;
+            %userdata usize;
+            S(usize): b'"' seq=Unit* b'"' {seq.len()};
+            Unit(u8): c=[b'a'-b'z'] { #action } | b'\\' escaped=b'n' {escaped};
+        });
+        let source = g.emit_compiletime().to_string();
+        source.contains("count += __n")
+    };
+    assert!(small(quote!(c)));
+    assert!(!small(quote!(*data += 1; c)));
+}
+
+#[test]
+fn discarded_entry_requires_a_stack_neutral_loop_without_recovery() {
+    let has_entry = |rules: proc_macro2::TokenStream| {
+        let g = build_full(quote! {
+            %tokentype Token;
+            %start S;
+            %token item Token::Item;
+            %token done Token::Done;
+            #rules
+        });
+        g.emit_compiletime()
+            .to_string()
+            .contains("needs_drop :: < Self :: Term >")
+    };
+    assert!(has_entry(quote!(S(usize): item+! done! {1};)));
+    assert!(!has_entry(
+        quote!(S(usize): items=item+ done! {items.len()};)
+    ));
+    assert!(!has_entry(
+        quote!(S(usize): item+! done! {1} | error done! {2};)
+    ));
 }

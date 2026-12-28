@@ -184,7 +184,7 @@ List(Vec<i32>) : $sep(E, comma, +) { E };
         .collect();
     assert!(labels.contains(&": i32"));
     assert!(labels.contains(&": Token"));
-    assert!(labels.contains(&": Vec<i32>"));
+    assert!(labels.contains(&": Vec<i32, A>"));
 
     let reduce_hints: Vec<_> = hints
         .iter()
@@ -220,7 +220,7 @@ List(Vec<i32>) : $sep(E, comma, +) { E };
             InlayHintLabel::LabelParts(_) => "",
         })
         .collect();
-    assert_eq!(sep_labels, vec![": Vec<i32>", "ReduceAction"]);
+    assert_eq!(sep_labels, vec![": Vec<i32, A>", "ReduceAction"]);
 }
 
 #[test]
@@ -312,5 +312,25 @@ fn merge_editor_support_uses_the_grammar_action_span() {
     assert!(
         ds.iter()
             .any(|d| d.message.contains("defined nonterminal") && d.range.start.line == 3)
+    );
+}
+
+#[test]
+fn allocator_in_list_type_hints() {
+    let grammar = r#"
+%%
+%tokentype char;
+%start S;
+S(usize): items='x'+ { items.len() };
+"#;
+    let hints = inlay_hints(
+        grammar,
+        Range::new(Position::new(0, 0), Position::new(100, 0)),
+    );
+    assert!(
+        hints
+            .iter()
+            .any(|h| matches!(&h.label,InlayHintLabel::String(s) if s==": Vec<char, A>")),
+        "{hints:?}"
     );
 }

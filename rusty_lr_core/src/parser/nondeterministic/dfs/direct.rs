@@ -42,12 +42,36 @@ impl<
         direct: &crate::parser::table::DirectTables,
     ) -> Result<
         Option<(P::Term, Data::Location)>,
-        ParseError<Data::Term, Data::Location, Data::ReduceActionError, Data::UserData>,
+        Failure<
+            ParseError<
+                Data::Term,
+                Data::Location,
+                Data::ReduceActionError,
+                Data::UserData,
+                Data::Allocator,
+            >,
+        >,
     > {
-        let Some(branch) = self.active.as_mut() else {
-            return Err(self.invalid_context_error(TerminalSymbol::Terminal(term), location));
+        let (branch, top) = if P::ERROR_USED {
+            // Recovery may immediately resume in the original branch. Keep
+            // its node lookup and diagnostics on the normal path.
+            let Some(branch) = self.active.as_mut() else {
+                return Err(Failure::Syntax(
+                    self.invalid_context_error(TerminalSymbol::Terminal(term), location),
+                ));
+            };
+            let top = self.pool.node_mut(branch.node);
+            (branch, top)
+        } else {
+            // Independent of the active-branch lookup, the deterministic
+            // feed path addresses the root directly. A miss hands the
+            // original token to the planner with no state changes.
+            let root = NodeId::new(0);
+            let Some(branch) = self.active.as_mut().filter(|b| b.node == root) else {
+                return Ok(Some((term, location)));
+            };
+            (branch, self.pool.node_mut(root))
         };
-        let top = self.pool.node_mut(branch.node);
         let classify = |(term, loc)| {
             let class = P::TermClass::from_term(&term).to_usize();
             (term, loc, class)
@@ -67,11 +91,17 @@ impl<
             &mut top.data_stack,
             &mut top.location_stack,
             &mut top.sub_offset,
-        );
+        )
+        .separate()?;
         self.buffer_start_index = self.next_input_index;
         if let Err((base, source)) = result {
             let (term, loc, _) = look.unwrap();
-            return Err(self.eager_error(term, loc, base, Some(source)));
+            return Err(Failure::Syntax(self.eager_error(
+                term,
+                loc,
+                base,
+                Some(source),
+            )?));
         }
 
         Ok(look.map(|(term, loc, _)| {
@@ -91,53 +121,79 @@ impl<
         class: P::TermClass,
         term: &TerminalSymbol<P::Term>,
         following: Option<&mut Preview<'_, P::TermClass>>,
-    ) -> Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>
+    ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
     where
         Data: Clone,
         Data::UserData: Clone,
     {
-        let TermActionRef::ReduceThenShift(shift, rules) = self.tables.term_action(state, class)?
+        let TermActionRef::ReduceThenShift(shift, rules) =
+            (match self.tables.term_action(state, class) {
+                Some(v) => v,
+                None => return Ok(None),
+            })
         else {
-            return None;
+            return Ok(None);
         };
         let mut rules = rules.to_iter();
         if rules.len() != 1 {
-            return None;
+            return Ok(None);
         }
-        let rule = rules.next()?.into_usize();
+        let rule = (match rules.next() {
+            Some(v) => v,
+            None => return Ok(None),
+        })
+        .into_usize();
         let info = self.tables.rule(rule);
         let branch = self.active.as_mut().unwrap();
         let node = branch.node;
         let top = self.pool.node_mut(node);
-        let depth = top.len().checked_sub(info.len)?;
-        let base = top.state_stack.get(depth.checked_sub(1)?)?.into_usize();
-        let goto = self.tables.shift_goto_nonterm(base, info.lhs)?;
-        let TermActionRef::Shift(next) = self.tables.term_action(goto.state.into_usize(), class)?
+        let depth = match top.len().checked_sub(info.len) {
+            Some(v) => v,
+            None => return Ok(None),
+        };
+        let base = (match top.state_stack.get(match depth.checked_sub(1) {
+            Some(v) => v,
+            None => return Ok(None),
+        }) {
+            Some(v) => v,
+            None => return Ok(None),
+        })
+        .into_usize();
+        let goto = match self.tables.shift_goto_nonterm(base, info.lhs) {
+            Some(v) => v,
+            None => return Ok(None),
+        };
+        let TermActionRef::Shift(next) =
+            (match self.tables.term_action(goto.state.into_usize(), class) {
+                Some(v) => v,
+                None => return Ok(None),
+            })
         else {
-            return None;
+            return Ok(None);
         };
         if let Some(ahead) = following {
             let keep_shift = Self::viable(self.tables, ahead, shift, 0);
             let keep_reduce = Self::viable(self.tables, ahead, next, 0);
             if keep_shift && !keep_reduce {
-                return Some(Ok(shift));
+                return Ok(Some(Ok(shift)));
             }
             if keep_reduce && !keep_shift {
                 top.state_stack.truncate(depth);
                 let loc = Data::Location::new(core::iter::empty(), 0);
-                return Some(
+                return Ok(Some(
                     Self::apply_reduction(top, rule, goto, term, &mut branch.userdata, loc)
+                        .separate()?
                         .map(|_| next)
                         .map_err(|source| ReduceFailure {
                             state: base,
                             source,
                         }),
-                );
+                ));
             }
         }
         let mut trial_user = branch.userdata.clone();
         let loc = Data::Location::new(core::iter::empty(), 0);
-        let trial = self.pool.trial_suffix(node, info.len);
+        let trial = self.pool.trial_suffix(node, info.len)?;
         if Self::apply_reduction(
             self.pool.node_mut(trial),
             rule,
@@ -146,15 +202,16 @@ impl<
             &mut trial_user,
             loc,
         )
+        .separate()?
         .is_err()
         {
             self.pool.free_exclusive_node(trial);
-            return Some(Ok(shift));
+            return Ok(Some(Ok(shift)));
         }
-        self.pool.commit_trial(node, info.len, trial);
+        self.pool.commit_trial(node, info.len, trial)?;
         self.pool.pin_node(node);
         branch.node = trial;
-        self.checkpoints.push(Checkpoint {
+        self.checkpoints.push_checked(Checkpoint {
             node,
             userdata: core::mem::replace(&mut branch.userdata, trial_user),
             input_index: self.next_input_index,
@@ -162,8 +219,8 @@ impl<
                 remaining_reduces: ArrayVec::new(),
                 pending_shift: Some(shift),
             },
-        });
-        Some(Ok(next))
+        })?;
+        Ok(Some(Ok(next)))
     }
 
     // Validate a short sequence of forced, nonempty reductions ending in
@@ -179,13 +236,17 @@ impl<
         tables: &P::Tables,
         following: Option<P::TermClass>,
         discard: Option<usize>,
-    ) -> Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>
+    ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
     where
         Data::UserData: Clone,
     {
         let states = &mut top.state_stack;
         let mut depth = states.len();
-        let mut state = states.last()?.into_usize();
+        let mut state = (match states.last() {
+            Some(v) => v,
+            None => return Ok(None),
+        })
+        .into_usize();
         let mut steps = ArrayVec::<(ReductionStep, u16), 6>::new();
         let shift = loop {
             let action = direct.actions[state * direct.width + class.to_usize()];
@@ -200,62 +261,92 @@ impl<
                 // when each reduction would enter a compressed terminal chain
                 // incompatible with the following real token.
                 if !P::HAS_CONFLICTS || !P::HAS_CHAINS || action != 0 {
-                    return None;
+                    return Ok(None);
                 }
-                let next = following?;
-                let cell = tables.term_action(state, class)?;
-                let target = cell.shift()?;
-                let rules = cell.reduce()?;
+                let next = match following {
+                    Some(v) => v,
+                    None => return Ok(None),
+                };
+                let cell = match tables.term_action(state, class) {
+                    Some(v) => v,
+                    None => return Ok(None),
+                };
+                let target = match cell.shift() {
+                    Some(v) => v,
+                    None => return Ok(None),
+                };
+                let rules = match cell.reduce() {
+                    Some(v) => v,
+                    None => return Ok(None),
+                };
                 if tables
                     .term_action(target.state.into_usize(), next)
                     .is_none()
                 {
-                    return None;
+                    return Ok(None);
                 }
                 for rule in rules.to_iter() {
                     let info = tables.rule(rule.into_usize());
                     let origin = if info.len == 0 {
                         state
                     } else {
-                        states.get(depth.checked_sub(info.len + 1)?)?.into_usize()
+                        (match states.get(match depth.checked_sub(info.len + 1) {
+                            Some(v) => v,
+                            None => return Ok(None),
+                        }) {
+                            Some(v) => v,
+                            None => return Ok(None),
+                        })
+                        .into_usize()
                     };
-                    let dest = tables
-                        .shift_goto_nonterm(origin, info.lhs)?
-                        .state
-                        .into_usize();
-                    let step = tables.chain_step(dest, 0)?;
+                    let dest = (match tables.shift_goto_nonterm(origin, info.lhs) {
+                        Some(v) => v,
+                        None => return Ok(None),
+                    })
+                    .state
+                    .into_usize();
+                    let step = match tables.chain_step(dest, 0) {
+                        Some(v) => v,
+                        None => return Ok(None),
+                    };
                     if step.expected.to_usize() == class.to_usize()
                         && (step.next_offset == 0
-                            || tables
-                                .chain_step(dest, step.next_offset as usize)?
-                                .expected
-                                .to_usize()
+                            || (match tables.chain_step(dest, step.next_offset as usize) {
+                                Some(v) => v,
+                                None => return Ok(None),
+                            })
+                            .expected
+                            .to_usize()
                                 == next.to_usize())
                     {
-                        return None;
+                        return Ok(None);
                     }
                 }
                 break target;
             }
             let len = ((action >> 22) & 511) as usize;
             if len == 0 || len >= depth {
-                return None;
+                return Ok(None);
             }
             depth -= len - 1;
             let base = states[depth - 2].into_usize();
             let lhs = (action >> 12 & 0x3ff) as usize;
             let goto = direct.gotos[base * direct.goto_width + lhs];
             state = (goto & 0x7fff) as usize;
-            steps
+            (match steps
                 .try_push((ReductionStep::new(action, goto), len as u16))
-                .ok()?;
+                .ok()
+            {
+                Some(v) => v,
+                None => return Ok(None),
+            });
         };
         if let Some(key) = discard {
             let target = shift.state.into_usize();
             if (P::HAS_CHAINS && tables.is_chain_state(target))
                 || direct.actions[target * direct.width + key] != 0
             {
-                return None;
+                return Ok(None);
             }
         }
         // Preserve the ordinary error-recovery snapshot and any observable
@@ -273,11 +364,13 @@ impl<
                 term,
                 user,
                 &mut reduced,
-            ) {
-                return Some(Err(ReduceFailure {
+            )
+            .separate()?
+            {
+                return Ok(Some(Err(ReduceFailure {
                     state: states[remaining - 2].into_usize(),
                     source,
-                }));
+                })));
             }
         }
         if !steps.is_empty() {
@@ -285,7 +378,7 @@ impl<
             states[depth - 1] = StateIndex::from_usize_unchecked(state);
             top.sub_offset = 0;
         }
-        Some(Ok(shift))
+        Ok(Some(Ok(shift)))
     }
 
     // EOF consumes the entire context. Simulate on a bounded scratch
@@ -295,11 +388,15 @@ impl<
         direct: &crate::parser::table::DirectTables,
         top: &mut Node<Data, StateIndex>,
         user: &mut Data::UserData,
-    ) -> Option<Result<(), (usize, Option<Data::ReduceActionError>)>> {
+    ) -> AllocResult<Option<Result<(), (usize, Option<Data::ReduceActionError>)>>> {
         // Borrow the original prefix instead of copying it on every
         // acceptance. Only simulated gotos need scratch storage.
         let mut prefix = top.state_stack.as_slice();
-        let initial = prefix.last()?.into_usize();
+        let initial = (match prefix.last() {
+            Some(v) => v,
+            None => return Ok(None),
+        })
+        .into_usize();
         let mut state = initial;
         let mut extra = ArrayVec::<StateIndex, 12>::new();
         let mut actions = ArrayVec::<(ReductionStep, StateIndex), 12>::new();
@@ -309,29 +406,43 @@ impl<
                 break;
             }
             if action == 0 {
-                return Some(Err((initial, None)));
+                return Ok(Some(Err((initial, None))));
             }
             if action >> 31 == 0 {
-                return None;
+                return Ok(None);
             }
             let len = (action >> 22 & 511) as usize;
             let base = if len < extra.len() {
                 extra.truncate(extra.len() - len);
-                *extra.last()?
+                *(match extra.last() {
+                    Some(v) => v,
+                    None => return Ok(None),
+                })
             } else {
-                prefix = &prefix[..prefix.len().checked_sub(len - extra.len())?];
+                prefix = &prefix[..(match prefix.len().checked_sub(len - extra.len()) {
+                    Some(v) => v,
+                    None => return Ok(None),
+                })];
                 extra.clear();
-                *prefix.last()?
+                *(match prefix.last() {
+                    Some(v) => v,
+                    None => return Ok(None),
+                })
             };
             let lhs = (action >> 12 & 1023) as usize;
             let target = direct.gotos[base.into_usize() * direct.goto_width + lhs];
             state = (target & 0x7fff) as usize;
-            extra
-                .try_push(StateIndex::from_usize_unchecked(state))
-                .ok()?;
-            actions
+            (match extra.try_push(StateIndex::from_usize_unchecked(state)).ok() {
+                Some(v) => v,
+                None => return Ok(None),
+            });
+            (match actions
                 .try_push((ReductionStep::new(action, target), base))
-                .ok()?;
+                .ok()
+            {
+                Some(v) => v,
+                None => return Ok(None),
+            });
         }
         for &(step, base) in &actions {
             let mut loc = Data::Location::new(core::iter::empty(), 0);
@@ -343,10 +454,12 @@ impl<
                 &TerminalSymbol::Eof,
                 user,
                 &mut loc,
-            ) {
-                return Some(Err((base.into_usize(), Some(source))));
+            )
+            .separate()?
+            {
+                return Ok(Some(Err((base.into_usize(), Some(source)))));
             }
         }
-        Some(Ok(()))
+        Ok(Some(Ok(())))
     }
 }
