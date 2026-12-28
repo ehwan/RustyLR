@@ -2885,3 +2885,26 @@ mod speed_chain_chunks {
         }
     }
 }
+
+mod unit_reduction_location {
+    use rusty_lr::lr1;
+
+    lr1! {
+        %tokentype char;
+        %start S;
+        %location std::ops::Range<usize>;
+
+        S(std::ops::Range<usize>): A 'x' { A } | B 'y' { @B.clone() };
+        A(std::ops::Range<usize>): 's' { @$.clone() };
+        B: 't' { *@0 = 4..8; };
+    }
+
+    #[test]
+    fn unit_actions_read_and_update_their_own_location() {
+        for (first, last, expected) in [('s', 'x', 0..1), ('t', 'y', 4..8)] {
+            let mut ctx = SContext::new(()).unwrap();
+            let (span, _) = ctx.parse_with_locations([(first, 0..1), (last, 1..2)]).unwrap();
+            assert_eq!(span, expected);
+        }
+    }
+}
