@@ -2903,7 +2903,9 @@ mod unit_reduction_location {
     fn unit_actions_read_and_update_their_own_location() {
         for (first, last, expected) in [('s', 'x', 0..1), ('t', 'y', 4..8)] {
             let mut ctx = SContext::new(()).unwrap();
-            let (span, _) = ctx.parse_with_locations([(first, 0..1), (last, 1..2)]).unwrap();
+            let (span, _) = ctx
+                .parse_with_locations([(first, 0..1), (last, 1..2)])
+                .unwrap();
             assert_eq!(span, expected);
         }
     }

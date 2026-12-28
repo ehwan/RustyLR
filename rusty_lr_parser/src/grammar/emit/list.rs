@@ -626,8 +626,7 @@ impl Lists {
                 #count::Probe::<#item>::IS_COPY
             }> as #count::Storage<#item,__RustyLRAllocator>>::List);
             let ty = &plan.ty;
-            plan.seed =
-                quote!(<#ty as #prefix::parser::semantic_value::Column<_>>::empty_in(allocator));
+            plan.seed = quote!(<#ty as #prefix::parser::semantic_value::Column<_>>::empty_in(__rustylr_allocator));
         }
         for n in group {
             let mut storage = plan.clone();

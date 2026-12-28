@@ -921,3 +921,23 @@ fn borrowed_byte_vector_can_use_an_independent_allocator() {
     let mut ctx = literal::SContext::new(()).unwrap();
     assert_eq!(ctx.parse(&input).unwrap().0, input.len());
 }
+
+mod allocator_binding {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        S(box char): allocator='x' { allocator }
+            | allocator='y' Value { assert_eq!(Value, 'v'); allocator.to_ascii_uppercase() }
+            | Named '!' { Named };
+        Value(char): 'v' { let _: $allocator = allocator; 'v' };
+        Named(char): allocator='z' { allocator.to_ascii_uppercase() };
+    }
+}
+
+#[test]
+fn symbol_named_allocator_only_shadows_the_action_handle() {
+    for (input, expected) in [("x", 'x'), ("yv", 'Y'), ("z!", 'Z')] {
+        let mut ctx = allocator_binding::SContext::new_in((), &System).unwrap();
+        assert_eq!(ctx.parse(input).unwrap().0, expected);
+    }
+}
