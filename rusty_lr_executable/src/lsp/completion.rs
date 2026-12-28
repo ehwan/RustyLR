@@ -88,7 +88,7 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
         .and_then(|args| merge_at(args, offset).map(|name| (args, name)))
     {
         if matches!(mode, CompletionMode::Dollar) {
-            add_substitution_items(&mut builder, &names);
+            add_substitution_items(&mut builder, &names, false);
         } else {
             for (label, ty) in hover::merge_bindings(args, name) {
                 if label.starts_with('@') == matches!(mode, CompletionMode::Location) {
@@ -121,13 +121,23 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
         },
         CompletionMode::Dollar => match line_variables.location_type {
             LocationType::Outside | LocationType::NonTerminalDefinition => {
-                add_substitution_items(&mut builder, &names);
+                let in_token_type = parsed.as_ref().is_some_and(|args| {
+                    args.token_typename.iter().any(|(_, ty)| {
+                        token_stream_range(ty).is_some_and(|r| r.start <= offset && offset <= r.end)
+                    })
+                }) || content[..offset].rfind(['%', ';']).is_some_and(
+                    |start| {
+                        // An incomplete directive may have no parsed type yet.
+                        is_directive_operand_context(&content[start..offset], "%tokentype")
+                    },
+                );
+                add_substitution_items(&mut builder, &names, in_token_type);
             }
             LocationType::ProductionLine => {
                 add_pattern_dollar_items(&mut builder);
             }
             LocationType::ReduceAction => {
-                add_substitution_items(&mut builder, &names);
+                add_substitution_items(&mut builder, &names, false);
                 add_positional_value_items(&mut builder, &line_variables);
             }
         },
@@ -254,6 +264,9 @@ pub fn completions(content: &str, position: Position) -> CompletionResponse {
                     }
                 }
                 for keyword in REDUCE_ACTION_KEYWORDS {
+                    if line_variables.value_types.contains_key(*keyword) {
+                        continue;
+                    }
                     let (detail, documentation) = keyword_completion_info(parsed.as_ref(), keyword);
                     builder.keyword(keyword, &detail, documentation);
                 }
@@ -344,8 +357,15 @@ fn add_pattern_dollar_items(builder: &mut CompletionBuilder) {
     );
 }
 
-fn add_substitution_items(builder: &mut CompletionBuilder, names: &CompletionNames) {
+fn add_substitution_items(
+    builder: &mut CompletionBuilder,
+    names: &CompletionNames,
+    in_token_type: bool,
+) {
     for variable in SUBSTITUTION_VARIABLES {
+        if in_token_type && *variable == "$allocator" {
+            continue;
+        }
         builder.variable(
             variable,
             "built-in RustCode substitution",
@@ -1393,7 +1413,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Declares a start non-terminal for parser generation.\n\nExample:\n\n```rustylr\n%start Expr;\n```\n\n[Start symbol]({SYNTAX_URL}#start-symbol-must-defined)"
         ),
         "%tokentype" => format!(
-            "Sets the Rust type used as the parser's input terminal token type.\n\nExample:\n\n```rustylr\n%tokentype Token;\n```\n\n[Token type]({SYNTAX_URL}#token-type-must-defined)"
+            "Sets the Rust type used as the parser's input terminal token type. All contexts share this type, so it cannot depend on `$allocator`.\n\nExample:\n\n```rustylr\n%tokentype Token;\n```\n\n[Token type]({SYNTAX_URL}#token-type-must-defined)"
         ),
         "%merge" => format!("Combine reductions of one nonterminal at the same span and stack prefix.\n\n```rustylr\n%merge Expr {{ lhs.combine(rhs) }};\n```\n\n[Merge actions]({SYNTAX_URL}#merge)"),
         "%userdata" => format!(
@@ -1464,7 +1484,7 @@ pub(crate) fn substitution_documentation(label: &str) -> Option<String> {
         "$location" => "`$location` substitutes to the type defined by `%location`.",
         "$allocator" => {
             return Some(format!(
-                "`$allocator` is the allocator type inferred by `Context::new_in`. It defaults to `Global`. Use `allocator` in an action to access the handle.\n\n```rustylr\nWord(Vec<char, $allocator>) : letters=['a'-'z']+ {{ letters }};\n```\n\n[Choosing an allocator]({SYNTAX_URL}#allocator-type-optional)"
+                "`$allocator` is the allocator type inferred by `Context::new_in`. It defaults to `Global` and cannot be used in `%tokentype`. Use `allocator` in an action to access the handle.\n\n```rustylr\nWord(Vec<char, $allocator>) : letters=['a'-'z']+ {{ letters }};\n```\n\n[Choosing an allocator]({SYNTAX_URL}#allocator-type-optional)"
             ));
         }
         "$userdata" => "`$userdata` substitutes to the type defined by `%userdata`.",

@@ -109,10 +109,10 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
     if documentation.is_none() {
         if let Some(args) = &parsed {
             documentation = match location_type {
-                LocationType::ReduceAction => reduce_action_variable_documentation(args, &word)
-                    .or_else(|| {
-                        reduce_action_reference_documentation_for_word(args, content, offset, &word)
-                    }),
+                LocationType::ReduceAction => {
+                    reduce_action_reference_documentation_for_word(args, content, offset, &word)
+                        .or_else(|| reduce_action_variable_documentation(args, &word))
+                }
                 LocationType::Outside
                 | LocationType::NonTerminalDefinition
                 | LocationType::ProductionLine => None,

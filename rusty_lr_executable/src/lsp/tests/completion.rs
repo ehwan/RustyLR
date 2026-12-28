@@ -406,3 +406,29 @@ fn allocator_completions_distinguish_type_and_value() {
         assert!(!entries.iter().any(|i| i.label == "%allocator"));
     }
 }
+
+#[test]
+fn token_type_omits_allocator_even_while_typing() {
+    for source in [
+        "%%\n%tokentype Token<$allocator>;",
+        "%%\n%tokentype\nToken<$",
+    ] {
+        let offset = source.find('$').unwrap() + 1;
+        let names = labels(completions(source, offset_to_position(source, offset)));
+        assert!(!names.contains("$allocator"));
+        assert!(names.contains("$userdata"));
+    }
+}
+
+#[test]
+fn explicit_allocator_binding_takes_precedence() {
+    let source = "%%\n%tokentype char; %start S; S(box char): allocator='x' { allocator };";
+    let offset = source.rfind("allocator").unwrap() + 1;
+    let entries = items(completions(source, offset_to_position(source, offset)));
+    let mut matches = entries.iter().filter(|item| item.label == "allocator");
+    assert_eq!(
+        matches.next().unwrap().detail.as_deref(),
+        Some("allocator: char")
+    );
+    assert!(matches.next().is_none());
+}

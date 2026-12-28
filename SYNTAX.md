@@ -52,7 +52,9 @@ Most examples below show just the part of a grammar you would change.
 
 ### Token type
 
-`%tokentype Token;` sets the type of tokens consumed by `parse()`. The type must be in scope in the generated module. Tokens, stored semantic values and user data must implement `Clone`.
+`%tokentype Token;` sets the type of tokens consumed by `parse()`. The type must be in scope in the generated module. All contexts share the same token type, so it cannot depend on [`$allocator`](#allocator-type-optional), even through another substitution. For example, use `%tokentype Token<Global>;` if your token uses the global allocator.
+
+Tokens, stored semantic values and user data must implement `Clone`.
 
 For character or byte input, use `%tokentype char;` or `%tokentype u8;`. Write literals and ranges directly in rules. RustyLR rejects `%token` declarations for these two types.
 
@@ -281,7 +283,7 @@ drop(local);
 assert!(core::ptr::eq(second.handle, &arena));
 ```
 
-Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capacity, handle)` to reserve stack space. The substitution `$allocator` names the inferred type. The binding `allocator` holds the current handle in an action. Generated repetition lists and `box` modifiers use this handle. Keep the underlying storage alive until all returned values, errors and iterators have been dropped.
+Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capacity, handle)` to reserve stack space. The substitution `$allocator` names the inferred type. The binding `allocator` holds the current handle in an action. A symbol named `allocator` shadows this handle in the action. Generated repetition lists and `box` modifiers still use the context allocator. Keep the underlying storage alive until all returned values, errors and iterators have been dropped.
 
 When returning a repetition list directly, declare `Vec<T, $allocator>` even if all current callers use `Global`. The rule must type-check for every supported allocator. A user-written `Vec<T>` always means `Vec<T, Global>`.
 
@@ -416,7 +418,7 @@ let (value, userdata) = context.parse_with_locations(tokens)?;
 
 Use `parse_all_with_locations()` for all results. Both methods take `(token, location)` pairs and infer the EOF location. To specify it explicitly, pass the pairs to `feed_many_with_locations()` and finish with `accept_location(end..end)` or `accept_all_location(end..end)`.
 
-In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction.
+In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction. For a rule like `A : 's';` used in `S : A 'x';`, the location in the action for `A` covers only `'s'`, even with optimization enabled.
 
 ```rust
 Expr(i32) : left=Expr '+' right=Term {

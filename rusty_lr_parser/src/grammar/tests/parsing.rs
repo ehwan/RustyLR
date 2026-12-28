@@ -282,3 +282,33 @@ fn allocator_is_a_type_variable() {
         .unwrap();
     assert!(name.to_string().contains("__RustyLRAllocator"));
 }
+
+#[test]
+fn token_type_is_independent_of_context_allocator() {
+    for definition in [
+        quote! { %tokentype Token<$allocator>; },
+        quote! { %tokentype box Token<Pair<($allocator, usize)>>; },
+        quote! { %tokentype $userdata; %userdata Token<$allocator>; },
+    ] {
+        let args = Grammar::parse_args(quote! {
+            #definition
+            %start S;
+            %token x Token::X;
+            S: x;
+        })
+        .unwrap();
+        let directive = args.token_typename[0].0;
+        assert!(matches!(
+            Grammar::from_grammar_args(args),
+            Err(ParseError::AllocatorInTokenType(loc)) if loc == directive
+        ));
+    }
+
+    build_grammar_only(quote! {
+        %tokentype Token<Global>;
+        %userdata Vec<char, $allocator>;
+        %start S;
+        %token x Token::X;
+        S: x;
+    });
+}
