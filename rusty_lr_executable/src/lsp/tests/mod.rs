@@ -469,3 +469,33 @@ fn trailing_diagnostics_point_to_the_option_or_invalid_list() {
         );
     }
 }
+
+#[test]
+fn substitution_typo_highlights_the_reference_and_respects_allow() {
+    let src = "macro_rules! m { ($Exrp:ty) => {} }\r\n%%\r\n%tokentype char; %start Expr;\r\nExpr(char): 'a' { m!($Exrp); /* 🌱 */ let _: ($Exrp,) = ($1,); $1 };";
+    let diagnostics = super::diagnostics::compile_and_get_diagnostics(src);
+    let [warning] = diagnostics.as_slice() else {
+        panic!("{diagnostics:?}")
+    };
+    assert_eq!(warning.severity, Some(DiagnosticSeverity::WARNING));
+    assert_eq!(
+        warning.code,
+        Some(lsp_types::NumberOrString::String(
+            "substitution_typo".into()
+        ))
+    );
+    assert!(positions::decode(src).contains(&("$Exrp".into(), 4)));
+    let start = src.rfind("$Exrp").unwrap();
+    assert_eq!(warning.range, range_to_lsp_range(src, start..start + 5));
+    assert!(warning.message.contains("Did you mean `$Expr`?"));
+    assert_eq!(
+        warning.data,
+        Some(json!({ "rustylr_allow": "%allow substitution_typo(Exrp);" }))
+    );
+    for clean in [
+        src.replace("%%", "%%\r\n%allow substitution_typo(Exrp);"),
+        src.replace("($Exrp,)", "($Expr,)"),
+    ] {
+        assert!(super::diagnostics::compile_and_get_diagnostics(&clean).is_empty());
+    }
+}

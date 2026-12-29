@@ -81,12 +81,28 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
         return output.into();
     }
 
-    // Emit the generated parser code at compile-time.
     let mut output = grammar.emit_compiletime();
-    // Append any grammar warnings to the output TokenStream, mapping them
-    // to their respective locations in the source code.
     for warning in &grammar.warnings {
-        output.extend(warning.to_compile_warning(&grammar, &span_manager));
+        if let rusty_lr_parser::error::Warning::SubstitutionTypo { name, .. } = warning {
+            // Invalid Rust types can stop parsing before rustc runs deprecated
+            // lints. Report the suggestion during expansion in both macros.
+            if !grammar.is_warning_allowed(warning) {
+                let span = grammar
+                    .span_manager
+                    .get_span_in_location(&name.location())
+                    .unwrap();
+                eprintln!(
+                    "warning[{}]: {}:{}:{}: {}",
+                    warning.name(),
+                    span.file(),
+                    span.line(),
+                    span.column(),
+                    grammar.render_warning(warning).format_build_conflict(" | ")
+                );
+            }
+        } else {
+            output.extend(warning.to_compile_warning(&grammar, &span_manager));
+        }
     }
     // Cost notes remain visible even when every conflict is suppressed.
     for info in &grammar.infos {

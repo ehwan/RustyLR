@@ -15,9 +15,11 @@ use super::ResolvedAllowTarget;
 use super::ResolvedTableLayout;
 use super::Terminal;
 use super::TerminalClassDefinition;
+use super::substitution::{Prefix, correction};
 use crate::error::ArgError;
 use crate::error::ParseArgError;
 use crate::error::ParseError;
+use crate::error::Warning;
 use crate::nonterminal_info::CustomReduceAction;
 use crate::nonterminal_info::NonTerminalInfo;
 use crate::nonterminal_info::ReduceAction;
@@ -272,19 +274,21 @@ impl Grammar {
             state: ResolveState,
         }
 
+        const MAX_DEPTH: usize = 100;
+
         fn resolve_provider(
             name: &str,
             providers: &mut HashMap<String, ProviderInfo>,
             span_manager: &mut crate::parser::location::SpanManager,
+            warnings: &mut Vec<Warning>,
             stack: &mut Vec<String>,
             depth: usize,
-            max_depth: usize,
             ref_loc: Location,
         ) -> Result<TokenStream, ParseError> {
-            if depth > max_depth {
+            if depth > MAX_DEPTH {
                 return Err(ParseError::MaxSubstitutionDepthExceeded {
                     location: ref_loc,
-                    max_depth,
+                    max_depth: MAX_DEPTH,
                 });
             }
 
@@ -328,9 +332,15 @@ impl Grammar {
 
             let raw_stream = providers.get(name).unwrap().stream.clone();
             let resolved_stream = match raw_stream {
-                Some(stream) => {
-                    substitute_stream(stream, providers, span_manager, stack, depth + 1, max_depth)?
-                }
+                Some(stream) => substitute_stream(
+                    stream,
+                    providers,
+                    span_manager,
+                    warnings,
+                    stack,
+                    depth + 1,
+                    true,
+                )?,
                 None => {
                     debug_assert!(name.starts_with("nonterm:"));
                     quote! { () }
@@ -348,144 +358,68 @@ impl Grammar {
             stream: TokenStream,
             providers: &mut HashMap<String, ProviderInfo>,
             span_manager: &mut crate::parser::location::SpanManager,
+            warnings: &mut Vec<Warning>,
             stack: &mut Vec<String>,
             depth: usize,
-            max_depth: usize,
+            lint: bool,
         ) -> Result<TokenStream, ParseError> {
             let mut result = TokenStream::new();
             let mut iter = stream.into_iter().peekable();
 
+            let mut prefix = Prefix::default();
             while let Some(tt) = iter.next() {
+                let previous = prefix.advance(&tt);
                 match tt {
                     proc_macro2::TokenTree::Punct(punct) if punct.as_char() == '$' => {
-                        let ref_span = punct.span();
-                        // We register this inner token span (e.g., '$') to the SpanManager
-                        // so that we can construct a valid Location index. This allows the buildscript
-                        // to query the exact byte range of the error for visual diagnostic reporting.
-                        // We only need to push the span once, creating a range of length 1.
-                        let idx = span_manager.add_span(ref_span);
+                        // Rust fragment tokens may be nested inside a single grammar span.
+                        let idx = span_manager.add_span(punct.span());
                         let ref_loc = Location::Range(idx, idx + 1);
 
                         if let Some(proc_macro2::TokenTree::Ident(ident)) = iter.peek() {
                             let ident_name = ident.to_string();
-                            if ident_name == "tokentype" {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    "tokentype",
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if ident_name == "location" {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    "location",
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if ident_name == "userdata" {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    "userdata",
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if ident_name == "allocator" {
+                            let key = match ident_name.as_str() {
+                                "error" => Some("errortype".to_owned()),
+                                "tokentype" | "location" | "userdata" | "allocator"
+                                | "errortype" | "moduleprefix" => Some(ident_name.clone()),
+                                _ => ["term", "nonterm"]
+                                    .into_iter()
+                                    .map(|kind| format!("{kind}:{ident_name}"))
+                                    .find(|key| providers.contains_key(key)),
+                            };
+                            if let Some(key) = key {
                                 // The same provider may be valid in a semantic value.
                                 // Report the directive that requires a fixed token type.
-                                if stack.first().is_some_and(|root| root == "tokentype") {
+                                if key == "allocator"
+                                    && stack.first().is_some_and(|root| root == "tokentype")
+                                {
                                     return Err(ParseError::AllocatorInTokenType(
                                         providers["tokentype"].location,
                                     ));
                                 }
                                 iter.next();
-                                let resolved = resolve_provider(
-                                    "allocator",
+                                prefix = Prefix::Ordinary;
+                                result.extend(resolve_provider(
+                                    &key,
                                     providers,
                                     span_manager,
+                                    warnings,
                                     stack,
                                     depth,
-                                    max_depth,
                                     ref_loc,
-                                )?;
-                                result.extend(resolved);
+                                )?);
                                 continue;
-                            } else if ident_name == "error" || ident_name == "errortype" {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    "errortype",
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if ident_name == "moduleprefix" {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    "moduleprefix",
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if providers.contains_key(&format!("term:{}", ident_name)) {
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    &format!("term:{}", ident_name),
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else if providers.contains_key(&format!("nonterm:{}", ident_name)) {
-                                // Direct non-terminal substitution ($NonTerminalName).
-                                // Resolves the variable to the rule type of the specified non-terminal.
-                                iter.next();
-                                let resolved = resolve_provider(
-                                    &format!("nonterm:{}", ident_name),
-                                    providers,
-                                    span_manager,
-                                    stack,
-                                    depth,
-                                    max_depth,
-                                    ref_loc,
-                                )?;
-                                result.extend(resolved);
-                                continue;
-                            } else {
-                                // Fallback: If the variable following '$' is not recognized as any known
-                                // configuration, terminal, or non-terminal, we do not throw a compile-time
-                                // error. Instead, we skip resolving and leave the token stream unchanged.
-                                // TODO: 이거 워닝으로 내면 좋을듯
+                            }
+                            // Leave all unknown names untouched, even when suggesting a correction.
+                            if lint
+                                && !matches!(previous, Prefix::Location)
+                                && let Some(candidate) =
+                                    correction(&ident_name, providers.keys(), stack)
+                            {
+                                span_manager.add_span(ident.span());
+                                warnings.push(Warning::SubstitutionTypo {
+                                    name: Located::new(ident_name, Location::Range(idx, idx + 2)),
+                                    candidate: candidate.to_owned(),
+                                });
                             }
                         }
 
@@ -496,9 +430,10 @@ impl Grammar {
                             group.stream(),
                             providers,
                             span_manager,
+                            warnings,
                             stack,
                             depth,
-                            max_depth,
+                            lint && !matches!(previous, Prefix::Bang | Prefix::OpaqueGroup),
                         )?;
                         let mut new_group =
                             proc_macro2::Group::new(group.delimiter(), substituted_stream);
@@ -658,6 +593,7 @@ impl Grammar {
         // visible before any of its dependencies have been cached.
         let mut provider_keys: Vec<String> = providers.keys().cloned().collect();
         provider_keys.sort_unstable_by_key(|key| key != "tokentype");
+        let mut warnings = Vec::new();
         let mut stack = Vec::new();
         for key in provider_keys {
             let loc = providers[&key].location;
@@ -665,9 +601,9 @@ impl Grammar {
                 &key,
                 &mut providers,
                 &mut grammar_args.span_manager,
+                &mut warnings,
                 &mut stack,
                 0,
-                100,
                 loc,
             )?;
         }
@@ -756,9 +692,10 @@ impl Grammar {
                         action_stream.clone(),
                         &mut providers,
                         &mut grammar_args.span_manager,
+                        &mut warnings,
                         &mut stack,
                         0,
-                        100,
+                        true,
                     )?;
                 }
             }
@@ -828,7 +765,7 @@ impl Grammar {
 
             span_manager: grammar_args.span_manager,
 
-            warnings: Vec::new(),
+            warnings,
             infos: Vec::new(),
             allowed_diagnostics: HashMap::default(),
         };
@@ -990,9 +927,10 @@ impl Grammar {
                 action.unwrap_or_default(),
                 &mut providers,
                 &mut grammar.span_manager,
+                &mut grammar.warnings,
                 &mut stack,
                 0,
-                100,
+                true,
             )?;
             let action = rename_tokenstream_recursive(action, None, &mut grammar.span_manager)
                 .map_err(|error| match error {

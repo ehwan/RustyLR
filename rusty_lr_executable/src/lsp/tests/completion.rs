@@ -155,6 +155,7 @@ fn completes_dollar_helpers_in_actions_vs_production_lines() {
         "$1",
         "$error",
         "$errortype",
+        "$moduleprefix",
         "$tokentype",
         "$E",
     ] {
@@ -196,6 +197,7 @@ fn completes_start_and_allow_directive_targets() {
     ));
     assert!(
         a_labels.contains("unused_terminals")
+            && a_labels.contains("substitution_typo")
             && a_labels.contains("nonterm_unreachable")
             && !a_labels.contains("%token")
     );

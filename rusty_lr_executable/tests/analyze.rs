@@ -256,3 +256,31 @@ fn conflicts_show_the_order_of_alternatives() {
         }
     }
 }
+
+#[test]
+fn substitution_typo_reports_the_spelling_without_failing_analysis() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("typo.rustylr");
+    for allow in ["", "%allow substitution_typo(tokentpye);"] {
+        fs::write(
+            &input,
+            format!("%%\n%tokentype char; %start Word; {allow}\nWord($tokentpye): 'a';"),
+        )
+        .unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-conflict"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{text}");
+        for expected in [
+            "warning[substitution_typo]",
+            "typo.rustylr:3:6",
+            "Did you mean `$tokentype`?",
+        ] {
+            assert_eq!(text.contains(expected), allow.is_empty(), "{text}");
+        }
+    }
+}

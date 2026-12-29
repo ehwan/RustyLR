@@ -147,6 +147,12 @@ impl Grammar {
                 match opt_target {
                     None => return true,
                     Some(target) => match warning {
+                        Warning::SubstitutionTypo { name, .. } => {
+                            if matches!(target, ResolvedAllowTarget::Name(target) if target == name.value())
+                            {
+                                return true;
+                            }
+                        }
                         Warning::AmbiguousRepetition { nonterm_name, .. }
                         | Warning::NonTermUnreachable { nonterm_name }
                         | Warning::UnusedNonTermData { nonterm_name }

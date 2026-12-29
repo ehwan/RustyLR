@@ -7,4 +7,5 @@ mod merge;
 mod optimizations;
 mod queries;
 mod shared_continuation;
+mod substitutions;
 mod terminal_patterns;
