@@ -27,6 +27,8 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Actions record their production and byte span in branch-local user data. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals, branch data and action errors.
 
+For the 63 bare words, including the empty string, the test also checks the result shared by all eight configurations against an independent count. It starts with one derivation each for `a` and `β` in `N0` and evaluates the seeded productions up to `N4` without using LR tables or generated parsers. An empty production contributes one derivation of the empty string. Concatenation multiplies the counts for each pair of words, and counts for the same word add up. A word absent from `N4` must fail. Every other word must succeed with exactly its derivation count.
+
 The incremental check queries expected terminals before and after each successful feed. The test expands terminal classes to concrete characters, including a fallback representative (`!`). It uses `$` for EOF and `#` for the recovery symbol. State numbers and class indices can change across builds.
 
 ## Reproducing a failure
@@ -37,9 +39,11 @@ The runner prints each seed before starting Cargo, so a build failure also ident
 GRAMMAR_SEED=17 cargo run --manifest-path scripts/grammar-diff/Cargo.toml
 ```
 
-The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. The comparison can detect disagreements among configurations. A defect shared by every configuration can still pass.
+The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. An `all configurations vs N4 derivations` failure means the parsers agreed but the independent count differed. The left side shows the observed result count and the right side shows the expected count. `None` means rejection. Shared errors in result order, actions, recovery or expected terminals can still pass.
 
 ## Reducing a mismatch
+
+The reducer compares two parsers. It cannot reduce a shared count failure. Reproduce those failures with the seed command above. A saved or reduced grammar may differ from the seed, so probes skip the independent count.
 
 When the comparison reports a difference between `none_sparse` and another configuration, pass the seed, the other configuration, the input and a new directory to [minimize.py](minimize.py). For example, if `speed_dense` disagrees on `xβaaaa` at seed 42, run
 
