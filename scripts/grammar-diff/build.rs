@@ -2,13 +2,20 @@ use std::{env, fmt::Write, fs, path::PathBuf};
 
 use rusty_lr_buildscript::{Builder, Optimization, TableLayout};
 
-fn grammar(mut seed: u64) -> String {
-    // Use a fixed sequence across architectures and Rust versions.
-    let mut pick = |n: u64| {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-        (seed >> 32) % n
-    };
+#[path = "src/grammar.rs"]
+mod grammar;
+use grammar::{Production, Symbol};
 
+impl std::fmt::Display for Symbol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Terminal(ch) => write!(f, "'{ch}'"),
+            Self::Nonterminal(i) => write!(f, "N{i}"),
+        }
+    }
+}
+
+fn grammar(seed: u64) -> String {
     let mut source = String::from(
         r#"%%
 %tokentype char;
@@ -32,28 +39,17 @@ N0(String): ch=['a' 'β'] { data.push((0, @$.clone())); ch.to_string() };
 "#,
     );
 
-    // Every edge points to an earlier nonterminal. Keep a path through
-    // every level and add at most one character per level on either path.
-    for i in 1..=4 {
-        let prev = i - 1;
-        let other = pick(i);
-        let ch = if pick(2) == 0 { 'a' } else { 'β' };
-        let concat = r#"format!("{}{}", x, y)"#;
-        let first = match pick(3) {
-            0 => format!("x=N{prev} y=N0"),
-            1 => format!("x=N0 y=N{prev}"),
-            _ => format!("x=N{prev} y='{ch}'"),
-        };
-        let second = match pick(4) {
-            0 => ("".to_owned(), "String::new()"),
-            1 => (format!("x=N{other}"), "x"),
-            2 => (format!("x='{ch}' y=N{other}"), concat),
-            _ => (format!("x='{ch}'"), "x.to_string()"),
-        };
-        for (prefix, rhs, action, value, suffix) in [
-            (format!("N{i}(String):"), first, 2 * i + 4, concat, ""),
-            ("    |".into(), second.0, 2 * i + 5, second.1, ";"),
+    for (i, [first, second]) in (1..).zip(grammar::levels(seed)) {
+        for (prefix, production, action, suffix) in [
+            (format!("N{i}(String):"), first, 2 * i + 4, ""),
+            ("    |".into(), second, 2 * i + 5, ";"),
         ] {
+            let (rhs, value) = match production {
+                Production::Empty => (String::new(), "String::new()"),
+                Production::One(x @ Symbol::Terminal(_)) => (format!("x={x}"), "x.to_string()"),
+                Production::One(x) => (format!("x={x}"), "x"),
+                Production::Pair(x, y) => (format!("x={x} y={y}"), r#"format!("{}{}", x, y)"#),
+            };
             writeln!(
                 source,
                 "{prefix} {rhs} {{ data.push(({action}, @$.clone())); {value} }}{suffix}"
@@ -67,6 +63,7 @@ N0(String): ch=['a' 'β'] { data.push((0, @$.clone())); ch.to_string() };
 fn main() {
     println!("cargo::rerun-if-env-changed=GRAMMAR_SEED");
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=src/grammar.rs");
     let seed = env::var("GRAMMAR_SEED")
         .unwrap_or_else(|_| "42".into())
         .parse::<u64>()
