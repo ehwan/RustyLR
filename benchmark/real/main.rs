@@ -258,10 +258,21 @@ fn self_host(time: bool) {
         .unwrap()
         .1;
     let input: proc_macro2::TokenStream = source.parse().unwrap();
-    let args = Grammar::parse_args(input.clone()).ok().unwrap();
-    assert_eq!(args.start_rule_name[0].value, "Grammar");
-    assert_eq!((args.terminals.len(), args.rules.len()), (45, 16));
+    let args = Grammar::parse_args(input.clone())
+        .ok()
+        .expect("parse RustyLR's grammar");
     assert!(args.error_recovered.is_empty());
+    assert_eq!(args.start_rule_name[0].value, "Grammar");
+    // This input tracks the checkout, so its symbol counts can grow.
+    assert!(args.terminals.iter().any(|(name, _)| name.value == "ident"));
+    for name in ["Grammar", "GrammarLine", "Pattern"] {
+        assert!(
+            args.rules
+                .iter()
+                .any(|rule| rule.name.value == name && !rule.rule_lines.is_empty()),
+            "missing production for {name}"
+        );
+    }
     if time {
         let ns = median_ns(|| input.clone(), Grammar::parse_args);
         println!("rustylr/self\tparse_args\t-\t-\t-\t-\t-\t-\t{ns:.1}");
