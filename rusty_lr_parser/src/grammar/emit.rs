@@ -97,7 +97,7 @@ impl Grammar {
                 #[allow(dead_code)]
                 /// Input position and branch diagnostics carried by `Failure::Syntax`.
                 /// Its branch storage uses the same allocator as the context.
-                pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename,__RustyLRAllocator>;
+                pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename,#termclass_typename,__RustyLRAllocator>;
             });
     }
 
@@ -137,7 +137,12 @@ impl Grammar {
                 if class_def.terminals.len() == 1 {
                     let term_idx = class_def.terminals[0];
                     let term = self.terminals[term_idx].name.name_ident(Span::call_site());
-                    (term.clone(), term.to_string())
+                    let label = if term_idx == self.other_terminal_index {
+                        self.term_pretty_name(term_idx)
+                    } else {
+                        term.to_string()
+                    };
+                    (term, label)
                 } else {
                     let name = format_ident!("TermClass{}", class_id);
                     let pretty_name = self.class_pretty_name_list(
@@ -154,6 +159,14 @@ impl Grammar {
         }
 
         let other_class_id = self.other_terminal_class_id;
+        let empty_fallback = (self.terminal_classes[other_class_id].terminals.len() == 1
+            && self.covers_literal_domain())
+        .then(|| {
+            let other = &class_variants[other_class_id];
+            quote! {
+                const EMPTY_FALLBACK: ::core::option::Option<Self> = ::core::option::Option::Some(Self::#other);
+            }
+        });
 
         let from_term_body = if self.is_u8 {
             let byte_lut = self.terminal_lut();
@@ -336,6 +349,7 @@ impl Grammar {
                 type Term = #token_typename;
                 const ERROR:Self = Self::#error_name;
                 const EOF:Self = Self::#eof_name;
+                #empty_fallback
 
                 fn as_str(&self) -> &'static str {
                     match self {

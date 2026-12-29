@@ -127,4 +127,14 @@ impl RangeResolver {
     pub fn iter(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.ranges.iter().copied()
     }
+
+    /// Splitting overlapping character ranges at U+D7FF or U+E000 can
+    /// leave an endpoint inside the surrogate gap, or isolate the gap.
+    pub(crate) fn scalar_ranges(&self) -> impl Iterator<Item = (char, char)> + '_ {
+        self.iter().filter_map(|(lo, hi)| {
+            let start = char::from_u32(lo).unwrap_or('\u{e000}');
+            let end = char::from_u32(hi).unwrap_or('\u{d7ff}');
+            (start <= end).then_some((start, end))
+        })
+    }
 }

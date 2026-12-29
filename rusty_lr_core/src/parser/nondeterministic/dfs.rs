@@ -50,6 +50,11 @@ struct ActiveBranch<UserData> {
     userdata: UserData,
 }
 
+// Some while every candidate seen so far lacks a recovery target.
+// None during ordinary replay or once any recovery plan was found.
+type RecoveryFailures<D> =
+    Option<Vec<ActiveBranch<<D as SemanticValue>::UserData>, <D as SemanticValue>::Allocator>>;
+
 #[derive(Clone)]
 struct BufferedInput<Term, TermClass, Location> {
     term: TerminalSymbol<Term>,
@@ -933,6 +938,7 @@ impl<
         Data::Location,
         Data::ReduceActionError,
         Data::UserData,
+        P::TermClass,
         Data::Allocator,
     > {
         debug_assert!(
@@ -944,6 +950,7 @@ impl<
             location,
             branch_errors: Vec::new_in(self.allocator),
             input_index: self.next_input_index,
+            expected: None,
             invalid_context: true,
         }
     }
@@ -2626,12 +2633,46 @@ impl<
         })
     }
 
+    // Both ordinary recovery and merge probes must retain the same original
+    // stacks for diagnostics, but only until the first viable unwind plan.
+    fn prepare_recovery(
+        &mut self,
+        mut branch: ActiveBranch<Data::UserData>,
+        pos: usize,
+        failures: &mut RecoveryFailures<Data>,
+    ) -> AllocResult<Option<(ActiveBranch<Data::UserData>, Data::Location, usize)>> {
+        let Some((target, len, popped, plan)) = self.find_panic_unwind_target(branch.node)? else {
+            if pos == self.next_input_index
+                && let Some(held) = failures
+            {
+                held.push_checked(branch)?;
+            } else {
+                self.pool.release_node_recursive(branch.node);
+            }
+            return Ok(None);
+        };
+
+        // Recovery starts only on a real token. After a planned error shift,
+        // process_lookahead_after_error absorbs a second NoAction, so only
+        // an action error can still reject this candidate at this position.
+        // Release earlier failures so shared prefixes can become exclusive.
+        if let Some(held) = failures.take() {
+            for failed in held {
+                self.pool.release_node_recursive(failed.node);
+            }
+        }
+        let location = Data::Location::new(self.pool.location_iter(branch.node), popped);
+        branch.node = self.unwind_node_preserving_shared(branch.node, target, len)?;
+        Ok(Some((branch, location, plan)))
+    }
+
     /// Execute a full panic-recovery attempt for one `NoAction` branch at `input_index`.
     fn run_panic_recovery_branch(
         &mut self,
         branch: ActiveBranch<Data::UserData>,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
+        failures: &mut RecoveryFailures<Data>,
         errors: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
             Data::Allocator,
@@ -2647,22 +2688,15 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
-        let Some((target_node, retained_len, total_popped, plan_id)) =
-            self.find_panic_unwind_target(branch.node)?
+        let Some((branch, error_location, plan_id)) =
+            self.prepare_recovery(branch, input_index, failures)?
         else {
-            self.pool.release_node_recursive(branch.node);
             return Ok(Err(None));
         };
-
-        let error_location =
-            Data::Location::new(self.pool.location_iter(branch.node), total_popped);
-        let unwound_node =
-            self.unwind_node_preserving_shared(branch.node, target_node, retained_len)?;
-
         // Unwinding retained exactly the prefix used to validate this plan.
         Ok(
             match self.run_error_shift_step(
-                unwound_node,
+                branch.node,
                 branch.userdata,
                 input_index,
                 error_location,
@@ -2953,6 +2987,7 @@ impl<
     fn backtrack_until_success(
         &mut self,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
+        failures: &mut RecoveryFailures<Data>,
         no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
         reduce_errors_at_target: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
@@ -3042,6 +3077,7 @@ impl<
                         branch,
                         cp_input_index,
                         target,
+                        failures,
                         reduce_errors_at_target,
                     )? {
                         Ok(next) => {
@@ -3139,19 +3175,21 @@ impl<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
             Data::Allocator,
         >,
-    ) -> AllocResult<()> {
+    ) -> AllocResult<Option<Vec<P::TermClass, Data::Allocator>>> {
         debug_assert!(self.checkpoints.is_empty());
+        let expected = self.failed_terminals(branches.iter().map(|branch| branch.node))?;
+        errors.try_reserve(branches.len())?;
         for branch in branches {
-            errors.push_checked(ParseErrorBranch::no_action(
+            errors.push(ParseErrorBranch::no_action(
                 self.pool.state(branch.node),
                 branch.userdata,
-            ))?;
+            ));
         }
         self.active = None;
         self.input_buffer.clear();
         self.buffer_start_index = self.next_input_index;
         self.pool.clear();
-        Ok(())
+        Ok(expected)
     }
 
     /// Parse the input through EOF and return the first successful `(start_value, userdata)`.
@@ -3171,7 +3209,8 @@ impl<
     /// Both success and failure end the parse. Call [Self::reset] before reusing
     /// this context. Use [Self::parse_all] to explore alternatives or
     /// [Self::parse_with_locations] to supply source locations.
-    /// See [Self::feed_location] for action semantics.
+    /// See [Self::feed_location] for action semantics and
+    /// [ParseError::expected] for the expected terminal classes on failure.
     ///
     /// # Errors
     ///
@@ -3193,6 +3232,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3234,6 +3274,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3263,6 +3304,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3292,6 +3334,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3331,6 +3374,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3372,6 +3416,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3401,6 +3446,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3520,6 +3566,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3549,6 +3596,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3607,6 +3655,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3635,6 +3684,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3661,6 +3711,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3868,6 +3919,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -3999,6 +4051,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4037,6 +4090,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4406,10 +4460,17 @@ impl<
             Data::Location,
             Data::ReduceActionError,
             Data::UserData,
+            P::TermClass,
             Data::Allocator,
         >,
     > {
         let branch = self.active.take().unwrap();
+        let expected = if source.is_none() {
+            debug_assert_eq!(self.pool.state(branch.node), state);
+            self.failed_terminals(core::iter::once(branch.node))?
+        } else {
+            None
+        };
         self.pool.clear();
         let failure = match source {
             Some(source) => ParseErrorBranch::reduce_action(state, source, branch.userdata),
@@ -4419,6 +4480,7 @@ impl<
             term,
             location,
             branch_errors: singleton(failure, self.allocator)?,
+            expected,
             input_index: self.next_input_index,
             invalid_context: false,
         })
@@ -4437,6 +4499,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4613,6 +4676,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4814,6 +4878,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4942,6 +5007,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -4992,6 +5058,7 @@ impl<
         };
         if let Some(recovered_active) = self.backtrack_until_success(
             &mut replay_target,
+            &mut None,
             &mut no_action_at_target,
             &mut reduce_errors_at_target,
             &mut feedable_at_target,
@@ -5012,12 +5079,14 @@ impl<
         // 3. Every branch reaching `T_k` failed. Check whether panic-mode recovery applies.
         debug_assert!(self.checkpoints.is_empty());
         if !P::ERROR_USED || feedable_at_target || no_action_at_target.is_empty() {
-            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
+            let expected =
+                self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
             let owned = current_input.unwrap();
             return Err(Failure::Syntax(ParseError {
                 term: owned.term,
                 location: owned.location,
                 branch_errors: reduce_errors_at_target,
+                expected,
                 input_index: self.next_input_index,
                 invalid_context: false,
             }));
@@ -5045,6 +5114,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5056,13 +5126,11 @@ impl<
         Data::UserData: Clone,
     {
         let target_idx = self.next_input_index;
-        let snapshot = |branch: &ActiveBranch<Data::UserData>| {
-            ParseErrorBranch::no_action(self.pool.state(branch.node), branch.userdata.clone())
-        };
-        let mut tail = Vec::new_in(self.allocator);
-        tail.try_reserve(candidates.len())?;
-        tail.extend(candidates.as_slice().iter().map(snapshot));
-        let initial_errors = (snapshot(&first_candidate), tail);
+        // Keep the original stacks only when they have no unwind target.
+        // A successful recovery needs no diagnostic. A rejected action
+        // reports its own user data instead of the original NoAction.
+        let candidate_count = candidates.len() + 1;
+        let mut failures = Some(Vec::new_in(self.allocator));
 
         // Older buffered inputs `< target_idx` are no longer needed because all recovery candidates
         // are materialized at `target_idx`.
@@ -5071,7 +5139,7 @@ impl<
 
         for branch in candidates.rev() {
             if Data::HAS_MERGES {
-                self.park_recovery(branch, target_idx)?;
+                self.park_recovery(branch, target_idx, &mut failures)?;
                 continue;
             }
             self.pool.pin_node(branch.node);
@@ -5095,6 +5163,7 @@ impl<
             first_candidate,
             target_idx,
             &mut recovery_target,
+            &mut failures,
             &mut recovery_reduce_errors,
         )? {
             Ok(active) => Some(active),
@@ -5102,18 +5171,25 @@ impl<
                 if let Some(err) = err_opt {
                     recovery_reduce_errors.push_checked(err)?;
                 }
-                let mut dummy_na = Vec::new_in(self.allocator);
-                let mut dummy_feedable = false;
-                self.backtrack_until_success(
+                // A failure after shifting the recovery symbol is not an
+                // original candidate. Do not include it in the diagnostic.
+                let mut rejected = Vec::new_in(self.allocator);
+                let next = self.backtrack_until_success(
                     &mut recovery_target,
-                    &mut dummy_na,
+                    &mut failures,
+                    &mut rejected,
                     &mut recovery_reduce_errors,
-                    &mut dummy_feedable,
-                )?
+                    &mut false,
+                )?;
+                for branch in rejected {
+                    self.pool.release_node_recursive(branch.node);
+                }
+                next
             }
         };
 
         if let Some(recovered_active) = recovered {
+            debug_assert!(failures.is_none());
             if let Some(input) = current_input {
                 self.push_accepted_input_if_needed(input, target_idx)?;
             }
@@ -5122,26 +5198,21 @@ impl<
             self.active = Some(recovered_active);
             Ok(())
         } else {
-            // Recovery failed on every candidate: context is consumed.
-            debug_assert!(self.checkpoints.is_empty());
-            self.active = None;
-            self.input_buffer.clear();
-            self.buffer_start_index = self.next_input_index;
-            self.pool.clear();
-
-            // If any recovery branch failed semantically during
-            // `error` or lookahead replay, surface those; also include original `NoAction` errors
-            // when no candidate even shifted `error`.
-            if recovery_reduce_errors.is_empty() {
-                recovery_reduce_errors.push_checked(initial_errors.0)?;
-                recovery_reduce_errors.try_reserve(initial_errors.1.len())?;
-                recovery_reduce_errors.extend(initial_errors.1);
+            debug_assert_eq!(failures.is_some(), recovery_reduce_errors.is_empty());
+            let mut branches = failures.unwrap_or_else(|| Vec::new_in(self.allocator));
+            debug_assert!(!recovery_reduce_errors.is_empty() || branches.len() == candidate_count);
+            // With merges we parked the tail in reverse order before
+            // trying the first candidate. Restore the original DFS order.
+            if Data::HAS_MERGES {
+                branches.reverse();
             }
+            let expected = self.finish_failed_branches(branches, &mut recovery_reduce_errors)?;
             let owned = current_input.unwrap();
             Err(Failure::Syntax(ParseError {
                 term: owned.term,
                 location: owned.location,
                 branch_errors: recovery_reduce_errors,
+                expected,
                 input_index: self.next_input_index,
                 invalid_context: false,
             }))
@@ -5208,6 +5279,7 @@ impl<
 
         if let Some(next_branch) = self.backtrack_until_success(
             &mut target,
+            &mut None,
             &mut dummy_na,
             &mut dummy_re,
             &mut dummy_feedable,
@@ -5238,6 +5310,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5263,6 +5336,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5287,6 +5361,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5315,6 +5390,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5382,6 +5458,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5408,6 +5485,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5433,6 +5511,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5462,6 +5541,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5517,6 +5597,7 @@ impl<
         let mut rejected = Vec::new_in(self.allocator);
         let next = self.backtrack_until_success(
             &mut ReplayTarget::Eof(eof),
+            &mut None,
             &mut rejected,
             &mut Vec::new_in(self.allocator),
             &mut false,
@@ -5538,6 +5619,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,
@@ -5584,6 +5666,7 @@ impl<
         } else {
             self.backtrack_until_success(
                 &mut target,
+                &mut None,
                 &mut no_action_at_target,
                 &mut reduce_errors_at_target,
                 &mut feedable_at_target,
@@ -5596,11 +5679,13 @@ impl<
             }
             Ok(branch)
         } else {
-            self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
+            let expected =
+                self.finish_failed_branches(no_action_at_target, &mut reduce_errors_at_target)?;
             Err(Failure::Syntax(ParseError {
                 term: TerminalSymbol::Eof,
                 location: eof_location,
                 branch_errors: reduce_errors_at_target,
+                expected,
                 input_index: self.next_input_index,
                 invalid_context: false,
             }))
