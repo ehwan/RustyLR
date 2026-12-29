@@ -13,8 +13,19 @@ pub(super) fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
     compile_and_get_diagnostics_in(&Source::new(content))
 }
 
-/// Runs the compiler's parser/builder pipeline on the given file content and gathers all diagnostics.
+#[cfg(test)]
 pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic> {
+    compile_if_current(source, || true).unwrap()
+}
+
+/// Stop between compiler stages. No spans or partial diagnostics escape a
+/// cancelled analysis, and the current stage always finishes normally.
+pub(super) fn compile_if_current(
+    source: &Source,
+    current: impl Fn() -> bool,
+) -> Option<Vec<Diagnostic>> {
+    let checkpoint = || current().then_some(());
+    checkpoint()?;
     let content = source.text();
     // 1. Parse TokenStream from content
     let token_stream = match TokenStream::from_str(content) {
@@ -22,7 +33,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         Err(e) => {
             let range = e.span().byte_range();
             source.record_symbols(None);
-            return vec![Diagnostic {
+            return Some(vec![Diagnostic {
                 range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: None,
@@ -32,7 +43,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                 related_information: None,
                 tags: None,
                 data: None,
-            }];
+            }]);
         }
     };
 
@@ -41,7 +52,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         Ok(res) => res,
         Err(_) => {
             source.record_symbols(None);
-            return vec![Diagnostic {
+            return Some(vec![Diagnostic {
                 range: Range::default(),
                 severity: Some(DiagnosticSeverity::WARNING),
                 code: None,
@@ -52,12 +63,13 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                 related_information: None,
                 tags: None,
                 data: None,
-            }];
+            }]);
         }
     };
 
     source.record_grammar_start(separator.end);
 
+    checkpoint()?;
     // 3. Parse grammar arguments
     let grammar_args = match Grammar::parse_args(macro_stream) {
         Ok(args) => args,
@@ -65,7 +77,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
             let location = e.location();
             let range = sm.get_byterange(&location).unwrap_or(0..0);
             source.record_symbols(None);
-            return vec![Diagnostic {
+            return Some(vec![Diagnostic {
                 range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: None,
@@ -75,10 +87,11 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                 related_information: None,
                 tags: None,
                 data: None,
-            }];
+            }]);
         }
     };
 
+    checkpoint()?;
     source.record_symbols(Some(&grammar_args));
 
     // 4. Collect recovered parser errors
@@ -102,7 +115,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
     }
 
     if !grammar_args.error_recovered.is_empty() {
-        return diagnostics;
+        return Some(diagnostics);
     }
 
     let span_manager = grammar_args.span_manager.clone();
@@ -124,9 +137,10 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                 data: None,
             });
         }
-        return diagnostics;
+        return Some(diagnostics);
     }
 
+    checkpoint()?;
     // 6. Build the Grammar structure
     let mut grammar = match Grammar::from_grammar_args(grammar_args) {
         Ok(g) => g,
@@ -146,11 +160,13 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                     data: None,
                 });
             }
-            return diagnostics;
+            return Some(diagnostics);
         }
     };
 
+    checkpoint()?;
     grammar.optimize(25);
+    checkpoint()?;
     grammar.builder = match grammar.create_builder() {
         Ok(builder) => builder,
         Err(err) => {
@@ -195,12 +211,14 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
                     }
                 }
             }
-            return diagnostics;
+            return Some(diagnostics);
         }
     };
 
+    checkpoint()?;
     // 7. Report conflicts and merge costs using the shared renderer.
     grammar.build_grammar();
+    checkpoint()?;
     for info in &grammar.infos {
         if !(info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
             || grammar.is_info_allowed(info)
@@ -252,6 +270,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
 
     // Substitution spans are registered during grammar construction.
     let span_manager = &grammar.span_manager;
+    checkpoint()?;
     // 8. Collect Warnings
     for warning in &grammar.warnings {
         if grammar.is_warning_allowed(warning) {
@@ -290,5 +309,5 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         }
     }
 
-    diagnostics
+    Some(diagnostics)
 }

@@ -120,6 +120,8 @@ Formatting preserves the spelling of literals, including spaces and line endings
 
 The server uses full document synchronization. Navigation and completion use the latest text while a background worker checks grammars one at a time. Opening a file queues a check immediately. After an edit, the server waits for 120 ms of inactivity in that file, with a one-second limit on postponing the check. Saving brings a pending check forward without repeating a running or completed check.
 
+If you edit, close or reopen a file during a check, the worker can skip the remaining compiler stages and move on to the next ready file. A stage already in progress, such as building the LR table, runs to completion.
+
 Go to Definition, Find References, Rename Symbol and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
 
 Editing clears outdated diagnostics and their quick fixes. Closing a document clears its diagnostics and releases the server's copy of the text. Results from an older edit or a previous open of the same file are discarded. Clients should preserve diagnostic `data` when requesting quick fixes. Clients that support versioned workspace edits can also check the document version before applying a fix.

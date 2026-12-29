@@ -1,5 +1,5 @@
 use super::super::position::Source;
-use super::super::{Worker, compile_diagnostics, event_loop, serve};
+use super::super::{Worker, event_loop, serve};
 use crossbeam_channel::bounded;
 use lsp_server::{Connection, Message, Notification, Request};
 use lsp_types::PublishDiagnosticsParams;
@@ -11,6 +11,10 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const URI: &str = "file:///lifecycle.rustylr";
 const VALID: &str = "%%\n%tokentype char;\n%start S;\nS: 'x';";
 const CONFLICT: &str = include_str!("../../../../example/diagnostics/targets.rustylr");
+
+fn compile_diagnostics(source: &Source) -> Vec<lsp_types::Diagnostic> {
+    super::super::compile_diagnostics(source, || true).unwrap()
+}
 
 fn notify(client: &Connection, method: &str, params: Value) {
     let msg = Notification::new(method.into(), params);
@@ -118,7 +122,7 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     notify(&client, "textDocument/didSave", doc.clone());
     assert_eq!(definition()["range"]["start"]["line"], 3);
     assert_eq!(original.grammar_start(), None);
-    output.send(compile_diagnostics(&original)).unwrap();
+    output.send(Some(compile_diagnostics(&original))).unwrap();
     assert_eq!(original.grammar_start(), Some(2));
     let edited = input.recv_timeout(TIMEOUT).unwrap();
     assert_eq!(edited.text(), VALID);
@@ -135,12 +139,12 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     notify(&client, "textDocument/didSave", doc.clone());
     assert_eq!(definition()["range"]["start"]["line"], 3);
     // Both jobs are for the same URI and client version 4.
-    output.send(Vec::new()).unwrap();
+    output.send(Some(Vec::new())).unwrap();
     let reopened = input.recv_timeout(TIMEOUT).unwrap();
     assert_eq!(reopened.text(), CONFLICT);
     assert!(reopened.is_indexed());
     assert!(!std::sync::Arc::ptr_eq(&original, &reopened));
-    output.send(compile_diagnostics(&reopened)).unwrap();
+    output.send(Some(compile_diagnostics(&reopened))).unwrap();
     assert_eq!(published(&client, Some(4)).len(), 1);
 
     change(&client, 5, json!([{"text":VALID}]));
@@ -150,7 +154,7 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     // Shutdown must finish even if the last job never answers.
     shutdown(&client);
     session.join().unwrap().unwrap();
-    assert!(output.send(Vec::new()).is_err());
+    assert!(output.send(Some(Vec::new())).is_err());
 }
 
 #[test]
@@ -320,7 +324,7 @@ fn symbols_survive_span_invalidation_but_not_edits_or_reopens() {
     let diagnostics = thread::spawn(move || compile_diagnostics(&job))
         .join()
         .unwrap();
-    assert!(docs.finish(diagnostics).is_none());
+    assert!(docs.finish(Some(diagnostics)).is_none());
     original.symbols_with(|| panic!("diagnostics should populate the index"));
     let decl = goto_definition::find_definition_in(&original, start).unwrap();
     assert_eq!(decl.start, Position::new(3, 0));
@@ -462,4 +466,19 @@ fn rename_uses_current_utf16_ranges_and_negotiated_document_versions() {
         shutdown(&client);
         session.join().unwrap().unwrap();
     }
+}
+
+#[test]
+fn stopping_after_the_separator_skips_symbol_analysis_and_keeps_the_thread_usable() {
+    let source = Source::new(CONFLICT);
+    let result = super::super::compile_diagnostics(&source, || source.grammar_start().is_none());
+    assert!(result.is_none());
+    assert_eq!(source.grammar_start(), Some(2));
+    let mut built = false;
+    source.symbols_with(|| {
+        built = true;
+        None
+    });
+    assert!(built);
+    assert_eq!(compile_diagnostics(&Source::new(CONFLICT)).len(), 1);
 }

@@ -11,11 +11,11 @@ use super::{ServerError, compile_diagnostics, publish_diagnostics};
 
 pub(super) struct Worker {
     jobs: Sender<Arc<Source>>,
-    results: Receiver<Vec<Diagnostic>>,
+    results: Receiver<Option<Vec<Diagnostic>>>,
 }
 
 impl Worker {
-    pub fn new(jobs: Sender<Arc<Source>>, results: Receiver<Vec<Diagnostic>>) -> Self {
+    pub fn new(jobs: Sender<Arc<Source>>, results: Receiver<Option<Vec<Diagnostic>>>) -> Self {
         Self { jobs, results }
     }
 
@@ -31,7 +31,11 @@ impl Worker {
             .spawn(move || {
                 for source in input {
                     // proc_macro2 spans and parser state stay on this thread.
-                    if output.send(compile_diagnostics(&source)).is_err() {
+                    // Documents owns a strong reference for as long as this
+                    // revision is current. Extra owners can only delay stopping.
+                    // Even a cancelled job must release the single running slot.
+                    let result = compile_diagnostics(&source, || Arc::strong_count(&source) > 1);
+                    if output.send(result).is_err() {
                         break;
                     }
                 }
@@ -66,5 +70,27 @@ impl Worker {
                 recv(timer) -> _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn worker_distinguishes_a_retired_revision_from_a_clean_check() {
+        let worker = Worker::spawn().unwrap();
+        let timeout = Duration::from_secs(10);
+        // Transfer the only strong reference, as if the document had already
+        // closed before the worker received it.
+        worker.jobs.send(Arc::new(Source::new("broken"))).unwrap();
+        assert!(worker.results.recv_timeout(timeout).unwrap().is_none());
+
+        let current = Arc::new(Source::new("%%\n%tokentype char; %start S; S: 'x';"));
+        worker.jobs.send(current.clone()).unwrap();
+        let result = worker.results.recv_timeout(timeout).unwrap().unwrap();
+        assert!(result.is_empty());
+        assert_eq!(current.grammar_start(), Some(2));
     }
 }
