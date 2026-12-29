@@ -53,6 +53,42 @@ struct Replay<U, I, L, A: alloc::alloc::Allocator> {
     route: ReplayBuffer<Step<I, A>, A>,
 }
 
+// In DFS order the checkpoints are earlier.iter().chain(later.iter().rev()).
+// Keep the boundary next to the current replay so that nearby edits do not
+// repeatedly move the entire higher-priority prefix. Moving a checkpoint
+// between stacks changes neither its pin nor its priority.
+fn move_gap<T, A: alloc::alloc::Allocator>(
+    earlier: &mut Vec<T, A>,
+    later: &mut Vec<T, A>,
+    gap: usize,
+) -> AllocResult<()> {
+    let count = earlier.len().abs_diff(gap);
+    if count == 0 {
+        return Ok(());
+    }
+    let (src, dst) = if earlier.len() < gap {
+        (later, earlier)
+    } else {
+        (earlier, later)
+    };
+    dst.try_reserve(count)?;
+    for _ in 0..count {
+        dst.push(src.pop().unwrap());
+    }
+    Ok(())
+}
+
+impl<U, I, L, const N: usize> Checkpoint<U, I, L, N> {
+    // A normal shift at the boundary consumes the lookahead. Recovery
+    // shifts consume no input and a pending reduction may still match.
+    fn shifts_past(&self, end: usize) -> bool {
+        self.input_index == end
+            && matches!(&self.kind, CheckpointKind::PendingActions {
+                remaining_reduces, pending_shift: Some(_),
+            } if remaining_reduces.is_empty())
+    }
+}
+
 struct Frame<U, I, L, N, A: alloc::alloc::Allocator> {
     leader: Replay<U, I, L, A>,
     symbol: N,
@@ -119,6 +155,7 @@ where
         branch: &ActiveBranch<Data::UserData>,
         pos: usize,
         error: Option<&Data::Location>,
+        earlier: usize,
         mut gap: usize,
         mut choices: &[Action<I>],
     ) -> AllocResult<usize> {
@@ -153,9 +190,12 @@ where
                 },
             };
             self.pool.pin_node(branch.node);
-            self.checkpoints.try_reserve(1)?;
+            // Leave space to restore all earlier entries without allocating
+            // after the merge action has run. Slots are counted from the bottom.
+            self.checkpoints.try_reserve(earlier + 1)?;
+            let slot = self.checkpoints.len() + earlier - gap;
             self.checkpoints.insert(
-                self.checkpoints.len() - gap,
+                slot,
                 Checkpoint {
                     node: branch.node,
                     userdata: branch.userdata.clone(),
@@ -182,7 +222,7 @@ where
         let loc = Data::Location::new(self.pool.location_iter(branch.node), popped);
         branch.node = self.unwind_node_preserving_shared(branch.node, target, len)?;
         let choices = Self::options(&self.feed_plan_container, id)?;
-        self.park_choices(&branch, pos, Some(&loc), 0, &choices)?;
+        self.park_choices(&branch, pos, Some(&loc), 0, 0, &choices)?;
         Ok(())
     }
 
@@ -249,10 +289,10 @@ where
             } => {
                 // Pending shifts compete only before the end or during recovery.
                 let choices = match (remaining_reduces.as_slice(), pending_shift) {
-                    ([], Some(shift)) if error || cp.input_index < end => {
+                    ([], Some(shift)) => {
+                        debug_assert!(error || cp.input_index < end);
                         Choices::One(Action::Shift(*shift, 0, FoldAction::None))
                     }
-                    ([], Some(_)) => return Ok(None),
                     ([only], None) => Choices::One(Action::Reduce(*only, None)),
                     _ => Choices::Many({
                         let mut out = Vec::new_in(self.allocator);
@@ -538,6 +578,8 @@ where
         // to this exclusive node and no checkpoint can share it.
         if self.checkpoints.is_empty()
             || (self.pool.node(node).len() > 1 && self.pool.node(node).is_exclusive())
+            || (error.is_none()
+                && matches!(self.checkpoints.as_slice(), [only] if only.shifts_past(end)))
         {
             Data::finish_merge(
                 symbol,
@@ -561,8 +603,12 @@ where
             },
             self.allocator,
         )?;
+        // On allocation failure the caller abandons the entire pool, including
+        // pins held here. Semantic rejection instead resumes the same scan.
+        let mut earlier = Vec::new_in(self.allocator);
         'scan: loop {
             let frame = frames.last_mut().unwrap();
+            move_gap(&mut earlier, &mut self.checkpoints, frame.scan)?;
             let end_class = if frame.leader.pos == end {
                 class
             } else {
@@ -572,16 +618,35 @@ where
             // A replay can split a segment, so compute the slot again next time.
             let mut candidate = None;
             if let Some(slot) = self.shared_merge_prefix(frame.leader.branch.node) {
-                for (gap, cp) in self.checkpoints.iter().rev().enumerate().skip(frame.scan) {
+                let base = self.pool.node(slot.0);
+                let one_sibling = base.child_count == 2
+                    && base.checkpoint_refs == 0
+                    && self.pool.node(frame.leader.branch.node).parent == Some(slot.0);
+                for (offset, cp) in self.checkpoints.iter().rev().enumerate() {
+                    if cp.shifts_past(frame.leader.pos) {
+                        if one_sibling {
+                            let sibling = self.pool.node(cp.node);
+                            // The leader is exclusive. A single pin on its only
+                            // sibling leaf accounts for the whole subtree.
+                            if sibling.parent == Some(slot.0)
+                                && sibling.child_count == 0
+                                && sibling.checkpoint_refs == 1
+                            {
+                                break;
+                            }
+                        }
+                        continue;
+                    }
                     if let Some(route) = self.route(cp, frame, slot, end_class, &mut plans)? {
-                        candidate = Some((gap, route));
+                        candidate = Some((frame.scan + offset, route));
                         break;
                     }
                 }
             }
             let mut job = if let Some((gap, route)) = candidate {
                 frame.scan = gap;
-                let cp = self.checkpoints.remove(self.checkpoints.len() - 1 - gap);
+                move_gap(&mut earlier, &mut self.checkpoints, gap)?;
+                let cp = self.checkpoints.pop().unwrap();
                 self.pool.unpin_node(cp.node);
                 let error = match cp.kind {
                     CheckpointKind::PendingErrorActions { error_location, .. } => {
@@ -610,8 +675,11 @@ where
                         .unwrap(),
                 );
                 if frames.is_empty() {
+                    move_gap(&mut earlier, &mut self.checkpoints, 0)?;
                     return Ok(leader.branch.userdata);
                 }
+                // Inner scans may have advanced past the suspended replay.
+                move_gap(&mut earlier, &mut self.checkpoints, leader.gap)?;
                 leader
             };
             // A route ends exactly at the requested boundary. Suspend it at
@@ -621,6 +689,7 @@ where
                     &job.branch,
                     job.pos,
                     job.error.as_ref(),
+                    earlier.len(),
                     job.gap,
                     &options[..selected],
                 )?;
@@ -628,6 +697,7 @@ where
                     &job.branch,
                     job.pos,
                     job.error.as_ref(),
+                    earlier.len(),
                     job.gap,
                     &options[selected + 1..],
                 )?;
