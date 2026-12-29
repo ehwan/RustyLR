@@ -156,6 +156,8 @@ echo "Running full workspace tests"
 run_tests --workspace
 
 echo "Comparing generated parsers across optimization levels and layouts"
+GRAMMAR_SEED=42 cargo test --quiet --manifest-path "$rustylr_path/scripts/grammar-diff/Cargo.toml" || exit 1
+python3 -B "$rustylr_path/scripts/grammar-diff/test_minimize.py" || exit 1
 for seed in 42 17; do
     GRAMMAR_SEED="$seed" cargo run --quiet --manifest-path "$rustylr_path/scripts/grammar-diff/Cargo.toml" || exit 1
 done

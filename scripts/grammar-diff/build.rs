@@ -74,7 +74,15 @@ fn main() {
     println!("cargo::rustc-env=GRAMMAR_SEED={seed}");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let input = out.join("grammar.rustylr");
-    let source = grammar(seed);
+    println!("cargo::rerun-if-env-changed=GRAMMAR_DIFF_FILE");
+    let source = match env::var_os("GRAMMAR_DIFF_FILE") {
+        Some(path) => {
+            let path = PathBuf::from(path);
+            println!("cargo::rerun-if-changed={}", path.display());
+            fs::read_to_string(path).unwrap()
+        }
+        None => grammar(seed),
+    };
     fs::write(&input, &source).unwrap();
     eprintln!("GRAMMAR_SEED={seed}\n{source}");
 

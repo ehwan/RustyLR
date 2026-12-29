@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use rusty_lr::{TerminalSymbol, parser::terminalclass::TerminalClass};
 
+mod probe;
+
 type Actions = Vec<(u8, Range<usize>)>;
 type Success = (String, Actions);
 
@@ -18,6 +20,17 @@ struct Failure {
 struct Observation {
     results: Result<Vec<Success>, Failure>,
     prefixes: Vec<String>,
+}
+
+impl Failure {
+    fn rejected(&self) -> bool {
+        self.branches.iter().any(|(source, _)| source.is_some())
+    }
+}
+
+fn recovered(all: &[Success]) -> bool {
+    all.iter()
+        .any(|(_, actions)| actions.iter().any(|(id, _)| *id == 5))
 }
 
 fn tokens(input: &str) -> impl Iterator<Item = (char, Range<usize>)> {
@@ -113,11 +126,29 @@ fn inputs() -> impl Iterator<Item = String> {
 fn main() {
     let parsers = include!(concat!(env!("OUT_DIR"), "/matrix.rs"));
     let seed = env!("GRAMMAR_SEED");
-    println!(
-        "GRAMMAR_SEED={seed}\n{}",
-        include_str!(concat!(env!("OUT_DIR"), "/grammar.rustylr"))
+    let source = include_str!(concat!(env!("OUT_DIR"), "/grammar.rustylr"));
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [flag, config, input] = args.as_slice()
+        && flag == "--probe"
+    {
+        let (_, observe) = parsers[1..]
+            .iter()
+            .find(|(name, _)| name == config)
+            .expect("unknown comparison configuration");
+        let reference = parsers[0].1(input);
+        let actual = observe(input);
+        if reference != actual {
+            eprintln!("none_sparse: {reference:?}\n{config}: {actual:?}");
+        }
+        print!("{}\n{source}", probe::signature(&reference, &actual));
+        return;
+    }
+    assert!(
+        args.is_empty(),
+        "usage: grammar-diff [--probe CONFIG INPUT]"
     );
-    let (mut ambiguous, mut recovered, mut rejected, mut syntax) = (0, 0, 0, 0);
+    println!("GRAMMAR_SEED={seed}\n{source}");
+    let (mut ambiguous, mut recoveries, mut rejected, mut syntax) = (0, 0, 0, 0);
     let mut count = 0;
     for input in inputs() {
         let reference = parsers[0].1(&input);
@@ -132,20 +163,17 @@ fn main() {
         match &reference.results {
             Ok(all) => {
                 ambiguous += usize::from(all.len() > 1);
-                recovered += usize::from(
-                    all.iter()
-                        .any(|(_, actions)| actions.iter().any(|(id, _)| *id == 5)),
-                );
+                recoveries += usize::from(recovered(all));
             }
-            Err(err) if err.branches.iter().any(|(source, _)| source.is_some()) => rejected += 1,
+            Err(err) if err.rejected() => rejected += 1,
             Err(_) => syntax += 1,
         }
         count += 1;
     }
     println!(
-        "{ambiguous} ambiguous, {recovered} recovered, {rejected} action errors, {syntax} syntax errors"
+        "{ambiguous} ambiguous, {recoveries} recovered, {rejected} action errors, {syntax} syntax errors"
     );
-    assert!(ambiguous > 0 && recovered > 0 && rejected > 0 && syntax > 0);
+    assert!(ambiguous > 0 && recoveries > 0 && rejected > 0 && syntax > 0);
     println!(
         "Matched {count} inputs across {} configurations",
         parsers.len()
