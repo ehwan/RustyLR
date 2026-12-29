@@ -189,7 +189,9 @@ Every context constructor returns the context directly unless its name starts wi
 
 Constructors that return a context directly and `reset` use Rust's standard allocation error handler, which normally aborts the process with `std`. Capacity overflow causes a panic. The `try_` variants report both failures, even with `Global`.
 
-Use `context.reset(data)` to start over, or `context.try_reset(data)?` to handle a failure to allocate fresh stacks. Queries follow the same naming convention. For example, `context.can_accept()` returns a boolean and `context.try_can_accept()?` propagates allocation failures. Queries, debugging methods and `discard_branch()` panic on allocation failure unless you use their `try_` variants.
+Use `context.reset(data)` to start over, or `context.try_reset(data)?` to handle a failure to allocate fresh stacks. Both methods reuse stack storage. After a large input followed by several short ones, a default context may return unusually large buffers to its allocator. To keep them available for another large input, supply a nonzero stack capacity or an explicit allocator when constructing the context.
+
+Queries follow the same naming convention. For example, `context.can_accept()` returns a boolean and `context.try_can_accept()?` propagates allocation failures. Queries, debugging methods and `discard_branch()` panic on allocation failure unless you use their `try_` variants.
 
 During parsing, the generated `ParseError` always distinguishes allocation failures from syntax errors.
 
