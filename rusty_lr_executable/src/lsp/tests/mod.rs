@@ -13,6 +13,7 @@ use serde_json::json;
 
 mod completion;
 mod hover;
+mod lifecycle;
 mod navigation_and_format;
 
 #[test]
@@ -118,6 +119,7 @@ fn code_actions_create_and_deduplicate_allow_quick_fixes() {
     let actions = code_actions(
         "mod x {}\n%%\n%start E;\n",
         uri.clone(),
+        None,
         vec![make_diag("%allow unused_terminals(num);")],
     );
     assert_eq!(actions.len(), 1);
@@ -142,7 +144,13 @@ fn code_actions_create_and_deduplicate_allow_quick_fixes() {
 
     let dup_diag = make_diag("%allow nonterm_unreachable(E);");
     assert_eq!(
-        code_actions("%%\n%start E;\n", uri, vec![dup_diag.clone(), dup_diag]).len(),
+        code_actions(
+            "%%\n%start E;\n",
+            uri,
+            None,
+            vec![dup_diag.clone(), dup_diag]
+        )
+        .len(),
         1
     );
 }
