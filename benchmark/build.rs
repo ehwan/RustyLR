@@ -23,6 +23,7 @@ fn main() {
         ("grammars/large_dsl_sparse.rustylr", "large_dsl_sparse"),
         ("grammars/error_recovery.rustylr", "error_recovery"),
         ("grammars/deep_reduce_chain.rustylr", "deep_reduce_chain"),
+        ("grammars/dangling_else.rustylr", "dangling_else"),
         ("grammars/ambiguous_glr.rustylr", "ambiguous_glr"),
         ("grammars/c_ambig_glr.rustylr", "c_ambig_glr"),
     ];

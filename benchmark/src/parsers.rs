@@ -27,5 +27,6 @@ include_parser_mod!(ast_lang, "ast_lang.rs");
 include_parser_mod!(large_dsl_sparse, "large_dsl_sparse.rs");
 include_parser_mod!(error_recovery, "error_recovery.rs");
 include_parser_mod!(deep_reduce_chain, "deep_reduce_chain.rs");
+include_parser_mod!(dangling_else, "dangling_else.rs");
 include_parser_mod!(ambiguous_glr, "ambiguous_glr.rs");
 include_parser_mod!(c_ambig_glr, "c_ambig_glr.rs");

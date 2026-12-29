@@ -3,7 +3,7 @@
 For cross-generator results, see the [RustyLR and Bison comparison](bison/README.md). The suite below compares RustyLR revisions.
 
 
-Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across eleven grammars.
+Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across twelve grammars.
 
 ## Grammars & Inputs
 
@@ -20,6 +20,7 @@ Each grammar is compiled once. Both modes feed identical inputs to the same DFS 
 | `large_dsl_sparse` | `DslToken` | `glr-dfs`, `glr-dfs-all` | `sql_queries`, `mixed_ddl_fn` | SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`, large `reduce_action` I-cache) |
 | `error_recovery` | `ErrToken` | `glr-dfs`, `glr-dfs-all` | `periodic_errors`, `burst_errors` | Panic-mode `error` stack unwinding, absorption, and resynchronization |
 | `deep_reduce_chain` | `ChainToken` | `glr-dfs`, `glr-dfs-all` | `right_rec_500`, `right_rec_2000`, `layered_expr_2k` | Explicit right-recursive chains and 6-layer precedence ladders exposing DFS replanning and planner stack copies |
+| `dangling_else` | `u8` | `glr-dfs`, `glr-dfs-all` | `nested_64`, `nested_128` | A single `else` can match any of 64 or 128 nested `if` statements. `%merge` sums these attachments into one result, exercising checkpoint scans during merging. |
 | `ambiguous_glr` | `GlrToken` | `glr-dfs`, `glr-dfs-all` | `ambig_expr_small`, `ambig_expr_medium`, `backtrack_greedy_lazy` | Unresolved ambiguity (`E -> E + E \| E * E \| num`) and greedy/lazy quantifier backtracking |
 | `c_ambig_glr` | `CAmbigToken` (non-`Copy`) | `glr-dfs`, `glr-dfs-all` | `ambig_decls_8`, `semantic_prune_160` | C-style `T * x;` type-vs-expr ambiguity with `String` payloads and typedef-based semantic branch pruning (`Err`) |
 
@@ -38,6 +39,7 @@ cargo run --release -p rusty_lr_bench -- --quick
 cargo run --release -p rusty_lr_bench -- --mode first --filter json
 cargo run --release -p rusty_lr_bench -- --mode enumerate --filter ambig
 cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
+cargo run --release -p rusty_lr_bench -- --filter dangling_else
 ```
 
 ## Contiguous input

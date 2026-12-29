@@ -1,0 +1,15 @@
+// A single else can attach to any of the nested if statements.
+// Count the alternatives at each merge boundary without building trees.
+
+%%
+
+%tokentype u8;
+%start Statement;
+%allow shift_reduce_conflict(b'e');
+%merge Statement { lhs + rhs };
+
+Statement(u64)
+    : b'i' body=Statement { body }
+    | b'i' yes=Statement b'e' no=Statement { yes * no }
+    | b'x' { 1 }
+    ;
