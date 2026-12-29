@@ -28,3 +28,18 @@ GRAMMAR_SEED=17 cargo run --manifest-path scripts/grammar-diff/Cargo.toml
 ```
 
 The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. The comparison can detect disagreements among configurations. A defect shared by every configuration can still pass.
+
+## Reducing a mismatch
+
+When the comparison reports a difference between `none_sparse` and another configuration, pass the seed, the other configuration, the input and a new directory to [minimize.py](minimize.py). For example, if `speed_dense` disagrees on `xβaaaa` at seed 42, run
+
+```sh
+python3 scripts/grammar-diff/minimize.py reduce 42 speed_dense 'xβaaaa' /tmp/grammar-case
+python3 scripts/grammar-diff/minimize.py replay /tmp/grammar-case
+```
+
+Use `''` for empty input. The first command exits without creating the directory if the original observations agree. Otherwise it tries deleting contiguous runs of characters and individual productions, pruning unreachable nonterminals. Each grammar change requires a rebuild. The search stops when neither kind of deletion preserves the mismatch. This gives a local minimum for the seeded template. It leaves Rust actions intact.
+
+The reducer compares the same two configurations on each candidate. It keeps their outcomes (success, recovery, action rejection or syntax error) and the kind of difference. For example, a change in enumeration order must preserve duplicates and the first differing pair of action IDs when available. A difference in expected terminals cannot turn into a difference in token positions. Build failures, panics and agreement never count. This check helps isolate a symptom. Inspect the two observations to confirm the cause.
+
+Keep `grammar.rustylr` and `case.json` together with the failing revision. The JSON records the seed, configuration, original and reduced inputs and mismatch signature. Replay builds the saved grammar, prints the observations if they differ and exits successfully only when the signature matches. Only replay trusted cases because the grammar includes executable Rust code.
