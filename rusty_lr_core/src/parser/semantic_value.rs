@@ -91,6 +91,11 @@ pub trait SemanticValue: Sized {
     /// Enables exhaustive, local ambiguity resolution at selected reductions.
     const HAS_MERGES: bool = false;
 
+    /// At least one conflict has multiple reductions with the same left-hand
+    /// side and length. The planner still checks the current cell and gotos.
+    #[doc(hidden)]
+    const HAS_SHARED_REDUCTIONS: bool = false;
+
     /// Whether a reduction creates a merge boundary.
     fn is_merge_target(_lhs: Self::NonTerm) -> bool {
         false

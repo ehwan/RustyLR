@@ -1151,7 +1151,7 @@ mod query_forks {
 }
 
 #[test]
-fn equivalent_reduction_paths_share_query_work_only() {
+fn equivalent_reduction_paths_preserve_query_and_result_semantics() {
     // A query has just one distinct stack per depth despite 2^63 derivations.
     let mut ctx = query_forks::SContext::new_in((), Budget(47));
     ctx.feed_many(['x'; 64]).unwrap();
@@ -1160,6 +1160,33 @@ fn equivalent_reduction_paths_share_query_work_only() {
     assert!(ctx.can_accept());
     ctx.reset(());
     assert_eq!(ctx.parse_all("xxx").unwrap().map(Result::unwrap).count(), 4);
+}
+
+#[test]
+fn shared_plan_allocation_failure_stops_search_and_allows_reset() {
+    inject(|| {
+        let mut ctx = query_forks::SContext::try_new_in((), Budget(47))?;
+        let mut results = match ctx.parse_all("xxxxxx") {
+            Ok(results) => results,
+            Err(e) => {
+                assert!(ctx.is_invalid());
+                ctx.try_reset(())?;
+                assert_eq!(ctx.parse("xxx").unwrap().0, 3);
+                return Err(failure(e));
+            }
+        };
+        let mut count = 0;
+        while let Some(item) = results.next() {
+            if let Err(e) = item {
+                assert!(count > 0);
+                assert!(results.next().is_none());
+                return Err(e);
+            }
+            count += 1;
+        }
+        assert_eq!(count, 32);
+        Ok(())
+    });
 }
 
 #[test]
