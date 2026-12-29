@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 mod arg;
+mod conflicts;
 mod lsp;
 mod output;
 
@@ -58,9 +59,20 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     builder.dense_limit(args.dense_limit);
 
     // The builder reports its own diagnostics before returning an error.
-    if args.analyze {
+    if args.analyze || args.save_conflicts.is_some() || args.check_conflicts.is_some() {
         let grammar = builder.analyze().map_err(drop)?;
-        return print_state(&grammar, &args);
+        print_state(&grammar, &args)?;
+        if let Some(path) = &args.save_conflicts {
+            return conflicts::save(&grammar, Path::new(input_file), path)
+                .map_err(|e| eprintln!("Cannot save conflicts to {}: {e}", path.display()));
+        }
+        if let Some(path) = &args.check_conflicts {
+            return conflicts::check(&grammar, path)
+                .map_err(|e| eprintln!("Cannot check conflicts against {}: {e}", path.display()))?
+                .then_some(())
+                .ok_or(());
+        }
+        return Ok(());
     }
 
     let out = builder.build_impl().map_err(drop)?;

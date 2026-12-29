@@ -47,6 +47,14 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
+    /// Save unresolved conflicts as a JSON baseline without generating a parser.
+    #[arg(long, value_name = "FILE", requires = "input_file", conflicts_with_all = ["check", "output_file", "check_conflicts"])]
+    pub save_conflicts: Option<std::path::PathBuf>,
+
+    /// Compare against a saved baseline without generating a parser. New conflicts fail the check.
+    #[arg(long, value_name = "FILE", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
+    pub check_conflicts: Option<std::path::PathBuf>,
+
     /// Skip formatting the generated Rust
     #[arg(long, default_value = "false")]
     pub no_format: bool,

@@ -17,7 +17,7 @@ pub(super) fn matches(path: &Path, contents: &[u8]) -> io::Result<bool> {
     Ok(existing == contents)
 }
 
-/// Write a complete parser next to its destination before replacing it.
+/// Write a complete file next to its destination before replacing it.
 pub(super) fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
     // Windows accepts writes to NUL but does not provide file metadata for it.
     #[cfg(windows)]

@@ -28,6 +28,27 @@ Use the same CLI build and options locally and in CI. RustyLR generates the comp
 
 A match exits with code `0`. A difference, a missing or unreadable file, or a generation error exits with code `1`. Omitting the grammar or combining `--check` with `--analyze` exits with code `2`. You can still inspect a state or suppress conflict reports with `-c`. Compile and test the parser against your runtime separately.
 
+## Check for new conflicts in CI
+
+**Unreleased.** If your grammar has intentional conflicts, save them once and commit the JSON file alongside the grammar. In CI, run only the second command.
+
+```sh
+rustylr --save-conflicts conflicts.json src/grammar.rustylr
+rustylr --check-conflicts conflicts.json src/grammar.rustylr
+```
+
+Both commands imply `--analyze` and skip parser generation. Use the same CLI version and optimization level for both. The check prints each new and resolved conflict and counts the conflicts that remain. For example, replacing one of two conflicts can give `Conflicts: 1 new, 1 resolved, 1 existing`. This fails even though the total stayed the same.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Saved successfully, or no new conflicts. Resolved conflicts pass. |
+| `1` | A new conflict, a grammar or state error, a failed write, or a missing, unreadable, invalid or unsupported baseline. |
+| `2` | Invalid arguments, including a missing grammar, both baseline options together, or a baseline option with `--check` or a parser output path. |
+
+The baseline records each distinct **conflict kind, lookahead and pair of productions** after optimization and [diagnostic suppression](../SYNTAX.md#diagnostic-suppression). Three competing reductions give three pairs. Repeated occurrences of the same pair on the same lookahead count once, even across states. Reduction order, file locations, state numbers, example traces and ambiguity evidence do not affect identity. A change in ambiguity alone can still fail [`%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression).
+
+`-c` hides ordinary reports and leaves the comparison active. A denied conflict stops analysis before saving or comparing. A conflict resolved by precedence or hidden by `%allow` drops out of the baseline. The check never updates the file. After reviewing a change, rerun `--save-conflicts` and commit the diff, including removals so that CI catches a recurrence.
+
 ## Upgrading an existing parser
 
 **Unreleased breaking change.** Regenerate parsers when moving from `v5.1.0` to this checkout. An old parser can accept input but give a type error when you use its `ParseError` alias. The [compatibility tests](../scripts/compatibility/README.md) show which combinations work.
@@ -75,6 +96,8 @@ If the selected table has no state `N`, either state option reports the error on
 | Option | Effect |
 | --- | --- |
 | `--check` | [Compare the generated module](#check-a-generated-parser-in-ci) with the existing file without writing it. |
+| `--save-conflicts FILE` | Save a [conflict baseline](#check-for-new-conflicts-in-ci) without generating code. |
+| `--check-conflicts FILE` | Check for new conflicts without updating the baseline or generating code. |
 | `--analyze` | Check the grammar and skip code generation. |
 | `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
 | `--state N` | Print state `N` in the final table after compression. |

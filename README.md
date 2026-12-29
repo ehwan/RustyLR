@@ -262,6 +262,7 @@ Run `rustylr src/grammar.rustylr src/parser.rs` whenever you change the grammar.
 | Task | Command |
 | --- | --- |
 | [Check a committed parser in CI](rusty_lr_executable/README.md#check-a-generated-parser-in-ci) (unreleased) | `rustylr --check src/grammar.rustylr src/parser.rs` |
+| [Check for new conflicts in CI](rusty_lr_executable/README.md#check-for-new-conflicts-in-ci) (unreleased) | `rustylr --check-conflicts conflicts.json src/grammar.rustylr` |
 | Check the grammar without writing code | `rustylr --analyze src/grammar.rustylr` |
 | Inspect a [state from a lookahead report](example/diagnostics/README.md#inspecting-a-conflict-state) | `rustylr --analyze src/grammar.rustylr --analysis-state N` |
 | Inspect the initial parser state | `rustylr --analyze src/grammar.rustylr --state 0` |
