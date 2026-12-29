@@ -361,9 +361,7 @@ fn event_loop(
                     let uri = params.text_document.uri;
                     let response = if semantic_tokens_enabled {
                         if let Some(source) = documents.source(&uri) {
-                            match catch_lsp_panic(|| {
-                                semantic_tokens::semantic_tokens(source.text())
-                            }) {
+                            match catch_lsp_panic(|| semantic_tokens::semantic_tokens_in(source)) {
                                 Ok(Some(tokens)) => Response::new_ok(
                                     id,
                                     Some(lsp_types::SemanticTokensResult::Tokens(tokens)),

@@ -21,6 +21,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         Ok(ts) => ts,
         Err(e) => {
             let range = e.span().byte_range();
+            source.record_symbols(None);
             return vec![Diagnostic {
                 range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
@@ -39,6 +40,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
     let (separator, macro_stream) = match split_stream(token_stream) {
         Ok(res) => res,
         Err(_) => {
+            source.record_symbols(None);
             return vec![Diagnostic {
                 range: Range::default(),
                 severity: Some(DiagnosticSeverity::WARNING),
@@ -62,6 +64,7 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         Err((e, sm)) => {
             let location = e.location();
             let range = sm.get_byterange(&location).unwrap_or(0..0);
+            source.record_symbols(None);
             return vec![Diagnostic {
                 range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
@@ -75,6 +78,8 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
             }];
         }
     };
+
+    source.record_symbols(Some(&grammar_args));
 
     // 4. Collect recovered parser errors
     let mut diagnostics = Vec::new();

@@ -1,5 +1,5 @@
-use super::grammar::split_stream;
-use super::position::{ends_line, utf16_len};
+use super::grammar::{SymbolIndex, split_stream};
+use super::position::{Source, ends_line, utf16_len};
 use lsp_types::{SemanticToken, SemanticTokens};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use rusty_lr_parser::grammar::Grammar;
@@ -13,61 +13,21 @@ struct RawSemanticToken {
     token_type: u32,
 }
 
-#[derive(Default)]
-struct PatternSpans {
-    counts: HashSet<usize>,
-    trailing: HashSet<usize>,
+#[cfg(test)]
+pub(super) fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
+    semantic_tokens_in(&Source::new(content))
 }
 
-/// Main entry point for semantic tokens: takes file content and returns encoded SemanticTokens.
-pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
+pub(super) fn semantic_tokens_in(source: &Source) -> Option<SemanticTokens> {
+    let content = source.text();
     let stream = TokenStream::from_str(content).ok()?;
-    // Reuse the original spans throughout, including any Rust prelude.
     let section = split_stream(stream.clone())
         .ok()
         .map(|(_, grammar)| grammar);
     let tokens: Vec<_> = section.clone().unwrap_or(stream).into_iter().collect();
-    let (mut terminals, mut non_terminals) = collect_names(&tokens);
-
-    let mut spans = PatternSpans::default();
-    if let Some(args) = section.and_then(|grammar| Grammar::parse_args(grammar).ok()) {
-        // Only grammar suffixes are numbers. An identical brace group
-        // inside Rust or following %prec is a reduce action.
-        let mut patterns: Vec<_> = args
-            .rules
-            .iter()
-            .flat_map(|r| &r.rule_lines)
-            .flat_map(|line| line.tokens.iter().map(|(_, p)| p))
-            .collect();
-        while let Some(pattern) = patterns.pop() {
-            if let rusty_lr_parser::PatternArgs::Counted { op_location, .. } = pattern
-                && let Some(range) = args.span_manager.get_byterange(op_location)
-            {
-                spans.counts.insert(range.start);
-            }
-            if let rusty_lr_parser::PatternArgs::Sep {
-                trailing: Some(location),
-                ..
-            } = pattern
-                && let Some(range) = args.span_manager.get_byterange(location)
-            {
-                spans.trailing.insert(range.start);
-            }
-            patterns.extend(super::hover::pattern_children(pattern));
-        }
-        for (term, _) in args.terminals {
-            terminals.insert(term.value().clone());
-        }
-        for rule in args.rules {
-            non_terminals.insert(rule.name.value().clone());
-        }
-        for (_, _, items) in args.precedences {
-            for item in items {
-                terminals.insert(item.to_string());
-            }
-        }
-    }
-
+    // Keep the lexical fallback even when parsing recovered only part of a file.
+    let (mut terminals, non_terminals) = collect_names(&tokens);
+    let symbols = source.symbols_with(|| Grammar::parse_args(section?).ok());
     terminals.insert("error".to_string());
 
     let mut raw_tokens = Vec::new();
@@ -77,7 +37,7 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
         false,
         &terminals,
         &non_terminals,
-        &spans,
+        symbols,
         &mut raw_tokens,
     );
 
@@ -208,7 +168,7 @@ fn traverse_tokens(
     in_action: bool,
     terminals: &HashSet<String>,
     non_terminals: &HashSet<String>,
-    spans: &PatternSpans,
+    symbols: &SymbolIndex,
     raw_tokens: &mut Vec<RawSemanticToken>,
 ) {
     let mut merge_directive = false;
@@ -221,7 +181,10 @@ fn traverse_tokens(
             TokenTree::Group(group) => {
                 let delimiter = group.delimiter();
                 if delimiter == Delimiter::Brace
-                    && spans.counts.contains(&group.span().byte_range().start)
+                    && symbols
+                        .patterns
+                        .counts
+                        .contains(&group.span().byte_range().start)
                 {
                     for token in group.stream() {
                         if let TokenTree::Literal(number) = token {
@@ -241,7 +204,7 @@ fn traverse_tokens(
                     sub_in_action,
                     terminals,
                     non_terminals,
-                    spans,
+                    symbols,
                     raw_tokens,
                 );
             }
@@ -315,11 +278,15 @@ fn traverse_tokens(
                     }
                 } else if matches!(iter.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '=') {
                     3
-                } else if spans.trailing.contains(&ident.span().byte_range().start) {
+                } else if symbols
+                    .patterns
+                    .trailing
+                    .contains(&ident.span().byte_range().start)
+                {
                     2
-                } else if terminals.contains(&name) {
+                } else if terminals.contains(&name) || symbols.terminals.contains(&name) {
                     0
-                } else if non_terminals.contains(&name) {
+                } else if non_terminals.contains(&name) || symbols.nonterminals.contains(&name) {
                     1
                 } else {
                     continue;
