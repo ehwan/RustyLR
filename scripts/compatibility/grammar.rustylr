@@ -1,0 +1,5 @@
+%%
+%tokentype char;
+%start Letter;
+
+Letter(char): ch='a' { ch };

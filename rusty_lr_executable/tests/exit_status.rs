@@ -58,7 +58,7 @@ fn output_write_errors_fail_generation() {
 #[test]
 fn missing_state_never_creates_or_overwrites_output() {
     let fixture = Fixture::new("missing-state");
-    let modes: &[&[&str]] = &[&["--analyze"], &[]];
+    let modes: &[&[&str]] = &[&["--analyze"], &["--check"], &[]];
     let destinations: &[&[&str]] = &[&["input.rustylr"], &["input.rustylr", "parser.rs"]];
     let outputs = [
         fixture.dir.join("out.tab.rs"),
@@ -199,6 +199,8 @@ fn output_permissions_follow_creation_mode_and_preserve_existing_access() {
 
     fs::set_permissions(&output, fs::Permissions::from_mode(0o444)).unwrap();
     let before = fs::read(&output).unwrap();
+    let checked = fixture.run(&["--check", "input.rustylr", "parser.rs"]);
+    assert!(checked.status.success(), "{checked:?}");
     let result = fixture.run(&["input.rustylr", "parser.rs", "--no-format"]);
     assert_eq!(result.status.code(), Some(1), "{result:?}");
     assert_eq!(fs::read(&output).unwrap(), before);
@@ -217,6 +219,11 @@ fn symlinks_keep_pointing_to_the_replaced_or_new_parser() {
     let target = subdir.join("actual.rs");
     symlink(&next, &link).unwrap();
     symlink("actual.rs", &next).unwrap();
+
+    let missing = fixture.run(&["--check", "input.rustylr", "parser.rs"]);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(!target.exists());
+    assert_eq!(fs::read_link(&link).unwrap(), next);
 
     for existing in [false, true] {
         if existing {
@@ -295,6 +302,14 @@ fn analysis_state_preserves_generation_and_denied_conflict_errors() {
     assert!(String::from_utf8_lossy(&generated.stdout).contains("Analysis state 16:"));
     assert_eq!(fs::read(&dest).unwrap(), expected);
 
+    let checked = fixture.run(&[&inspect[..], &["--check"]].concat());
+    assert!(checked.status.success(), "{checked:?}");
+    assert_eq!(checked.stdout, generated.stdout);
+    assert!(!String::from_utf8_lossy(&checked.stdout).contains("shift_reduce_conflict"));
+    let reported = fixture.run(&[&args[..], &["--check"]].concat());
+    assert!(reported.status.success(), "{reported:?}");
+    assert!(String::from_utf8_lossy(&reported.stdout).contains("shift_reduce_conflict"));
+
     fs::write(path, source.replace("%%", "%% %deny conflicts;")).unwrap();
     fs::write(&dest, "original").unwrap();
     let denied = fixture.run(&inspect);
@@ -307,4 +322,99 @@ fn analysis_state_preserves_generation_and_denied_conflict_errors() {
         "{text}"
     );
     assert_eq!(fs::read(dest).unwrap(), b"original");
+}
+
+#[test]
+fn check_compares_the_exact_generation_output_without_replacing_it() {
+    let fixture = Fixture::new("check");
+    let path = fixture.dir.join("parser.rs");
+    let args = [
+        "-c",
+        "--no-format",
+        "--layout",
+        "sparse",
+        "--optimize",
+        "none",
+        "input.rustylr",
+        "parser.rs",
+    ];
+    let generated = fixture.run(&args);
+    assert!(generated.status.success(), "{generated:?}");
+    let expected = fs::read(&path).unwrap();
+    // A successful check must neither rewrite in place nor replace the file.
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(UNIX_EPOCH)
+        .unwrap();
+    let before = fs::metadata(&path).unwrap().modified().unwrap();
+    let check = [&["--check", "--state", "0"][..], &args].concat();
+    let result = fixture.run(&check);
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("State 0:"));
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+
+    let different = fixture.run(&["--check", "input.rustylr", "parser.rs"]);
+    assert_eq!(different.status.code(), Some(1), "{different:?}");
+    assert_eq!(fs::read(&path).unwrap(), expected);
+
+    let mut stale = expected;
+    stale.push(0xff);
+    fs::write(&path, &stale).unwrap();
+    let result = fixture.run(&check);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("out of date: parser.rs"));
+    assert_eq!(fs::read(&path).unwrap(), stale);
+}
+
+#[test]
+fn check_distinguishes_missing_and_unreadable_output() {
+    let fixture = Fixture::new("check-read");
+    let default = fixture.dir.join("out.tab.rs");
+    let check = ["--check", "input.rustylr"];
+    let missing = fixture.run(&check);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("missing: out.tab.rs"));
+    assert!(!default.exists());
+
+    assert!(fixture.run(&["input.rustylr"]).status.success());
+    assert!(fixture.run(&check).status.success());
+    fs::create_dir(fixture.dir.join("dest-dir")).unwrap();
+    let unreadable = fixture.run(&["--check", "input.rustylr", "dest-dir"]);
+    assert_eq!(unreadable.status.code(), Some(1), "{unreadable:?}");
+    assert!(
+        String::from_utf8_lossy(&unreadable.stderr).contains("Error reading output file: dest-dir")
+    );
+    assert!(fixture.dir.join("dest-dir").is_dir());
+}
+
+#[test]
+fn check_rejects_invalid_arguments_and_reports_grammar_errors_first() {
+    let fixture = Fixture::new("check-errors");
+    let path = fixture.dir.join("parser.rs");
+    fs::write(&path, "original").unwrap();
+    for args in [
+        &["--check"][..],
+        &["--check", "--analyze", "input.rustylr", "parser.rs"],
+    ] {
+        let result = fixture.run(args);
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+    }
+    fs::write(
+        fixture.dir.join("input.rustylr"),
+        "%%\n%tokentype char; %start S; S: S;",
+    )
+    .unwrap();
+    let result = fixture.run(&["--check", "input.rustylr", "parser.rs"]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    let text = String::from_utf8_lossy(&result.stdout).to_string()
+        + &String::from_utf8_lossy(&result.stderr);
+    assert!(
+        text.contains("cannot derive a finite token sequence"),
+        "{text}"
+    );
+    assert!(!text.contains("out of date"));
+    assert_eq!(fs::read(path).unwrap(), b"original");
+    assert!(!fixture.dir.join("out.tab.rs").exists());
 }
