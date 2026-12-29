@@ -834,6 +834,32 @@ fn counted_run_preserves_boundaries_and_locations() {
 }
 
 #[test]
+fn split_list_growth_failure_invalidates_the_context() {
+    mod digits {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start S;
+            S(Vec<u8,$allocator>): ds=Digit+ { ds };
+            Digit(u8): d=[b'0'-b'9'] { d-b'0' };
+        }
+    }
+    inject(|| {
+        let mut ctx = digits::SContext::try_new_in((), Budget(47))?;
+        for &digit in b"12345678901234567890" {
+            if let Err(error) = ctx.feed(digit) {
+                assert!(ctx.is_invalid());
+                ctx.reset(());
+                assert_eq!(ctx.parse(&b"1"[..]).unwrap().0.as_slice(), &[1]);
+                return Err(failure(error));
+            }
+        }
+        assert_eq!(ctx.accept().map_err(failure)?.0.len(), 20);
+        Ok(())
+    });
+}
+
+#[test]
 fn compiled_feed_root_reset_and_invalid_context() {
     let mut ctx = literal::SContext::new_in((), Budget(47));
     ctx.feed(b'q').unwrap();
