@@ -47,6 +47,9 @@ pub struct Builder {
     /// input_file to read
     input_file: Option<String>,
 
+    /// Row to inspect before runtime table compression.
+    analysis_state: Option<usize>,
+
     /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
     cargo_conflict_warnings: Option<bool>,
@@ -76,6 +79,7 @@ impl Builder {
     pub fn new() -> Self {
         Self {
             input_file: None,
+            analysis_state: None,
             note_conflicts: true,
             cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
@@ -90,7 +94,14 @@ impl Builder {
         }
     }
 
-    /// override the settings
+    /// Retain one conflict analysis row before compression without changing
+    /// generated code. [`Grammar::analysis_state`](rusty_lr_parser::grammar::Grammar::analysis_state)
+    /// is `None` if the index is out of range.
+    pub fn analysis_state(&mut self, index: usize) -> &mut Self {
+        self.analysis_state = Some(index);
+        self
+    }
+
     /// Override the grammar's optimization level for this build.
     pub fn optimization(&mut self, level: Optimization) -> &mut Self {
         self.optimization = Some(level);
@@ -1001,7 +1012,7 @@ impl Builder {
                 return Err(diag.message);
             }
         };
-        grammar.build_grammar();
+        grammar.build_grammar_with_analysis_state(self.analysis_state);
 
         let conflict_errors: Vec<Diagnostic<usize>> = grammar
             .render_conflict_errors()

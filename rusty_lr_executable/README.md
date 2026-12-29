@@ -30,12 +30,14 @@ If you're upgrading from a release with separate parser modes, remove `%glr;`, `
 
 ## Check a grammar
 
-Use `--analyze` to report diagnostics without writing parser code. Add `--state` to see the productions, transitions and lookahead tokens for a state.
+Use `--analyze` to report diagnostics without writing parser code. Use `--analysis-state N` to inspect a state from a conflict report or `--state N` to inspect the final parser table. Both listings show productions, transitions and lookahead tokens.
 
 ```sh
 rustylr --analyze src/grammar.rustylr
 rustylr --analyze src/grammar.rustylr --state 0
 ```
+
+Choose one state option per invocation. Both options also generate the parser unless you pass `--analyze`. All state numbers in a listing refer to the selected table. Keep the same grammar and `--optimize` setting when following a diagnostic. See [how to inspect a conflict state](../example/diagnostics/README.md#inspecting-a-conflict-state) for a worked example.
 
 An unresolved conflict normally produces a [diagnostic](../example/diagnostics/README.md#reading-conflict-diagnostics). To make the command fail on conflicts in CI, add [`%deny conflicts;` or `%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression) to the grammar. Both checks also run during generation.
 
@@ -52,14 +54,15 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 
 `rustylr` exits with code `0` on success and `1` if it cannot read the grammar, build the parser or write the output file. Invalid command-line values such as `--state abc` give exit code `2`.
 
-If the grammar has no state `N`, `--state N` reports the error on stderr and exits with code `1` in both analysis and generation modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error.
+If the selected table has no state `N`, either state option reports the error on stderr and exits with code `1` in both analysis and generation modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error. Grammar errors, including denied conflicts, stop the command before state inspection. Passing both state options gives exit code `2`.
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
 | `--analyze` | Check the grammar and skip code generation. |
-| `--state N` | Print details of state `N`. If the state exists, the command also writes the parser unless you use `--analyze`. |
+| `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
+| `--state N` | Print state `N` in the final table after compression. |
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports and [recursive merge cost notes](../SYNTAX.md#recursive-merge-costs). Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |

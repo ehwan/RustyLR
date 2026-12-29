@@ -74,9 +74,13 @@ pub struct GenerateArgs {
     #[arg(long, default_value_t = 32768)]
     pub dense_limit: usize,
 
-    /// Print a parser state. If the state does not exist, exit with code 1 without writing a file.
+    /// Print a final parser state after compression. A missing state exits with code 1 without writing a file.
     #[arg(long)]
     pub state: Option<usize>,
+
+    /// Print a state numbered as in conflict reports, before compression. A missing state exits with code 1 without writing a file.
+    #[arg(long, conflicts_with = "state")]
+    pub analysis_state: Option<usize>,
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]

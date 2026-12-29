@@ -29,9 +29,24 @@ B: 'p';
 
 After `p`, the parser sees `b`. It can reduce `p` to either `A` or `B`. Both paths read `b` and `c`, then only one can read the next token. Count `b`, `c` and the distinguishing `x` or `y` to get `k <= 3`. If the parser tried `A` and sees `y`, it [backtracks](../../README.md#how-backtracking-works) and tries `B` instead.
 
-The bound covers **one pair of actions, on one terminal, in one state** across all incoming stacks. The example illustrates just one such stack. State numbers refer to the table before compression. The bound is an upper limit. It says nothing about the minimum lookahead for the whole grammar or how long the runtime will keep a checkpoint.
+The bound covers **one pair of actions, on one terminal, in one state** across all incoming stacks. The example illustrates just one such stack. State numbers refer to the [table before compression](#inspecting-a-conflict-state). The bound is an upper limit. It says nothing about the minimum lookahead for the whole grammar or how long the runtime will keep a checkpoint.
 
 The analysis considers the grammar after precedence and rule priority, before Rust actions and panic-mode recovery. It first searches common prefixes up to 64 tokens. Further checks can rule out paths that shift input but can never reach acceptance.
+
+### Inspecting a conflict state
+
+Use `--analysis-state N` with the number in the lookahead report. Keep the same grammar and optimization level. For example, override `%optimize none;` in [multiple.rustylr](multiple.rustylr) for both commands.
+
+```sh
+rustylr --analyze --optimize balanced example/diagnostics/multiple.rustylr
+rustylr --analyze --optimize balanced --analysis-state 16 example/diagnostics/multiple.rustylr
+```
+
+In this example, analysis state 16 can reduce `'p'` to either `C` or `D` on `'d'`. Its incoming states are 14 and 15. Follow these numbers with `--analysis-state` as well.
+
+The [CLI](../../rusty_lr_executable/README.md#check-a-grammar) also offers `--state N` for the final parser table. Compression can remove states, merge equivalent rows or combine a sequence of shifts. Here, `--state 14` shows the two reductions and `--state 16` shows only `C → 'a' C 'd'`. Different analysis states can share a final row even when their incoming stacks require different lookahead bounds.
+
+State numbers can change between versions. The editor uses the optimization level in the grammar, so omit CLI overrides when following a report from the editor.
 
 ### Why a conflict can need unbounded lookahead
 

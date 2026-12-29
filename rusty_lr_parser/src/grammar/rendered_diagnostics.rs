@@ -508,6 +508,7 @@ impl Grammar {
 
         let mut saw_any_ambiguous = false;
         let mut saw_unknown = false;
+        let mut analysis_states = BTreeSet::new();
 
         for (idx, ce) in counterexamples.iter().enumerate() {
             let prefix_tag = if multiple {
@@ -615,6 +616,7 @@ impl Grammar {
                         CounterexampleDisplayMode::ReduceReduce(_) => None,
                     };
                     if let Some(proof) = witness {
+                        analysis_states.insert(proof.state);
                         let word = |ts: &[TerminalSymbol<TerminalClass>]| {
                             let render = |slice: &[TerminalSymbol<TerminalClass>]| {
                                 slice
@@ -677,12 +679,14 @@ impl Grammar {
                         continue;
                     }
                     if let Some(bound) = bound {
+                        analysis_states.insert(bound.state);
                         lines.push(format!(
                             "Lookahead{prefix_tag}: These alternatives can be distinguished with at most {0} tokens of lookahead, including {la_prose} (k <= {0}, state {1} before compression).",
                             bound.tokens, bound.state
                         ));
                     } else if let Some((state, reason)) = unknown {
                         saw_unknown = true;
+                        analysis_states.insert(*state);
                         lines.push(format!(
                             "Lookahead{prefix_tag}: The analysis could not determine a lookahead bound for this pair (state {state} before compression)."
                         ));
@@ -756,6 +760,17 @@ impl Grammar {
                 "An unknown result alone does not imply ambiguity or rule out a finite bound."
                     .into(),
             );
+        }
+        // Several action pairs in a group can refer to the same state.
+        if self.can_inspect_states && !analysis_states.is_empty() {
+            let options = analysis_states
+                .into_iter()
+                .map(|i| format!("`--analysis-state {i}`"))
+                .collect::<Vec<_>>()
+                .join(" or ");
+            lines.push(format!(
+                "Use `--analyze` and {options} with the same `--optimize` setting."
+            ));
         }
         lines
     }
@@ -1616,11 +1631,15 @@ impl Grammar {
                     && info.glr_conflict_level() == Some(DiagnosticLevel::Warning)))
     }
 
-    /// Errors that prevent parser generation after applying targeted allowances.
-    pub fn render_conflict_errors(&self) -> Vec<RenderedDiagnostic> {
+    pub(super) fn denied_conflicts(&self) -> impl Iterator<Item = &Info> {
         self.infos
             .iter()
             .filter(|info| self.denies_conflict(info) && !self.is_info_allowed(info))
+    }
+
+    /// Errors that prevent parser generation after applying targeted allowances.
+    pub fn render_conflict_errors(&self) -> Vec<RenderedDiagnostic> {
+        self.denied_conflicts()
             .map(|info| self.render_info(info))
             .collect()
     }

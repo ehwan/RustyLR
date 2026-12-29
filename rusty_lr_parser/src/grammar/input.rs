@@ -803,6 +803,8 @@ impl Grammar {
 
             builder: rusty_lr_core::builder::Grammar::new(),
             states: Vec::new(),
+            analysis_state: None,
+            can_inspect_states: false,
 
             terminal_class_id: Vec::new(),
             terminal_classes: Vec::new(),

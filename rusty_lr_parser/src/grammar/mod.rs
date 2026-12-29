@@ -1,6 +1,7 @@
 use proc_macro2::TokenStream;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::hash::HashMap;
+use rusty_lr_core::parser::state::IntermediateState;
 use rusty_lr_core::production::Precedence;
 use std::collections::BTreeSet;
 
@@ -79,6 +80,50 @@ pub(crate) struct Merge {
     local_only: bool,
 }
 
+/// A single parser state and its neighbors in the same table.
+/// All indices, including transition targets, refer to that table.
+pub struct StateDetails {
+    pub state: IntermediateState<TerminalSymbol<TerminalClass>, usize>,
+    /// States with a shift, goto or shift chain leading to this state.
+    pub from_states: Vec<usize>,
+    /// Other states with the same LR(0) items.
+    pub similar_states: Vec<usize>,
+}
+
+impl StateDetails {
+    /// Inspect one row without retaining the rest of the table.
+    pub fn inspect(
+        states: &[IntermediateState<TerminalSymbol<TerminalClass>, usize>],
+        index: usize,
+    ) -> Option<Self> {
+        let state = states.get(index)?;
+        let mut from_states = Vec::new();
+        let mut similar_states = Vec::new();
+        for (i, other) in states.iter().enumerate() {
+            if other
+                .shift_goto_map_term
+                .iter()
+                .any(|(_, t)| t.state == index)
+                || other
+                    .shift_goto_map_nonterm
+                    .iter()
+                    .any(|(_, t)| t.state == index)
+                || other.chain.as_ref().is_some_and(|c| c.target == index)
+            {
+                from_states.push(i);
+            }
+            if i != index && state.ruleset == other.ruleset {
+                similar_states.push(i);
+            }
+        }
+        Some(Self {
+            state: state.clone(),
+            from_states,
+            similar_states,
+        })
+    }
+}
+
 pub struct Grammar {
     /// %moduleprefix, "rusty_lr" for normal use
     pub(crate) module_prefix: TokenStream,
@@ -129,8 +174,13 @@ pub struct Grammar {
     pub optimize: bool,
     pub optimization: crate::Optimization,
     pub builder: rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
-    pub states:
-        Vec<rusty_lr_core::parser::state::IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
+    /// Final states used by the generated parser.
+    pub states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
+    /// Requested conflict analysis row, or `None` if absent or not requested.
+    pub analysis_state: Option<Box<StateDetails>>,
+    // A denied conflict anywhere in the grammar prevents CLI inspection.
+    // Decide once after grouping instead of scanning all reports per hint.
+    can_inspect_states: bool,
 
     /// set of terminals for each terminal class
     pub terminal_classes: Vec<TerminalClassDefinition>,
@@ -353,6 +403,12 @@ impl Grammar {
     }
 
     pub fn build_grammar(&mut self) {
+        self.build_grammar_with_analysis_state(None);
+    }
+
+    /// Build the runtime table and optionally retain one state from the table
+    /// used by conflict diagnostics, after LR or LALR construction.
+    pub fn build_grammar_with_analysis_state(&mut self, index: Option<usize>) {
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
         collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
@@ -368,10 +424,13 @@ impl Grammar {
                 unreachable!("Error building grammar: {:?}", err);
             }
         };
-        let states: Vec<
-            rusty_lr_core::parser::state::IntermediateState<TerminalSymbol<TerminalClass>, usize>,
-        > = states.into_iter().map(Into::into).collect();
+        let states: Vec<_> = states.into_iter().map(Into::into).collect();
 
+        // Compression can merge states with different lookahead bounds or
+        // absorb a state into a shift chain. Capture its original context here.
+        self.analysis_state = index
+            .and_then(|i| StateDetails::inspect(&states, i))
+            .map(Box::new);
         self.states = self.optimize_states(states);
         self.resolved_layout = self.resolve_table_layout();
         self.note_recursive_merges();
@@ -539,6 +598,8 @@ impl Grammar {
                 counterexamples: evidence.examples.clone(),
             });
         }
+        self.can_inspect_states = (!self.deny_conflicts && !self.deny_ambiguity)
+            || self.denied_conflicts().next().is_none();
     }
 }
 
