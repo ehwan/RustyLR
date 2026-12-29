@@ -230,14 +230,14 @@ fn completes_start_and_allow_directive_targets() {
             && !nt_labels.contains("$")
     );
 
-    let optional = nt_g.replace("nonterm_unreachable", "optional_expanded");
-    let offset = optional.find("optional_expanded(").unwrap() + "optional_expanded(".len();
-    let targets = labels(completions(
-        &optional,
-        offset_to_position(&optional, offset),
-    ));
-    assert_eq!(targets, nt_labels);
-    assert!(a_labels.contains("optional_expanded"));
+    for name in ["optional_expanded", "recursive_merge"] {
+        let source = nt_g.replace("nonterm_unreachable", name);
+        let prefix = format!("{name}(");
+        let offset = source.find(&prefix).unwrap() + prefix.len();
+        let targets = labels(completions(&source, offset_to_position(&source, offset)));
+        assert_eq!(targets, nt_labels);
+        assert!(a_labels.contains(name));
+    }
 
     let conf_g = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%allow shift_reduce_conflict(\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr : num { num };\n";
     let c_labels = labels(completions(

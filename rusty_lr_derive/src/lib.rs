@@ -88,6 +88,19 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
     for warning in &grammar.warnings {
         output.extend(warning.to_compile_warning(&grammar, &span_manager));
     }
+    // Cost notes remain visible even when every conflict is suppressed.
+    for info in &grammar.infos {
+        if matches!(info, rusty_lr_parser::error::Info::RecursiveMerge { .. })
+            && !grammar.is_info_allowed(info)
+        {
+            eprintln!(
+                "note: {}",
+                grammar
+                    .render_build_info(info)
+                    .format_build_conflict("\n  ")
+            );
+        }
+    }
     for diagnostic in grammar.render_build_conflicts(per_group) {
         use rusty_lr_parser::grammar::DiagnosticLevel;
         let mut message = diagnostic.format_build_conflict("\n  ");

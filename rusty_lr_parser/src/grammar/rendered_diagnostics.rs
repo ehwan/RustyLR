@@ -1061,6 +1061,40 @@ impl Grammar {
             backtrace_notes: Vec::new(),
         };
         match info {
+            Info::RecursiveMerge {
+                nonterm_name,
+                production_idx,
+            } => {
+                let name = nonterm_name.value();
+                let production = self.format_production_summary(*production_idx);
+                let mut labels = vec![DiagnosticLabel {
+                    location: nonterm_name.location(),
+                    is_primary: true,
+                    message: "Combines matching alternatives before the parent action runs".into(),
+                }];
+                self.push_rule_labels(
+                    &mut labels,
+                    *production_idx,
+                    false,
+                    "",
+                    "Can shift or reduce on its own operator",
+                );
+                let mut report = summary(
+                    format!(
+                        "With `%merge {name}`, even `parse()` may run exponentially many reduce actions for `{production}`"
+                    ),
+                    labels,
+                );
+                let help = format!(
+                    "If you only need the first successful grouping, remove `%merge {name}` and let the parser backtrack on failure."
+                );
+                if brief {
+                    report.notes.push(help);
+                } else {
+                    report.helps.push(help);
+                }
+                report
+            }
             Info::TerminalsMerged { class_idx } => {
                 let members = self.format_class_members_summary(*class_idx, false, 5);
                 RenderedDiagnostic {

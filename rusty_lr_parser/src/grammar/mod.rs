@@ -73,6 +73,7 @@ impl ResolvedTableLayout {
 }
 
 pub(crate) struct Merge {
+    location: crate::parser::location::Location,
     action: TokenStream,
     // The action still needs the value even when all parents discard it.
     local_only: bool,
@@ -373,6 +374,7 @@ impl Grammar {
 
         self.states = self.optimize_states(states);
         self.resolved_layout = self.resolve_table_layout();
+        self.note_recursive_merges();
 
         // Collect conflict diagnostics and populate the `self.infos` diagnostics list.
 

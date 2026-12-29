@@ -431,6 +431,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "redundant_rule_removed",
     "unit_production_eliminated",
     "optional_expanded",
+    "recursive_merge",
     "reduce_reduce_conflict_resolved",
     "shift_reduce_conflict_resolved",
     "shift_reduce_conflict",
@@ -557,6 +558,11 @@ impl Warning {
 /// and conflict resolution (e.g. terminals merged, conflicts resolved, backtraces for GLR).
 #[derive(Debug, Clone)]
 pub enum Info {
+    /// A merged infix production can both shift and reduce its own operator.
+    RecursiveMerge {
+        nonterm_name: Located<String>,
+        production_idx: usize,
+    },
     TerminalsMerged {
         class_idx: TerminalClass,
     },
@@ -625,6 +631,7 @@ impl Info {
             Info::RedundantRuleRemoved { .. } => "redundant_rule_removed",
             Info::UnitProductionEliminated { .. } => "unit_production_eliminated",
             Info::GlrOptionalExpanded { .. } => "optional_expanded",
+            Info::RecursiveMerge { .. } => "recursive_merge",
             Info::ReduceReduceConflictResolved { .. } => "reduce_reduce_conflict_resolved",
             Info::ShiftReduceConflictResolvedShift { .. } => "shift_reduce_conflict_resolved",
             Info::ShiftReduceConflictResolvedReduce { .. } => "shift_reduce_conflict_resolved",
@@ -653,11 +660,9 @@ impl Info {
             TerminalSymbol::VirtualStart(i) => format!("start_branch_{i}"),
         };
         match self {
-            Info::UnitProductionEliminated { nonterm_name, .. } => {
-                let name = nonterm_name.value();
-                format!("%allow {}({});", self.name(), name)
-            }
-            Info::GlrOptionalExpanded { nonterm_name, .. } => {
+            Info::UnitProductionEliminated { nonterm_name, .. }
+            | Info::RecursiveMerge { nonterm_name, .. }
+            | Info::GlrOptionalExpanded { nonterm_name, .. } => {
                 let name = nonterm_name.value();
                 format!("%allow {}({});", self.name(), name)
             }

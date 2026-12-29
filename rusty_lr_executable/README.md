@@ -61,7 +61,7 @@ If the grammar has no state `N`, `--state N` reports the error on stderr and exi
 | `--analyze` | Check the grammar and skip code generation. |
 | `--state N` | Print details of state `N`. If the state exists, the command also writes the parser unless you use `--analyze`. |
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
-| `-c`, `--no-conflict` | Hide conflict reports. Deny policies still apply. |
+| `-c`, `--no-conflict` | Hide conflict reports and [recursive merge cost notes](../SYNTAX.md#recursive-merge-costs). Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |
 | `--optimize LEVEL` | Override the [grammar setting](../SYNTAX.md#optimization-levels) with `none`, `balanced`, `speed` or `size`. |
 | `-o`, `--no-optimization` | Hide optimization reports. Use [`%optimize none;`](../SYNTAX.md#optimization-levels) to disable optimizations. |

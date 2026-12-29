@@ -8,6 +8,57 @@ use crate::error::Info;
 use crate::error::Warning;
 
 impl Grammar {
+    // Conflict reporting can be suppressed independently. Inspect surviving
+    // actions, including cells omitted from the conflict example search.
+    pub(super) fn note_recursive_merges(&mut self) {
+        use crate::parser::location::Located;
+        use rusty_lr_core::Symbol::{NonTerminal, Terminal};
+
+        if self.merges.is_empty() {
+            return;
+        }
+        let mut reported = std::collections::BTreeSet::new();
+        for state in &self.states {
+            for (term, reductions) in &state.reduce_map {
+                if !matches!(term, TerminalSymbol::Terminal(_))
+                    || state
+                        .shift_goto_map_term
+                        .binary_search_by_key(term, |(t, _)| *t)
+                        .is_err()
+                {
+                    continue;
+                }
+                for &production_idx in reductions {
+                    let rule = &self.builder.rules[production_idx].rule;
+                    let [NonTerminal(left), Terminal(op), NonTerminal(right)] = rule.rhs.as_slice()
+                    else {
+                        continue;
+                    };
+                    if *left != rule.lhs || *right != rule.lhs || op != term {
+                        continue;
+                    }
+                    let name = self.nonterminals[rule.lhs].name.value();
+                    // The shift must come from this same production at A -> A . op A.
+                    if let Some(merge) = self.merges.get(name)
+                        && state
+                            .ruleset
+                            .iter()
+                            .any(|item| item.production_idx == production_idx && item.dot == 1)
+                        && reported.insert(rule.lhs)
+                    {
+                        self.infos.push(Info::RecursiveMerge {
+                            nonterm_name: Located::new(name.clone(), merge.location),
+                            production_idx,
+                        });
+                        if reported.len() == self.merges.len() {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn is_terminal_allowed_by_target(&self, term: Terminal, target: &ResolvedAllowTarget) -> bool {
         match target {
             ResolvedAllowTarget::Name(name) => {
@@ -168,16 +219,9 @@ impl Grammar {
                 }
             }
             match info {
-                Info::UnitProductionEliminated { nonterm_name, .. } => {
-                    for opt_target in scopes {
-                        if let Some(ResolvedAllowTarget::Name(name)) = opt_target {
-                            if name == nonterm_name.value() {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                Info::GlrOptionalExpanded { nonterm_name, .. } => {
+                Info::UnitProductionEliminated { nonterm_name, .. }
+                | Info::RecursiveMerge { nonterm_name, .. }
+                | Info::GlrOptionalExpanded { nonterm_name, .. } => {
                     for opt_target in scopes {
                         if let Some(ResolvedAllowTarget::Name(name)) = opt_target {
                             if name == nonterm_name.value() {

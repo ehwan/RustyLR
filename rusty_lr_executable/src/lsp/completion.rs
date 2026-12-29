@@ -455,6 +455,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         | "nonterm_unproductive"
         | "unused_nonterm_data"
         | "optional_expanded"
+        | "recursive_merge"
         | "unit_production_eliminated"
         | "redundant_rule_removed"
         | "reduce_reduce_conflict_resolved" => AllowTargetKind::NonTerminal,
@@ -1504,6 +1505,11 @@ pub(crate) fn location_documentation(label: &str) -> Option<String> {
 }
 
 pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
+    if name == "recursive_merge" {
+        return Some(format!(
+            "Suppress the cost note for merging recursive expressions.\n\n```rustylr\n%allow recursive_merge(Expr);\n```\n\n[Recursive merge costs]({SYNTAX_URL}#recursive-merge-costs)"
+        ));
+    }
     Some(format!(
         "Diagnostic suppression name `{name}`.\n\nExample:\n\n```rustylr\n%allow {name};\n%allow {name}(SomeTarget);\n```\n\n[Diagnostic suppression]({SYNTAX_URL}#diagnostic-suppression)"
     ))

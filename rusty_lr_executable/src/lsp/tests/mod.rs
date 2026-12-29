@@ -290,6 +290,24 @@ E : (a+ | a* | a? | a!) $sep(a, z, +) [a-z] [a z]-z %prec a;
 }
 
 #[test]
+fn recursive_merge_note_targets_the_declaration_and_offers_a_scoped_fix() {
+    let src = "%%\n%tokentype char; %start E; %allow shift_reduce_conflict('+');\n%merge E;\nE: E '+' E | 'n';";
+    let ds = super::diagnostics::compile_and_get_diagnostics(src);
+    assert_eq!(ds.len(), 1);
+    let note = &ds[0];
+    assert_eq!(note.severity, Some(DiagnosticSeverity::INFORMATION));
+    assert_eq!(
+        note.range,
+        Range::new(Position::new(2, 7), Position::new(2, 8))
+    );
+    assert!(note.message.contains("parse()"));
+    let fix = "%allow recursive_merge(E);";
+    assert_eq!(note.data, Some(json!({ "rustylr_allow": fix })));
+    let fixed = src.replace("%%", &format!("%%\n{fix}"));
+    assert!(super::diagnostics::compile_and_get_diagnostics(&fixed).is_empty());
+}
+
+#[test]
 fn merge_editor_support_uses_the_grammar_action_span() {
     let src = "%%\n%tokentype char;\n%start E;\n%merge E { lhs + rhs };\nE(i32): 'e' {0};";
     let hints = inlay_hints(src, range_to_lsp_range(src, 0..src.len()));

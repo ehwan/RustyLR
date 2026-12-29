@@ -485,6 +485,73 @@ fn build_summary_recounts_after_partial_suppression() {
 }
 
 #[test]
+fn recursive_merge_requires_a_surviving_self_conflict() {
+    for extra in [quote! {}, quote! { %optimize none; }, quote! { %lalr; }] {
+        let g = build_full(quote! {
+            %tokentype char; %start E; %merge E; #extra
+            %allow shift_reduce_conflict; %deny conflicts; %deny ambiguity;
+            E: E ['+' '-'] E | E '*' E | 'n';
+        });
+        let notes: Vec<_> = g
+            .infos
+            .iter()
+            .filter(|i| matches!(i, Info::RecursiveMerge { .. }))
+            .collect();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].suggestion(&g), "%allow recursive_merge(E);");
+        assert!(!g.is_info_allowed(notes[0]));
+        let report = g.render_build_info(notes[0]);
+        assert_eq!(report.level, crate::grammar::DiagnosticLevel::Note);
+        let message = report.format_build_conflict(" | ");
+        assert!(message.contains("parse()"));
+        assert!(message.contains("remove `%merge E`"));
+        assert!(message.contains("%allow recursive_merge(E);"));
+        assert!(g.render_conflict_errors().is_empty());
+        assert!(g.render_build_conflicts(true).is_empty());
+    }
+
+    for grammar in [
+        quote! { %left '+'; %merge E; E: E '+' E | 'n'; },
+        quote! { %right '+'; %merge E; E: E '+' E | 'n'; },
+        quote! { %merge E; E: E E | 'n'; },
+        quote! { %merge Atom; E: E '+' E | Atom; Atom: 'n'; },
+    ] {
+        let g = build_full(quote! { %tokentype char; %start E; #grammar });
+        assert!(
+            !g.infos
+                .iter()
+                .any(|i| matches!(i, Info::RecursiveMerge { .. }))
+        );
+    }
+}
+
+#[test]
+fn recursive_merge_allowances_are_independent_of_conflicts() {
+    for (allow, visible) in [
+        (
+            quote! { %allow recursive_merge(E); },
+            vec!["%allow recursive_merge(F);"],
+        ),
+        (quote! { %allow recursive_merge; }, vec![]),
+    ] {
+        let g = build_full(quote! {
+            %tokentype char; %start E; %start F;
+            %merge E; %merge F; %deny conflicts; #allow
+            E: E '+' E | 'n';
+            F: F '*' F | 'x';
+        });
+        let notes: Vec<_> = g
+            .infos
+            .iter()
+            .filter(|i| matches!(i, Info::RecursiveMerge { .. }) && !g.is_info_allowed(i))
+            .map(|i| i.suggestion(&g))
+            .collect();
+        assert_eq!(notes, visible);
+        assert_eq!(g.render_conflict_errors().len(), 2);
+    }
+}
+
+#[test]
 fn merge_requires_a_unique_nonterminal_and_an_action_for_owned_inputs() {
     for (input, expected) in [
         (

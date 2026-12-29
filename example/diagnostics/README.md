@@ -82,6 +82,8 @@ RustyLR checks up to 32 action pairs per group and shows up to three examples. A
 
 [`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping. For example, hiding the ambiguity on `'c'` in [targets](targets.rustylr) leaves a hint on `'b'`. Always check which other conflicts the suggested directive would hide.
 
+A [recursive merge](../../SYNTAX.md#recursive-merge-costs) can also produce a separate cost note. Allowing a shift/reduce conflict leaves this note visible.
+
 ## Reproducing the reports
 
 From the repository root, run the [command-line tool](../../rusty_lr_executable/README.md) on [multiple.rustylr](multiple.rustylr).
@@ -142,7 +144,7 @@ The script enables `derive` for the macro example and `build` for the build scri
 The CLI and language server show detailed examples. By default, `lr1!` and build scripts count visible groups and summarize one group at the highest severity.
 
 - **[Macros](../glr/src/parser.rs)** report each group separately with `lr1_with_diagnostics!`. Both macros use Rust's `deprecated` lint for confirmed ambiguity. Denying that lint or all warnings can fail the build. Notes and hints go to standard error.
-- **[Build scripts](../calculator/build.rs)** report each group with `.cargo_conflict_warnings(true)`. Cargo can prefix even a note or hint with `warning:`, so read the bracketed level. Use `.cargo_conflict_warnings(false)` for ordinary build script output or `.note_conflicts(false)` to hide conflict reports.
+- **[Build scripts](../calculator/build.rs)** report each group with `.cargo_conflict_warnings(true)`. Cargo can prefix even a note or hint with `warning:`, so read the bracketed level. Use `.cargo_conflict_warnings(false)` for ordinary build script output or `.note_conflicts(false)` to hide conflict reports and recursive merge cost notes.
 
 Here is the default `lr1!` message without the compiler prefix and source highlight.
 
