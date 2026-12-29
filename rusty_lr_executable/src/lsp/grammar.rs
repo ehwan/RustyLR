@@ -3,6 +3,7 @@ use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{
     GrammarArgs, IdentOrLiteral, Located, PatternArgs, PrecDPrecArgs, TerminalSetItem,
 };
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::str::FromStr;
 
@@ -45,149 +46,181 @@ pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
     Grammar::from_grammar_args(args.clone()).ok()
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum IdentifierScope {
-    /// Definition lookup also accepts local bindings and diagnostic names.
-    DefinitionLookup,
-    /// References exclude local bindings and diagnostic names, even when names coincide.
-    SymbolReferences,
+/// Owned facts from one parse. Keep byte offsets until a request needs UTF-16
+/// positions. Never retain a token stream or span across requests.
+#[derive(Default)]
+pub(super) struct SymbolIndex {
+    definitions: Vec<Option<Range<usize>>>,
+    occurrences: Vec<Occurrence>,
+    pub terminals: HashSet<String>,
+    pub nonterminals: HashSet<String>,
+    pub patterns: PatternSpans,
 }
 
-/// Collects identifiers in AST traversal order without copying their names or locations.
-pub(super) fn collect_identifiers(
-    args: &GrammarArgs,
-    scope: IdentifierScope,
-) -> Vec<&Located<String>> {
-    let mut collected = Vec::new();
-
-    collected.extend(args.merges.iter().map(|(target, _)| target));
-    for start_name in &args.start_rule_name {
-        collected.push(start_name);
-    }
-
-    for (terminal, _) in &args.terminals {
-        collected.push(terminal);
-    }
-
-    for (_, _, items) in &args.precedences {
-        for item in items {
-            if let IdentOrLiteral::Ident(ident) = item {
-                collected.push(ident);
-            }
-        }
-    }
-
-    if matches!(scope, IdentifierScope::DefinitionLookup) {
-        for (allow_name, _) in &args.allowed_diagnostics {
-            collected.push(allow_name);
-        }
-    }
-
-    for nonterminal in &args.rules {
-        collected.push(&nonterminal.name);
-        for production in &nonterminal.rule_lines {
-            for (binding, pattern) in &production.tokens {
-                if matches!(scope, IdentifierScope::DefinitionLookup) {
-                    if let Some(identifier) = binding {
-                        collected.push(identifier);
-                    }
-                }
-                collect_pattern_identifiers(pattern, &mut collected);
-            }
-            for prec in &production.precs {
-                if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec {
-                    collected.push(ident);
-                }
-            }
-        }
-    }
-
-    collected
+#[derive(Default)]
+pub(super) struct PatternSpans {
+    pub counts: HashSet<usize>,
+    pub trailing: HashSet<usize>,
 }
 
-fn collect_pattern_identifiers<'a>(
-    pattern: &'a PatternArgs,
-    collected: &mut Vec<&'a Located<String>>,
-) {
-    match pattern {
-        PatternArgs::Ident(ident) => {
-            collected.push(ident);
-        }
-        PatternArgs::Plus { base, .. }
-        | PatternArgs::Counted { base, .. }
-        | PatternArgs::Star { base, .. }
-        | PatternArgs::Question { base, .. }
-        | PatternArgs::Exclamation { base, .. } => {
-            collect_pattern_identifiers(base, collected);
-        }
-        PatternArgs::TerminalSet(ts) => {
-            for item in &ts.items {
-                match item {
-                    TerminalSetItem::Terminal(ident) => {
-                        collected.push(ident);
-                    }
-                    TerminalSetItem::Range(first, last) => {
-                        collected.push(first);
-                        collected.push(last);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        PatternArgs::Group { alternatives, .. } => {
-            for alt in alternatives {
-                for pat in alt {
-                    collect_pattern_identifiers(pat, collected);
-                }
-            }
-        }
-        PatternArgs::Minus { base, exclude } => {
-            collect_pattern_identifiers(base, collected);
-            collect_pattern_identifiers(exclude, collected);
-        }
-        PatternArgs::Sep {
-            base, delimiter, ..
-        } => {
-            collect_pattern_identifiers(base, collected);
-            collect_pattern_identifiers(delimiter, collected);
-        }
-        PatternArgs::Byte(_)
-        | PatternArgs::ByteString(_)
-        | PatternArgs::Char(_)
-        | PatternArgs::String(_) => {}
-    }
+struct Occurrence {
+    range: Range<usize>,
+    symbol: usize,
+    // Local bindings and diagnostic names allow jumping to a namesake,
+    // but are neither reference targets nor references.
+    lookup_only: bool,
 }
 
-pub(super) fn identifier_at_offset<'a>(
-    args: &GrammarArgs,
-    identifiers: &[&'a Located<String>],
-    offset: usize,
-) -> Option<&'a Located<String>> {
-    identifiers.iter().copied().find(|ident| {
-        args.span_manager
-            .get_byterange(&ident.location())
-            .is_some_and(|range| range.contains(&offset))
-    })
-}
-
-/// Nonterminal and terminal declarations take priority over precedence declarations.
-pub(super) fn symbol_definition<'a>(
-    args: &'a GrammarArgs,
-    name: &str,
-) -> Option<&'a Located<String>> {
-    let nonterminals = args.rules.iter().map(|nonterminal| &nonterminal.name);
-    let terminals = args.terminals.iter().map(|(name, _)| name);
-    let precedence_symbols = args
-        .precedences
-        .iter()
-        .flat_map(|(_, _, items)| items)
-        .filter_map(|item| match item {
+impl SymbolIndex {
+    pub fn new(args: &GrammarArgs) -> Self {
+        let mut index = Self::default();
+        let mut symbols = HashMap::new();
+        // The first declaration wins, with rules before tokens and precedence
+        // last. The recovery symbol can be referenced without a declaration.
+        let rules = args.rules.iter().map(|r| &r.name);
+        let terminals = args.terminals.iter().map(|(t, _)| t);
+        let precedence = args.precedences.iter().flat_map(|(_, _, items)| items);
+        index
+            .nonterminals
+            .extend(rules.clone().map(|r| r.value().clone()));
+        index
+            .terminals
+            .extend(terminals.clone().map(|t| t.value().clone()));
+        index
+            .terminals
+            .extend(precedence.clone().map(ToString::to_string));
+        let precedence = precedence.filter_map(|item| match item {
             IdentOrLiteral::Ident(ident) => Some(ident),
-            IdentOrLiteral::Byte(_) | IdentOrLiteral::Char(_) => None,
+            _ => None,
         });
+        for ident in rules.chain(terminals).chain(precedence.clone()) {
+            let id = symbols.len();
+            symbols
+                .entry(ident.value().as_str())
+                .or_insert((id, Some(ident.location())));
+        }
+        let id = symbols.len();
+        symbols.entry("error").or_insert((id, None));
+        index.definitions.resize(symbols.len(), None);
 
-    nonterminals
-        .chain(terminals)
-        .chain(precedence_symbols)
-        .find(|ident| ident.value() == name)
+        // Preserve AST traversal order in Find References, including across
+        // multiple declarations and nested patterns.
+        let mut record = |ident: &Located<String>, lookup_only| {
+            if let Some(&(symbol, definition)) = symbols.get(ident.value().as_str())
+                && let Some(range) = args.span_manager.get_byterange(&ident.location())
+            {
+                // Resolve each declaration span only once.
+                if definition == Some(ident.location()) {
+                    index.definitions[symbol] = Some(range.clone());
+                }
+                index.occurrences.push(Occurrence {
+                    range,
+                    symbol,
+                    lookup_only,
+                });
+            }
+        };
+        for (target, _) in &args.merges {
+            record(target, false);
+        }
+        for start in &args.start_rule_name {
+            record(start, false);
+        }
+        for (terminal, _) in &args.terminals {
+            record(terminal, false);
+        }
+        for ident in precedence {
+            record(ident, false);
+        }
+        for (name, _) in &args.allowed_diagnostics {
+            record(name, true);
+        }
+        let mut stack = Vec::new();
+        for rule in &args.rules {
+            record(&rule.name, false);
+            for production in &rule.rule_lines {
+                for (binding, pattern) in &production.tokens {
+                    if let Some(binding) = binding {
+                        record(binding, true);
+                    }
+                    index
+                        .patterns
+                        .collect(args, pattern, &mut stack, &mut record);
+                }
+                for prec in &production.precs {
+                    if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec {
+                        record(ident, false);
+                    }
+                }
+            }
+        }
+        index.occurrences.shrink_to_fit();
+        index
+    }
+
+    pub fn definition(&self, offset: usize) -> Option<Range<usize>> {
+        let clicked = self
+            .occurrences
+            .iter()
+            .find(|o| o.range.contains(&offset))?;
+        self.definitions[clicked.symbol].clone()
+    }
+
+    pub fn references(&self, offset: usize) -> Option<impl Iterator<Item = Range<usize>>> {
+        let clicked = self
+            .occurrences
+            .iter()
+            .find(|o| !o.lookup_only && o.range.contains(&offset))?;
+        Some(
+            self.occurrences
+                .iter()
+                .filter(move |o| !o.lookup_only && o.symbol == clicked.symbol)
+                .map(|o| o.range.clone()),
+        )
+    }
+}
+
+impl PatternSpans {
+    /// Record nested identifiers and contextual syntax in the same walk.
+    fn collect<'a>(
+        &mut self,
+        args: &GrammarArgs,
+        pattern: &'a PatternArgs,
+        stack: &mut Vec<&'a PatternArgs>,
+        record: &mut impl FnMut(&Located<String>, bool),
+    ) {
+        stack.push(pattern);
+        while let Some(pattern) = stack.pop() {
+            match pattern {
+                PatternArgs::Ident(ident) => record(ident, false),
+                PatternArgs::TerminalSet(set) => {
+                    for item in &set.items {
+                        match item {
+                            TerminalSetItem::Terminal(ident) => record(ident, false),
+                            TerminalSetItem::Range(first, last) => {
+                                record(first, false);
+                                record(last, false);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                PatternArgs::Counted { op_location, .. } => {
+                    if let Some(range) = args.span_manager.get_byterange(op_location) {
+                        self.counts.insert(range.start);
+                    }
+                }
+                PatternArgs::Sep {
+                    trailing: Some(location),
+                    ..
+                } => {
+                    if let Some(range) = args.span_manager.get_byterange(location) {
+                        self.trailing.insert(range.start);
+                    }
+                }
+                _ => {}
+            }
+            stack.extend(super::hover::pattern_children(pattern).into_iter().rev());
+        }
+    }
 }

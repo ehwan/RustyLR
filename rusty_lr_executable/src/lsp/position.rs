@@ -1,4 +1,6 @@
+use super::grammar::{self, SymbolIndex};
 use lsp_types::{Position, Range};
+use rusty_lr_parser::GrammarArgs;
 use std::ops::Range as ByteRange;
 use std::sync::OnceLock;
 
@@ -8,6 +10,7 @@ pub(super) struct Source {
     text: String,
     lines: OnceLock<LineIndex>,
     grammar_start: OnceLock<usize>,
+    symbols: OnceLock<SymbolIndex>,
 }
 
 struct LineIndex {
@@ -40,6 +43,7 @@ impl Source {
             text: text.into(),
             lines: OnceLock::new(),
             grammar_start: OnceLock::new(),
+            symbols: OnceLock::new(),
         }
     }
 
@@ -55,6 +59,22 @@ impl Source {
 
     pub fn grammar_start(&self) -> Option<usize> {
         self.grammar_start.get().copied()
+    }
+
+    pub fn symbols(&self) -> &SymbolIndex {
+        self.symbols_with(|| grammar::parse_args(self.text()).ok())
+    }
+
+    /// Diagnostics can supply their own parse. Navigation and highlighting
+    /// must also work before the diagnostic debounce timer expires.
+    pub fn symbols_with(&self, parse: impl FnOnce() -> Option<GrammarArgs>) -> &SymbolIndex {
+        self.symbols
+            .get_or_init(|| parse().as_ref().map(SymbolIndex::new).unwrap_or_default())
+    }
+
+    pub fn record_symbols(&self, args: Option<&GrammarArgs>) {
+        self.symbols
+            .get_or_init(|| args.map(SymbolIndex::new).unwrap_or_default());
     }
 
     // Edits superseded before the first position query need no line table.

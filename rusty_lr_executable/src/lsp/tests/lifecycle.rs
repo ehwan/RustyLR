@@ -292,3 +292,86 @@ fn repetition_fixes_require_the_current_published_range_and_version() {
     shutdown(&client);
     session.join().unwrap().unwrap();
 }
+
+#[test]
+fn symbols_survive_span_invalidation_but_not_edits_or_reopens() {
+    use super::super::documents::{Documents, NextAnalysis};
+    use super::super::{catch_lsp_panic, goto_definition, references, semantic_tokens};
+    use lsp_types::{Position, TextDocumentItem, Uri, VersionedTextDocumentIdentifier};
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    let mut docs = Documents::default();
+    let now = Instant::now();
+    let uri: Uri = URI.parse().unwrap();
+    let item = |text: &str| TextDocumentItem::new(uri.clone(), "rustylr".into(), 1, text.into());
+    let start = Position::new(2, 7);
+    docs.open(item(VALID), now);
+    let NextAnalysis::Start(original) = docs.next_analysis(now) else {
+        panic!("expected diagnostics");
+    };
+    // Finish the old job after an edit of exactly the same length.
+    docs.change(
+        VersionedTextDocumentIdentifier::new(uri.clone(), 2),
+        VALID.replace("S:", "T:"),
+        now,
+    );
+    let job = original.clone();
+    let diagnostics = thread::spawn(move || compile_diagnostics(&job))
+        .join()
+        .unwrap();
+    assert!(docs.finish(diagnostics).is_none());
+    original.symbols_with(|| panic!("diagnostics should populate the index"));
+    let decl = goto_definition::find_definition_in(&original, start).unwrap();
+    assert_eq!(decl.start, Position::new(3, 0));
+    let edited = docs.source(&uri).unwrap();
+    assert_eq!(
+        catch_lsp_panic(|| goto_definition::find_definition_in(edited, start)).unwrap(),
+        None
+    );
+    edited.symbols_with(|| panic!("navigation should populate the index"));
+    assert_eq!(references::find_references_in(edited, start), None);
+
+    let weak = Arc::downgrade(&docs.get(&uri).unwrap().source);
+    docs.close(uri.clone());
+    assert!(weak.upgrade().is_none());
+    let reopened = VALID.replace("S:", "  S:");
+    docs.open(item(&reopened), now);
+    let source = docs.source(&uri).unwrap();
+    catch_lsp_panic(|| semantic_tokens::semantic_tokens_in(source))
+        .unwrap()
+        .unwrap();
+    source.symbols_with(|| panic!("semantic tokens should populate the index"));
+    let refs = references::find_references_in(source, start).unwrap();
+    assert_eq!(refs.len(), 2);
+    assert_eq!(refs[1].start, Position::new(3, 2));
+}
+
+#[test]
+fn cached_partial_grammars_keep_lexical_highlighting_and_recovered_symbols() {
+    use super::super::{catch_lsp_panic, goto_definition, semantic_tokens};
+    use lsp_types::Position;
+
+    let start = Position::new(2, 7);
+    for (text, navigable) in [
+        (format!("{VALID}\n%start ;"), true),
+        (format!("{VALID}\nUnfinished:"), false),
+        (VALID.replace("%%", ""), false),
+        (format!("{VALID}\n{{"), false),
+    ] {
+        let src = Source::new(text);
+        assert!(!compile_diagnostics(&src).is_empty());
+        src.symbols_with(|| panic!("reuse the result even on failure"));
+        let tokens = catch_lsp_panic(|| semantic_tokens::semantic_tokens_in(&src)).unwrap();
+        assert_eq!(tokens, semantic_tokens::semantic_tokens(src.text()));
+        if !src.text().ends_with('{') {
+            assert!(!tokens.unwrap().data.is_empty());
+        }
+        assert_eq!(
+            goto_definition::find_definition_in(&src, start).is_some(),
+            navigable,
+            "{}",
+            src.text()
+        );
+    }
+}

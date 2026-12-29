@@ -95,6 +95,8 @@ Configure your editor to launch `rustylr lsp` over standard input and output. Cl
 
 The server uses full document synchronization. Navigation and completion use the latest text while a background worker checks grammars one at a time. Opening a file queues a check immediately. After an edit, the server waits for 120 ms of inactivity in that file, with a one-second limit on postponing the check. Saving brings a pending check forward without repeating a running or completed check.
 
+Go to Definition, Find References and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
+
 Editing clears outdated diagnostics and their quick fixes. Closing a document clears its diagnostics and releases the server's copy of the text. Results from an older edit or a previous open of the same file are discarded. Clients should preserve diagnostic `data` when requesting quick fixes. Clients that support versioned workspace edits can also check the document version before applying a fix.
 
 Editor positions use zero-based lines and UTF-16 code units. For example, in `한😀x` the `x` starts at column 3. Positions count LF, CRLF and CR as line breaks. Rust line comments still extend to the next LF or the end of the file. A column beyond the end of a line refers to that line's end. Inlay hints are returned for insertion positions inside the requested range, excluding its end.
