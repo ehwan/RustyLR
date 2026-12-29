@@ -1,5 +1,4 @@
 name: Bootstrap Test
-description: Tests parser bootstrapping with different configurations to ensure output consistency
 
 on:
   pull_request:
@@ -32,3 +31,23 @@ jobs:
             exit 1
         fi
       working-directory: ${{ github.workspace }}
+
+  msrv:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: "1.101.0"
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install the minimum Rust toolchain
+      run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+    - name: Test release checks
+      run: python3 -B scripts/test_release.py
+    - name: Test the minimum supported Rust version
+      run: python3 scripts/release.py msrv
+    - name: Check the separate Bison workspace
+      run: |
+        if ! command -v bison >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y bison
+        fi
+        cargo check --locked --manifest-path benchmark/bison/Cargo.toml --all-targets
