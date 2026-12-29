@@ -209,6 +209,8 @@ fn print_name(input: &str) -> Result<(), AllocationError> {
 }
 ```
 
+On a syntax error, use `error.expected_tokens()` for terminal classes or `error.expected_token_str()` for their names. The parser [computes these diagnostics](rusty_lr_core/src/parser/nondeterministic/error.rs) from the failed branches without running their actions again.
+
 An allocation failure during parsing stops the entire search, including pending alternatives. Call `context.reset(())` before parsing again. If you use `try_reset` and it fails, retry with fresh user data or drop the context. A [`parse_all()` iterator](#one-result-or-many) can also report an allocation failure after yielding earlier results.
 
 The [call grammar](#expressive-grammar-syntax) uses `$allocator` so the returned argument vector keeps the allocator you chose. Here `?` converts a construction error into `Failure::Allocation`.

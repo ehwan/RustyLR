@@ -330,18 +330,24 @@ impl<
         &self,
         stack: SimStack<I, Data::Allocator>,
         terms: &mut Vec<P::TermClass, Data::Allocator>,
-        nonterms: &mut Vec<P::NonTerm, Data::Allocator>,
+        mut nonterms: Option<&mut Vec<P::NonTerm, Data::Allocator>>,
     ) -> AllocResult<()> {
         let state = self.query_state(&stack);
         if let Some(step) = self.tables.chain_step(state, stack.sub_offset as usize) {
             return terms.push_checked(step.expected);
         }
-        for symbol in self.tables.expected_shift_nonterm(state) {
-            nonterms.push_checked(symbol)?;
+        if let Some(out) = &mut nonterms {
+            for symbol in self.tables.expected_shift_nonterm(state) {
+                out.push_checked(symbol)?;
+            }
         }
 
         let mut trial = SimStack::empty(self.allocator);
         for class in self.tables.action_terminals(state) {
+            // A caller cannot feed the synthetic recovery symbol.
+            if nonterms.is_none() && class.to_usize() == P::TermClass::ERROR.to_usize() {
+                continue;
+            }
             // A pure shift needs no copy of a potentially long replay stack.
             if self.tables.reduce(state, class).is_none() {
                 terms.push_checked(class)?;
@@ -352,7 +358,13 @@ impl<
             trial.extra.clear();
             trial.extra.try_reserve(stack.extra.len())?;
             trial.extra.extend_from_slice(&stack.extra);
-            if self.simulate_lookahead(&mut trial, class, Query::Expected(nonterms))? {
+            // A diagnostic needs only one successful shift, while the
+            // public query reports gotos along every reachable reduction.
+            let query = match &mut nonterms {
+                Some(out) => Query::Expected(out),
+                None => Query::CanShift,
+            };
+            if self.simulate_lookahead(&mut trial, class, query)? {
                 terms.push_checked(class)?;
             }
         }
@@ -423,8 +435,10 @@ impl<
     /// simulated using pure CFG transitions only (see [`Context::can_feed`]). Checkpoints that
     /// would be pruned by a semantic error (`Err`) on an earlier token may
     /// temporarily still contribute expected symbols here until replay occurs.
-    /// A terminal is expected exactly when a shift is reachable on that
-    /// same lookahead, as in [Self::can_feed] and [Self::can_accept].
+    /// A terminal class is expected when a shift is reachable on that same
+    /// lookahead, as in [Self::can_feed] and [Self::can_accept]. Generated
+    /// `u8` and `char` parsers omit the fallback class when no input maps
+    /// to it. Custom token patterns can still leave a class unmatched.
     /// Nonterminals include the goto choices before and during these reductions.
     /// Both vectors are sorted and contain no duplicates. They use the
     /// context's allocator and can outlive the context.
@@ -467,14 +481,45 @@ impl<
         let mut nonterms = Vec::new_in(self.allocator);
 
         self.any_query_stack(|stack| {
-            self.expected_from_stack(stack, &mut terms, &mut nonterms)?;
+            self.expected_from_stack(stack, &mut terms, Some(&mut nonterms))?;
             Ok(false)
         })?;
-        terms.sort_unstable();
-        terms.dedup();
+        self.normalize_expected(&mut terms, |class| *class);
         nonterms.sort_unstable();
         nonterms.dedup();
         Ok((terms, nonterms))
+    }
+
+    fn normalize_expected<K: Ord>(
+        &self,
+        terms: &mut Vec<P::TermClass, Data::Allocator>,
+        key: impl Fn(&P::TermClass) -> K,
+    ) {
+        // Filter both chain and ordinary shifts, without changing goto choices.
+        if let Some(empty) = P::TermClass::EMPTY_FALLBACK {
+            terms.retain(|class| class.to_usize() != empty.to_usize());
+        }
+        terms.sort_unstable_by_key(&key);
+        terms.dedup_by_key(|class| key(class));
+    }
+
+    // The driver has exhausted the alternatives. Use only the stacks that
+    // reached this position, before the pool is cleared. Table indices give
+    // class order without imposing an Ord bound on hand-written parsers.
+    #[cold]
+    pub(super) fn failed_terminals(
+        &self,
+        nodes: impl Iterator<Item = NodeId>,
+    ) -> AllocResult<Option<Vec<P::TermClass, Data::Allocator>>> {
+        let mut terms = None;
+        for node in nodes {
+            let out = terms.get_or_insert_with(|| Vec::new_in(self.allocator));
+            self.expected_from_stack(self.query_root(node), out, None)?;
+        }
+        if let Some(out) = &mut terms {
+            self.normalize_expected(out, TerminalClass::to_usize);
+        }
+        Ok(terms)
     }
 
     /// Same as [`Context::expected_token`], returning printable `&'static str` iterators.

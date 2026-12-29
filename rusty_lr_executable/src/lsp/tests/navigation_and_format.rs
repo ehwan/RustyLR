@@ -1,6 +1,7 @@
-use super::super::diagnostics::{compile_and_get_diagnostics, split_stream};
+use super::super::diagnostics::compile_and_get_diagnostics;
 use super::super::formatter::{directive_edits, format_reduce_action, formatting};
 use super::super::goto_definition::find_definition;
+use super::super::grammar::split_stream;
 use super::super::position::{offset_to_position, position_to_offset};
 use super::super::references::find_references;
 use lsp_types::{DiagnosticSeverity, TextEdit};
@@ -111,8 +112,9 @@ E(_) : E plus num { 0 }
 #[test]
 fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
     let basic = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(_) : E plus num { 0 } | num { 0 };\n";
-    let (out, macro_ts) = split_stream(TokenStream::from_str(basic).unwrap()).unwrap();
-    assert!(out.to_string().contains("enum Token"));
+    let (separator, macro_ts) = split_stream(TokenStream::from_str(basic).unwrap()).unwrap();
+    assert!(basic[..separator.start].contains("enum Token"));
+    assert_eq!(&basic[separator], "%%");
     assert!(macro_ts.to_string().contains("tokentype") && macro_ts.to_string().contains("start E"));
 
     let bad_diags = compile_and_get_diagnostics("%%\n%start E;\nE : num plus error ;\n");
@@ -237,7 +239,8 @@ E(i32):left=E plus n { left }
 
     assert_eq!(
         format_reduce_action(
-            "{\n                if n > 0 {\n                    n\n                } else {\n                    0\n                }\n            }"
+            "{\n                if n > 0 {\n                    n\n                } else {\n                    0\n                }\n            }",
+            "\n"
         ),
         "{\n        if n > 0 {\n            n\n        } else {\n            0\n        }\n    }"
     );

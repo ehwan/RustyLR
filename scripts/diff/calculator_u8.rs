@@ -70,6 +70,7 @@ pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rus
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
     i32,
+    TerminalClasses,
     __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes
@@ -804,6 +805,37 @@ impl<
         } = cursor;
         let mut state = states.last().unwrap().into_usize();
         let mut current = look.take();
+        if state == 19usize
+            && matches!(
+                current.as_ref(), Some((::rusty_lr::TerminalSymbol::Terminal(_), _, key))
+                if matches!(* key, 6usize)
+            )
+        {
+            let (term, l, class) = current.take().unwrap();
+            let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                ::core::iter::empty(),
+                0,
+            );
+            if let Err(e) = Self::reduce_action(
+                values,
+                loc,
+                true,
+                14usize,
+                &term,
+                user,
+                &mut reduced,
+            ) {
+                let base = states[states.len() - 3].into_usize();
+                *look = Some((term, l, class));
+                return Err(e.at(base));
+            }
+            let ::rusty_lr::TerminalSymbol::Terminal(t) = term else { unreachable!() };
+            values.push_value(Self::new_terminal(t, *values.allocator())?)?;
+            *consumed += 1;
+            current = input
+                .next()
+                .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
+        }
         while let Some((term, l, class)) = current {
             loop {
                 state = match state {

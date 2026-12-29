@@ -246,6 +246,7 @@ pub type SyntaxError<__RustyLRAllocator = ::rusty_lr_core::__prelude::Global> =
         Location,
         ::rusty_lr_core::DefaultReduceActionError,
         GrammarArgs,
+        TerminalClasses,
         __RustyLRAllocator,
     >;
 /// A enum that represents terminal classes

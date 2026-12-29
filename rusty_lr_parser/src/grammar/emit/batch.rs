@@ -638,6 +638,9 @@ impl Grammar {
                 }
             }
         });
+        // Bound the entry check to one small scanner loop, regardless
+        // of how many lists the grammar contains.
+        let mut list_entry = None;
         // One fast entry for an incremental right-recursive run. Bound
         // the entry check independently of the size of the grammar.
         let mut repeated_shift = None;
@@ -1148,6 +1151,32 @@ impl Grammar {
                             && targets[lhs] == Some(id | 0x8000)
                         {
                             if let Some(ranges) = self.run_ranges(&lut, &keys, true) {
+                                // On a split inside L -> L item the pending item
+                                // already occupies a slot. A reduction on the next
+                                // item followed by its shift restores both states
+                                // (id, dest). Only the payloads need updating.
+                                // As for a normal shift, allocation failure
+                                // invalidates the branch even after the action.
+                                if !compact && list_entry.is_none() && !counts.contains_key(&rule) {
+                                    list_entry = Some(quote! {
+                                        if state == #dest && matches!(current.as_ref(),
+                                            Some((#m::TerminalSymbol::Terminal(_), _, key)) if matches!(*key, #(#keys)|*))
+                                        {
+                                            let (term, l, class) = current.take().unwrap();
+                                            let mut reduced = <Self::Location as #m::Location>::new(::core::iter::empty(), 0);
+                                            if let Err(e) = Self::reduce_action(values, loc, true, #rule, &term, user, &mut reduced) {
+                                                // Both RHS states are present, unlike in the run below.
+                                                let base = states[states.len() - 3].into_usize();
+                                                *look = Some((term, l, class));
+                                                return Err(e.at(base));
+                                            }
+                                            let #m::TerminalSymbol::Terminal(t) = term else { unreachable!() };
+                                            #store
+                                            *consumed += 1;
+                                            current = input.next().map(|(t, l, c)| (#m::TerminalSymbol::Terminal(t), l, c));
+                                        }
+                                    });
+                                }
                                 let iter = self.run_iter();
 
                                 // A private scalar length accumulator does not observe
@@ -1662,6 +1691,7 @@ impl Grammar {
                 // On a miss the ordinary driver must see the same lookahead.
                 let mut current=look.take();
                 #entry
+                #list_entry
                 #repeated_shift
                 #loop_label while let Some((term,l,class))=current { #common
                     #dispatch_label loop{

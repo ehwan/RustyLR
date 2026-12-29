@@ -1,3 +1,4 @@
+use crate::parser::terminalclass::TerminalClass;
 use alloc::vec::Vec;
 use core::fmt::Debug;
 use core::fmt::Display;
@@ -15,6 +16,7 @@ pub struct ParseError<
     Location,
     ReduceActionError,
     UserData,
+    Class,
     A: alloc::alloc::Allocator = alloc::alloc::Global,
 > {
     /// The terminal symbol that caused the error.
@@ -25,14 +27,26 @@ pub struct ParseError<
     pub input_index: usize,
     /// Failures from the branches that reached this token.
     pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>, A>,
+    /// Unique terminal classes in table index order that could shift on the reported
+    /// `NoAction` stacks, including EOF when possible. The synthetic recovery
+    /// symbol and an unreachable fallback class are excluded.
+    ///
+    /// Only branches that reached this input position contribute, after any
+    /// forced reductions already performed. The parser simulates grammar
+    /// transitions without running actions or replaying checkpoints.
+    /// `None` means there was no such branch (only action errors or an
+    /// invalid context). An empty vector means no terminal was viable.
+    /// The context allocator owns the storage. If collection runs out of
+    /// memory, parsing returns [`Failure::Allocation`](crate::parser::Failure::Allocation).
+    pub expected: Option<Vec<Class, A>>,
     /// Whether this error was produced by using a context after it had already been consumed.
     pub invalid_context: bool,
 }
 
 // The allocator need not implement Debug, in particular when borrowed
-// through a trait object. Only the branch diagnostics are printed.
-impl<T: Debug, L: Debug, E: Debug, U: Debug, A: alloc::alloc::Allocator> Debug
-    for ParseError<T, L, E, U, A>
+// through a trait object.
+impl<T: Debug, L: Debug, E: Debug, U: Debug, C: Debug, A: alloc::alloc::Allocator> Debug
+    for ParseError<T, L, E, U, C, A>
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ParseError")
@@ -40,6 +54,7 @@ impl<T: Debug, L: Debug, E: Debug, U: Debug, A: alloc::alloc::Allocator> Debug
             .field("location", &self.location)
             .field("input_index", &self.input_index)
             .field("branch_errors", &self.branch_errors)
+            .field("expected", &self.expected)
             .field("invalid_context", &self.invalid_context)
             .finish()
     }
@@ -78,8 +93,8 @@ pub enum ParseErrorBranch<ReduceActionError, UserData> {
     },
 }
 
-impl<Term, Location, ReduceActionError, UserData, A: alloc::alloc::Allocator>
-    ParseError<Term, Location, ReduceActionError, UserData, A>
+impl<Term, Location, ReduceActionError, UserData, Class, A: alloc::alloc::Allocator>
+    ParseError<Term, Location, ReduceActionError, UserData, Class, A>
 {
     pub fn location(&self) -> &Location {
         &self.location
@@ -90,6 +105,20 @@ impl<Term, Location, ReduceActionError, UserData, A: alloc::alloc::Allocator>
     /// States when the error occurred, flattened across all failed branches.
     pub fn states(&self) -> impl Iterator<Item = usize> + '_ {
         self.branch_errors.iter().flat_map(|branch| branch.states())
+    }
+
+    /// Borrow the [expected terminal classes](Self::expected) in class order.
+    pub fn expected_tokens(&self) -> Option<&[Class]> {
+        self.expected.as_deref()
+    }
+
+    /// Iterate over the printable names without allocating another list.
+    pub fn expected_token_str(&self) -> Option<impl Iterator<Item = &'static str> + '_>
+    where
+        Class: TerminalClass,
+    {
+        self.expected_tokens()
+            .map(|terms| terms.iter().map(TerminalClass::as_str))
     }
 
     pub fn is_invalid_context(&self) -> bool {
@@ -153,10 +182,11 @@ impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> 
     }
 }
 
-impl<Term, Location, ReduceActionError, UserData, A: alloc::alloc::Allocator> Display
-    for ParseError<Term, Location, ReduceActionError, UserData, A>
+impl<Term, Location, ReduceActionError, UserData, Class, A: alloc::alloc::Allocator> Display
+    for ParseError<Term, Location, ReduceActionError, UserData, Class, A>
 where
     Term: Display,
+    Class: TerminalClass,
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         if self.invalid_context {
@@ -168,6 +198,15 @@ where
             self.input_index, self.term
         )?;
         // A diagnostic may itself be emitted under memory pressure.
-        f.debug_list().entries(self.states()).finish()
+        f.debug_list().entries(self.states()).finish()?;
+        if let Some(mut terms) = self.expected_token_str()
+            && let Some(first) = terms.next()
+        {
+            write!(f, ", expected {first}")?;
+            for term in terms {
+                write!(f, ", {term}")?;
+            }
+        }
+        Ok(())
     }
 }

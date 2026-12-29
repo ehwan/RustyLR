@@ -212,15 +212,13 @@ where
     // recovery choices to the probe without executing their user actions.
     pub(super) fn park_recovery(
         &mut self,
-        mut branch: ActiveBranch<Data::UserData>,
+        branch: ActiveBranch<Data::UserData>,
         pos: usize,
+        failures: &mut RecoveryFailures<Data>,
     ) -> AllocResult<()> {
-        let Some((target, len, popped, id)) = self.find_panic_unwind_target(branch.node)? else {
-            self.pool.release_node_recursive(branch.node);
+        let Some((branch, loc, id)) = self.prepare_recovery(branch, pos, failures)? else {
             return Ok(());
         };
-        let loc = Data::Location::new(self.pool.location_iter(branch.node), popped);
-        branch.node = self.unwind_node_preserving_shared(branch.node, target, len)?;
         let choices = Self::options(&self.feed_plan_container, id)?;
         self.park_choices(&branch, pos, Some(&loc), 0, 0, &choices)?;
         Ok(())

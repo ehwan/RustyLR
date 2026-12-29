@@ -498,15 +498,76 @@ fn diagnostic_allocation_failure_stops_the_parse() {
             Err(Failure::Syntax(error)) => {
                 assert_eq!(error.input_index, 0);
                 assert_eq!(*error.branch_errors.allocator(), Budget(47));
+                let terms = error.expected.unwrap();
+                assert_eq!(*terms.allocator(), Budget(47));
+                assert_eq!(terms.len(), 1);
                 Ok(())
             }
             Err(Failure::Allocation(error)) => {
                 assert!(ctx.is_invalid());
+                ctx.try_reset(())?;
+                ctx.try_debug_check()?;
+                assert_eq!(ctx.parse("x").unwrap().0.items.as_slice(), &['x']);
                 Err(error)
             }
             Ok(_) => panic!("expected rejection"),
         }
     });
+}
+
+#[test]
+fn failed_recovery_and_eof_diagnostics_are_fallible() {
+    for eof in [false, true] {
+        inject(|| {
+            let mut ctx = recovery::SContext::try_new_in(0, Budget(47))?;
+            ctx.feed('a').map_err(failure)?;
+            // Neither branch can unwind before the required 'b'.
+            let result = if eof {
+                ctx.accept().map(drop)
+            } else {
+                ctx.feed('!')
+            };
+            assert!(ctx.is_invalid());
+            match result.unwrap_err() {
+                Failure::Syntax(err) => {
+                    assert_eq!(err.input_index, 1);
+                    assert!(err.expected_token_str().unwrap().eq(["'b'"]));
+                    assert_eq!(*err.expected.unwrap().allocator(), Budget(47));
+                    Ok(())
+                }
+                Failure::Allocation(error) => {
+                    ctx.try_reset(0)?;
+                    ctx.try_debug_check()?;
+                    assert_eq!(ctx.parse("abc").unwrap().1, 2);
+                    Err(error)
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn expected_tokens_allocate_only_for_diagnostics() {
+    mod shift {
+        rusty_lr::lr1! {
+            %tokentype char;
+            %start S;
+            S: 'x' 'y';
+        }
+    }
+    // No semantic list or AST allocations on the successful shift.
+    let mut ctx = shift::SContext::with_stack_capacity_in((), 16, Budget(47));
+    COUNT.set(0);
+    ctx.feed('x').unwrap();
+    assert_eq!(COUNT.get(), 0);
+    ctx.reset(());
+    COUNT.set(0);
+    let err = ctx.feed('!').unwrap_err().into_syntax().unwrap();
+    // A shift-only row needs one vector each for branches and terminals.
+    assert_eq!(COUNT.get(), 2);
+    assert_eq!(err.expected_tokens().unwrap().len(), 1);
+    assert_eq!(err.expected_token_str().unwrap().count(), 1);
+    assert_eq!(COUNT.get(), 2);
 }
 
 #[test]
@@ -834,6 +895,32 @@ fn counted_run_preserves_boundaries_and_locations() {
 }
 
 #[test]
+fn split_list_growth_failure_invalidates_the_context() {
+    mod digits {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype u8;
+            %start S;
+            S(Vec<u8,$allocator>): ds=Digit+ { ds };
+            Digit(u8): d=[b'0'-b'9'] { d-b'0' };
+        }
+    }
+    inject(|| {
+        let mut ctx = digits::SContext::try_new_in((), Budget(47))?;
+        for &digit in b"12345678901234567890" {
+            if let Err(error) = ctx.feed(digit) {
+                assert!(ctx.is_invalid());
+                ctx.reset(());
+                assert_eq!(ctx.parse(&b"1"[..]).unwrap().0.as_slice(), &[1]);
+                return Err(failure(error));
+            }
+        }
+        assert_eq!(ctx.accept().map_err(failure)?.0.len(), 20);
+        Ok(())
+    });
+}
+
+#[test]
 fn compiled_feed_root_reset_and_invalid_context() {
     let mut ctx = literal::SContext::new_in((), Budget(47));
     ctx.feed(b'q').unwrap();
@@ -1043,7 +1130,7 @@ fn writing_a_syntax_error_needs_no_temporary_global_vector() {
     result.unwrap();
     assert_eq!(DIRECT.get(), 0);
     assert!(text.ends_with(&format!(
-        "States: {:?}",
+        "States: {:?}, expected 'x'",
         diagnostic.states().collect::<Vec<_>>()
     )));
 }
