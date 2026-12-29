@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "grammar-diff"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr" }
+
+[build-dependencies]
+rusty_lr_buildscript = { path = "../../rusty_lr_buildscript" }

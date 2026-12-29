@@ -155,6 +155,11 @@ fi
 echo "Running full workspace tests"
 run_tests --workspace
 
+echo "Comparing generated parsers across optimization levels and layouts"
+for seed in 42 17; do
+    GRAMMAR_SEED="$seed" cargo run --quiet --manifest-path "$rustylr_path/scripts/grammar-diff/Cargo.toml" || exit 1
+done
+
 echo "Checking diagnostic examples"
 python3 -B "$rustylr_path/example/diagnostics/sync.py" --check || exit 1
 
