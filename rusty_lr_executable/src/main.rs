@@ -1,10 +1,11 @@
 use clap::{CommandFactory, Parser};
 
-use std::fs::write;
+use std::path::Path;
 use std::process::ExitCode;
 
 mod arg;
 mod lsp;
+mod output;
 
 fn main() -> ExitCode {
     let args = arg::Args::parse();
@@ -110,7 +111,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         generated_code,
         "Generated Codes End"
     );
-    write(&args.output_file, output_string)
+    output::write(Path::new(&args.output_file), output_string.as_bytes())
         .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file))
 }
 

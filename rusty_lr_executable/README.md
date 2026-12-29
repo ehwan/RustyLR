@@ -12,6 +12,10 @@ rustylr src/grammar.rustylr src/parser.rs
 
 The first argument is a [grammar file](../SYNTAX.md#grammar-files). The second is the output path and defaults to `out.tab.rs`. RustyLR copies the Rust items above `%%` into the generated module.
 
+For regular files, `rustylr` writes the parser to a temporary file in the destination directory and atomically replaces the output once the write succeeds. If writing or replacement fails, the previous parser stays intact. The directory must allow file creation and replacement. A read-only file or a file locked against replacement causes an error. A power loss can still undo the rename.
+
+`rustylr` follows symbolic links and keeps the links in place, even when it needs to create the target. Other hard links keep the previous contents. On Unix, new files respect the process umask and replacements preserve the existing read, write and execute bits. Special mode bits, ownership, ACLs and extended attributes may change. The CLI writes directly to Unix pipes and devices and to `NUL` on Windows.
+
 ## Upgrading an existing parser
 
 For `rusty_lr` 5.1, use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Constructors, `reset` and queries now return `Result`. Use `?` at those call sites and on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
