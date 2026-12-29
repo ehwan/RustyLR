@@ -1172,6 +1172,25 @@ impl Grammar {
         }
     }
 
+    // The cell can still include a competing shift. Only the reductions
+    // need to agree on the stack transition.
+    fn has_shared_reductions(&self) -> bool {
+        self.states
+            .iter()
+            .flat_map(|state| &state.reduce_map)
+            .any(|(_, rules)| {
+                let shape = |id: &usize| {
+                    let rule = &self.builder.rules[*id].rule;
+                    (rule.lhs, rule.rhs.len())
+                };
+                let [first, rest @ ..] = rules.as_slice() else {
+                    return false;
+                };
+                let first = shape(first);
+                !rest.is_empty() && rest.iter().all(|id| shape(id) == first)
+            })
+    }
+
     fn emit_merges(&self, variants: &[Ident]) -> TokenStream {
         if self.merges.is_empty() {
             return TokenStream::new();
@@ -1475,13 +1494,17 @@ impl Grammar {
             })
     }
 
+    // Compute the hint once for both stack layouts. Keep the scan out of
+    // emit_compiletime, even when the generator is linked into a parser binary.
+    #[inline(never)]
     fn emit_data_stack(&self, stream: &mut TokenStream) {
-        self.emit_stack_kind(stream, false);
+        let has_shared_reductions = self.has_shared_reductions();
+        self.emit_stack_kind(stream, false, has_shared_reductions);
         if self.use_payload_stack() && self.optimize {
-            self.emit_stack_kind(stream, true);
+            self.emit_stack_kind(stream, true, has_shared_reductions);
         }
     }
-    fn emit_stack_kind(&self, stream: &mut TokenStream, split: bool) {
+    fn emit_stack_kind(&self, stream: &mut TokenStream, split: bool, has_shared_reductions: bool) {
         let module_prefix = &self.module_prefix;
         let stack = if split {
             quote!(__Payloads<__RustyLRAllocator>)
@@ -3470,6 +3493,7 @@ impl Grammar {
             #merge_methods
             type Location = #location_typename;
             const ELIDE_NOOP_LOCATION_STACK: bool = <#location_typename as #module_prefix::Location>::IS_NOOP;
+            const HAS_SHARED_REDUCTIONS: bool = #has_shared_reductions;
 
             fn new_empty() -> Self {
                 #push_empty_body_stream

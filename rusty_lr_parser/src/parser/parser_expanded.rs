@@ -7823,6 +7823,7 @@ impl<
     type UserData = GrammarArgs;
     type Location = Location;
     const ELIDE_NOOP_LOCATION_STACK: bool = <Location as ::rusty_lr_core::Location>::IS_NOOP;
+    const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
     }

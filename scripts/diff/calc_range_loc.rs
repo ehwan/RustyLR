@@ -783,6 +783,7 @@ impl<
     const ELIDE_NOOP_LOCATION_STACK: bool = <std::ops::Range<
         usize,
     > as ::rusty_lr::Location>::IS_NOOP;
+    const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
     }

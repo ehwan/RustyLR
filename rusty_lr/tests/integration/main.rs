@@ -6,4 +6,5 @@ mod glr_results;
 mod merge;
 mod optimizations;
 mod queries;
+mod shared_continuation;
 mod terminal_patterns;

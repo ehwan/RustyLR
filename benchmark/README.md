@@ -60,6 +60,22 @@ by borrowed input time. This measures the whole batch path, including the
 scalar scan and any SIMD acceleration. The regular suite still measures
 incremental input.
 
+## Recursive reduce/reduce conflicts
+
+Run `cargo run --release -p rusty_lr_bench --example shared_reductions` to
+measure [a right-recursive grammar](examples/shared_reductions.rs) with two
+actions for `S → 'x' S`. Both alternatives pop the same symbols and reach the
+same state on EOF. The planner can validate their common continuation once
+while keeping separate actions and DFS checkpoints. Regenerate parsers to
+enable this optimization.
+
+For *n* tokens there are 2^(*n* − 1) results. The two actions append a zero
+or one bit so the example can check the exact DFS order before timing.
+It reports the median time for a complete `parse()` and for exhausting
+`parse_all()` over 30 samples after five warmups. Enumeration still visits
+every result. To compare with an older revision, copy just this example
+into its `benchmark/examples/` directory and run the same command there.
+
 ## Comparing Two Branches / PRs
 
 1. Save a baseline on `main`:
