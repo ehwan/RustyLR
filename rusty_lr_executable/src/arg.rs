@@ -74,7 +74,7 @@ pub struct GenerateArgs {
     #[arg(long, default_value_t = 32768)]
     pub dense_limit: usize,
 
-    /// Print the details of a specific state
+    /// Print a parser state. If the state does not exist, exit with code 1 without writing a file.
     #[arg(long)]
     pub state: Option<usize>,
 }
