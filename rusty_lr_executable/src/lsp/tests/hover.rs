@@ -399,3 +399,15 @@ fn sep_options_explain_which_list_accepts_a_separator() {
             .contains("trailing separator is not allowed")
     );
 }
+
+#[test]
+fn inferred_tuple_type_reaches_hover_and_inlay_hints() {
+    let src = "%%\n%tokentype char; %start S;\nPair(_): 'a' ','! 'b';\nS(_): p=Pair { ($1) };";
+    let hover = hover_markup(src, src.find("Pair(").unwrap());
+    assert!(hover.contains("(char , char ,)"), "{hover}");
+    let hints = super::inlay_hints(src, super::range_to_lsp_range(src, 0..src.len()));
+    assert!(hints.iter().any(|h| matches!(&h.label, super::InlayHintLabel::String(s) if s.contains("(char , char ,)"))), "{hints:?}");
+    let tokens = super::semantic_tokens(src).unwrap();
+    assert_eq!(tokens.data.iter().filter(|t| t.token_type == 4).count(), 1);
+    assert_eq!(tokens.data.iter().filter(|t| t.token_type == 3).count(), 1);
+}

@@ -1,11 +1,14 @@
 use proc_macro2::TokenStream;
+use quote::quote;
 use rusty_lr_core::Symbol;
 use rusty_lr_core::hash::{HashMap, HashSet};
+use syn::{Expr, Stmt};
 
 use super::Grammar;
-use crate::error::ParseError;
-use crate::nonterminal_info::ReduceAction;
+use crate::error::{ParseError, Warning};
+use crate::nonterminal_info::{ReduceAction, Rule};
 use crate::parser::location::Location;
+use crate::pattern::{Pattern, PatternInternal, PatternToToken};
 
 // A resolved type of None means the nonterminal carries no semantic value.
 enum TypeInference {
@@ -23,12 +26,28 @@ impl Grammar {
             }
         }
 
+        // Exhaust identity seeds first, including recursive rules with
+        // arbitrary Rust actions. New inferences must not change their types.
+        let mut structural = false;
         loop {
             // Apply results together so all productions in a round see the same types.
             let resolved_this_round: Vec<_> = unresolved
                 .iter()
                 .filter_map(|name| {
                     let nonterminal_idx = self.placeholder_nonterminal(name)?;
+                    if structural {
+                        let ty = self.infer_result_type(nonterminal_idx, &resolved)?;
+                        return Some((name.clone(), Some(ty)));
+                    }
+                    // A tuple without an action is new syntax. Even if another
+                    // branch forwards one value, check every alternative.
+                    if self.nonterminals[nonterminal_idx]
+                        .rules
+                        .iter()
+                        .any(|r| matches!(r.reduce_action, Some(ReduceAction::Tuple(_))))
+                    {
+                        return None;
+                    }
                     match self.infer_identity_type(nonterminal_idx, &resolved) {
                         TypeInference::Pending => None,
                         TypeInference::Resolved(typename) => Some((name.clone(), typename)),
@@ -36,7 +55,11 @@ impl Grammar {
                 })
                 .collect();
             if resolved_this_round.is_empty() {
-                break;
+                if structural || unresolved.is_empty() {
+                    break;
+                }
+                structural = true;
+                continue;
             }
             for (name, typename) in resolved_this_round {
                 unresolved.remove(&name);
@@ -100,6 +123,213 @@ impl Grammar {
         }
         TypeInference::Pending
     }
+
+    pub(super) fn warn_list_allocators(
+        &mut self,
+        declarations: Vec<(usize, VecDeclaration)>,
+        pattern_map: &HashMap<Pattern, PatternToToken>,
+    ) {
+        if declarations.is_empty() {
+            return;
+        }
+        // Only list patterns establish provenance. A user nonterminal can
+        // spell the same type without producing a context-allocated list.
+        let lists = pattern_map
+            .iter()
+            .filter_map(|(pattern, token)| {
+                if matches!(
+                    pattern.internal,
+                    PatternInternal::Plus(..)
+                        | PatternInternal::Star(..)
+                        | PatternInternal::Counted(..)
+                        | PatternInternal::Sep { .. }
+                ) && let Symbol::NonTerminal(id) = token.symbol
+                {
+                    Some(id)
+                } else {
+                    None
+                }
+            })
+            .collect::<HashSet<_>>();
+        for (index, VecDeclaration { item, start, end }) in declarations {
+            let nt = &self.nonterminals[index];
+            let expected = quote!(Vec<#item, __RustyLRAllocator>).to_string();
+            if !nt.rules.is_empty()
+                && nt.rules.iter().all(|rule| {
+                    if let Some(ReduceAction::Identity(i)) = rule.reduce_action
+                        && let Symbol::NonTerminal(id) = rule.tokens[i].symbol
+                        && lists.contains(&id)
+                        && let Some(actual) = &self.nonterminals[id].ruletype
+                    {
+                        return actual.to_string() == expected;
+                    }
+                    false
+                })
+            {
+                let start = self.span_manager.add_span(start);
+                let end = self.span_manager.add_span(end);
+                self.warnings.push(Warning::ListAllocator {
+                    nonterm_name: nt.name.clone(),
+                    item: item.to_string(),
+                    location: Location::Range(start, end + 1),
+                });
+            }
+        }
+    }
+
+    fn infer_result_type(
+        &self,
+        index: usize,
+        resolved: &HashMap<String, Option<TokenStream>>,
+    ) -> Option<TokenStream> {
+        let mut result: Option<TokenStream> = None;
+        let mut has_none = false;
+        let mut has_some = false;
+        for rule in &self.nonterminals[index].rules {
+            let value = |i: usize| {
+                let ty = match rule.tokens.get(i)?.symbol {
+                    Symbol::Terminal(_) => self.token_typename.clone(),
+                    Symbol::NonTerminal(target) => self.nonterminals[target].ruletype.clone()?,
+                };
+                let ty = substitute_placeholders(ty, resolved)?;
+                get_placeholder_name(&Some(ty.clone()))
+                    .is_none()
+                    .then_some(ty)
+            };
+            let ty = match rule.reduce_action.as_ref()? {
+                ReduceAction::Identity(i) => value(*i)?,
+                ReduceAction::Tuple(indices) => {
+                    let types = indices
+                        .iter()
+                        .copied()
+                        .map(value)
+                        .collect::<Option<Vec<_>>>()?;
+                    quote!((#(#types,)*))
+                }
+                ReduceAction::Custom(action) => {
+                    let expr = syn::parse2::<Expr>(action.body.clone()).ok()?;
+                    let expr = unwrapped(&expr);
+                    if option_variant(expr, "None") {
+                        has_none = true;
+                        continue;
+                    }
+                    has_some |=
+                        matches!(expr, Expr::Call(call) if option_variant(&call.func, "Some"));
+                    expression_type(expr, rule, &value)?
+                }
+                _ => return None,
+            };
+            if let Some(previous) = &result {
+                if previous.to_string() != ty.to_string() {
+                    return None;
+                }
+            } else {
+                result = Some(ty);
+            }
+        }
+        if has_none && !has_some {
+            return None;
+        }
+        result
+    }
+}
+
+// A single tail expression introduces no local bindings or control flow.
+// Do not rewrite the action, even when the result is just a variable.
+fn unwrapped(mut expr: &Expr) -> &Expr {
+    loop {
+        match expr {
+            Expr::Paren(p) if p.attrs.is_empty() => expr = &p.expr,
+            Expr::Block(b) if b.attrs.is_empty() && b.label.is_none() => {
+                let [Stmt::Expr(tail, None)] = b.block.stmts.as_slice() else {
+                    return expr;
+                };
+                expr = tail;
+            }
+            _ => return expr,
+        }
+    }
+}
+
+// Imports, local functions and bindings can all shadow the prelude.
+fn option_variant(expr: &Expr, variant: &str) -> bool {
+    let Expr::Path(p) = expr else { return false };
+    p.attrs.is_empty()
+        && p.qself.is_none()
+        && p.path.leading_colon.is_some()
+        && p.path.segments.len() == 4
+        && p.path
+            .segments
+            .iter()
+            .zip(["core", "option", "Option", variant])
+            .all(|(s, name)| s.ident == name && s.arguments.is_none())
+}
+
+fn expression_type(
+    expr: &Expr,
+    rule: &Rule,
+    value: &impl Fn(usize) -> Option<TokenStream>,
+) -> Option<TokenStream> {
+    match unwrapped(expr) {
+        Expr::Path(p) if p.attrs.is_empty() && p.qself.is_none() => {
+            let name = p.path.get_ident()?.to_string();
+            // Positional references have already been renamed. Named
+            // bindings have already undergone the emitter's shadowing pass.
+            let index = if let Some(n) = name.strip_prefix("__rustylr_data_") {
+                n.parse().ok()?
+            } else {
+                rule.tokens
+                    .iter()
+                    .position(|t| t.mapto.as_ref().is_some_and(|m| m.value() == &name))?
+            };
+            value(index)
+        }
+        Expr::Tuple(t) if t.attrs.is_empty() => {
+            let types = t
+                .elems
+                .iter()
+                .map(|e| expression_type(e, rule, value))
+                .collect::<Option<Vec<_>>>()?;
+            Some(quote!((#(#types,)*)))
+        }
+        Expr::Call(c)
+            if c.attrs.is_empty() && option_variant(&c.func, "Some") && c.args.len() == 1 =>
+        {
+            let inner = expression_type(&c.args[0], rule, value)?;
+            Some(quote!(::core::option::Option<#inner>))
+        }
+        _ => None,
+    }
+}
+
+pub(super) struct VecDeclaration {
+    item: proc_macro2::Ident,
+    start: proc_macro2::Span,
+    end: proc_macro2::Span,
+}
+
+// Keep this diagnostic to the literal spelling Vec<T> with a simple
+// element name. Do not guess at aliases, macros, paths or custom allocators.
+pub(super) fn plain_vec(ty: &TokenStream) -> Option<VecDeclaration> {
+    use proc_macro2::TokenTree::{Ident, Punct};
+    let mut tokens = ty.clone().into_iter();
+    if let Ident(name) = tokens.next()?
+        && name == "Vec"
+        && let Punct(open) = tokens.next()?
+        && open.as_char() == '<'
+        && let Ident(item) = tokens.next()?
+        && item != "_"
+        && let Punct(close) = tokens.next()?
+        && close.as_char() == '>'
+        && tokens.next().is_none()
+    {
+        return Some(VecDeclaration {
+            item,
+            start: name.span(),
+            end: close.span(),
+        });
+    }
+    None
 }
 
 fn get_placeholder_name(ruletype: &Option<TokenStream>) -> Option<String> {

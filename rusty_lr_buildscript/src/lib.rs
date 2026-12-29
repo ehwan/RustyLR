@@ -885,9 +885,11 @@ impl Builder {
                     ParseError::TypeInferenceFailed(location) => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                         Diagnostic::error()
-                            .with_message("type inference failed: circular dependency or no identity action found")
-                            .with_labels(vec![Label::primary(file_id, range)
-                                .with_message("failed to infer type for this placeholder")])
+                            .with_message(e.short_message())
+                            .with_labels(vec![
+                                Label::primary(file_id, range)
+                                    .with_message("failed to infer type for this placeholder"),
+                            ])
                     }
 
                     ParseError::CircularDependency { location, path } => {
@@ -1122,6 +1124,7 @@ impl Builder {
                 && matches!(
                     warning,
                     rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+                        | rusty_lr_parser::error::Warning::ListAllocator { .. }
                 )
             {
                 self.print_summary(&build_line(&grammar.render_warning(warning)), None);

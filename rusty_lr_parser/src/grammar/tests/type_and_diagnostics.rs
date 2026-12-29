@@ -647,3 +647,95 @@ fn trailing_separator_conflicts_only_when_the_boundary_overlaps() {
         }
     }
 }
+
+#[test]
+fn structural_inference_requires_known_values_and_consistent_alternatives() {
+    for rules in [
+        quote!(S(_): 'a' 'b' | 'c';),
+        quote!(S(_): 'a' 'b' | 'c' { ($1,) };),
+        quote!(S(_): 'a' { ($1,) } | 'b' {{ 0 }};),
+        quote!(S(_): 'a' { ($1,) } | 'b' { ($1, $1) };),
+        quote!(S(_): x='a' { let x = 1; (x,) };),
+        quote!(S(_): x='a' { macro_call!(x) };),
+        quote!(S(_): x='a' { Some(x) } | { None };),
+        quote!(S(_): Some='a' { Some($1) };),
+        quote!(S(_): x='a' { other::Some(x) };),
+        quote!(S(_): { ::core::option::Option::None };),
+        quote!(S(_): 'a' { ($1,) } | { ::core::option::Option::None };),
+        quote!(S(_): A { (A,) }; A(_): S { (S) };),
+        quote!(S(_): A { (A,) }; A: 'a';),
+    ] {
+        let args = Grammar::parse_args(quote!(%tokentype char; %start S; #rules)).unwrap();
+        assert!(
+            matches!(
+                Grammar::from_grammar_args(args),
+                Err(ParseError::TypeInferenceFailed(_))
+            ),
+            "{rules}"
+        );
+    }
+
+    // The rightmost binding wins, and a positional reference still reaches
+    // the previous value. Only the declared type is copied, even for aliases.
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S(_): x='a' x=A { (x, $1) };
+        A(MyType): 'b' { make() };
+    });
+    assert_eq!(
+        g.nonterminal_type("S").unwrap().0.unwrap().to_string(),
+        quote!((MyType, char,)).to_string()
+    );
+
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S(_): S 'b' { compute(S) } | 'a';
+    });
+    assert_eq!(
+        g.nonterminal_type("S").unwrap().0.unwrap().to_string(),
+        "char"
+    );
+}
+
+#[test]
+fn list_allocator_only_warns_on_direct_matching_list_results() {
+    for rhs in [
+        quote!('a'+),
+        quote!('a'*),
+        quote!('a'{2,4}),
+        quote!($sep('a', ',', trailing)),
+        quote!(x='a'+ { x } | 'b'*),
+        quote!('('! A+ ')'!),
+    ] {
+        let g = build_grammar_only(quote! {
+            %tokentype char; %start S; %allow list_allocator(S);
+            S(Vec<char>): #rhs;
+            A(_): 'a';
+        });
+        let w = g
+            .warnings
+            .iter()
+            .find(|w| w.name() == "list_allocator")
+            .unwrap();
+        assert!(g.is_warning_allowed(w));
+        assert!(w.short_message(&g).contains("Vec<char, $allocator>"));
+    }
+    for rules in [
+        quote!(S(Vec<char, $allocator>): 'a'+;),
+        quote!(S(Vec<char, Custom>): 'a'+;),
+        quote!(S(Vec<u8>): 'a'+;),
+        quote!(S(my::Vec<char>): 'a'+;),
+        quote!(S(Alias): 'a'+;),
+        quote!(S(Vec<char>): 'a'+ { $1.into_iter().collect() };),
+        quote!(S(Vec<char>): 'a'+ | 'b' { Vec::new() };),
+        quote!(S(Vec<char>): A; A(Vec<char, $allocator>): 'a'+;),
+        quote!(S(Vec<char>): x=A 'b'+ { x }; A(Vec<char>): 'a' { make() };),
+        quote!(S($A): 'a'+; A(Vec<char>): 'a' { make() };),
+    ] {
+        let g = build_grammar_only(quote!(%tokentype char; %start S; #rules));
+        assert!(
+            !g.warnings.iter().any(|w| w.name() == "list_allocator"),
+            "{rules}"
+        );
+    }
+}

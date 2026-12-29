@@ -482,3 +482,35 @@ fn stopping_after_the_separator_skips_symbol_analysis_and_keeps_the_thread_usabl
     assert!(built);
     assert_eq!(compile_diagnostics(&Source::new(CONFLICT)).len(), 1);
 }
+
+#[test]
+fn list_fix_requires_the_current_publication() {
+    let (client, server) = Connection::memory();
+    let session = thread::spawn(move || serve(&server));
+    request(
+        &client,
+        "initialize",
+        json!({"capabilities":{"workspace":{"workspaceEdit":{"documentChanges":true}}}}),
+    );
+    notify(&client, "initialized", json!({}));
+    let src = "%%\r\n%tokentype char; %start S;\r\n/*😀*/ S(Vec<char>): 'a'+;";
+    open(&client, src);
+    let old = published(&client, Some(1)).remove(0);
+    change(&client, 4, json!([{"text":src.replace('+', "*")}]));
+    assert!(published(&client, Some(4)).is_empty());
+    notify(
+        &client,
+        "textDocument/didSave",
+        json!({"textDocument":{"uri":URI}}),
+    );
+    let current = published(&client, Some(4)).remove(0);
+    assert_eq!(current.range, old.range);
+    assert_eq!(actions(&client, &old), json!([]));
+    let fixes = actions(&client, &current);
+    let edit = &fixes[0]["edit"]["documentChanges"][0];
+    assert_eq!(edit["textDocument"], json!({"uri":URI, "version":4}));
+    assert_eq!(edit["edits"][0]["newText"], "_");
+    assert_eq!(edit["edits"][0]["range"], json!(current.range));
+    shutdown(&client);
+    session.join().unwrap().unwrap();
+}

@@ -404,7 +404,7 @@ impl ParseError {
                 format!("bison variable {} is out of range (max: {})", name, max)
             }
             ParseError::TypeInferenceFailed(_) => {
-                "Type inference failed for NonTerminal rule type".to_string()
+                "Cannot infer a common result type for `_`. Specify the nonterminal type explicitly.".to_string()
             }
             ParseError::AllocatorInTokenType(_) => {
                 "`%tokentype` cannot depend on `$allocator`. Use a concrete token type shared by all contexts.".into()
@@ -445,6 +445,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "ambiguous_repetition",
+    "list_allocator",
     "substitution_typo",
     "unused_terminals",
     "terminals_merged",
@@ -466,6 +467,11 @@ pub enum Warning {
     SubstitutionTypo {
         name: Located<String>,
         candidate: String,
+    },
+    ListAllocator {
+        nonterm_name: Located<String>,
+        item: String,
+        location: Location,
     },
     AmbiguousRepetition {
         nonterm_name: Located<String>,
@@ -490,6 +496,7 @@ impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
             Warning::SubstitutionTypo { .. } => "substitution_typo",
+            Warning::ListAllocator { .. } => "list_allocator",
             Warning::AmbiguousRepetition { .. } => "ambiguous_repetition",
             Warning::NonTermUnreachable { .. } => "nonterm_unreachable",
             Warning::UnusedNonTermData { .. } => "unused_nonterm_data",
@@ -501,7 +508,8 @@ impl Warning {
     pub fn suggestion(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
             Warning::SubstitutionTypo { name, .. } => format!("%allow substitution_typo({name});"),
-            Warning::AmbiguousRepetition { nonterm_name, .. }
+            Warning::ListAllocator { nonterm_name, .. }
+            | Warning::AmbiguousRepetition { nonterm_name, .. }
             | Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
             | Warning::NonTermUnproductive { nonterm_name } => {
@@ -534,11 +542,11 @@ impl Warning {
             self.suggestion(grammar)
         );
         let locs = self.locations();
-        // Both tokens in `$name` are registered after parsing. Anchor the
-        // warning at the dollar sign so it is emitted only once.
+        // These ranges are registered after parsing. Use the grammar's
+        // span table and emit one warning at the first token.
         let spans = match self {
-            Warning::SubstitutionTypo { name, .. } => {
-                vec![grammar.span_manager.get_span_in_location(&name.location())]
+            Warning::SubstitutionTypo { .. } | Warning::ListAllocator { .. } => {
+                vec![grammar.span_manager.get_span_in_location(&locs[0])]
             }
             _ if locs.is_empty() => vec![Span::call_site()],
             _ => locs
@@ -563,7 +571,8 @@ impl Warning {
     pub fn locations(&self) -> Vec<Location> {
         match self {
             Warning::SubstitutionTypo { name, .. } => vec![name.location()],
-            Warning::AmbiguousRepetition { location, .. } => vec![*location],
+            Warning::ListAllocator { location, .. }
+            | Warning::AmbiguousRepetition { location, .. } => vec![*location],
             Warning::NonTermUnreachable { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
             Warning::NonTermUnproductive { nonterm_name } => vec![nonterm_name.location()],
@@ -577,6 +586,11 @@ impl Warning {
             Warning::SubstitutionTypo { name, candidate } => {
                 format!("Unknown substitution `${name}`. Did you mean `${candidate}`?")
             }
+            Warning::ListAllocator {
+                nonterm_name, item, ..
+            } => format!(
+                "`{nonterm_name}` forwards `Vec<{item}, $allocator>`. Standard `Vec<{item}>` defaults to the global allocator. Use `{nonterm_name}(_)` to infer the list type."
+            ),
             Warning::AmbiguousRepetition { count, .. } => numeric_action_hint(*count),
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();

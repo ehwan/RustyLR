@@ -1,6 +1,6 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::TokenStream;
-use rusty_lr_parser::error::{Info, ParseError};
+use rusty_lr_parser::error::{Info, ParseError, Warning};
 use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar};
 use serde_json::json;
 use std::str::FromStr;
@@ -48,6 +48,11 @@ pub(super) fn compile_if_current(
     };
 
     // 2. Split into Rust code and grammar sections
+    let first_token = token_stream
+        .clone()
+        .into_iter()
+        .next()
+        .map(|t| t.span().byte_range().start);
     let (separator, macro_stream) = match split_stream(token_stream) {
         Ok(res) => res,
         Err(_) => {
@@ -142,6 +147,7 @@ pub(super) fn compile_if_current(
 
     checkpoint()?;
     // 6. Build the Grammar structure
+    let starts = grammar_args.start_rule_name.clone();
     let mut grammar = match Grammar::from_grammar_args(grammar_args) {
         Ok(g) => g,
         Err(e) => {
@@ -292,6 +298,19 @@ pub(super) fn compile_if_current(
                 data: Some(json!({ "rustylr_allow": warning.suggestion(&grammar) })),
             });
         } else {
+            let mut data = json!({ "rustylr_allow": warning.suggestion(&grammar) });
+            // A Rust prelude may redefine Vec. Restrict edits to standalone
+            // starts: other rules, $name substitutions and %merge may rely on
+            // the declaration. Count the declaration and %start itself.
+            if let Warning::ListAllocator { nonterm_name, .. } = warning
+                && first_token == Some(separator.start)
+                && starts.contains(nonterm_name)
+                && let Some(name) = span_manager.get_byterange(&nonterm_name.location())
+                && let Some((_, references)) = source.symbols().references(name.start)
+                && references.count() == 2
+            {
+                data["rustylr_infer"] = json!(nonterm_name.value());
+            }
             for loc in locs {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
@@ -303,7 +322,7 @@ pub(super) fn compile_if_current(
                     message: msg.clone(),
                     related_information: None,
                     tags: None,
-                    data: Some(json!({ "rustylr_allow": warning.suggestion(&grammar) })),
+                    data: Some(data.clone()),
                 });
             }
         }

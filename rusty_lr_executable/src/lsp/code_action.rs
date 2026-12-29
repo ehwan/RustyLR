@@ -52,6 +52,37 @@ pub(super) fn code_actions_in(
             }
         }
 
+        let list = matches!(&diagnostic.code, Some(NumberOrString::String(code)) if code == "list_allocator");
+        if list
+            && seen_ranges.insert(diagnostic.range)
+            && let Some(name) = diagnostic
+                .data
+                .as_ref()
+                .and_then(|d| d.get("rustylr_infer"))
+                .and_then(|n| n.as_str())
+        {
+            let range = diagnostic.range;
+            let bytes = source.offset(range.start)..source.offset(range.end);
+            // Leave trivia outside the tokens intact. Don't delete comments
+            // or line breaks between Vec and the closing angle bracket.
+            if range.start.line == range.end.line
+                && source.range(bytes.clone()) == range
+                && let Some(ty) = source.text().get(bytes)
+                && ty.starts_with("Vec")
+                && ty.ends_with('>')
+                && !ty.contains('/')
+            {
+                actions.push(quick_fix(
+                    &uri,
+                    version,
+                    &diagnostic,
+                    format!("Infer the list type with `{name}(_)`"),
+                    TextEdit::new(range, "_".into()),
+                    true,
+                ));
+            }
+        }
+
         // Suppression targets a nonterminal and can cover several occurrences.
         if let Some(allow) = allow_suggestion(&diagnostic)
             && seen_allows.insert(allow.clone())
@@ -66,7 +97,7 @@ pub(super) fn code_actions_in(
                 &diagnostic,
                 format!("Insert `{allow}`"),
                 edit,
-                true,
+                !list,
             ));
         }
     }

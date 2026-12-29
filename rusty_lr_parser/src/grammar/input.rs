@@ -569,7 +569,15 @@ impl Grammar {
             );
         }
 
-        for rules_arg in &grammar_args.rules {
+        // Retain the original type span, never a Vec introduced by a
+        // substitution. User nonterminals are inserted in declaration order.
+        let mut list_declarations = Vec::new();
+        for (index, rules_arg) in grammar_args.rules.iter().enumerate() {
+            if let Some(ty) = &rules_arg.typename
+                && let Some(declaration) = super::type_inference::plain_vec(ty)
+            {
+                list_declarations.push((index, declaration));
+            }
             let stream = if is_placeholder_type(&rules_arg.typename) {
                 let placeholder_name =
                     format_ident!("__rustylr_placeholder_{}", rules_arg.name.value());
@@ -1246,31 +1254,19 @@ impl Grammar {
                             new_reduce_action,
                         )))
                     }
-                } else {
-                    // reduce action is not defined,
-
-                    // if ruletype is defined, reduce action must be defined too
-                    if rules.typename.is_some() {
-                        // check for special case:
-                        // only one token in this rule have <RuleType> defined (include terminal)
-                        // for example,
-                        // rule: A B C D
-                        // and only B has <RuleType> defined,
-                        // auto-generated reduce action { B } will be used.
-                        let mut unique_token_idx = None;
-                        for (idx, pattern) in patterns.iter().enumerate() {
-                            if pattern.ruletype.is_some() {
-                                if unique_token_idx.is_some() {
-                                    unique_token_idx = None;
-                                    break;
-                                } else {
-                                    unique_token_idx = Some(idx);
-                                }
-                            }
-                        }
-                        if let Some(unique_mapto_idx) = unique_token_idx {
-                            Some(ReduceAction::Identity(unique_mapto_idx))
-                        } else {
+                } else if rules.typename.is_some() {
+                    // Use pattern types before lowering loses the distinction
+                    // between a discarded value and its underlying symbol.
+                    let mut values = patterns
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, p)| p.ruletype.as_ref().map(|_| i));
+                    match (values.next(), values.next()) {
+                        (Some(i), None) => Some(ReduceAction::Identity(i)),
+                        (Some(i), Some(j)) if is_placeholder_type(&rules.typename) => Some(
+                            ReduceAction::Tuple([i, j].into_iter().chain(values).collect()),
+                        ),
+                        _ => {
                             let loc = if tokens.is_empty() {
                                 rule.separator_location.clone()
                             } else {
@@ -1285,9 +1281,9 @@ impl Grammar {
                                 ambiguous_count,
                             });
                         }
-                    } else {
-                        None
                     }
+                } else {
+                    None
                 };
 
                 if let Some(ReduceAction::Identity(idx)) = &reduce_action {
@@ -1366,9 +1362,10 @@ impl Grammar {
                 }
             }
         }
-        drop(pattern_map);
-
         grammar.resolve_placeholder_types()?;
+
+        grammar.warn_list_allocators(list_declarations, &pattern_map);
+        drop(pattern_map);
 
         // check start rules are valid
         for start_rule_name in &grammar.start_rule_names {
