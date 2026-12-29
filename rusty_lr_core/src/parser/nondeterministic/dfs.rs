@@ -3075,6 +3075,10 @@ impl<
                         }
                     }
                 }
+                // Only recover_terminal and its error shifts can save these
+                // checkpoints. Make that invariant visible here so parsers
+                // without `error` need no recovery code when backtracking.
+                _ if !P::ERROR_USED => unreachable!("recovery is disabled"),
                 ResumePlan::PanicRecovery(branch) => {
                     match self.run_panic_recovery_branch(
                         branch,
