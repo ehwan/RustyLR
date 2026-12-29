@@ -9,7 +9,7 @@ use lsp_types::{
     },
     request::{
         CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, InlayHintRequest,
-        SemanticTokensFullRequest,
+        PrepareRenameRequest, Rename, SemanticTokensFullRequest,
     },
 };
 use std::error::Error;
@@ -31,6 +31,7 @@ mod hover;
 mod inlay_hint;
 mod position;
 mod references;
+mod rename;
 mod semantic_tokens;
 mod worker;
 
@@ -83,6 +84,10 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
         )),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
+        rename_provider: Some(OneOf::Right(lsp_types::RenameOptions {
+            prepare_provider: Some(true),
+            work_done_progress_options: Default::default(),
+        })),
         document_formatting_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(lsp_types::CodeActionProviderCapability::Options(
             CodeActionOptions {
@@ -224,6 +229,12 @@ fn event_loop(
                             }
                         }
                     }
+                    connection.sender.send(Message::Response(response))?;
+                } else if matches!(
+                    req.method.as_str(),
+                    PrepareRenameRequest::METHOD | Rename::METHOD
+                ) {
+                    let response = rename::respond(req, &documents, versioned_edits);
                     connection.sender.send(Message::Response(response))?;
                 } else if req.method == Completion::METHOD {
                     let (id, params) = match cast_request::<Completion>(req) {
@@ -523,6 +534,29 @@ fn compile_diagnostics(source: &Source) -> Vec<Diagnostic> {
             tags: None,
             data: None,
         }],
+    }
+}
+
+fn workspace_edit(
+    uri: lsp_types::Uri,
+    version: Option<i32>,
+    edits: Vec<lsp_types::TextEdit>,
+) -> lsp_types::WorkspaceEdit {
+    use lsp_types::{
+        DocumentChanges, OptionalVersionedTextDocumentIdentifier, TextDocumentEdit, WorkspaceEdit,
+    };
+    use std::collections::HashMap;
+    // A document can change between offering and applying the action.
+    if let Some(version) = version {
+        WorkspaceEdit {
+            document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
+                text_document: OptionalVersionedTextDocumentIdentifier::new(uri, version),
+                edits: edits.into_iter().map(OneOf::Left).collect(),
+            }])),
+            ..Default::default()
+        }
+    } else {
+        WorkspaceEdit::new(HashMap::from([(uri, edits)]))
     }
 }
 

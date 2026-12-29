@@ -878,3 +878,149 @@ fn invalid_bounds_and_other_numeric_blocks_have_no_repetition_fixes() {
         assert!(actions.is_empty(), "{src}: {actions:?}");
     }
 }
+
+fn renamed(text: &str, needle: &str, new: &str) -> String {
+    let source = super::super::Source::new(text);
+    let pos = source.position(text.find(needle).unwrap());
+    let edits = super::super::rename::edits(&source, pos, new).unwrap();
+    apply_edits(text, edits)
+}
+
+#[test]
+fn rename_preserves_rust_bindings_and_only_expands_grammar_substitutions() {
+    let text = r#"macro_rules! old { ($old:ident) => {} }
+%%
+%tokentype Token;
+%token old Token::old(n);
+%token other Wrapper($old);
+%start Root;
+%left old;
+%allow old(old);
+%allow unused_terminals([old-other]);
+Root(i32): old %prec old {
+    let $old = old else { unreachable!() };
+    log!("{old}", @old, $1, @1, "$old"); // $old
+    n
+} | old=other x=old %prec old { old + x }
+  | (old other | other old) [old-other]-other {{ 0 }};
+"#;
+    let expected = r#"macro_rules! old { ($old:ident) => {} }
+%%
+%tokentype Token;
+%token num Token::old(n);
+%token other Wrapper($num);
+%start Root;
+%left num;
+%allow old(num);
+%allow unused_terminals([num-other]);
+Root(i32): old=num %prec num {
+    let $num = old else { unreachable!() };
+    log!("{old}", @old, $1, @1, "$old"); // $old
+    n
+} | old=other x=num %prec old { old + x }
+  | (num other | other num) [num-other]-other {{ 0 }};
+"#;
+    for needle in ["old Token", "old = old", "old-other"] {
+        assert_eq!(renamed(text, needle, "num"), expected);
+    }
+}
+
+#[test]
+fn rename_tracks_start_merge_types_and_whole_implicit_patterns() {
+    let text = r#"%%
+%tokentype char;
+%start Expr;
+%userdata Vec<$Expr>;
+%merge Expr { let _: $Expr = left; left };
+%allow ambiguous_repetition(Expr);
+Expr(char): 'a' | (Expr)! 'x' { let _ = @Expr; $2 };
+List(Vec<$Expr, $allocator>): $sep(Expr, ',') { Expr }
+    | (Expr)+ { Expr } | xs=Expr{2,3} { xs } | [',']! Expr*;
+"#;
+    let expected = r#"%%
+%tokentype char;
+%start Atom;
+%userdata Vec<$Atom>;
+%merge Atom { let _: $Atom = left; left };
+%allow ambiguous_repetition(Atom);
+Atom(char): 'a' | Expr=(Atom)! 'x' { let _ = @Expr; $2 };
+List(Vec<$Atom, $allocator>): Expr=$sep(Atom, ',') { Expr }
+    | Expr=(Atom)+ { Expr } | xs=Atom{2,3} { xs } | [',']! Atom*;
+"#;
+    for needle in ["Expr;", "Expr>", "Expr {", "Expr,", "Expr(char)"] {
+        assert_eq!(renamed(text, needle, "Atom"), expected);
+    }
+    let text = "%% %tokentype char; %start S; %precedence unary; S: '-' %prec unary;";
+    assert_eq!(renamed(text, "unary;", "neg"), text.replace("unary", "neg"));
+}
+
+#[test]
+fn rename_refuses_capture_reserved_names_and_partial_or_ambiguous_input() {
+    use super::super::{Source, rename::edits};
+    let text = "%% %tokentype T; %start S; %token x X; %left x; %precedence unary; S: y=x %prec x { ($free, y) } | missing;";
+    let source = Source::new(text);
+    let pos = source.position(text.find("x X").unwrap());
+    for name in [
+        "",
+        "_",
+        "a b",
+        "x ",
+        "X/* */",
+        "9",
+        "x::y",
+        "fn",
+        "gen",
+        "r#struct",
+        "error",
+        "eof",
+        "Augmented",
+        "tokentype",
+        "userdata",
+        "allocator",
+        "location",
+        "errortype",
+        "moduleprefix",
+        "__token0",
+        "S",
+        "unary",
+        "missing",
+        "free",
+        "y",
+    ] {
+        assert!(edits(&source, pos, name).is_err(), "{name}");
+    }
+    assert!(edits(&source, pos, "x").unwrap().is_empty());
+    for needle in ["y=x", "y)", "free", "missing", "X;", "token", " x X"] {
+        assert!(edits(&source, source.position(text.find(needle).unwrap()), "new").is_err());
+    }
+    for suffix in [
+        " %right x;",
+        " %token x Y;",
+        " x: x;",
+        " %token oops;",
+        " S: (",
+    ] {
+        assert!(edits(&Source::new(format!("{text}{suffix}")), pos, "new").is_err());
+    }
+}
+
+#[test]
+fn rename_keeps_local_precedence_and_rejects_rounded_positions() {
+    use super::super::{Source, rename::edits};
+    let text = "%% %tokentype T; %start S; %token 𐐀 X; %token z Z; %left z; S: 𐐀 y=z %prec y;";
+    let source = Source::new(text);
+    let pos = source.position(text.find('𐐀').unwrap());
+    assert!(edits(&source, pos, "y").is_err());
+    assert!(
+        edits(
+            &source,
+            source.position(text.rfind('y').unwrap()),
+            "replacement"
+        )
+        .is_err()
+    );
+    let mut interior = pos;
+    interior.character += 1;
+    assert!(edits(&source, interior, "replacement").is_err());
+    assert_eq!(renamed(text, "𐐀 X", "word"), text.replace('𐐀', "word"));
+}

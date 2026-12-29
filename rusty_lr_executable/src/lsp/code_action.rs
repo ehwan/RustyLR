@@ -1,11 +1,10 @@
 use super::position::Source;
 use lsp_types::{
-    CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, DocumentChanges, NumberOrString,
-    OneOf, OptionalVersionedTextDocumentIdentifier, Position, Range, TextDocumentEdit, TextEdit,
-    Uri, WorkspaceEdit,
+    CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, NumberOrString, Position, Range,
+    TextEdit, Uri,
 };
 use proc_macro2::{TokenStream, TokenTree};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 #[cfg(test)]
 pub(super) fn code_actions(
@@ -115,24 +114,11 @@ fn quick_fix(
     edit: TextEdit,
     preferred: bool,
 ) -> CodeActionOrCommand {
-    // A document can change between offering and applying the action.
-    let workspace_edit = if let Some(version) = version {
-        WorkspaceEdit {
-            document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
-                text_document: OptionalVersionedTextDocumentIdentifier::new(uri.clone(), version),
-                edits: vec![OneOf::Left(edit)],
-            }])),
-            ..Default::default()
-        }
-    } else {
-        WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![edit])]))
-    };
-
     CodeActionOrCommand::CodeAction(CodeAction {
         title,
         kind: Some(CodeActionKind::QUICKFIX),
         diagnostics: Some(vec![diagnostic.clone()]),
-        edit: Some(workspace_edit),
+        edit: Some(super::workspace_edit(uri.clone(), version, vec![edit])),
         command: None,
         is_preferred: Some(preferred),
         disabled: None,

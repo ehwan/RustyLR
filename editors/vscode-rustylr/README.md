@@ -8,7 +8,7 @@ Edit [RustyLR](https://github.com/ehwan/RustyLR) grammars in VS Code. The extens
 2. Run `cargo install rustylr` in a terminal. Make sure VS Code can find `rustylr` on your `PATH`.
 3. Open a `.rustylr` file or a file named `rustylr.rs`. The language server starts automatically.
 
-Try hovering over a symbol to see its type and definition. Use **Go to Definition** to jump to a rule and **Find All References** to see where the grammar uses it.
+Try hovering over a symbol to see its type and definition. Use **Go to Definition** to jump to a rule and **Find All References** to see where the grammar uses it. Press **F2** on a grammar symbol to [rename it in the current file](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#rename-symbol).
 
 ## Working with a grammar
 

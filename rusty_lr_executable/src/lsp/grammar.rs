@@ -1,7 +1,8 @@
 use proc_macro2::{Spacing, TokenStream, TokenTree};
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{
-    GrammarArgs, IdentOrLiteral, Located, PatternArgs, PrecDPrecArgs, TerminalSetItem,
+    AllowTarget, GrammarArgs, IdentOrLiteral, Located, PatternArgs, PrecDPrecArgs, RuleLineArgs,
+    TerminalSet, TerminalSetItem,
 };
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -55,6 +56,16 @@ pub(super) struct SymbolIndex {
     pub terminals: HashSet<String>,
     pub nonterminals: HashSet<String>,
     pub patterns: PatternSpans,
+    pub rename: RenameInfo,
+}
+
+#[derive(Default)]
+pub(super) struct RenameInfo {
+    pub complete: bool,
+    pub unresolved: HashSet<String>,
+    // Identifier byte offset -> start of the pattern that binds it.
+    pub bindings: HashMap<usize, usize>,
+    pub prec_bindings: HashMap<String, HashSet<String>>,
 }
 
 #[derive(Default)]
@@ -93,22 +104,35 @@ impl SymbolIndex {
             IdentOrLiteral::Ident(ident) => Some(ident),
             _ => None,
         });
+        // For complete grammars the first IDs are exactly the providers
+        // of $name substitutions. Precedence-only names have no Rust body.
+        let providers = args.rules.len() + args.terminals.len();
         for ident in rules.chain(terminals).chain(precedence.clone()) {
             let id = symbols.len();
             symbols
                 .entry(ident.value().as_str())
                 .or_insert((id, Some(ident.location())));
         }
+        // Navigation can tolerate recovered input and ambiguous names.
+        // Renaming needs an unambiguous declaration for every reference.
+        let mut seen = HashSet::new();
+        index.rename.complete = args.error_recovered.is_empty()
+            && Grammar::arg_check_error(args).is_ok()
+            && index.nonterminals.is_disjoint(&index.terminals)
+            && precedence.clone().all(|item| seen.insert(item.value()));
         let id = symbols.len();
         symbols.entry("error").or_insert((id, None));
         index.definitions.resize(symbols.len(), None);
 
         // Preserve AST traversal order in Find References, including across
         // multiple declarations and nested patterns.
+        let mut missing_span = false;
         let mut record = |ident: &Located<String>, lookup_only| {
-            if let Some(&(symbol, definition)) = symbols.get(ident.value().as_str())
-                && let Some(range) = args.span_manager.get_byterange(&ident.location())
-            {
+            if let Some(&(symbol, definition)) = symbols.get(ident.value().as_str()) {
+                let Some(range) = args.span_manager.get_byterange(&ident.location()) else {
+                    missing_span = true;
+                    return;
+                };
                 // Resolve each declaration span only once.
                 if definition == Some(ident.location()) {
                     index.definitions[symbol] = Some(range.clone());
@@ -118,6 +142,8 @@ impl SymbolIndex {
                     symbol,
                     lookup_only,
                 });
+            } else if !lookup_only {
+                index.rename.unresolved.insert(ident.value().clone());
             }
         };
         for (target, _) in &args.merges {
@@ -132,8 +158,13 @@ impl SymbolIndex {
         for ident in precedence {
             record(ident, false);
         }
-        for (name, _) in &args.allowed_diagnostics {
+        for (name, target) in &args.allowed_diagnostics {
             record(name, true);
+            match target {
+                Some(AllowTarget::Ident(ident)) => record(ident, false),
+                Some(AllowTarget::TerminalSet(set)) => record_set(set, &mut record),
+                _ => {}
+            }
         }
         let mut stack = Vec::new();
         for rule in &args.rules {
@@ -142,17 +173,72 @@ impl SymbolIndex {
                 for (binding, pattern) in &production.tokens {
                     if let Some(binding) = binding {
                         record(binding, true);
+                    } else if production.reduce_action.is_some()
+                        && let Some(implicit) = implicit_binding(pattern)
+                    {
+                        // Preserve the binding on the entire pattern, including
+                        // a surrounding group or $sep, rather than its child.
+                        if let (Some(name), Some(whole)) = (
+                            args.span_manager.get_byterange(&implicit.location()),
+                            args.span_manager.get_byterange(&pattern.location()),
+                        ) {
+                            index.rename.bindings.insert(name.start, whole.start);
+                        } else {
+                            index.rename.complete = false;
+                        }
                     }
                     index
                         .patterns
                         .collect(args, pattern, &mut stack, &mut record);
                 }
                 for prec in &production.precs {
-                    if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec {
+                    if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec
+                        && global_precedence(production, ident, &mut index.rename.prec_bindings)
+                    {
                         record(ident, false);
                     }
                 }
             }
+        }
+
+        index.rename.complete &= !missing_span;
+        // Only Rust fragments undergo $name expansion. In particular, $sep
+        // in a grammar pattern and dollar signs in the prelude are unrelated.
+        let fragments = args
+            .module_prefix
+            .iter()
+            .chain(&args.token_typename)
+            .chain(&args.userdata_typename)
+            .chain(&args.error_typename)
+            .chain(&args.location_typename)
+            .map(|(_, stream)| stream)
+            .chain(args.terminals.iter().map(|(_, stream)| stream))
+            .chain(args.merges.iter().filter_map(|(_, action)| action.as_ref()))
+            .chain(args.rules.iter().flat_map(|rule| {
+                rule.typename.iter().chain(
+                    rule.rule_lines
+                        .iter()
+                        .filter_map(|line| line.reduce_action.as_ref()),
+                )
+            }));
+        for fragment in fragments {
+            substitutions(fragment.clone(), &mut |name, range| {
+                if super::rename::builtin(&name) {
+                    return;
+                }
+                if let Some(&(symbol, _)) = symbols.get(name.as_str())
+                    && symbol < providers
+                {
+                    index.occurrences.push(Occurrence {
+                        range,
+                        symbol,
+                        lookup_only: false,
+                    });
+                } else {
+                    // The generator passes unknown $names through to Rust.
+                    index.rename.unresolved.insert(name);
+                }
+            });
         }
         index.occurrences.shrink_to_fit();
         index
@@ -166,17 +252,21 @@ impl SymbolIndex {
         self.definitions[clicked.symbol].clone()
     }
 
-    pub fn references(&self, offset: usize) -> Option<impl Iterator<Item = Range<usize>>> {
+    pub fn references(
+        &self,
+        offset: usize,
+    ) -> Option<(Range<usize>, impl Iterator<Item = Range<usize>>)> {
         let clicked = self
             .occurrences
             .iter()
             .find(|o| !o.lookup_only && o.range.contains(&offset))?;
-        Some(
+        Some((
+            clicked.range.clone(),
             self.occurrences
                 .iter()
                 .filter(move |o| !o.lookup_only && o.symbol == clicked.symbol)
                 .map(|o| o.range.clone()),
-        )
+        ))
     }
 }
 
@@ -193,18 +283,7 @@ impl PatternSpans {
         while let Some(pattern) = stack.pop() {
             match pattern {
                 PatternArgs::Ident(ident) => record(ident, false),
-                PatternArgs::TerminalSet(set) => {
-                    for item in &set.items {
-                        match item {
-                            TerminalSetItem::Terminal(ident) => record(ident, false),
-                            TerminalSetItem::Range(first, last) => {
-                                record(first, false);
-                                record(last, false);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
+                PatternArgs::TerminalSet(set) => record_set(set, record),
                 PatternArgs::Counted { op_location, .. } => {
                     if let Some(range) = args.span_manager.get_byterange(op_location) {
                         self.counts.insert(range.start);
@@ -222,5 +301,93 @@ impl PatternSpans {
             }
             stack.extend(super::hover::pattern_children(pattern).into_iter().rev());
         }
+    }
+}
+
+fn record_set(set: &TerminalSet, record: &mut impl FnMut(&Located<String>, bool)) {
+    for item in &set.items {
+        match item {
+            TerminalSetItem::Terminal(ident) => record(ident, false),
+            TerminalSetItem::Range(first, last) => {
+                record(first, false);
+                record(last, false);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// %prec resolves the first matching binding before global precedence.
+/// Keep an explicit alias local. Record both ways a rename could change
+/// that resolution, including an earlier implicit binding hiding the alias.
+fn global_precedence(
+    production: &RuleLineArgs,
+    ident: &Located<String>,
+    conflicts: &mut HashMap<String, HashSet<String>>,
+) -> bool {
+    let local = production.tokens.iter().find(|(binding, pattern)| {
+        binding.as_ref().or_else(|| implicit_binding(pattern)) == Some(ident)
+    });
+    if matches!(local, Some((Some(_), _))) {
+        for (binding, pattern) in &production.tokens {
+            if binding.as_ref() == Some(ident) {
+                break;
+            }
+            if binding.is_none()
+                && let Some(implicit) = implicit_binding(pattern)
+            {
+                conflicts
+                    .entry(implicit.value().clone())
+                    .or_default()
+                    .insert(ident.value().clone());
+            }
+        }
+        false
+    } else {
+        for (binding, _) in &production.tokens {
+            if let Some(binding) = binding {
+                conflicts
+                    .entry(ident.value().clone())
+                    .or_default()
+                    .insert(binding.value().clone());
+            }
+        }
+        true
+    }
+}
+
+/// Follow the value name propagated by Pattern::to_token. A singleton
+/// parenthesized pattern is flattened before bindings are assigned.
+fn implicit_binding(mut pattern: &PatternArgs) -> Option<&Located<String>> {
+    loop {
+        pattern = match pattern {
+            PatternArgs::Ident(ident) => return Some(ident),
+            PatternArgs::Plus { base, .. }
+            | PatternArgs::Star { base, .. }
+            | PatternArgs::Counted { base, .. }
+            | PatternArgs::Question { base, .. }
+            | PatternArgs::Exclamation { base, .. }
+            | PatternArgs::Sep { base, .. } => base,
+            PatternArgs::Group { alternatives, .. }
+                if alternatives.len() == 1 && alternatives[0].len() == 1 =>
+            {
+                &alternatives[0][0]
+            }
+            _ => return None,
+        };
+    }
+}
+
+fn substitutions(stream: TokenStream, record: &mut impl FnMut(String, Range<usize>)) {
+    let mut dollar = false;
+    for token in stream {
+        match &token {
+            TokenTree::Ident(ident) if dollar => {
+                record(ident.to_string(), ident.span().byte_range())
+            }
+            TokenTree::Group(group) => substitutions(group.stream(), record),
+            _ => {}
+        }
+        dollar = matches!(token, TokenTree::Punct(p) if p.as_char() == '$');
     }
 }
