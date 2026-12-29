@@ -1,5 +1,5 @@
 #![cfg(feature = "derive")]
-use rusty_lr::parser::{AllocationError, Failure};
+use rusty_lr::parser::{AllocationError, ErrorKind, Failure, Report};
 use std::alloc::{AllocError, Allocator, Layout};
 use std::cell::Cell;
 use std::ptr::NonNull;
@@ -158,6 +158,28 @@ fn lazy_all_or_error() {
     });
     assert!(late > 0);
     eprintln!("failures observed after yielding the first result: {late}");
+}
+
+#[test]
+fn report_propagates_late_allocation_failure() {
+    fn collect() -> Result<(), Report<ambiguous::ParseError<Budget>>> {
+        let mut ctx = ambiguous::SContext::try_new_in((), Budget(47))?;
+        let mut results = ctx.parse_all("x+x+x+x+x")?;
+        assert_eq!(results.next().unwrap()?, (5, ()));
+        REFUSE.set(COUNT.get() + 1);
+        for item in results {
+            item?;
+        }
+        Ok(())
+    }
+    let report = collect().unwrap_err();
+    REFUSE.set(0);
+    assert_eq!(report.to_string(), "parser allocation failed");
+    assert_eq!(report.0.kind(), ErrorKind::Allocation);
+    assert_eq!(report.0.input_index(), None);
+    assert!(report.0.location().is_none() && report.0.term().is_none());
+    assert_eq!(report.0.action_errors().count(), 0);
+    assert_eq!(LIVE.get(), 0);
 }
 
 use std::alloc::{GlobalAlloc, System};
@@ -1135,13 +1157,16 @@ fn writing_a_syntax_error_needs_no_temporary_global_vector() {
     let mut text = String::with_capacity(512);
     DIRECT.set(0);
     TRACK.set(true);
-    let result = write!(text, "{err}");
+    let requests = COUNT.get();
+    let result = write!(text, "{err} {err:#} {err:?} {0} {0:#}", Report(&err));
     TRACK.set(false);
     result.unwrap();
     assert_eq!(DIRECT.get(), 0);
-    assert!(text.ends_with(&format!(
-        "States: {:?}, expected 'x'",
-        diagnostic.states().collect::<Vec<_>>()
+    assert_eq!(COUNT.get(), requests);
+    assert!(text.contains("syntax error, expected 'x'"));
+    assert!(text.contains(&format!(
+        "state {}: syntax error",
+        diagnostic.states().next().unwrap()
     )));
 }
 

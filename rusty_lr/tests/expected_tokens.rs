@@ -75,6 +75,7 @@ mod replay {
 
     #[test]
     fn only_actual_no_action_branches_contribute() {
+        use rusty_lr::parser::{ErrorKind, Report};
         for lookahead in [Some('!'), None, Some('b')] {
             let calls = Rc::new(RefCell::new(Vec::new()));
             let mut ctx = SContext::new(calls.clone());
@@ -86,9 +87,22 @@ mod replay {
             let err = match lookahead {
                 Some(ch) => ctx.parse([ch]).unwrap_err(),
                 None => ctx.accept_all().err().unwrap(),
+            };
+            if lookahead == Some('b') {
+                assert_eq!(err.kind(), ErrorKind::Mixed);
+                assert!(err.action_errors().copied().eq(["target"]));
+                let text = Report(&err).to_string();
+                assert!(text.contains("target") && text.contains("expected 'a'"));
+                assert!(!text.contains("early"));
+                // An empty set contributes no invented expectations.
+                let mut empty = err.clone();
+                if let rusty_lr::parser::Failure::Syntax(d) = &mut empty {
+                    d.expected.as_mut().unwrap().clear();
+                }
+                let text = Report(&empty).to_string();
+                assert!(text.contains("syntax error") && !text.contains("expected"));
             }
-            .into_syntax()
-            .unwrap();
+            let err = err.into_syntax().unwrap();
             assert_eq!(err.input_index, 2);
             assert!(ctx.is_invalid());
             // C rejects the earlier buffered x. R can reject the current b.

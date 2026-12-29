@@ -1,7 +1,8 @@
+use crate::TerminalSymbol;
 use crate::parser::terminalclass::TerminalClass;
+use crate::parser::{ErrorKind, Failure};
 use alloc::vec::Vec;
-use core::fmt::Debug;
-use core::fmt::Display;
+use core::alloc::Allocator;
 
 /// Syntax and action diagnostics for a failed parse.
 ///
@@ -10,6 +11,14 @@ use core::fmt::Display;
 /// also represent an [allocation failure](crate::parser::AllocationError).
 /// The diagnostic owns its branch data and can outlive the context. A borrowed
 /// allocator must remain valid until this diagnostic is dropped.
+///
+/// `Display` summarizes the position, failure and expectations without
+/// requiring the token or action error to implement a formatting trait.
+/// `Debug` also shows the token and first rejection via their `Debug`
+/// implementations. Alternate formatting adds branch states and removes
+/// summary limits. Neither format prints branch user data. Inspect
+/// [`Self::branch_errors`] explicitly for that data, or use
+/// [`Report`](crate::parser::Report) for action messages via `Display`.
 #[derive(Clone)]
 pub struct ParseError<
     Term,
@@ -17,7 +26,7 @@ pub struct ParseError<
     ReduceActionError,
     UserData,
     Class,
-    A: alloc::alloc::Allocator = alloc::alloc::Global,
+    A: Allocator = alloc::alloc::Global,
 > {
     /// The terminal symbol that caused the error.
     pub term: crate::TerminalSymbol<Term>,
@@ -41,23 +50,6 @@ pub struct ParseError<
     pub expected: Option<Vec<Class, A>>,
     /// Whether this error was produced by using a context after it had already been consumed.
     pub invalid_context: bool,
-}
-
-// The allocator need not implement Debug, in particular when borrowed
-// through a trait object.
-impl<T: Debug, L: Debug, E: Debug, U: Debug, C: Debug, A: alloc::alloc::Allocator> Debug
-    for ParseError<T, L, E, U, C, A>
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ParseError")
-            .field("term", &self.term)
-            .field("location", &self.location)
-            .field("input_index", &self.input_index)
-            .field("branch_errors", &self.branch_errors)
-            .field("expected", &self.expected)
-            .field("invalid_context", &self.invalid_context)
-            .finish()
-    }
 }
 
 /// Errors observed while processing one branch for a single lookahead.
@@ -93,9 +85,35 @@ pub enum ParseErrorBranch<ReduceActionError, UserData> {
     },
 }
 
-impl<Term, Location, ReduceActionError, UserData, Class, A: alloc::alloc::Allocator>
+impl<Term, Location, ReduceActionError, UserData, Class, A: Allocator>
     ParseError<Term, Location, ReduceActionError, UserData, Class, A>
 {
+    /// Classify failures at the reported position. An action may reject at
+    /// EOF, so check [`Self::term`] independently for the lookahead.
+    pub fn kind(&self) -> ErrorKind {
+        if self.invalid_context {
+            return ErrorKind::InvalidContext;
+        }
+        let count = self.action_errors().count();
+        if count != 0 && count < self.branch_errors.len() {
+            ErrorKind::Mixed
+        } else if count != 0 {
+            ErrorKind::Action
+        } else if self.term.is_eof() {
+            ErrorKind::UnexpectedEof
+        } else {
+            ErrorKind::Syntax
+        }
+    }
+
+    /// Borrow every rejection at this position in stored branch order,
+    /// including duplicates. No actions run during iteration.
+    pub fn action_errors(&self) -> impl Iterator<Item = &ReduceActionError> {
+        self.branch_errors
+            .iter()
+            .filter_map(ParseErrorBranch::reduce_action_error)
+    }
+
     pub fn location(&self) -> &Location {
         &self.location
     }
@@ -182,31 +200,38 @@ impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> 
     }
 }
 
-impl<Term, Location, ReduceActionError, UserData, Class, A: alloc::alloc::Allocator> Display
-    for ParseError<Term, Location, ReduceActionError, UserData, Class, A>
-where
-    Term: Display,
-    Class: TerminalClass,
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        if self.invalid_context {
-            return write!(f, "InvalidContext: {}", self.term);
-        }
-        write!(
-            f,
-            "ParseError at token {}: {}, States: ",
-            self.input_index, self.term
-        )?;
-        // A diagnostic may itself be emitted under memory pressure.
-        f.debug_list().entries(self.states()).finish()?;
-        if let Some(mut terms) = self.expected_token_str()
-            && let Some(first) = terms.next()
-        {
-            write!(f, ", expected {first}")?;
-            for term in terms {
-                write!(f, ", {term}")?;
-            }
-        }
-        Ok(())
+impl<T, L, E, U, C, A: Allocator> Failure<ParseError<T, L, E, U, C, A>> {
+    /// Classify a generated parse error without unpacking its diagnostic.
+    pub fn kind(&self) -> ErrorKind {
+        self.as_syntax()
+            .map_or(ErrorKind::Allocation, ParseError::kind)
+    }
+
+    /// Zero-based logical token index, including EOF. A consumed context
+    /// or allocation failure has no failing input position.
+    pub fn input_index(&self) -> Option<usize> {
+        self.diagnostic().map(|error| error.input_index)
+    }
+
+    /// Location of the lookahead, if there is a failing input position.
+    pub fn location(&self) -> Option<&L> {
+        self.diagnostic().map(ParseError::location)
+    }
+
+    /// Lookahead (including EOF), if there is a failing input position.
+    pub fn term(&self) -> Option<&TerminalSymbol<T>> {
+        self.diagnostic().map(ParseError::term)
+    }
+
+    /// Borrow all action errors at this position in stored branch order.
+    /// Duplicates are preserved. Allocation failures have no branch errors.
+    pub fn action_errors(&self) -> impl Iterator<Item = &E> {
+        self.as_syntax()
+            .into_iter()
+            .flat_map(ParseError::action_errors)
+    }
+
+    fn diagnostic(&self) -> Option<&ParseError<T, L, E, U, C, A>> {
+        self.as_syntax().filter(|error| !error.invalid_context)
     }
 }

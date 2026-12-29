@@ -488,7 +488,17 @@ Use `%allow substitution_typo(nubmer);` to suppress that spelling throughout the
 | Reject one interpretation from Rust | `%error` and `return Err(...)` |
 | Continue parsing after unexpected input | The reserved terminal `error` |
 
-After a parse error, start a new parse with `context.reset(userdata)`. Use [`context.try_reset(userdata)?`](README.md#allocators-and-allocation-failures) to propagate allocation failures. Batch methods may read past the failing token. For `Failure::Syntax(error)`, use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure. `Failure::Allocation` ends the search without constructing branch diagnostics.
+After success or failure, call `context.reset(data)` to start a new parse. Use [`context.try_reset(data)?`](README.md#allocators-and-allocation-failures) to propagate allocation failures. An active context keeps its prefix when you pass the remaining input to `parse()`.
+
+Batch methods may read past the failing token. On the generated `ParseError`, use `input_index()` for its zero-based position, `term()` for the lookahead and `location()` for its span. EOF follows the last token. Allocation failures and invalid contexts have no failing position.
+
+### Reporting failures
+
+Use `error.kind()` to distinguish syntax errors, unexpected EOF, action rejections, mixed failures, invalid contexts and allocation failures. A [reduce action](#reduce-action-errors) can reject a branch even at EOF. Inspect `error.action_errors()` for every reason in branch order, including duplicates.
+
+When the action error implements `Display`, use [`Report`](rusty_lr_core/src/parser/report.rs) to show its message. For a command-line program, return `Result<(), Report<parser::ParseError>>` from `main` and propagate both allocation and parse failures with `?`.
+
+To inspect an existing error, print `Report(&error)` with `{}` for a summary or `{:#}` for all reasons and parser states. The plain error also supports `Display` when the action error has no formatter, including `%error ();`.
 
 ### Location tracking
 
