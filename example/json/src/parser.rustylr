@@ -31,10 +31,11 @@ Members: Member
 
 Member: WS String WS ':' Element;
 
-Array: '[' Elements ']'
+Array: '[' WS ']'
+     | '[' Elements ']'
      ;
 
-Elements: $sep(Element, ',', *)
+Elements: $sep(Element, ',', +)
         ;
 
 Element: WS Value WS;

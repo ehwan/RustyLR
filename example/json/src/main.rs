@@ -80,6 +80,64 @@ mod tests {
     }
 
     #[test]
+    fn test_arrays_parse_once_without_recovery() {
+        for input in [
+            "[]",
+            "[ ]",
+            "[\t\r\n ]",
+            " [ ] ",
+            "[[ ]]",
+            "[ [ ] ]",
+            "[ 1 , 2 ]",
+            r#"{"a":[ ]}"#,
+        ] {
+            let mut context = parser::JsonContext::new(Vec::new()).unwrap();
+            let results: Vec<_> = context
+                .parse_all_with_locations(tokens(input))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(results, [((), vec![])], "{input:?}");
+        }
+    }
+
+    #[test]
+    fn test_malformed_array_error_locations() {
+        for (input, location) in [
+            ("[,]", 1..2),
+            ("[,1]", 1..2),
+            ("[1,]", 3..4),
+            ("[1, ]", 4..5),
+            ("[[ ],]", 5..6),
+            ("[1,,2]", 3..4),
+            ("[1 2]", 3..4),
+            ("[\u{00a0}]", 1..3),
+            ("[\u{000c}1]", 1..2),
+            ("[1\u{000c}]", 2..3),
+            ("[", 1..1),
+            ("[ ", 2..2),
+            ("[[]", 3..3),
+        ] {
+            let mut context = parser::JsonContext::new(Vec::new()).unwrap();
+            let error = context
+                .parse_with_locations(tokens(input))
+                .unwrap_err()
+                .into_syntax()
+                .unwrap();
+            assert_eq!(error.location, location, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn test_object_recovers_from_array_trailing_comma() {
+        let mut context = parser::JsonContext::new(Vec::new()).unwrap();
+        let input = r#"{"a":[1,]}"#;
+
+        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
+        assert_eq!(userdata, [1..9]);
+    }
+
+    #[test]
     fn test_json_error_recovery_exact_location() {
         let mut context = parser::JsonContext::new(Vec::new()).unwrap();
 
