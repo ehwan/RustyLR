@@ -1,0 +1,150 @@
+use lsp_server::{Message, Notification, Request};
+use serde_json::json;
+use std::io::Read;
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const COMMANDS: [&[&str]; 2] = [&["lsp", "--stdio"], &["lsp"]];
+
+fn session() -> [Message; 4] {
+    [
+        Request::new(1.into(), "initialize".into(), json!({"capabilities": {}})).into(),
+        Notification::new("initialized".into(), json!({})).into(),
+        Request::new(2.into(), "shutdown".into(), ()).into(),
+        Notification::new("exit".into(), ()).into(),
+    ]
+}
+
+fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        pipe.read_to_end(&mut data).unwrap();
+        data
+    })
+}
+
+fn run(args: &[&str], messages: &[Message], close_stdin: bool) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = drain(child.stdout.take().unwrap());
+    let stderr = drain(child.stderr.take().unwrap());
+    let mut stdin = child.stdin.take().unwrap();
+    for msg in messages {
+        msg.write(&mut stdin).unwrap();
+    }
+    if close_stdin {
+        drop(stdin);
+    }
+
+    // Keep stdin open for clients that wait for the server to exit first.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("server hung after {messages:?}");
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    Output {
+        status,
+        stdout: stdout.join().unwrap(),
+        stderr: stderr.join().unwrap(),
+    }
+}
+
+fn assert_responses(output: &Output, expected: &[i32]) {
+    let mut stdout = output.stdout.as_slice();
+    for &id in expected {
+        let Some(Message::Response(response)) = Message::read(&mut stdout).unwrap() else {
+            panic!("expected response {id}: {output:?}");
+        };
+        assert_eq!(response.id, id.into());
+        assert!(response.error.is_none(), "{response:?}");
+    }
+    assert!(stdout.is_empty(), "unexpected stdout: {stdout:?}");
+}
+
+#[test]
+fn eof_before_initialization_is_a_failure() {
+    for args in COMMANDS {
+        let output = run(args, &[], true);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("RustyLR language server error"), "{stderr}");
+        assert!(stderr.contains("before initialization"), "{stderr}");
+    }
+}
+
+#[test]
+fn shutdown_and_exit_flush_both_responses_without_waiting_for_eof() {
+    for args in COMMANDS {
+        let output = run(args, &session(), false);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert_responses(&output, &[1, 2]);
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("RustyLR language server error"));
+    }
+}
+
+#[test]
+fn eof_during_the_session_fails_without_losing_replies() {
+    let messages = session();
+    for (count, diagnostic) in [
+        (1, "before initialization"),
+        (2, "before shutdown"),
+        (3, "shutdown failed"),
+    ] {
+        for args in COMMANDS {
+            let output = run(args, &messages[..count], true);
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains(diagnostic),
+                "{output:?}"
+            );
+            assert_responses(&output, if count == 3 { &[1, 2] } else { &[1] });
+        }
+    }
+}
+
+#[test]
+fn exit_without_shutdown_fails() {
+    let [initialize, initialized, _, exit] = session();
+    let messages = [initialize, initialized, exit];
+    for args in COMMANDS {
+        let output = run(args, &messages, false);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("exit before shutdown"));
+        assert_responses(&output, &[1]);
+    }
+}
+
+#[test]
+fn exit_before_initialize_is_a_protocol_error() {
+    let [_, _, _, exit] = session();
+    let output = run(&["lsp", "--stdio"], &[exit], false);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("RustyLR language server error"), "{stderr}");
+    assert!(!stderr.contains("client disconnected"), "{stderr}");
+}
+
+#[test]
+fn invalid_handshake_does_not_wait_for_more_input() {
+    // The peer remains connected after a fatal protocol error. The server
+    // must be able to exit even if it cannot finish sending the first reply.
+    let [initialize, _, shutdown, _] = session();
+    let output = run(&["lsp", "--stdio"], &[initialize, shutdown], false);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("RustyLR language server error"));
+}

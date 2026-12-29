@@ -5,7 +5,7 @@ use lsp_types::{
     InlayHintServerCapabilities, Location, OneOf, PublishDiagnosticsParams, Range,
     ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
     notification::{
-        DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument, PublishDiagnostics,
+        DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit, PublishDiagnostics,
     },
     request::{
         CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, InlayHintRequest,
@@ -35,9 +35,35 @@ mod semantic_tokens;
 pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     eprintln!("Starting RustyLR LSP server...");
 
-    // Create stdio transport connection
     let (connection, io_threads) = Connection::stdio();
+    let result = serve(&connection);
 
+    // A clean shutdown consumes exit, so the reader will stop. After a fatal
+    // error, join only if the input channel is already disconnected. Otherwise
+    // the reader could block on stdin forever. No more requests will be served.
+    if result.is_err()
+        && !connection
+            .receiver
+            .try_recv()
+            .is_err_and(|e| e.is_disconnected())
+    {
+        return result;
+    }
+
+    // Let the writer finish the last response before the process exits.
+    drop(connection);
+    if let Err(io_error) = io_threads.join() {
+        return match result {
+            Ok(()) => Err(io_error.into()),
+            Err(error) => Err(format!("{error} ({io_error})").into()),
+        };
+    }
+    result?;
+    eprintln!("RustyLR LSP server stopped.");
+    Ok(())
+}
+
+fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
     // Advertise full document sync and definition provider capabilities
     let server_capabilities = serde_json::to_value(&ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
@@ -87,7 +113,12 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
         ..Default::default()
     })?;
 
-    connection.initialize(server_capabilities)?;
+    if let Err(error) = connection.initialize(server_capabilities) {
+        if error.channel_is_disconnected() {
+            return Err("client disconnected before initialization completed".into());
+        }
+        return Err(error.into());
+    }
 
     eprintln!("RustyLR LSP server initialized successfully.");
 
@@ -95,11 +126,14 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut documents: HashMap<Uri, String> = HashMap::new();
     let mut semantic_tokens_enabled = true;
 
-    // Main event loop
+    let mut disconnect_reason = "client disconnected before shutdown";
     for msg in &connection.receiver {
         match msg {
             Message::Request(req) => {
-                if connection.handle_shutdown(&req)? {
+                if connection
+                    .handle_shutdown(&req)
+                    .map_err(|e| format!("shutdown failed ({e})"))?
+                {
                     return Ok(());
                 }
 
@@ -320,6 +354,11 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                 }
             }
             Message::Response(_resp) => {}
+            Message::Notification(not) if not.method == Exit::METHOD => {
+                // handle_shutdown consumes a normal exit. The stdio reader closes
+                // its channel after forwarding this premature exit.
+                disconnect_reason = "received exit before shutdown";
+            }
             Message::Notification(not) => {
                 if not.method == DidOpenTextDocument::METHOD {
                     let params = match cast_notification::<DidOpenTextDocument>(not) {
@@ -333,7 +372,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                     let text = params.text_document.text;
 
                     documents.insert(uri.clone(), text.clone());
-                    publish_diagnostics(&connection, uri, &text);
+                    publish_diagnostics(connection, uri, &text);
                 } else if not.method == DidChangeTextDocument::METHOD {
                     let params = match cast_notification::<DidChangeTextDocument>(not) {
                         Ok(res) => res,
@@ -346,7 +385,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
 
                     if let Some(change) = params.content_changes.into_iter().next() {
                         documents.insert(uri.clone(), change.text.clone());
-                        publish_diagnostics(&connection, uri, &change.text);
+                        publish_diagnostics(connection, uri, &change.text);
                     }
                 } else if not.method == DidSaveTextDocument::METHOD {
                     let params = match cast_notification::<DidSaveTextDocument>(not) {
@@ -358,7 +397,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
                     };
                     let uri = params.text_document.uri;
                     if let Some(text) = documents.get(&uri) {
-                        publish_diagnostics(&connection, uri, text);
+                        publish_diagnostics(connection, uri, text);
                     }
                 } else if not.method == lsp_types::notification::DidChangeConfiguration::METHOD {
                     let params = match cast_notification::<
@@ -399,9 +438,7 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
         }
     }
 
-    io_threads.join()?;
-    eprintln!("RustyLR LSP server stopped.");
-    Ok(())
+    Err(disconnect_reason.into())
 }
 
 pub(super) fn completion_trigger_characters() -> Vec<String> {
