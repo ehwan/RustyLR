@@ -2738,6 +2738,94 @@ mod retained_tokens {
     }
 }
 
+mod incremental_numbers {
+    macro_rules! grammar {
+        ($name:ident, $level:ident) => {
+            mod $name {
+                rusty_lr::lr1! {
+                    %optimize $level;
+                    %tokentype u8;
+                    %start S;
+                    %userdata Vec<u8>;
+                    %error &'static str;
+                    S(u32): WS n=Number b';' { n } | WS b'(' s=S b')' { s };
+                    WS: b' '*!;
+                    Number(u32): d=[b'0'-b'9'] { data.push(d); (d-b'0') as u32 }
+                        | n=Number d=[b'0'-b'9'] {
+                            data.push(d);
+                            if d == b'9' { return Err("rejected digit"); }
+                            n*10 + (d-b'0') as u32
+                        };
+                }
+            }
+        };
+    }
+    grammar!(fast, speed);
+    grammar!(plain, none);
+
+    #[test]
+    fn split_numbers_preserve_actions_and_diagnostics() {
+        use rusty_lr::parser::semantic_value::SemanticValue;
+        assert!(fast::Data::COMPILED_BATCH);
+        assert!(!plain::Data::COMPILED_BATCH);
+        for input in [
+            "1234;", "(123;)", "  123;", "1", "12!", "  (12;", "193;", "129;", "((193;))", "12",
+            "12 ", "12345;",
+        ] {
+            let reference = plain::SContext::new(Vec::new()).parse(input.as_bytes());
+            // State numbers belong to the generated tables. Compare the
+            // reported state against a single chunk with the same tables.
+            let whole = fast::SContext::new(Vec::new()).parse(input.as_bytes());
+            let bytes = input.as_bytes();
+            for i in 0..=bytes.len() {
+                for j in i..=bytes.len() {
+                    let mut ctx = fast::SContext::new(Vec::new());
+                    let result = ctx
+                        .feed_many(&bytes[..i])
+                        .and_then(|_| ctx.feed_many(&bytes[i..j]))
+                        .and_then(|_| bytes[j..].iter().try_for_each(|&t| ctx.feed(t)))
+                        .and_then(|_| ctx.accept());
+                    if let Ok(expected) = &reference {
+                        // The returned user data records every action in order.
+                        assert_eq!(&result.unwrap(), expected, "{input} at {i}, {j}");
+                    } else {
+                        let a = reference.as_ref().unwrap_err().as_syntax().unwrap();
+                        let b = result.unwrap_err().into_syntax().unwrap();
+                        assert_eq!(a.input_index, b.input_index, "{input} at {i}, {j}");
+                        assert_eq!(a.term, b.term);
+                        let bulk = whole.as_ref().unwrap_err().as_syntax().unwrap();
+                        assert_eq!(b.branch_errors.len(), 1);
+                        assert_eq!(b.branch_errors[0].state(), bulk.branch_errors[0].state());
+                        let (a, b) = (&a.branch_errors[0], &b.branch_errors[0]);
+                        assert_eq!(a.userdata(), b.userdata());
+                        assert_eq!(a.reduce_action_error(), b.reduce_action_error());
+                    }
+                }
+            }
+        }
+    }
+
+    mod unicode {
+        rusty_lr::lr1! {
+            %optimize speed;
+            %tokentype char;
+            %start S;
+            S(String): s=Letters '!' { s };
+            Letters(String): ch=['α'-'ω'] { ch.to_string() }
+                | mut_s=Letters ch=['α'-'ω'] { let mut s=mut_s; s.push(ch); s };
+        }
+
+        #[test]
+        fn resume_inside_multibyte_text() {
+            let mut ctx = SContext::new(());
+            ctx.feed_many("αβ").unwrap();
+            ctx.feed('γ').unwrap();
+            ctx.feed_many("δε!").unwrap();
+            assert_eq!(ctx.accept().unwrap().0, "αβγδε");
+        }
+    }
+}
+
 mod speed_batches {
     mod recursive {
         rusty_lr::lr1! {
