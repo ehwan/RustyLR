@@ -19,6 +19,8 @@ enum PureActionKey {
     Identity(usize),
     VecInit(usize),
     VecPush { vec_idx: usize, elem_idx: usize },
+    VecConcat,
+    VecCollect,
     VecEmpty,
     OptionSome(usize),
     OptionNone,
@@ -78,6 +80,8 @@ impl Grammar {
                                     elem_idx: *elem_idx,
                                 })
                             }
+                            Some(ReduceAction::VecConcat) => Some(PureActionKey::VecConcat),
+                            Some(ReduceAction::VecCollect) => Some(PureActionKey::VecCollect),
                             Some(ReduceAction::VecEmpty) => Some(PureActionKey::VecEmpty),
                             Some(ReduceAction::OptionSome(idx)) => {
                                 Some(PureActionKey::OptionSome(*idx))

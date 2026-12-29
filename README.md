@@ -246,6 +246,7 @@ RustyLR can also show **why no fixed amount of lookahead will work**. In the [re
 | What you want | What to use |
 | --- | --- |
 | Resolve operator precedence and associativity | [`%left`, `%right` and `%prec`](SYNTAX.md#operator-precedence) |
+| Match a fixed number or range of items | [Counted repetition such as `Hex{8}` and `Digit{2,4}`](SYNTAX.md#counted-repetition) |
 | Prefer one match and keep alternatives available | [Greedy and lazy patterns](SYNTAX.md#greedy-and-lazy-quantifiers) |
 | Decide using information available at runtime | [`return Err(...)` in an action](SYNTAX.md#reduce-action-errors) |
 | Keep alternatives inside one subtree and parse the rest once | [`%merge` actions](SYNTAX.md#merge) |

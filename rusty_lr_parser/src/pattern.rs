@@ -31,6 +31,8 @@ pub enum PatternInternal {
     Star(Box<Pattern>, bool),
     /// Zero-or-one repetition (`lazy == false` for `P?`, `lazy == true` for `P??`).
     Question(Box<Pattern>, bool),
+    /// Inclusive finite bounds and the DFS exit preference.
+    Counted(Box<Pattern>, usize, usize, bool),
     Exclamation(Box<Pattern>),
     TerminalSet(bool, BTreeSet<Terminal>),
     Group(Vec<Vec<Pattern>>),
@@ -101,6 +103,141 @@ impl PatternToToken {
 }
 
 impl Pattern {
+    /// Small counts retain linear shift compression. Wider ranges share
+    /// power-of-two blocks. Each length has exactly one decomposition, unlike
+    /// an independent optional for each possible extra item.
+    fn counted(
+        &self,
+        grammar: &mut Grammar,
+        location: Location,
+        item: PatternToToken,
+        min: usize,
+        max: usize,
+        lazy: bool,
+    ) -> PatternToToken {
+        use crate::nonterminal_info::ReduceAction;
+        use rusty_lr_core::parser::nonterminal::NonTerminalType;
+
+        let ty = item
+            .ruletype
+            .as_ref()
+            .map(|t| quote!(Vec<#t,__RustyLRAllocator>));
+        let order = if lazy {
+            ShiftReduceOrder::ReduceFirst
+        } else {
+            ShiftReduceOrder::ShiftFirst
+        };
+        let production = |symbols: Vec<_>, action, exit: bool| Rule {
+            tokens: symbols
+                .into_iter()
+                .enumerate()
+                .map(|(i, symbol)| MappedSymbol {
+                    symbol,
+                    mapto: Some(Located::new(format!("__token{i}"), Location::CallSite)),
+                    location: Location::CallSite,
+                    reduce_action_chains: Vec::new(),
+                })
+                .collect(),
+            reduce_action: ty.is_some().then_some(action),
+            separator_location: Location::CallSite,
+            prec: None,
+            dprec: None,
+            shift_reduce_order: exit.then_some(order),
+            is_used: true,
+        };
+        let mut add = |rules| {
+            let index = grammar.nonterminals.len();
+            let name = Located::new(format!("_Counted{index}"), location);
+            grammar.nonterminals.push(NonTerminalInfo {
+                ruletype_boxed: false,
+                name: name.clone(),
+                pretty_name: self.pretty_name.clone(),
+                ruletype: ty.clone(),
+                rules,
+                root_location: Some(location),
+                protected: false,
+                nonterm_type: Some(NonTerminalType::Group),
+            });
+            grammar
+                .nonterminals_index
+                .insert(name.value().clone(), index);
+            PatternToToken {
+                name,
+                symbol: Symbol::NonTerminal(index),
+                ruletype: ty.clone(),
+                mapto: item.mapto.clone(),
+            }
+        };
+
+        let fixed = |count, exit| {
+            let action = match count {
+                0 => ReduceAction::VecEmpty,
+                1 => ReduceAction::VecInit(0),
+                _ => ReduceAction::VecCollect,
+            };
+            production(vec![item.symbol; count], action, exit)
+        };
+        if min == max || max <= 8 {
+            return add((min..=max).map(|n| fixed(n, min != max)).collect());
+        }
+
+        // For p = the highest power of two <= k, split [0,k] into the
+        // disjoint ranges [0,p-1] and p + [0,k-p]. Both residual ranges
+        // are smaller, and identical residuals use the same nonterminal.
+        let width = max - min;
+        let mut needed = BTreeSet::new();
+        let mut pending = vec![width];
+        while let Some(k) = pending.pop() {
+            if k > 0 && needed.insert(k) {
+                let p = 1 << k.ilog2();
+                pending.extend([p - 1, k - p]);
+            }
+        }
+        let mut blocks = std::collections::BTreeMap::new();
+        for exp in 1..=width.ilog2() {
+            let size = 1usize << exp;
+            let rule = if size == 2 {
+                fixed(2, false)
+            } else {
+                production(vec![blocks[&(size / 2)]; 2], ReduceAction::VecConcat, false)
+            };
+            blocks.insert(size, add(vec![rule]).symbol);
+        }
+        let mut ranges = std::collections::BTreeMap::new();
+        for k in needed {
+            let rules = if k == 1 {
+                vec![fixed(0, true), fixed(1, true)]
+            } else {
+                let p = 1usize << k.ilog2();
+                let shorter = production(vec![ranges[&(p - 1)]], ReduceAction::Identity(0), true);
+                let longer = if p == k {
+                    production(vec![blocks[&p]], ReduceAction::Identity(0), true)
+                } else {
+                    production(
+                        vec![blocks[&p], ranges[&(k - p)]],
+                        ReduceAction::VecConcat,
+                        true,
+                    )
+                };
+                vec![shorter, longer]
+            };
+            let range = add(rules);
+            if min == 0 && k == width {
+                return range;
+            }
+            ranges.insert(k, range.symbol);
+        }
+        let prefix = blocks
+            .get(&min)
+            .copied()
+            .unwrap_or_else(|| add(vec![fixed(min, false)]).symbol);
+        add(vec![production(
+            vec![prefix, ranges[&width]],
+            ReduceAction::VecConcat,
+            false,
+        )])
+    }
+
     /// Cache wrapper for `to_token_impl`.
     pub(crate) fn to_token(
         &self,
@@ -170,6 +307,10 @@ impl Pattern {
                 } else {
                     Err(ParseError::TerminalNotDefined(ident.location()))
                 }
+            }
+            PatternInternal::Counted(pattern, min, max, lazy) => {
+                let item = pattern.to_token(grammar, pattern_cache, root_location)?;
+                Ok(self.counted(grammar, root_location, item, *min, *max, *lazy))
             }
             PatternInternal::PlusInner(pattern) => {
                 let base_rule = pattern.to_token(grammar, pattern_cache, root_location)?;

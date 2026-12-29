@@ -51,11 +51,11 @@ Start(u64)
             acc.wrapping_add(v as u64)
         })
     }
-    | tag_utp! item+! { 1001 }
-    | tag_uts! item*! { 1002 }
-    | tag_unp! Plain+ { 1003 }
-    | tag_uns! Plain* { 1004 }
-    | tag_usep! $sep(Plain, comma, +) { 1005 }
+    | tag_utp! item+! {{ 1001 }}
+    | tag_uts! item*! {{ 1002 }}
+    | tag_unp! Plain+ {{ 1003 }}
+    | tag_uns! Plain* {{ 1004 }}
+    | tag_usep! $sep(Plain, comma, +) {{ 1005 }}
     | tag_uact! Counted+ { *data }
     | tag_ntp! items=WrapNt+ {
         items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
@@ -101,5 +101,5 @@ OptEntry(u64)
     ;
 
 LitChain(u64)
-    : kw1! kw2! kw3! kw4! kw5! kw6! { 6 }
+    : kw1! kw2! kw3! kw4! kw5! kw6! {{ 6 }}
     ;

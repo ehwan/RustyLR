@@ -41,6 +41,7 @@ pub enum Lexed {
 
     ParenGroup(Group),
     BraceGroup(Group),
+    Bounds(Group, Result<super::args::Bounds, &'static str>),
     BracketGroup(Group),
     NoneGroup(Group),
     LParen,
@@ -96,7 +97,7 @@ impl Lexed {
             Lexed::OtherLiteral(l) => stream.extend(l.into_token_stream()),
 
             Lexed::ParenGroup(group) => stream.append(group),
-            Lexed::BraceGroup(group) => stream.append(group),
+            Lexed::BraceGroup(group) | Lexed::Bounds(group, _) => stream.append(group),
             Lexed::BracketGroup(group) => stream.append(group),
             Lexed::NoneGroup(group) => stream.append(group),
 
@@ -183,6 +184,7 @@ impl std::fmt::Display for Lexed {
 
             Lexed::ParenGroup(_) => write!(f, "<ParenGroup>"),
             Lexed::BraceGroup(_) => write!(f, "<BraceGroup>"),
+            Lexed::Bounds(group, _) => write!(f, "{group}"),
             Lexed::BracketGroup(_) => write!(f, "<BracketGroup>"),
             Lexed::NoneGroup(_) => write!(f, "<NoneGroup>"),
             Lexed::LParen => write!(f, "'('"),
@@ -329,8 +331,15 @@ pub fn feed_recursive(input: TokenStream, context: &mut GrammarContext) -> Resul
                 Delimiter::Brace => {
                     let location = context.userdata_mut().span_manager.add_span(span);
                     let location = Location::Range(location, location + 1);
-                    // for now, splitted for brace is not in syntax, so ignore it
-                    feed_location(context, Lexed::BraceGroup(group), location)?;
+                    // Whitespace is not reliable in a macro token stream. A numeric
+                    // group is a suffix only where a pattern can actually continue.
+                    if let Some(counts) = super::args::Bounds::parse(group.stream())
+                        && context.can_feed(&Lexed::Bounds(group.clone(), counts))
+                    {
+                        feed_location(context, Lexed::Bounds(group, counts), location)?;
+                    } else {
+                        feed_location(context, Lexed::BraceGroup(group), location)?;
+                    }
                 }
                 Delimiter::Bracket => {
                     let token = Lexed::BracketGroup(group);

@@ -16,13 +16,13 @@ Value(u64)
     | Array { Array.wrapping_mul(5).wrapping_add(3) }
     | String { String.wrapping_mul(7).wrapping_add(5) }
     | Number { Number.wrapping_mul(11).wrapping_add(7) }
-    | b"true" { 11 }
-    | b"false" { 13 }
-    | b"null" { 17 }
+    | b"true" {{ 11 }}
+    | b"false" {{ 13 }}
+    | b"null" {{ 17 }}
     ;
 
 Object(u64)
-    : b'{' WS b'}' { 1 }
+    : b'{' WS b'}' {{ 1 }}
     | b'{' Members b'}' { Members }
     ;
 
@@ -39,7 +39,7 @@ Member(u64)
     ;
 
 Array(u64)
-    : b'[' WS b']' { 1 }
+    : b'[' WS b']' {{ 1 }}
     | b'[' Elements b']' { Elements }
     ;
 
@@ -90,9 +90,9 @@ Number(u64)
     ;
 
 Integer(u64)
-    : Digit { 1 }
+    : Digit {{ 1 }}
     | Onenine d=Digits { d.wrapping_add(1) }
-    | b'-' Digit { 2 }
+    | b'-' Digit {{ 2 }}
     | b'-' Onenine d=Digits { d.wrapping_add(2) }
     ;
 

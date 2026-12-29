@@ -41,6 +41,8 @@ mod ast {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
+        %start Counted;
+        Counted(Vec<char, $allocator>): 'x'{2,4};
         S(Ast<$allocator>): items='x'+ {
             let items: Vec<_, $allocator> = items;
             let _: &$allocator = items.allocator();
@@ -55,7 +57,7 @@ mod ambiguous {
         %allow shift_reduce_conflict('+');
         %start S;
         S(u32): Expr { Expr };
-        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {1};
+        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {{1}};
     }
 }
 
@@ -116,6 +118,10 @@ fn generated_list_returns_its_allocator() {
         drop(ctx);
         assert_eq!(ast.items.len(), 21);
         assert_eq!(*ast.items.allocator(), Budget(47));
+        let mut counted = ast::CountedContext::try_new_in((), Budget(47))?;
+        let items = counted.parse("xxxx").map_err(failure)?.0;
+        assert_eq!(items.as_slice(), &['x'; 4]);
+        assert_eq!(*items.allocator(), Budget(47));
         Ok(())
     });
 }
@@ -218,7 +224,7 @@ mod recursive_merge {
         %start E;
         %merge E { lhs + rhs };
         %allow shift_reduce_conflict('+');
-        E(usize): left=E '+' right=E { left * right } | 'x' { 1 };
+        E(usize): left=E '+' right=E { left * right } | 'x' {{ 1 }};
     }
 }
 
@@ -359,7 +365,7 @@ mod global {
         %allow shift_reduce_conflict('+');
         %start S;
         S(u32): Expr { Expr };
-        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {1};
+        Expr(box u32): a=Expr '+' b=Expr { a+b } | 'x' {{1}};
     }
 }
 
@@ -443,7 +449,7 @@ mod right {
         S(usize): 'x' tail=S {
             if tail==*data {return Err(99);}
             tail+1
-        } | 'x' {1};
+        } | 'x' {{1}};
     }
 }
 
@@ -826,7 +832,7 @@ mod literal {
     rusty_lr::lr1! {
         %tokentype u8;
         %start S;
-        S(usize): b"abcdefghijklmnop" {16} | b"q" {1};
+        S(usize): b"abcdefghijklmnop" {{16}} | b"q" {{1}};
     }
 }
 
@@ -954,7 +960,7 @@ mod discarded {
         %start S;
         %token item Tok::Item;
         %token done Tok::Done;
-        S(usize): item+! done! {1};
+        S(usize): item+! done! {{1}};
     }
 }
 
@@ -1140,7 +1146,7 @@ mod query_forks {
         %tokentype char;
         %start S;
         %allow reduce_reduce_conflict($);
-        S(usize): 'x' tail=S { tail + 1 } | 'x' tail=S { tail + 2 } | 'x' { 1 };
+        S(usize): 'x' tail=S { tail + 1 } | 'x' tail=S { tail + 2 } | 'x' {{ 1 }};
     }
 }
 

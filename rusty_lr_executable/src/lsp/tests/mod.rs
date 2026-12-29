@@ -158,8 +158,8 @@ pub enum Token {
 %token plus Token::Plus;
 %token comma Token::Comma;
 
-E(i32) : left=E plus num { 0 }
-       | num { 0 }
+E(i32) : left=E plus num {{ 0 }}
+       | num {{ 0 }}
        ;
 List(Vec<i32>) : $sep(E, comma, +) { E };
 "#;
@@ -301,7 +301,7 @@ fn recursive_merge_note_targets_the_declaration_and_offers_a_scoped_fix() {
 
 #[test]
 fn merge_editor_support_uses_the_grammar_action_span() {
-    let src = "%%\n%tokentype char;\n%start E;\n%merge E { lhs + rhs };\nE(i32): 'e' {0};";
+    let src = "%%\n%tokentype char;\n%start E;\n%merge E { lhs + rhs };\nE(i32): 'e' {{0}};";
     let hints = inlay_hints(src, range_to_lsp_range(src, 0..src.len()));
     assert!(
         hints
@@ -359,5 +359,57 @@ fn allocator_dependent_token_type_reports_the_directive() {
     assert_eq!(
         error.range,
         Range::new(Position::new(1, 1), Position::new(1, 10))
+    );
+}
+
+#[test]
+fn counted_bounds_are_not_rust_actions() {
+    let grammar =
+        "%%\n%tokentype char; %start S;\nS(usize): xs='x'{2,4}? { xs.len() } | 'y' {{ 8 }};";
+    let numbers: Vec<_> = positions::decode(grammar)
+        .into_iter()
+        .filter(|(_, kind)| *kind == 6)
+        .map(|(s, _)| s)
+        .collect();
+    assert_eq!(numbers, ["2", "4"]);
+    let hints = inlay_hints(
+        grammar,
+        Range::new(Position::default(), Position::new(4, 0)),
+    );
+    assert!(hints.iter().any(
+        |h| matches!(&h.label,InlayHintLabel::String(s) if s==": Vec<char, A>")
+            && h.position == offset_to_position(grammar, grammar.find('?').unwrap() + 1)
+    ));
+    assert_eq!(
+        hints
+            .iter()
+            .filter(|h| matches!(&h.label,InlayHintLabel::String(s) if s=="ReduceAction"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn numeric_action_warning_points_to_the_ambiguous_group() {
+    let src = "%%\n%tokentype char; %start S; S: 'a' { 8 } | 'b'{8,8} | 'c'{8} 'd';";
+    let diagnostics = super::diagnostics::compile_and_get_diagnostics(src);
+    let warnings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.severity == Some(DiagnosticSeverity::WARNING))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{diagnostics:?}");
+    let warning = warnings[0];
+    let start = src.find("{ 8 }").unwrap();
+    assert_eq!(warning.range, range_to_lsp_range(src, start..start + 5));
+    assert!(warning.message.contains("{{ 8 }}"), "{warning:?}");
+    assert_eq!(
+        warning.data,
+        Some(json!({ "rustylr_allow": "%allow ambiguous_repetition(S);" }))
+    );
+    let fixed = src.replace("{ 8 }", "{{ 8 }}");
+    assert!(
+        !super::diagnostics::compile_and_get_diagnostics(&fixed)
+            .iter()
+            .any(|d| d.severity == Some(DiagnosticSeverity::WARNING))
     );
 }

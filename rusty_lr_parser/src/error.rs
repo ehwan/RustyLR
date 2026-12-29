@@ -105,6 +105,7 @@ pub enum ParseError {
     RuleTypeDefinedButActionNotDefined {
         nonterm: Location,
         rule: Location,
+        ambiguous_count: Option<usize>,
     },
 
     /// Only terminal or terminal set is allowed
@@ -258,6 +259,12 @@ impl ParseArgError {
     }
 }
 
+fn numeric_action_hint(count: usize) -> String {
+    format!(
+        "Interpreting '{{{count}}}' as repetition. To return the number {count} from a reduce action, write '{{{{ {count} }}}}'"
+    )
+}
+
 impl ParseError {
     pub fn to_compile_error(
         &self,
@@ -305,7 +312,7 @@ impl ParseError {
             ParseError::MultiplePrecedenceOrderDefinition(locations) => locations.clone(),
             ParseError::PrecedenceNotDefined(name) => vec![name.location()],
 
-            ParseError::RuleTypeDefinedButActionNotDefined { nonterm, rule } => {
+            ParseError::RuleTypeDefinedButActionNotDefined { nonterm, rule, .. } => {
                 vec![*nonterm, *rule]
             }
             ParseError::OnlyTerminalSet(location) => vec![*location],
@@ -373,6 +380,9 @@ impl ParseError {
             }
 
 
+            ParseError::RuleTypeDefinedButActionNotDefined { ambiguous_count: Some(count), .. } => {
+                format!("A reduce action is required. {}", numeric_action_hint(*count))
+            }
             ParseError::RuleTypeDefinedButActionNotDefined { .. } => {
                 "ReduceAction must be defined for this rule".into()
             }
@@ -426,6 +436,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unreachable",
     "nonterm_unproductive",
     "unused_nonterm_data",
+    "ambiguous_repetition",
     "unused_terminals",
     "terminals_merged",
     "redundant_rule_removed",
@@ -442,15 +453,29 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
-    NonTermUnreachable { nonterm_name: Located<String> },
-    UnusedNonTermData { nonterm_name: Located<String> },
-    NonTermUnproductive { nonterm_name: Located<String> },
-    UnusedTerminals { class_idx: TerminalClass },
+    AmbiguousRepetition {
+        nonterm_name: Located<String>,
+        count: usize,
+        location: Location,
+    },
+    NonTermUnreachable {
+        nonterm_name: Located<String>,
+    },
+    UnusedNonTermData {
+        nonterm_name: Located<String>,
+    },
+    NonTermUnproductive {
+        nonterm_name: Located<String>,
+    },
+    UnusedTerminals {
+        class_idx: TerminalClass,
+    },
 }
 
 impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
+            Warning::AmbiguousRepetition { .. } => "ambiguous_repetition",
             Warning::NonTermUnreachable { .. } => "nonterm_unreachable",
             Warning::UnusedNonTermData { .. } => "unused_nonterm_data",
             Warning::NonTermUnproductive { .. } => "nonterm_unproductive",
@@ -460,7 +485,8 @@ impl Warning {
 
     pub fn suggestion(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
-            Warning::NonTermUnreachable { nonterm_name }
+            Warning::AmbiguousRepetition { nonterm_name, .. }
+            | Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
             | Warning::NonTermUnproductive { nonterm_name } => {
                 let name = nonterm_name.value();
@@ -522,6 +548,7 @@ impl Warning {
     /// Retrieves all source code locations associated with this warning.
     pub fn locations(&self) -> Vec<Location> {
         match self {
+            Warning::AmbiguousRepetition { location, .. } => vec![*location],
             Warning::NonTermUnreachable { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
             Warning::NonTermUnproductive { nonterm_name } => vec![nonterm_name.location()],
@@ -532,6 +559,7 @@ impl Warning {
     /// Formats a short diagnostic message describing the warning.
     pub fn short_message(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
+            Warning::AmbiguousRepetition { count, .. } => numeric_action_hint(*count),
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();
                 format!("Unreachable non-terminal `{name}`: never referenced from any start symbol")

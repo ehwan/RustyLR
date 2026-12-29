@@ -7,7 +7,7 @@ mod eof_choices {
         %allow reduce_reduce_conflict($);
         %userdata Rc<Cell<usize>>;
         %start S;
-        S(u8): A { 7 } | B { 7 } | C { 7 };
+        S(u8): A {{ 7 }} | B {{ 7 }} | C {{ 7 }};
         A: 'x' { data.set(data.get()+1); };
         B: 'x' { data.set(data.get()+1); };
         C: 'x' { data.set(data.get()+1); };

@@ -530,6 +530,9 @@ fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
         PatternArgs::Plus {
             base, op_location, ..
         }
+        | PatternArgs::Counted {
+            base, op_location, ..
+        }
         | PatternArgs::Star {
             base, op_location, ..
         }
@@ -601,6 +604,7 @@ fn pattern_start(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
             .get_byterange(&ident.location())
             .map_or(0, |range| range.start),
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. }
         | PatternArgs::Exclamation { base, .. } => pattern_start(args, base),

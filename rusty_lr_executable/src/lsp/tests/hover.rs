@@ -19,7 +19,7 @@ pub enum Token {
 %token plus Token::Plus;
 %token comma Token::Comma;
 
-E(i32) : value=num { 0 };
+E(i32) : value=num {{ 0 }};
 List(Vec<i32>) : $sep(E, comma, +) { E };
 "#;
 
@@ -334,7 +334,7 @@ fn deny_explains_ambiguity_policy() {
 
 #[test]
 fn merge_hover_distinguishes_read_only_and_owned_inputs() {
-    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { let _ = @$; (lhs, rhs_data) };\nE(i32): 'e' {0};";
+    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { let _ = @$; (lhs, rhs_data) };\nE(i32): 'e' {{0}};";
     for (word, detail) in [
         ("lhs", "lhs: i32"),
         ("rhs_data", "rhs_data: usize"),
@@ -348,7 +348,7 @@ fn merge_hover_distinguishes_read_only_and_owned_inputs() {
 
 #[test]
 fn merge_hover_handles_incomplete_rules_elsewhere() {
-    let src = "%%\n%tokentype char;\n%start Missing;\n%merge E { lhs };\nE(box i32): 'e' {0};";
+    let src = "%%\n%tokentype char;\n%start Missing;\n%merge E { lhs };\nE(box i32): 'e' {{0}};";
     let doc = hover_markup(src, src.find("lhs").unwrap() + 1);
     assert!(doc.contains("lhs: i32"), "{doc}");
 }
@@ -370,4 +370,14 @@ fn allocator_hover_respects_the_token_type_and_named_bindings() {
     let source = "%%\n%tokentype char; %start S; S(box char): allocator='x' { allocator };";
     let binding = hover_markup(source, source.rfind("allocator").unwrap() + 1);
     assert!(binding.contains("allocator: char"), "{binding}");
+}
+
+#[test]
+fn counted_hover_reports_order_and_result() {
+    let src = "%%\n%tokentype char; %start S; S(usize): xs='x'{2,4}? {xs.len()};";
+    let markup = hover_markup(src, src.find("2,4").unwrap());
+    assert!(
+        markup.contains("shortest first") && markup.contains("Vec<char, A>"),
+        "{markup}"
+    );
 }

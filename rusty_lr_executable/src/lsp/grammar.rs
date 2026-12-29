@@ -114,6 +114,7 @@ fn collect_pattern_identifiers<'a>(
             collected.push(ident);
         }
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. }
         | PatternArgs::Exclamation { base, .. } => {

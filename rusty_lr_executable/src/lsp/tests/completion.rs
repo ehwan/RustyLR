@@ -81,14 +81,14 @@ pub enum Token { Num(i32), Plus }
 %start Expr;
 %token num Token::Num(_);
 %token plus Token::Plus;
-Expr : num { 0 }
+Expr : num {{ 0 }}
      | plus
      ;
 "#;
     let args = parse_args(grammar).unwrap();
     let rule = &args.rules[0];
-    let action_start = grammar.find("{ 0 }").unwrap();
-    let action_end = action_start + grammar[action_start..].find('}').unwrap() + 1;
+    let action_start = grammar.find("{{ 0 }}").unwrap();
+    let action_end = action_start + "{{ 0 }}".len();
 
     assert_eq!(
         location_type_for_rule_line(&args, grammar, rule, 0, grammar.find("Expr :").unwrap() + 5),
@@ -379,7 +379,7 @@ fn deny_offers_only_conflict_policies() {
 
 #[test]
 fn merge_action_has_owned_bindings_and_a_shared_location() {
-    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { (lhs, rhs_data) };\nE(i32): 'e' {0};";
+    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { (lhs, rhs_data) };\nE(i32): 'e' {{0}};";
     let pos = offset_to_position(src, src.find("lhs").unwrap());
     let names = labels(completions(src, pos));
     for label in ["lhs", "rhs", "lhs_data", "rhs_data", "lookahead"] {
@@ -431,4 +431,18 @@ fn explicit_allocator_binding_takes_precedence() {
         Some("allocator: char")
     );
     assert!(matches.next().is_none());
+}
+
+#[test]
+fn counted_completion_inserts_a_suffix_and_preserves_the_symbol() {
+    let src = "%%\n%tokentype char; %start S; S: 'd' ;";
+    let pos = offset_to_position(src, src.rfind(';').unwrap() - 1);
+    let choices = items(completions(src, pos));
+    for suffix in ["{8}", "{2,4}", "{2,4}?"] {
+        let item = choices.iter().find(|i| i.label == suffix).unwrap();
+        let Some(CompletionTextEdit::Edit(edit)) = &item.text_edit else {
+            panic!()
+        };
+        assert_eq!((edit.range.start, edit.range.end), (pos, pos));
+    }
 }

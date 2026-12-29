@@ -218,7 +218,7 @@ fn completion_respects_line_ends_and_unicode_prefixes_even_while_typing() {
 
 #[test]
 fn inlay_hints_use_half_open_insertion_positions() {
-    let text = "%%\n%tokentype char;\n%start S;\nS: 'a' 'b' { 0 };";
+    let text = "%%\n%tokentype char;\n%start S;\nS: 'a' 'b' {{ 0 }};";
     let src = &Source::new(text);
     let hints = |start, end| {
         inlay_hint::inlay_hints_in(src, range(3, start, end))

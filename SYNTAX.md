@@ -8,7 +8,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | --- | --- |
 | Define the input | [`%tokentype`](#token-type-must-defined), [`%token`](#token-definition-must-defined), [`%start`](#start-symbol-must-defined) |
 | Write a rule | [Productions](#production-rules), [return types and `_`](#productiontype-optional), [actions](#reduceaction-optional) |
-| Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [discarding values with `!`](#discarding-values) |
+| Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [counted repetition](#counted-repetition), [discarding values with `!`](#discarding-values) |
 | Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
 | Choose storage for generated values | [`$allocator` and `allocator`](#allocator-type-optional) |
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
@@ -92,7 +92,7 @@ A production defines one way to recognize a nonterminal. Write the name and opti
 ```rust
 Sign(i32)
     : '-' { -1 }
-    | '+' { 1 }
+    | '+' {{ 1 }}
     |     { 1 }
     ;
 ```
@@ -147,6 +147,8 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 
 | Greedy | Lazy | Count | Value |
 | --- | --- | --- | --- |
+| [`P{n}`](#counted-repetition) | `P{n}?` | Exactly `n` | `Vec<T, $allocator>` |
+| [`P{m,n}`](#counted-repetition) | `P{m,n}?` | From `m` through `n`, inclusive | `Vec<T, $allocator>` |
 | `P?` | `P??` | Zero or one | `Option<T>` |
 | `P*` | `P*?` | Zero or more | `Vec<T, $allocator>` |
 | `P+` | `P+?` | One or more | `Vec<T, $allocator>` |
@@ -158,6 +160,29 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 ```rust
 Args(Vec<i32, $allocator>) : '('! items=$sep(Expr, ',') ')'! { items };
 ```
+
+### Counted repetition
+
+Use `Digit{2,4}` for two to four decimal digits and `Hex{8}` for exactly eight hexadecimal digits. A count applies to the whole preceding pattern. For example, `(Digit Digit){2}` matches four digits in two pairs.
+
+```rust
+%tokentype u8;
+%start Field;
+%start Color;
+
+Digit(u8): d=[b'0'-b'9'] { d - b'0' };
+Hex(u8): [b'0'-b'9' b'a'-b'f' b'A'-b'F'];
+Field(Vec<u8, $allocator>): Digit{2,4};
+Color(Vec<u8, $allocator>): bytes=Hex{8} { bytes };
+```
+
+`Field` accepts `07`, `123` and `1234`. It rejects `7`, `12345` and `12x`. The vector keeps the values in input order. Append [`!`](#discarding-values) to discard them. A [location](#location-tracking) such as `@bytes` covers the whole repetition.
+
+Bounds are unsuffixed decimal integers from 0 through 256. The lower bound must be at most the upper bound. `P{0}` matches empty input. Use `P*` or `P+` for unbounded repetition. The generator limits the size of each expansion and shares blocks for wide ranges.
+
+The [greedy and lazy](#greedy-and-lazy-quantifiers) rules apply at each possible stopping point. With `Digit{2,4} Digit`, the input `123` succeeds by leaving `3` for the last digit. With `Digit{2,4} Digit+`, the input `12345` gives lengths 4, 3 and 2 for the first pattern in enumeration order. `Digit{2,4}? Digit+` tries 2, 3 and 4.
+
+**Migrating numeric actions.** After a pattern, both `Hex{8}` and `Hex { 8 }` mean eight occurrences. At the end of an alternative, RustyLR warns when the same block could have been a [reduce action](#reduceaction-optional). Write `Hex {{ 8 }}` to match one `Hex` and return the number 8, or `Hex{8,8}` to make the count explicit. An action with an expression such as `{ x + 1 }` and an integer block on an empty alternative remain actions.
 
 ### Greedy and lazy quantifiers
 
@@ -376,7 +401,7 @@ Consider a grammar that counts the ways to group a sum.
 
 Expr(usize)
     : left=Expr '+' right=Expr { left * right }
-    | 'n' { 1 }
+    | 'n' {{ 1 }}
     ;
 ```
 
@@ -589,6 +614,7 @@ Unknown names are generation errors.
 | --- | --- |
 | `nonterm_unreachable` | No start symbol can reach this nonterminal. |
 | `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
+| `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
 | `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
 | `unused_terminals` | A declared terminal goes unused. |
 | `terminals_merged` | The generator combined terminals into a class. |
@@ -662,7 +688,7 @@ The closure may use only its arguments, integer literals, integer casts and wrap
 Score(u8): initial=Base ds=Digit* {
     ds.into_iter().fold(initial, |a, d| a.wrapping_add(d))
 };
-Base(u8): b'+' { 10 };
+Base(u8): b'+' {{ 10 }};
 ```
 
 A grouped list inside `?` can also use a count or fold inside `map_or` with an integer literal fallback. In this example, missing parentheses produce 9, empty parentheses produce 0 and a nonempty list produces its sum modulo 256.

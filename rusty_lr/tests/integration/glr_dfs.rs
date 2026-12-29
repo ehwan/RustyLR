@@ -1318,7 +1318,7 @@ mod reduce_then_shift {
         %error &'static str;
         %start S;
 
-        S(usize): Item ';' { Item } | error ';' { 0 };
+        S(usize): Item ';' { Item } | error ';' {{ 0 }};
         Item(usize): 'a' {
             *data += 1;
             if *data == 1 { return Err("rejected"); }
@@ -1757,7 +1757,7 @@ mod nested_batch_choices {
         %start S;
         %optimize none;
         %allow reduce_reduce_conflict('b');
-        S(u8): X 'b' 'c' { 1 } | Y 'b' 'c' { 2 } | B 'b' 'd' { 3 };
+        S(u8): X 'b' 'c' {{ 1 }} | Y 'b' 'c' {{ 2 }} | B 'b' 'd' {{ 3 }};
         X: A;
         Y: A;
         A: 'a';
@@ -1953,9 +1953,9 @@ mod preview_before_merge {
         %optimize none;
         %allow reduce_reduce_conflict('b');
         %merge A { lhs + rhs };
-        S(usize): A 'b' Tail "de" { A } | Other 'b' Tail "df" { 0 };
+        S(usize): A 'b' Tail "de" { A } | Other 'b' Tail "df" {{ 0 }};
         Tail: 'c';
-        A(usize): X { 1 } | Y { 2 };
+        A(usize): X {{ 1 }} | Y {{ 2 }};
         X: 'a';
         Other: 'a' { unexpected(); };
         Y: 'a';

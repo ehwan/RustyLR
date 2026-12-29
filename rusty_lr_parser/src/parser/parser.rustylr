@@ -59,6 +59,7 @@ use rusty_lr_core::production::Associativity;
 
 %token parengroup Lexed::ParenGroup(parengroup);
 %token bracegroup Lexed::BraceGroup(bracegroup);
+%token bounds Lexed::Bounds(_, _);
 
 %token lparen Lexed::LParen;
 %token rparen Lexed::RParen;
@@ -320,7 +321,7 @@ TerminalSet(TerminalSet)
 
 %left minus;
 %left quantifier_reduce;
-%left star plus question exclamation;
+%left star plus question exclamation bounds;
 %precedence empty_action;
 %precedence error;
 
@@ -329,6 +330,14 @@ Pattern(PatternArgs): ident {
         unreachable!( "Pattern-Ident" );
     };
     PatternArgs::Ident( Located::new(ident.to_string(), @ident) )
+}
+| Pattern bounds %prec quantifier_reduce {
+    let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
+    Pattern.counted(counts, false, @bounds, data)
+}
+| Pattern bounds question {
+    let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
+    Pattern.counted(counts, true, @bounds.merge(&@question), data)
 }
 | Pattern plus %prec quantifier_reduce {
     let Lexed::Plus(plus) = plus else {

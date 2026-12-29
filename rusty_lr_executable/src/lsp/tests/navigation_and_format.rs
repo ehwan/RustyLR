@@ -45,7 +45,7 @@ pub enum Token { Num(i32), Plus, Minus }
 %token num Token::Num(_);
 %token plus Token::Plus;
 %token minus Token::Minus;
-E(_) : E plus num { 0 }
+E(_) : E plus num {{ 0 }}
      | minus E %prec minus
      | error
      ;
@@ -111,7 +111,7 @@ E(_) : E plus num { 0 }
 
 #[test]
 fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
-    let basic = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(_) : E plus num { 0 } | num { 0 };\n";
+    let basic = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(_) : E plus num {{ 0 }} | num {{ 0 }};\n";
     let (separator, macro_ts) = split_stream(TokenStream::from_str(basic).unwrap()).unwrap();
     assert!(basic[..separator.start].contains("enum Token"));
     assert_eq!(&basic[separator], "%%");
@@ -126,7 +126,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
 
     // Shift/Reduce conflict counterexample
     let sr_diags = compile_and_get_diagnostics(
-        "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(i32) : E plus E { 0 } | num { 0 };\n",
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start E;\n%token num Token::Num(_);\n%token plus Token::Plus;\nE(i32) : E plus E {{ 0 }} | num {{ 0 }};\n",
     );
     let sr = sr_diags
         .iter()
@@ -142,7 +142,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
 
     // Reduce/Reduce conflict counterexample
     let rr_diags = compile_and_get_diagnostics(
-        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%optimize none;\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num { 0 }; B(i32) : num { 0 };\n",
+        "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%optimize none;\n%tokentype Token;\n%start S;\n%token num Token::Num(_);\nS(i32) : A { A } | B { B }; A(i32) : num {{ 0 }}; B(i32) : num {{ 0 }};\n",
     );
     let rr = rr_diags
         .iter()
@@ -161,7 +161,7 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
 
     // GLR ambiguity warning + %allow quick fix
     let glr_diags = compile_and_get_diagnostics(
-        "%%\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' { 1 };\n",
+        "%%\n%tokentype char;\n%start E;\nE(i32) : E '+' e2=E { E + e2 } | E '*' e2=E { E * e2 } | '1' {{ 1 }};\n",
     );
     let glr_info = glr_diags
         .iter()
@@ -255,17 +255,16 @@ E(i32):left=E plus n { left }
 
     // Comment preservation across grammar rules, actions, directives, and parser.rustylr fixture
     let rule_cmt =
-        "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a { 1 }\n// | a { 2 }\n;\n";
+        "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a {{ 1 }}\n// | a {{ 2 }}\n;\n";
     assert!(
-        apply_edits(rule_cmt, formatting(rule_cmt)).contains("Rule(i32): a { 1 }\n// | a { 2 }\n;")
+        apply_edits(rule_cmt, formatting(rule_cmt))
+            .contains("Rule(i32): a {{ 1 }}\n// | a {{ 2 }}\n;")
     );
 
-    let act_cmt = "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a {\n    // keep this comment\n    1\n}\n;\n";
-    assert!(
-        apply_edits(act_cmt, formatting(act_cmt)).contains(
-            "Rule(i32)\n    : a {\n        // keep this comment\n        1\n    }\n    ;"
-        )
-    );
+    let act_cmt = "%%\n%tokentype Token;\n%token a Token::A;\nRule(i32): a {\n    // keep this comment\n    { 1 }\n}\n;\n";
+    assert!(apply_edits(act_cmt, formatting(act_cmt)).contains(
+        "Rule(i32)\n    : a {\n        // keep this comment\n        { 1 }\n    }\n    ;"
+    ));
 
     let dir_cmt = "%%\n%tokentype\n    // token type comment\n    Token;\n";
     assert!(
@@ -732,4 +731,28 @@ fn deny_preserves_suppression_and_raises_severity() {
     assert!(d.data.is_some());
     let allowed = src.replace("%%", "%% %allow shift_reduce_conflict('+');");
     assert!(compile_and_get_diagnostics(&allowed).is_empty());
+}
+
+#[test]
+fn counted_diagnostics_and_formatting() {
+    let src = "%%\n%tokentype char; %start S;\nS: 'x'{8} | 'y'{2,4}? | 'z' {{ 8 }};";
+    let ds = compile_and_get_diagnostics(src);
+    let warning = ds.iter().find(|d| d.message.contains("{{ 8 }}")).unwrap();
+    assert_eq!(warning.severity, Some(DiagnosticSeverity::WARNING));
+    assert_eq!(
+        &src[position_to_offset(src, warning.range.start)
+            ..position_to_offset(src, warning.range.end)],
+        "{8}"
+    );
+    let formatted = apply_edits(src, formatting(src));
+    assert!(
+        formatted.contains("'y'{2,4}?") && formatted.contains("'z' {{ 8 }}"),
+        "{formatted}"
+    );
+    let bad = src.replace("{8}", "{9,3}");
+    assert!(
+        compile_and_get_diagnostics(&bad)
+            .iter()
+            .any(|d| d.message.contains("lower repetition bound"))
+    );
 }

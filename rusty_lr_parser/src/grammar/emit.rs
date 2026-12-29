@@ -2378,6 +2378,25 @@ impl Grammar {
                             let ith_ident = rule.token_binding_ident(*identity_idx);
                             quote! { #ith_ident }
                         }
+                        Some(ReduceAction::VecConcat) => {
+                            let left = rule.token_binding_ident(0);
+                            let right = rule.token_binding_ident(1);
+                            quote! {{
+                                #left.try_reserve(#right.len())?;
+                                #left.extend(#right);
+                                #left
+                            }}
+                        }
+                        Some(ReduceAction::VecCollect) => {
+                            let len = rule.tokens.len();
+                            let items = (0..len).map(|i| rule.token_binding_ident(i));
+                            quote! {{
+                                let mut __items = #module_prefix::__prelude::Vec::new_in(__rustylr_allocator);
+                                __items.try_reserve_exact(#len)?;
+                                #(__items.push(#items);)*
+                                __items
+                            }}
+                        }
                         Some(ReduceAction::VecInit(elem_idx)) => {
                             let elem_ident = rule.token_binding_ident(*elem_idx);
                             if let Some(acc) = list {

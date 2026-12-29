@@ -271,7 +271,78 @@ impl std::fmt::Display for IdentOrLiteral {
     }
 }
 
-/// parsed arguments for pattern
+/// Finite, inclusive repetition counts. Keep the spelling of a singleton
+/// because only the single-number form can also denote a Rust action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    pub(crate) min: usize,
+    pub(crate) max: usize,
+    pub(crate) exact: bool,
+}
+
+impl Bounds {
+    /// The inclusive lower and upper bounds, checked before generating rules.
+    pub fn inclusive(self) -> (usize, usize) {
+        (self.min, self.max)
+    }
+
+    /// Whether the grammar used a single integer literal.
+    pub fn is_single_literal(self) -> bool {
+        self.exact
+    }
+
+    /// Recognize the entire group. Expressions such as { 2 + 1 }, typed
+    /// literals and nested blocks must remain ordinary Rust.
+    pub(crate) fn parse(stream: TokenStream) -> Option<Result<Self, &'static str>> {
+        use proc_macro2::TokenTree;
+        fn decimal(t: TokenTree) -> Option<String> {
+            let TokenTree::Literal(l) = t else {
+                return None;
+            };
+            let text = l.to_string();
+            text.bytes()
+                .all(|c| c.is_ascii_digit() || c == b'_')
+                .then(|| text.replace('_', ""))
+        }
+        let mut tokens = stream.into_iter();
+        let first = tokens.next()?;
+        if matches!(&first, TokenTree::Punct(c) if c.as_char() == ',') {
+            return Some(Err("Expected a lower bound before the comma"));
+        }
+        let first = decimal(first)?;
+        let second = match tokens.next() {
+            None => None,
+            Some(TokenTree::Punct(c)) if c.as_char() == ',' => {
+                let Some(last) = tokens.next().and_then(decimal) else {
+                    return Some(Err("Expected an upper bound after the comma"));
+                };
+                if tokens.next().is_some() {
+                    return Some(Err("Expected two decimal repetition bounds"));
+                }
+                Some(last)
+            }
+            _ => return None,
+        };
+        const LIMIT: &str = "Repetition bounds must be between 0 and 256";
+        let number = |s: &str| s.parse::<usize>().ok().filter(|&n| n <= 256).ok_or(LIMIT);
+        Some((|| {
+            let min = number(&first).map_err(|_| if second.is_none() {
+                "Repetition counts must be between 0 and 256. Use double braces for a numeric reduce action"
+            } else { LIMIT })?;
+            let max = second.as_deref().map(number).transpose()?.unwrap_or(min);
+            if min > max {
+                return Err("The lower repetition bound exceeds the upper bound");
+            }
+            Ok(Self {
+                min,
+                max,
+                exact: second.is_none(),
+            })
+        })())
+    }
+}
+
+/// Parsed arguments for a pattern.
 #[derive(Clone)]
 pub enum PatternArgs {
     Ident(Located<String>),
@@ -286,6 +357,12 @@ pub enum PatternArgs {
     Star {
         base: Box<PatternArgs>,
         /// if true, lazy (`P*?`, reduce-first in DFS GLR); otherwise greedy (`P*`, shift-first in DFS GLR)
+        lazy: bool,
+        op_location: Location,
+    },
+    Counted {
+        base: Box<PatternArgs>,
+        bounds: Bounds,
         lazy: bool,
         op_location: Location,
     },
@@ -349,6 +426,15 @@ impl std::fmt::Display for PatternArgs {
             PatternArgs::Star { base, lazy, .. } => {
                 write!(f, "{}*{}", base, if *lazy { "?" } else { "" })
             }
+            PatternArgs::Counted {
+                base, bounds, lazy, ..
+            } => {
+                write!(f, "{base}{{{}", bounds.min)?;
+                if !bounds.exact {
+                    write!(f, ",{}", bounds.max)?;
+                }
+                write!(f, "}}{}", if *lazy { "?" } else { "" })
+            }
             PatternArgs::Question { base, lazy, .. } => {
                 write!(f, "{}?{}", base, if *lazy { "?" } else { "" })
             }
@@ -403,6 +489,32 @@ impl std::fmt::Display for PatternArgs {
 }
 
 impl PatternArgs {
+    pub(crate) fn counted(
+        self,
+        counts: Result<Bounds, &'static str>,
+        lazy: bool,
+        op_location: Location,
+        data: &mut GrammarArgs,
+    ) -> Self {
+        match counts {
+            Ok(bounds) => Self::Counted {
+                base: Box::new(self),
+                bounds,
+                lazy,
+                op_location,
+            },
+            Err(message) => {
+                data.error_recovered.push(RecoveredError {
+                    message: message.to_owned(),
+                    location: op_location,
+                    link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#counted-repetition"
+                        .into(),
+                });
+                self
+            }
+        }
+    }
+
     /// When converting to Pattern, if any exclamation mark `!` is present, put it in the most inner pattern.
     /// e.g. Pattern like `A+?!` will be converted to `A!+?`
     /// Since `A+` or `A?` will generate new rule with RuleType Vec<T> or Option<T>,
@@ -439,6 +551,17 @@ impl PatternArgs {
             PatternArgs::Star { base, lazy, .. } => Ok(Pattern {
                 internal: PatternInternal::Star(
                     Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    lazy,
+                ),
+                pretty_name,
+            }),
+            PatternArgs::Counted {
+                base, bounds, lazy, ..
+            } => Ok(Pattern {
+                internal: PatternInternal::Counted(
+                    Box::new(base.into_pattern(grammar, put_exclamation)?),
+                    bounds.min,
+                    bounds.max,
                     lazy,
                 ),
                 pretty_name,
@@ -613,7 +736,9 @@ impl PatternArgs {
                 }
             }
             PatternArgs::Plus { .. } => Err(ParseError::OnlyTerminalSet(self.location())),
-            PatternArgs::Star { .. } => Err(ParseError::OnlyTerminalSet(self.location())),
+            PatternArgs::Counted { .. } | PatternArgs::Star { .. } => {
+                Err(ParseError::OnlyTerminalSet(self.location()))
+            }
             PatternArgs::Question { .. } => Err(ParseError::OnlyTerminalSet(self.location())),
             PatternArgs::Exclamation { base, .. } => base.to_terminal_set(grammar),
             PatternArgs::Group { alternatives, .. } => {
@@ -675,7 +800,12 @@ impl PatternArgs {
                 op_location: op_span,
                 ..
             } => base.location().merge(op_span),
-            PatternArgs::Star {
+            PatternArgs::Counted {
+                base,
+                op_location: op_span,
+                ..
+            }
+            | PatternArgs::Star {
                 base,
                 op_location: op_span,
                 ..
@@ -708,7 +838,9 @@ impl PatternArgs {
         match self {
             PatternArgs::Ident(_) => Ok(()),
             PatternArgs::Plus { base, .. } => base.range_resolve(grammar),
-            PatternArgs::Star { base, .. } => base.range_resolve(grammar),
+            PatternArgs::Counted { base, .. } | PatternArgs::Star { base, .. } => {
+                base.range_resolve(grammar)
+            }
             PatternArgs::Question { base, .. } => base.range_resolve(grammar),
             PatternArgs::Exclamation { base, .. } => base.range_resolve(grammar),
             PatternArgs::TerminalSet(terminal_set) => terminal_set.range_resolve(grammar),
