@@ -82,10 +82,36 @@ fn failure<E>(e: Failure<E>) -> AllocationError {
         _ => panic!("unexpected syntax error"),
     }
 }
+
+#[test]
+fn constructor_choice_only_affects_initial_allocation() {
+    // A conflict grammar reserves its node pool before allocating the stacks.
+    let handle = Budget(47);
+    REFUSE.set(COUNT.get() + 1);
+    let failed = ambiguous::SContext::try_new_in((), &handle);
+    REFUSE.set(0);
+    assert!(matches!(failed, Err(AllocationError)));
+    assert_eq!(LIVE.get(), 0);
+
+    for mut ctx in [
+        ambiguous::SContext::new_in((), &handle),
+        ambiguous::SContext::try_new_in((), &handle).unwrap(),
+    ] {
+        REFUSE.set(COUNT.get() + 1);
+        let result = ctx.parse("x+x+x");
+        REFUSE.set(0);
+        assert!(matches!(result, Err(Failure::Allocation(AllocationError))));
+        assert!(ctx.is_invalid());
+        ctx.reset(());
+        assert_eq!(ctx.parse("x+x+x").unwrap().0, 3);
+    }
+    assert_eq!(LIVE.get(), 0);
+}
+
 #[test]
 fn generated_list_returns_its_allocator() {
     inject(|| {
-        let mut ctx = ast::SContext::new_in((), Budget(47))?;
+        let mut ctx = ast::SContext::try_new_in((), Budget(47))?;
         let ast = ctx.parse("xxxxxxxxxxxxxxxxxxxxx").map_err(failure)?.0;
         drop(ctx);
         assert_eq!(ast.items.len(), 21);
@@ -97,12 +123,12 @@ fn generated_list_returns_its_allocator() {
 fn lazy_all_or_error() {
     let mut late = 0;
     inject(|| {
-        let mut ctx = ambiguous::SContext::new_in((), Budget(47))?;
+        let mut ctx = ambiguous::SContext::try_new_in((), Budget(47))?;
         let mut results = match ctx.parse_all("x+x+x+x+x") {
             Ok(iter) => iter,
             Err(e) => {
                 assert!(ctx.is_invalid());
-                ctx.reset(())?;
+                ctx.try_reset(())?;
                 assert_eq!(ctx.parse("x").unwrap().0, 1);
                 return Err(failure(e));
             }
@@ -179,7 +205,7 @@ mod columns {
 #[test]
 fn recovery_and_merge() {
     inject(|| {
-        let mut ctx = recovery::SContext::new_in(0, Budget(47))?;
+        let mut ctx = recovery::SContext::try_new_in(0, Budget(47))?;
         let ((), n) = ctx.parse("ab!;").map_err(failure)?;
         assert_eq!(n, 3);
         Ok(())
@@ -188,15 +214,15 @@ fn recovery_and_merge() {
 #[test]
 fn expected_does_not_change_search() {
     inject(|| {
-        let mut ctx = recovery::SContext::new_in(0, Budget(47))?;
+        let mut ctx = recovery::SContext::try_new_in(0, Budget(47))?;
         ctx.feed_many("ab").map_err(failure)?;
-        ctx.debug_check()?;
-        let (terms, nonterms) = ctx.expected_token()?;
+        ctx.try_debug_check()?;
+        let (terms, nonterms) = ctx.try_expected_token()?;
         assert_eq!(*terms.allocator(), Budget(47));
         assert_eq!(*nonterms.allocator(), Budget(47));
-        assert!(ctx.can_feed(&'c')?);
-        let _ = ctx.can_accept()?;
-        let _ = ctx.can_panic()?;
+        assert!(ctx.try_can_feed(&'c')?);
+        let _ = ctx.try_can_accept()?;
+        let _ = ctx.try_can_panic()?;
         assert_eq!(ctx.parse("c").map_err(failure)?.1, 2);
         Ok(())
     });
@@ -207,12 +233,12 @@ fn typed_restore() {
     assert!(columns::Data::TYPED_STACK);
     let text = "x+(".repeat(40) + "x" + &")".repeat(40);
     inject(|| {
-        let mut ctx = columns::SContext::new_in((), Budget(47))?;
+        let mut ctx = columns::SContext::try_new_in((), Budget(47))?;
         for t in text.chars() {
             ctx.feed(t).map_err(failure)?;
         }
         assert_eq!(ctx.accept().map_err(failure)?.0[0], 41);
-        ctx.reset(())?;
+        ctx.try_reset(())?;
         assert_eq!(ctx.parse(text.as_str()).map_err(failure)?.0[0], 41);
         Ok(())
     });
@@ -222,18 +248,16 @@ fn typed_restore() {
 fn probe_global() {
     TRACK.set(true);
     DIRECT.set(0);
-    let direct = ast::SContext::new_in((), Budget(47))
-        .unwrap()
-        .parse("xxxxxxxxxxxx");
+    let direct = ast::SContext::new_in((), Budget(47)).parse("xxxxxxxxxxxx");
     drop(direct.unwrap());
-    let mut ctx = ambiguous::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = ambiguous::SContext::new_in((), Budget(47));
     let all = ctx.parse_all("x+x+x+x+x").unwrap();
     assert_eq!(all.map(Result::unwrap).count(), 14);
     drop(ctx);
-    let mut ctx = recovery::SContext::new_in(0, Budget(47)).unwrap();
+    let mut ctx = recovery::SContext::new_in(0, Budget(47));
     ctx.feed_many("ab").unwrap();
-    ctx.debug_check().unwrap();
-    drop(ctx.expected_token().unwrap());
+    ctx.debug_check();
+    drop(ctx.expected_token());
     ctx.parse("!;").unwrap();
     drop(ctx);
     TRACK.set(false);
@@ -248,7 +272,7 @@ fn probe_global() {
 #[test]
 fn snapshot_partial_columns() {
     inject(|| {
-        let mut ctx = columns::SContext::new_in((), Budget(47))?;
+        let mut ctx = columns::SContext::try_new_in((), Budget(47))?;
         for ch in "x+(x+".chars() {
             ctx.feed(ch).map_err(failure)?;
         }
@@ -276,13 +300,13 @@ mod pair {
 #[test]
 fn competing_reductions_and_explicit_discard() {
     inject(|| {
-        let mut ctx = pair::SContext::new_in(1, Budget(47))?;
+        let mut ctx = pair::SContext::try_new_in(1, Budget(47))?;
         ctx.feed('a').map_err(failure)?;
         ctx.feed('b').map_err(failure)?;
-        ctx.debug_check()?;
+        ctx.try_debug_check()?;
         assert_eq!(ctx.checkpoint_count(), 1);
         let mut snapshot = ctx.try_clone()?;
-        assert_eq!(snapshot.discard_branch()?, Some(1));
+        assert_eq!(snapshot.try_discard_branch()?, Some(1));
         assert_eq!(snapshot.accept().map_err(failure)?.0, 2);
         let mut results = ctx.accept_all().map_err(failure)?;
         assert_eq!(results.next().unwrap()?.0, 1);
@@ -290,7 +314,7 @@ fn competing_reductions_and_explicit_discard() {
         assert!(results.next().is_none());
         Ok(())
     });
-    let mut ctx = pair::SContext::new_in(0, Budget(47)).unwrap();
+    let mut ctx = pair::SContext::new_in(0, Budget(47));
     let err = ctx.parse("ab").unwrap_err().into_syntax().unwrap();
     let errors: Vec<_> = err
         .branch_errors
@@ -315,7 +339,7 @@ mod global {
 #[test]
 fn global_refusal_reaches_existing_result() {
     fn run() -> Result<(), AllocationError> {
-        let mut ctx = global::SContext::new(())?;
+        let mut ctx = global::SContext::try_new(())?;
         let mut count = 0;
         for result in ctx.parse_all("x+x+x+x+x").map_err(failure)? {
             assert_eq!(result?.0, 5);
@@ -373,7 +397,7 @@ mod custom {
 #[test]
 fn boxed_token_and_custom_snapshot() {
     inject(|| {
-        let mut ctx = custom::SContext::new_in((), Budget(47))?;
+        let mut ctx = custom::SContext::try_new_in((), Budget(47))?;
         ctx.feed_many("xxxx!").map_err(failure)?;
         let mut copy = ctx.try_clone()?;
         assert_eq!(copy.accept().map_err(failure)?.0, 4);
@@ -397,7 +421,7 @@ mod right {
 #[test]
 fn repeated_eof_reports_original_rejection_and_resets() {
     let input = "x".repeat(1000);
-    let mut ctx = right::SContext::new_in(234, Budget(47)).unwrap();
+    let mut ctx = right::SContext::new_in(234, Budget(47));
     let err = ctx
         .parse(input.as_str())
         .unwrap_err()
@@ -405,7 +429,7 @@ fn repeated_eof_reports_original_rejection_and_resets() {
         .unwrap();
     assert_eq!(err.input_index, 1000);
     assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&99));
-    ctx.reset(1001).unwrap();
+    ctx.reset(1001);
     assert_eq!(ctx.parse(input.as_str()).unwrap().0, 1000);
 }
 
@@ -413,7 +437,7 @@ fn repeated_eof_reports_original_rejection_and_resets() {
 #[test]
 fn deeply_nested_trees_need_no_drop_allocation() {
     let input = "x".repeat(10_000);
-    let mut ctx = right::SContext::new_in(20_000, Budget(47)).unwrap();
+    let mut ctx = right::SContext::new_in(20_000, Budget(47));
     ctx.feed_many(input.as_str()).unwrap();
     let (value, _) = ctx.accept().unwrap();
     assert_eq!(value, 10_000);
@@ -423,24 +447,24 @@ fn deeply_nested_trees_need_no_drop_allocation() {
 
 #[test]
 fn failed_query_and_snapshot_preserve_the_search() {
-    let mut ctx = recovery::SContext::new_in(0, Budget(47)).unwrap();
+    let mut ctx = recovery::SContext::new_in(0, Budget(47));
     ctx.feed_many("ab").unwrap();
     let checkpoints = ctx.checkpoint_count();
     REFUSE.set(COUNT.get() + 1);
-    assert!(matches!(ctx.expected_token(), Err(AllocationError)));
+    assert!(matches!(ctx.try_expected_token(), Err(AllocationError)));
     REFUSE.set(COUNT.get() + 1);
     assert!(matches!(ctx.try_clone(), Err(AllocationError)));
     REFUSE.set(0);
     assert_eq!(ctx.checkpoint_count(), checkpoints);
-    ctx.debug_check().unwrap();
-    assert!(ctx.can_feed(&'c').unwrap());
+    ctx.debug_check();
+    assert!(ctx.can_feed(&'c'));
     assert_eq!(ctx.parse("c").unwrap().1, 2);
 }
 
 #[test]
 fn diagnostic_allocation_failure_stops_the_parse() {
     inject(|| {
-        let mut ctx = ast::SContext::new_in((), Budget(47))?;
+        let mut ctx = ast::SContext::try_new_in((), Budget(47))?;
         match ctx.parse("!") {
             Err(Failure::Syntax(error)) => {
                 assert_eq!(error.input_index, 0);
@@ -458,20 +482,20 @@ fn diagnostic_allocation_failure_stops_the_parse() {
 
 #[test]
 fn identical_grammar_with_different_handles() {
-    let mut ordinary: ast::SContext = ast::SContext::new(()).unwrap();
+    let mut ordinary: ast::SContext = ast::SContext::new(());
     let default: ast::Ast<std::alloc::Global> = ordinary.parse("xxx").unwrap().0;
     let _: &Vec<char> = &default.items;
     let handle = Budget(47);
-    let mut local = ast::SContext::new_in((), &handle).unwrap();
+    let mut local = ast::SContext::new_in((), &handle);
     let borrowed: ast::Ast<&Budget> = local.parse("xxx").unwrap().0;
     drop(local);
     assert!(std::ptr::eq(*borrowed.items.allocator(), &handle));
-    let mut system = ast::SContext::with_stack_capacity_in((), 16, System).unwrap();
+    let mut system = ast::SContext::with_stack_capacity_in((), 16, System);
     let result: ast::Ast<System> = system.parse("xxx").unwrap().0;
     assert_eq!(default.items, borrowed.items);
     assert_eq!(default.items, result.items);
     let erased: &dyn Allocator = &handle;
-    let mut generic = ast::SContext::new_in((), erased).unwrap();
+    let mut generic = ast::SContext::new_in((), erased);
     assert_eq!(generic.parse("xxx").unwrap().0.items, default.items);
 }
 
@@ -481,8 +505,8 @@ fn typed_column_storage_for_global_and_borrowed() {
     assert!(columns::Data::TYPED_STACK);
     assert!(columns::__Data::<&Budget>::TYPED_STACK);
     let handle = Budget(47);
-    let mut standard = columns::SContext::new(()).unwrap();
-    let mut borrowed = columns::SContext::new_in((), &handle).unwrap();
+    let mut standard = columns::SContext::new(());
+    let mut borrowed = columns::SContext::new_in((), &handle);
     for token in "x+(x+".chars() {
         standard.feed(token).unwrap();
         borrowed.feed(token).unwrap();
@@ -496,10 +520,10 @@ fn typed_column_storage_for_global_and_borrowed() {
 fn borrowed_handle_survives_reset_and_detached_iteration() {
     let handle = Budget(47);
     inject(|| {
-        let mut ctx: ambiguous::SContext<&Budget> = ambiguous::SContext::new_in((), &handle)?;
+        let mut ctx: ambiguous::SContext<&Budget> = ambiguous::SContext::try_new_in((), &handle)?;
         let mut iter = ctx.parse_all("x+x+x+x+x").map_err(failure)?;
         assert_eq!(iter.next().unwrap()?.0, 5);
-        ctx.reset(())?;
+        ctx.try_reset(())?;
         assert!(std::ptr::eq(ctx.allocator(), &handle));
         ctx.feed('x').map_err(failure)?;
         assert_eq!(ctx.accept().map_err(failure)?.0, 1);
@@ -531,7 +555,7 @@ mod borrowed_box {
 #[test]
 fn explicit_box_and_generated_list_share_the_handle() {
     let handle = Budget(47);
-    let mut ctx = borrowed_box::RootContext::new_in((), &handle).unwrap();
+    let mut ctx = borrowed_box::RootContext::new_in((), &handle);
     let both = ctx.parse("xx").unwrap().0;
     drop(ctx);
     assert!(std::ptr::eq(*both.letters.allocator(), &handle));
@@ -552,7 +576,7 @@ mod state {
 #[test]
 fn store_repetition_in_typed_userdata() {
     let handle = Budget(47);
-    let mut ctx = state::RootContext::new_in(None, &handle).unwrap();
+    let mut ctx = state::RootContext::new_in(None, &handle);
     let ((), Some(chars)) = ctx.parse("xxx").unwrap() else {
         panic!("missing list")
     };
@@ -564,14 +588,71 @@ fn store_repetition_in_typed_userdata() {
 }
 
 #[test]
+fn default_userdata_constructors_preserve_the_initial_value() {
+    let ordinary: recovery::SContext = recovery::SContext::with_default_userdata();
+    let checked: Result<recovery::SContext, AllocationError> =
+        recovery::SContext::try_with_default_userdata();
+    assert_eq!(*ordinary.userdata(), 0);
+    assert_eq!(ordinary.userdata(), checked.unwrap().userdata());
+}
+
+#[test]
+fn fallible_global_constructors_report_refused_reservations() {
+    // This conflict grammar always allocates a fresh node pool.
+    for build in [global::SContext::try_with_default_userdata, || {
+        global::SContext::try_with_stack_capacity((), 64)
+    }] {
+        DIRECT.set(0);
+        REFUSE_GLOBAL.set(1);
+        TRACK.set(true);
+        let result = build();
+        TRACK.set(false);
+        REFUSE_GLOBAL.set(0);
+        assert!(matches!(result, Err(AllocationError)));
+    }
+}
+
+#[test]
+fn explicit_global_bypasses_the_implicit_stack_cache() {
+    let mut warm: ast::SContext = ast::SContext::with_stack_capacity((), 32);
+    assert_eq!(warm.parse("x").unwrap().0.items, ['x']);
+    drop(warm);
+
+    // Even if the previous context left a spare, an explicit handle must
+    // allocate its own stack and report a refused reservation.
+    DIRECT.set(0);
+    REFUSE_GLOBAL.set(1);
+    TRACK.set(true);
+    let result = ast::SContext::try_with_stack_capacity_in((), 32, std::alloc::Global);
+    TRACK.set(false);
+    REFUSE_GLOBAL.set(0);
+    assert!(matches!(result, Err(AllocationError)));
+
+    let mut next: ast::SContext = ast::SContext::new(());
+    assert_eq!(next.parse("xx").unwrap().0.items, ['x', 'x']);
+}
+
+#[test]
+#[should_panic(expected = "capacity overflow")]
+fn stack_capacity_overflow_panics() {
+    let _ = ast::SContext::with_stack_capacity((), usize::MAX);
+}
+
+#[test]
+#[should_panic(expected = "capacity overflow")]
+fn stack_capacity_overflow_panics_with_explicit_allocator() {
+    let _: ast::SContext<System> = ast::SContext::with_stack_capacity_in((), usize::MAX, System);
+}
+
+#[test]
 fn capacity_overflow_returns_the_same_error_with_both_allocators() {
     assert!(matches!(
-        ast::SContext::with_stack_capacity((), usize::MAX),
+        ast::SContext::try_with_stack_capacity((), usize::MAX),
         Err(AllocationError)
     ));
     let handle = Budget(47);
     assert!(matches!(
-        ast::SContext::with_stack_capacity_in((), usize::MAX, &handle),
+        ast::SContext::try_with_stack_capacity_in((), usize::MAX, &handle),
         Err(AllocationError)
     ));
     assert_eq!(LIVE.get(), 0);
@@ -584,9 +665,9 @@ fn both_allocators_share_the_parse_error_contract() {
             Failure::Allocation(cause) => Err(cause),
         }
     }
-    let mut ordinary = ast::SContext::new(()).unwrap();
+    let mut ordinary = ast::SContext::new(());
     let handle = Budget(47);
-    let mut borrowed = ast::SContext::new_in((), &handle).unwrap();
+    let mut borrowed = ast::SContext::new_in((), &handle);
     assert_eq!(classify(ordinary.parse("!").unwrap_err()), Ok(0));
     assert_eq!(classify(borrowed.parse("!").unwrap_err()), Ok(0));
     drop(borrowed);
@@ -666,11 +747,11 @@ fn matched_literal_grows_both_stacks_fallibly() {
     #[cfg(not(feature = "tree"))]
     assert!(literal::Data::COMPILED_BATCH);
     inject(|| {
-        let mut ctx = literal::SContext::with_stack_capacity_in((), 1, Budget(47))?;
+        let mut ctx = literal::SContext::try_with_stack_capacity_in((), 1, Budget(47))?;
         let parsed = ctx.parse(&b"abcdefghijklmnop"[..]);
         if matches!(parsed, Err(Failure::Allocation(_))) {
             assert!(ctx.is_invalid());
-            ctx.reset(())?;
+            ctx.try_reset(())?;
             assert_eq!(ctx.parse(&b"q"[..]).unwrap().0, 1);
         }
         assert_eq!(parsed.map_err(failure)?.0, 16);
@@ -690,7 +771,7 @@ mod count_run {
 }
 #[test]
 fn counted_run_preserves_boundaries_and_locations() {
-    let mut ctx = count_run::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = count_run::SContext::new_in((), Budget(47));
     for body in [
         "",
         "x",
@@ -703,21 +784,21 @@ fn counted_run_preserves_boundaries_and_locations() {
     ] {
         let input = format!("\"{body}\"");
         let expected = body.chars().count() - body.matches("\\n").count();
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         assert_eq!(ctx.parse(input.as_str()).unwrap().0, expected);
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         assert_eq!(ctx.parse(input.chars()).unwrap().0, expected);
         for (i, _) in input.char_indices() {
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             ctx.feed_many(&input[..i]).unwrap();
             ctx.feed_many(&input[i..]).unwrap();
             assert_eq!(ctx.accept().unwrap().0, expected);
         }
     }
     for input in ["\"abcdef가\\x\"", "\"abcdefg", "\"abc\\n한글\"x"] {
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         let e = ctx.parse(input).unwrap_err().into_syntax().unwrap();
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         let r = ctx.parse(input.chars()).unwrap_err().into_syntax().unwrap();
         assert_eq!(e.input_index, r.input_index);
     }
@@ -725,7 +806,7 @@ fn counted_run_preserves_boundaries_and_locations() {
 
 #[test]
 fn compiled_feed_root_reset_and_invalid_context() {
-    let mut ctx = literal::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = literal::SContext::new_in((), Budget(47));
     ctx.feed(b'q').unwrap();
     assert_eq!(ctx.accept().unwrap().0, 1);
     assert!(ctx.is_invalid());
@@ -734,7 +815,7 @@ fn compiled_feed_root_reset_and_invalid_context() {
         let err = ctx.feed(b'q').unwrap_err().into_syntax().unwrap();
         assert!(err.is_invalid_context());
     }
-    ctx.reset(()).unwrap();
+    ctx.reset(());
     ctx.feed(b'a').unwrap();
     ctx.feed_many(&b"bcde"[..]).unwrap();
     let mut copied = ctx.try_clone().unwrap();
@@ -769,9 +850,9 @@ fn discarded_token_loop_preserves_cursor_and_split_points() {
     #[cfg(not(feature = "tree"))]
     assert!(discarded::Data::COMPILED_BATCH);
     let items = [Item; 17];
-    let mut ctx = discarded::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = discarded::SContext::new_in((), Budget(47));
     for split in 0..=items.len() {
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         for &t in &items[..split] {
             ctx.feed(t).unwrap();
         }
@@ -784,7 +865,7 @@ fn discarded_token_loop_preserves_cursor_and_split_points() {
         let mut all = copy.accept_all().unwrap();
         assert_eq!(all.next().unwrap().unwrap().0, 1);
         assert!(all.next().is_none());
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         ctx.feed_many(items[..split].iter().copied()).unwrap();
         for &t in &items[split..] {
             ctx.feed(t).unwrap();
@@ -796,7 +877,7 @@ fn discarded_token_loop_preserves_cursor_and_split_points() {
     }
     drop(ctx);
     inject(|| {
-        let mut ctx = discarded::SContext::with_stack_capacity_in((), 1, Budget(47))?;
+        let mut ctx = discarded::SContext::try_with_stack_capacity_in((), 1, Budget(47))?;
         let result = ctx
             .parse(items.into_iter().chain([Done]))
             .map_err(failure)?;
@@ -807,7 +888,7 @@ fn discarded_token_loop_preserves_cursor_and_split_points() {
 
 #[test]
 fn default_parse_reports_allocation_failure_and_can_restart() {
-    let mut ctx = ast::SContext::new(()).unwrap();
+    let mut ctx = ast::SContext::new(());
 
     // The generated list must allocate even when the root stack was cached.
     // Restrict the refusal to parsing on this thread, outside test assertions.
@@ -821,40 +902,107 @@ fn default_parse_reports_allocation_failure_and_can_restart() {
     assert!(matches!(result, Err(Failure::Allocation(AllocationError))));
     assert!(ctx.is_invalid());
     assert_eq!(ctx.checkpoint_count(), 0);
-    ctx.reset(()).unwrap();
+    ctx.reset(());
     assert_eq!(ctx.parse("xx").unwrap().0.items, ['x', 'x']);
-    ctx.reset(()).unwrap();
+    ctx.reset(());
     let error = ctx.parse("!").unwrap_err();
     assert_eq!(error.as_syntax().unwrap().input_index, 0);
 }
 
 #[test]
+fn refused_branch_replay_requires_a_reset() {
+    let mut failed_replay = false;
+    inject(|| {
+        let mut ctx = ambiguous::SContext::try_new_in((), Budget(47))?;
+        ctx.feed_many("x+x+x").map_err(failure)?;
+        assert!(ctx.checkpoint_count() > 0);
+        match ctx.try_discard_branch() {
+            Ok(value) => assert_eq!(value, Some(())),
+            Err(error) => {
+                failed_replay = true;
+                assert!(ctx.is_invalid());
+                assert_eq!(ctx.checkpoint_count(), 0);
+                ctx.try_reset(())?;
+                assert_eq!(ctx.parse("x").unwrap().0, 1);
+                return Err(error);
+            }
+        }
+        Ok(())
+    });
+    assert!(failed_replay);
+}
+
+#[test]
 fn reset_failure_does_not_poison_detached_results() {
-    let handle = Budget(47);
-    let mut ctx = ambiguous::SContext::new_in((), &handle).unwrap();
-    let mut results = ctx.parse_all("x+x+x").unwrap();
-    assert_eq!(results.next().unwrap().unwrap().0, 3);
+    // The iterator owns the old pool. Refuse each reservation for the
+    // replacement root, including the pushes of the virtual start symbol.
+    let attempt = |refuse| {
+        let handle = Budget(47);
+        let mut ctx = ambiguous::SContext::new_in((), &handle);
+        let mut results = ctx.parse_all("x+x+x").unwrap();
+        assert_eq!(results.next().unwrap().unwrap().0, 3);
+        COUNT.set(0);
+        REFUSE.set(refuse);
+        let failed = ctx.try_reset(());
+        let requests = COUNT.get();
+        REFUSE.set(0);
+        if failed.is_err() {
+            assert!(ctx.is_invalid());
+            ctx.reset(());
+        }
+        assert_eq!(ctx.parse("x").unwrap().0, 1);
+        drop(ctx);
+        assert_eq!(results.next().unwrap().unwrap().0, 3);
+        assert!(results.next().is_none());
+        drop(results);
+        assert_eq!(LIVE.get(), 0);
+        (failed, requests)
+    };
+    let (result, n) = attempt(0);
+    result.unwrap();
+    assert!(n > 0);
+    for i in 1..=n {
+        assert_eq!(attempt(i).0, Err(AllocationError));
+    }
+}
 
-    // The iterator owns the old pool. Reject construction of the new root.
+#[test]
+fn query_variants_agree_and_fail_before_returning_iterators() {
+    let mut ctx = recovery::SContext::new_in(0, Budget(47));
+    ctx.feed_many("ab").unwrap();
+    assert_eq!(ctx.can_feed(&'c'), ctx.try_can_feed(&'c').unwrap());
+    assert_eq!(ctx.can_accept(), ctx.try_can_accept().unwrap());
+    assert_eq!(ctx.can_panic(), ctx.try_can_panic().unwrap());
+    let (terms, nonterms) = ctx.expected_token_str();
+    let (checked_terms, checked_nonterms) = ctx.try_expected_token_str().unwrap();
+    assert!(terms.eq(checked_terms));
+    assert!(nonterms.eq(checked_nonterms));
+
     REFUSE.set(COUNT.get() + 1);
-    let failed = ctx.reset(());
+    let failure = ctx.try_expected_token_str();
     REFUSE.set(0);
-    assert_eq!(failed, Err(AllocationError));
-    assert!(ctx.is_invalid());
-    ctx.reset(()).unwrap();
-    assert_eq!(ctx.parse("x").unwrap().0, 1);
-    drop(ctx);
+    assert!(matches!(failure, Err(AllocationError)));
+    ctx.debug_check();
+    assert_eq!(ctx.parse("c").unwrap().1, 2);
+}
 
-    assert_eq!(results.next().unwrap().unwrap().0, 3);
-    assert!(results.next().is_none());
-    drop(results);
-    assert_eq!(LIVE.get(), 0);
+#[cfg(feature = "tree")]
+#[test]
+fn tree_copy_failure_preserves_the_active_branch() {
+    let mut ctx = recovery::SContext::new_in(0, Budget(47));
+    ctx.feed('a').unwrap();
+    REFUSE.set(COUNT.get() + 1);
+    let result = ctx.try_to_tree_list();
+    REFUSE.set(0);
+    assert!(matches!(result, Err(AllocationError)));
+    drop(ctx.to_tree_list());
+    assert_eq!(ctx.parse("bc").unwrap().1, 2);
 }
 
 #[test]
 fn writing_a_syntax_error_needs_no_temporary_global_vector() {
     use std::fmt::Write;
-    let mut ctx = ast::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = ast::SContext::new_in((), Budget(47));
     let err = ctx.parse("!").unwrap_err();
     let diagnostic = err.as_syntax().unwrap();
     assert!(diagnostic.states().next().is_some());
@@ -883,25 +1031,25 @@ mod query_forks {
 #[test]
 fn equivalent_reduction_paths_share_query_work_only() {
     // A query has just one distinct stack per depth despite 2^63 derivations.
-    let mut ctx = query_forks::SContext::new_in((), Budget(47)).unwrap();
+    let mut ctx = query_forks::SContext::new_in((), Budget(47));
     ctx.feed_many(['x'; 64]).unwrap();
-    let (terms, _) = ctx.expected_token_str().unwrap();
+    let (terms, _) = ctx.expected_token_str();
     assert_eq!(terms.collect::<Vec<_>>(), ["'x'", "eof"]);
-    assert!(ctx.can_accept().unwrap());
-    ctx.reset(()).unwrap();
+    assert!(ctx.can_accept());
+    ctx.reset(());
     assert_eq!(ctx.parse_all("xxx").unwrap().map(Result::unwrap).count(), 4);
 }
 
 #[test]
 fn every_failed_query_reservation_leaves_forks_usable() {
     inject(|| {
-        let mut ctx = query_forks::SContext::new_in((), Budget(47))?;
+        let mut ctx = query_forks::SContext::try_new_in((), Budget(47))?;
         ctx.feed_many("xxx").map_err(failure)?;
-        let result = ctx.expected_token();
+        let result = ctx.try_expected_token();
         if result.is_err() {
             // The failed request was the only refusal. Verify the original
             // context can still enumerate every result in the same order.
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
             let values = ctx
                 .accept_all()
                 .unwrap()
@@ -918,7 +1066,7 @@ fn every_failed_query_reservation_leaves_forks_usable() {
 fn borrowed_byte_vector_can_use_an_independent_allocator() {
     let mut input = Vec::new_in(&System);
     input.extend_from_slice(b"abcdefghijklmnop");
-    let mut ctx = literal::SContext::new(()).unwrap();
+    let mut ctx = literal::SContext::new(());
     assert_eq!(ctx.parse(&input).unwrap().0, input.len());
 }
 
@@ -937,7 +1085,7 @@ mod allocator_binding {
 #[test]
 fn symbol_named_allocator_only_shadows_the_action_handle() {
     for (input, expected) in [("x", 'x'), ("yv", 'Y'), ("z!", 'Z')] {
-        let mut ctx = allocator_binding::SContext::new_in((), &System).unwrap();
+        let mut ctx = allocator_binding::SContext::new_in((), &System);
         assert_eq!(ctx.parse(input).unwrap().0, expected);
     }
 }

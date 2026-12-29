@@ -29,7 +29,7 @@
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Expr` with `Global` by default. Use `ExprContext::new(data)?` or `ExprContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`ExprDfsContext`].
+///Parse `Expr` with `ExprContext::new(data)` for `Global` or `ExprContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`ExprDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ExprContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ExprDfsContext<
     __RustyLRAllocator,

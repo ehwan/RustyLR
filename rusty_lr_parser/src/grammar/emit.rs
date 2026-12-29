@@ -59,8 +59,9 @@ impl Grammar {
 
             let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
             let ctx_doc = format!(
-                "Parse `{start}` with `Global` by default. Use `{ctx_name}::new(data)?` or \
-                 `{ctx_name}::new_in(data, allocator)?`. Both report allocation failures. \
+                "Parse `{start}` with `{ctx_name}::new(data)` for `Global` or \
+                 `{ctx_name}::new_in(data, allocator)` for an explicit allocator. \
+                 Use `try_new` or `try_new_in` to handle allocation failures during construction. \
                  See [`ParseError`] and [`{dfs_ctx_name}`].",
                 start = start_rule_name.value()
             );

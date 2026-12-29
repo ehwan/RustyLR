@@ -304,7 +304,7 @@ fn table_meta<P: ParserTrait>() -> (usize, usize) {
 
 #[inline(never)]
 fn parse_json<const ALL: bool>(input: &[u8]) -> u64 {
-    let mut ctx = json::JsonDfsContext::with_default_userdata().unwrap();
+    let mut ctx = json::JsonDfsContext::with_default_userdata();
     for &b in input {
         ctx.feed(b).unwrap();
     }
@@ -321,7 +321,7 @@ fn parse_json<const ALL: bool>(input: &[u8]) -> u64 {
 }
 
 fn verify_json(input: &[u8]) -> (u64, usize) {
-    let mut dfs = json::JsonContext::with_default_userdata().unwrap();
+    let mut dfs = json::JsonContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &b in input {
@@ -343,7 +343,7 @@ fn verify_json(input: &[u8]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_calc<const ALL: bool>(input: &[u8]) -> i64 {
-    let mut ctx = calc_u8::ExprDfsContext::with_default_userdata().unwrap();
+    let mut ctx = calc_u8::ExprDfsContext::with_default_userdata();
     for &b in input {
         ctx.feed(b).unwrap();
     }
@@ -360,7 +360,7 @@ fn parse_calc<const ALL: bool>(input: &[u8]) -> i64 {
 }
 
 fn verify_calc(input: &[u8]) -> (i64, usize) {
-    let mut dfs = calc_u8::ExprContext::with_default_userdata().unwrap();
+    let mut dfs = calc_u8::ExprContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &b in input {
@@ -382,7 +382,7 @@ fn verify_calc(input: &[u8]) -> (i64, usize) {
 
 #[inline(never)]
 fn parse_token_lang<const ALL: bool>(input: &[LangToken]) -> u64 {
-    let mut ctx = token_lang::ProgramDfsContext::with_default_userdata().unwrap();
+    let mut ctx = token_lang::ProgramDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -399,7 +399,7 @@ fn parse_token_lang<const ALL: bool>(input: &[LangToken]) -> u64 {
 }
 
 fn verify_token_lang(input: &[LangToken]) -> (u64, usize) {
-    let mut dfs = token_lang::ProgramContext::with_default_userdata().unwrap();
+    let mut dfs = token_lang::ProgramContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -421,7 +421,7 @@ fn verify_token_lang(input: &[LangToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_rep<const ALL: bool>(input: &[RepToken]) -> u64 {
-    let mut ctx = repetition_stress::StartDfsContext::with_default_userdata().unwrap();
+    let mut ctx = repetition_stress::StartDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -438,7 +438,7 @@ fn parse_rep<const ALL: bool>(input: &[RepToken]) -> u64 {
 }
 
 fn verify_rep(input: &[RepToken]) -> (u64, usize) {
-    let mut dfs = repetition_stress::StartContext::with_default_userdata().unwrap();
+    let mut dfs = repetition_stress::StartContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -467,7 +467,7 @@ fn verify_rep(input: &[RepToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_ambig<const ALL: bool>(input: &[GlrToken]) -> u64 {
-    let mut ctx = ambiguous_glr::StartDfsContext::with_default_userdata().unwrap();
+    let mut ctx = ambiguous_glr::StartDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -482,7 +482,7 @@ fn parse_ambig<const ALL: bool>(input: &[GlrToken]) -> u64 {
 }
 
 fn verify_ambig(input: &[GlrToken], expected_trees: usize) -> (u64, usize) {
-    let mut dfs = ambiguous_glr::StartDfsContext::with_default_userdata().unwrap();
+    let mut dfs = ambiguous_glr::StartDfsContext::with_default_userdata();
     let mut first = dfs.clone();
     for &tok in input {
         first.feed(tok).unwrap();
@@ -497,7 +497,7 @@ fn verify_ambig(input: &[GlrToken], expected_trees: usize) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_calc_range_loc<const ALL: bool>(input: &[u8]) -> i64 {
-    let mut ctx = calc_range_loc::ExprDfsContext::with_default_userdata().unwrap();
+    let mut ctx = calc_range_loc::ExprDfsContext::with_default_userdata();
     for (i, &b) in input.iter().enumerate() {
         ctx.feed_location(b, i..i + 1).unwrap();
     }
@@ -514,7 +514,7 @@ fn parse_calc_range_loc<const ALL: bool>(input: &[u8]) -> i64 {
 }
 
 fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
-    let mut dfs = calc_range_loc::ExprContext::with_default_userdata().unwrap();
+    let mut dfs = calc_range_loc::ExprContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for (i, &b) in input.iter().enumerate() {
@@ -536,7 +536,7 @@ fn verify_calc_range_loc(input: &[u8]) -> (i64, usize) {
 
 #[inline(never)]
 fn parse_ast_lang<const ALL: bool>(input: Vec<AstToken>) -> u64 {
-    let mut ctx = ast_lang::ModuleDfsContext::with_default_userdata().unwrap();
+    let mut ctx = ast_lang::ModuleDfsContext::with_default_userdata();
     for tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -556,7 +556,7 @@ fn parse_ast_lang<const ALL: bool>(input: Vec<AstToken>) -> u64 {
 }
 
 fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
-    let mut dfs = ast_lang::ModuleContext::with_default_userdata().unwrap();
+    let mut dfs = ast_lang::ModuleContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for tok in input {
@@ -581,7 +581,7 @@ fn verify_ast_lang(input: &[AstToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_large_dsl<const ALL: bool>(input: &[DslToken]) -> u64 {
-    let mut ctx = large_dsl_sparse::ScriptDfsContext::with_default_userdata().unwrap();
+    let mut ctx = large_dsl_sparse::ScriptDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -598,7 +598,7 @@ fn parse_large_dsl<const ALL: bool>(input: &[DslToken]) -> u64 {
 }
 
 fn verify_large_dsl(input: &[DslToken]) -> (u64, usize) {
-    let mut dfs = large_dsl_sparse::ScriptContext::with_default_userdata().unwrap();
+    let mut dfs = large_dsl_sparse::ScriptContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -623,8 +623,7 @@ fn parse_c_ambig<const ALL: bool>(input: Vec<CAmbigToken>, strict_types: bool) -
     let mut ctx = c_ambig_glr::ProgramDfsContext::new(CAmbigUserData {
         strict_types,
         typedefs: Vec::new(),
-    })
-    .unwrap();
+    });
     for tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -646,8 +645,7 @@ fn verify_c_ambig(
     let mut dfs = c_ambig_glr::ProgramDfsContext::new(CAmbigUserData {
         strict_types,
         typedefs: Vec::new(),
-    })
-    .unwrap();
+    });
     let mut first = dfs.clone();
     for tok in input {
         first.feed(tok.clone()).unwrap();
@@ -662,7 +660,7 @@ fn verify_c_ambig(
 
 #[inline(never)]
 fn parse_err_recovery<const ALL: bool>(input: &[ErrToken]) -> u64 {
-    let mut ctx = error_recovery::ProgramDfsContext::with_default_userdata().unwrap();
+    let mut ctx = error_recovery::ProgramDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -679,7 +677,7 @@ fn parse_err_recovery<const ALL: bool>(input: &[ErrToken]) -> u64 {
 }
 
 fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
-    let mut dfs = error_recovery::ProgramContext::with_default_userdata().unwrap();
+    let mut dfs = error_recovery::ProgramContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {
@@ -701,7 +699,7 @@ fn verify_err_recovery(input: &[ErrToken]) -> (u64, usize) {
 
 #[inline(never)]
 fn parse_deep_chain<const ALL: bool>(input: &[ChainToken]) -> u64 {
-    let mut ctx = deep_reduce_chain::StartDfsContext::with_default_userdata().unwrap();
+    let mut ctx = deep_reduce_chain::StartDfsContext::with_default_userdata();
     for &tok in input {
         ctx.feed(tok).unwrap();
     }
@@ -718,7 +716,7 @@ fn parse_deep_chain<const ALL: bool>(input: &[ChainToken]) -> u64 {
 }
 
 fn verify_deep_chain(input: &[ChainToken]) -> (u64, usize) {
-    let mut dfs = deep_reduce_chain::StartContext::with_default_userdata().unwrap();
+    let mut dfs = deep_reduce_chain::StartContext::with_default_userdata();
     let mut first = dfs.clone();
     let mut peak_stack = dfs.state_stack().count();
     for &tok in input {

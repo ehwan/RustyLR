@@ -9,15 +9,15 @@ mod bytes {
     fn slices_arrays_and_generic_iterators() {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
-        let mut ctx = RecordContext::with_default_userdata().unwrap();
+        let mut ctx = RecordContext::with_default_userdata();
         let mut bytes = vec![0xff; 80];
         bytes.extend(b":x");
         assert_eq!(ctx.parse(bytes.as_slice()).unwrap().0, b'x');
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         ctx.feed_many(&bytes[..32]).unwrap();
         ctx.feed_many(&[0x80; 16]).unwrap();
         assert_eq!(ctx.parse(b":z").unwrap().0, b'z');
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         ctx.feed_many(&bytes[..64]).unwrap();
         let error = ctx
             .feed_many(b"\xff\xff!")
@@ -26,7 +26,7 @@ mod bytes {
             .unwrap();
         assert_eq!(error.input_index, 66);
         assert!(ctx.is_invalid());
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         fn generic(ctx: &mut RecordContext, input: impl IntoIterator<Item = u8>) {
             ctx.feed_many(input).unwrap();
         }
@@ -48,23 +48,23 @@ mod text {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
         let s = format!("{}한{}🦀", " \t\r\n".repeat(17), "abcd".repeat(17));
-        let mut ctx = RecordContext::with_default_userdata().unwrap();
+        let mut ctx = RecordContext::with_default_userdata();
         let expected = ctx.parse(s.chars()).unwrap();
         assert_eq!(expected.0, '🦀');
         for split in s.char_indices().map(|(i, _)| i).chain([s.len()]) {
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             ctx.feed_many(&s[..split]).unwrap();
             assert_eq!(ctx.parse(&s[split..]).unwrap(), expected);
         }
         for suffix in ["", "?", "🦀!", "한"] {
             let invalid = format!("{}{suffix}", s.trim_end_matches('🦀'));
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             let a = ctx
                 .parse(invalid.chars())
                 .unwrap_err()
                 .into_syntax()
                 .unwrap();
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             let b = ctx
                 .parse(invalid.as_str())
                 .unwrap_err()
@@ -89,14 +89,14 @@ mod ambiguous {
     }
     #[test]
     fn borrowed_text_keeps_alternatives() {
-        let mut ctx = SContext::with_default_userdata().unwrap();
+        let mut ctx = SContext::with_default_userdata();
         ctx.feed_many("aaa").unwrap();
         let a = ctx
             .accept_all()
             .unwrap()
             .map(Result::unwrap)
             .collect::<Vec<_>>();
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         ctx.feed_many("aaa".chars()).unwrap();
         assert_eq!(
             a,
@@ -123,13 +123,13 @@ mod collected {
         let word = b"aZ_09".repeat(19);
         let mut input = word.clone();
         input.push(b';');
-        let mut ctx = WordsContext::with_default_userdata().unwrap();
+        let mut ctx = WordsContext::with_default_userdata();
         for at in 0..=input.len() {
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             ctx.feed_many(&input[..at]).unwrap();
             assert_eq!(ctx.parse(&input[at..]).unwrap().0, word);
         }
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         assert_eq!(
             ctx.parse_all(&input)
                 .unwrap()
@@ -152,7 +152,7 @@ mod separated {
     fn only_consume_complete_separator_pairs() {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
-        let mut ctx = NumbersContext::with_default_userdata().unwrap();
+        let mut ctx = NumbersContext::with_default_userdata();
         let prefix = "1,2,3,4,5,6,7,8,9,0,";
         ctx.feed_many(prefix).unwrap();
         assert_eq!(
@@ -161,9 +161,9 @@ mod separated {
         );
         for suffix in ["", ";", ",", "🦀", "2!"] {
             let text = format!("{prefix}{suffix}");
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             let expected = ctx.parse(text.chars()).unwrap_err().into_syntax().unwrap();
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             let actual = ctx.parse(text.as_str()).unwrap_err().into_syntax().unwrap();
             assert_eq!(actual.term, expected.term);
             assert_eq!(actual.input_index, expected.input_index);
@@ -183,13 +183,13 @@ mod quoted {
     fn other_class_includes_whole_utf8_scalars() {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
-        let mut ctx = QuotedContext::with_default_userdata().unwrap();
+        let mut ctx = QuotedContext::with_default_userdata();
         for n in [1, 2, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 65] {
             let s: String = "a한3🦀é".chars().cycle().take(n).collect();
             let input = format!("\"{s}\"");
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             assert_eq!(ctx.parse(&input).unwrap().0, s.chars().collect::<Vec<_>>());
-            ctx.reset(()).unwrap();
+            ctx.reset(());
             let error = ctx
                 .parse(&format!("\"{s}\\"))
                 .unwrap_err()
@@ -209,10 +209,10 @@ mod excluded_scalar {
 
     #[test]
     fn a_non_ascii_delimiter_cannot_be_skipped() {
-        let mut ctx = TextContext::with_default_userdata().unwrap();
+        let mut ctx = TextContext::with_default_userdata();
         let prefix = "abc한".repeat(32);
         ctx.parse(&format!("{prefix}🦀")).unwrap();
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         let err = ctx
             .parse(&format!("{prefix}🦀a"))
             .unwrap_err()
@@ -235,14 +235,14 @@ mod right_recursive {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
         let ws = " \t\n".repeat(37);
-        let mut fast = RecordContext::with_default_userdata().unwrap();
-        let mut slow = RecordContext::with_default_userdata().unwrap();
+        let mut fast = RecordContext::with_default_userdata();
+        let mut slow = RecordContext::with_default_userdata();
         for stop in ["x", "!", "한", "", "x?"] {
             let s = format!("{ws}{stop}");
             for split in s.char_indices().map(|(i, _)| i).chain([s.len()]) {
                 let (a, b) = s.split_at(split);
-                fast.reset(()).unwrap();
-                slow.reset(()).unwrap();
+                fast.reset(());
+                slow.reset(());
                 match (fast.feed_many(a), a.chars().try_for_each(|c| slow.feed(c))) {
                     (Ok(()), Ok(())) => {
                         assert!(fast.state_stack().eq(slow.state_stack()));
@@ -272,14 +272,14 @@ mod literal_chain {
         for (word, expected) in [("transaction", 1), ("transformation", 2)] {
             for i in 0..=word.len() {
                 let bytes = word.as_bytes();
-                let mut ctx = KeywordContext::with_default_userdata().unwrap();
+                let mut ctx = KeywordContext::with_default_userdata();
                 ctx.feed_many(&bytes[..i]).unwrap();
                 assert_eq!(ctx.parse(&bytes[i..]).unwrap().0, expected);
                 let mut bad = bytes.to_vec();
                 bad.insert(i, b'?');
-                ctx.reset(()).unwrap();
+                ctx.reset(());
                 let actual = ctx.parse(&bad).unwrap_err().into_syntax().unwrap();
-                ctx.reset(()).unwrap();
+                ctx.reset(());
                 let reference = ctx
                     .parse(bad.iter().copied())
                     .unwrap_err()
@@ -310,7 +310,7 @@ mod mapped_items {
     fn reductions_see_each_item_once_and_keep_the_last_pending() {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(Data::HAS_BYTE_RUNS);
-        let mut ctx = NumberContext::with_default_userdata().unwrap();
+        let mut ctx = NumberContext::with_default_userdata();
         let text = b"1234567".repeat(13);
         ctx.feed_many(&text).unwrap();
         let (digits, log) = ctx.parse(b";").unwrap();
@@ -320,10 +320,10 @@ mod mapped_items {
             let mut bad = text.clone();
             bad[pos] = b'8';
             bad.push(b';');
-            ctx.reset(Vec::new()).unwrap();
+            ctx.reset(Vec::new());
             let error = ctx.parse(&bad).unwrap_err().into_syntax().unwrap();
             assert_eq!(error.input_index, pos + 1);
-            ctx.reset(Vec::new()).unwrap();
+            ctx.reset(Vec::new());
             let reference = bad
                 .iter()
                 .try_for_each(|&b| ctx.feed(b))
@@ -349,12 +349,12 @@ mod delimiters {
     fn empty_and_short_runs_preserve_delimiters_and_splits() {
         assert!(Data::HAS_BYTE_RUNS);
         let text = "\n;abcd\n가;é🦀\nword;\n";
-        let mut batch = RowsContext::with_default_userdata().unwrap();
-        let mut single = RowsContext::with_default_userdata().unwrap();
+        let mut batch = RowsContext::with_default_userdata();
+        let mut single = RowsContext::with_default_userdata();
         for (i, _) in text.char_indices().chain([(text.len(), '\0')]) {
             let (head, tail) = text.split_at(i);
-            batch.reset(()).unwrap();
-            single.reset(()).unwrap();
+            batch.reset(());
+            single.reset(());
             batch.feed_many(head).unwrap();
             for ch in head.chars() {
                 single.feed(ch).unwrap();
@@ -365,7 +365,7 @@ mod delimiters {
                 single.parse(tail.chars()).unwrap()
             );
         }
-        batch.reset(()).unwrap();
+        batch.reset(());
         let err = batch.parse("ab;🦀x").unwrap_err().into_syntax().unwrap();
         assert_eq!(err.input_index, 5);
     }

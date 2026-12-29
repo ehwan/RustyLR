@@ -17,7 +17,7 @@ mod characters {
             ("abc12!", (vec!['a', 'b', 'c'], vec!['1', '2'], Some('!'))),
             ("x", (vec!['x'], vec![], None)),
         ] {
-            let mut ctx = FieldsContext::with_default_userdata().unwrap();
+            let mut ctx = FieldsContext::with_default_userdata();
             for c in input.chars() {
                 ctx.feed(c).unwrap();
             }
@@ -37,7 +37,7 @@ mod bytes {
 
     #[test]
     fn separated_byte_range() {
-        let mut ctx = ListContext::with_default_userdata().unwrap();
+        let mut ctx = ListContext::with_default_userdata();
         for &b in b"1,2,3" {
             ctx.feed(b).unwrap();
         }
@@ -67,7 +67,7 @@ mod named {
 
     #[test]
     fn raw_terminal_repetition() {
-        let mut ctx = RepeatedContext::with_default_userdata().unwrap();
+        let mut ctx = RepeatedContext::with_default_userdata();
         ctx.feed(Token::Type).unwrap();
         ctx.feed(Token::Type).unwrap();
         assert_eq!(ctx.accept().unwrap().0, vec![Token::Type, Token::Type]);
@@ -75,7 +75,7 @@ mod named {
 
     #[test]
     fn raw_terminal_identifier() {
-        let mut ctx = TypesContext::with_default_userdata().unwrap();
+        let mut ctx = TypesContext::with_default_userdata();
         ctx.feed_location(Token::Type, 0..4).unwrap();
         ctx.feed_location(Token::Type, 5..9).unwrap();
         assert_eq!(

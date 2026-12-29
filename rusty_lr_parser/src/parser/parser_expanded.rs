@@ -206,7 +206,7 @@ use std::boxed::Box;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr_core::__prelude::*;
-///Parse `Grammar` with `Global` by default. Use `GrammarContext::new(data)?` or `GrammarContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`GrammarDfsContext`].
+///Parse `Grammar` with `GrammarContext::new(data)` for `Global` or `GrammarContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`GrammarDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type GrammarContext<__RustyLRAllocator = ::rusty_lr_core::__prelude::Global> =
     GrammarDfsContext<__RustyLRAllocator>;

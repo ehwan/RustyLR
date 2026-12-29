@@ -216,10 +216,10 @@ fn suite(verify_only: bool) {
     }
     macro_rules! make {
         ($name:ident,($expr:expr)) => {
-            c_ambig_glr::ProgramContext::new($expr).unwrap()
+            c_ambig_glr::ProgramContext::new($expr)
         };
         ($name:ident,$ctx:ident) => {
-            $name::$ctx::with_default_userdata().unwrap()
+            $name::$ctx::with_default_userdata()
         };
     }
     macro_rules! parse {

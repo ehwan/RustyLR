@@ -16,11 +16,11 @@ mod eof_choices {
     #[test]
     fn parse_all_owns_the_lazy_search_across_reset() {
         let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone()).unwrap();
+        let mut ctx = SContext::new(calls.clone());
         let mut results = ctx.parse_all("x").unwrap().map(Result::unwrap);
         assert!(ctx.is_invalid());
         assert_eq!(calls.get(), 1);
-        ctx.reset(Rc::default()).unwrap();
+        ctx.reset(Rc::default());
         assert_eq!(results.next().unwrap().0, ctx.parse(['x']).unwrap().0);
         assert_eq!(calls.get(), 1);
         assert_eq!(results.next().unwrap().0, 7);
@@ -31,7 +31,7 @@ mod eof_choices {
     #[test]
     fn eof_alternatives_are_lazy_and_preserve_duplicates() {
         let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone()).unwrap();
+        let mut ctx = SContext::new(calls.clone());
         ctx.feed('x').unwrap();
         assert_eq!(ctx.checkpoint_count(), 0);
         let mut fork = ctx.clone();
@@ -85,7 +85,7 @@ mod nested {
 
     #[test]
     fn semantic_failure_consumes_every_eof_path() {
-        let mut ctx = SContext::new(vec![2]).unwrap();
+        let mut ctx = SContext::new(vec![2]);
         ctx.feed('x').unwrap();
         let error = ctx.accept_all().err().unwrap().into_syntax().unwrap();
         assert_eq!(error.branch_errors.len(), 2);
@@ -109,7 +109,7 @@ mod nested {
     #[test]
     fn replay_and_eof_choices_survive_semantic_pruning() {
         for len in 1..=9 {
-            let mut ctx = SContext::new(vec![]).unwrap();
+            let mut ctx = SContext::new(vec![]);
             for _ in 0..len {
                 ctx.feed('x').unwrap();
             }
@@ -143,9 +143,9 @@ mod recovery {
     #[test]
     fn parse_all_with_locations_preserves_spans_and_branch_order() {
         let input = [('a', 1..2), ('b', 2..3), ('!', 3..6), (';', 6..7)];
-        let mut ctx = SContext::new(Vec::new()).unwrap();
+        let mut ctx = SContext::new(Vec::new());
         let first = ctx.parse_with_locations(input.clone()).unwrap();
-        ctx.reset(Vec::new()).unwrap();
+        ctx.reset(Vec::new());
         ctx.feed_location('a', 1..2).unwrap();
         let results: Vec<_> = ctx
             .parse_all_with_locations(input.into_iter().skip(1))
@@ -155,7 +155,7 @@ mod recovery {
         assert_eq!(results[0], first);
         assert_eq!(results, [(3..6, vec!['A']), (3..6, vec!['B'])]);
 
-        ctx.reset(Vec::new()).unwrap();
+        ctx.reset(Vec::new());
         let error = ctx
             .parse_all_with_locations([('x', 8..9)])
             .err()
@@ -168,7 +168,7 @@ mod recovery {
 
     #[test]
     fn cloned_branches_keep_their_own_data_and_recover() {
-        let mut ctx = SContext::new(Vec::new()).unwrap();
+        let mut ctx = SContext::new(Vec::new());
         ctx.feed_location('a', 0..1).unwrap();
         ctx.feed_location('b', 1..2).unwrap();
         let active = ctx.userdata()[0];
@@ -181,7 +181,7 @@ mod recovery {
             .into_syntax()
             .unwrap();
         assert_eq!(err.branch_errors.len(), 2);
-        ctx.debug_check().unwrap();
+        ctx.debug_check();
         ctx.feed_location('!', 2..3).unwrap();
         ctx.feed_location(';', 3..4).unwrap();
         let mut results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();

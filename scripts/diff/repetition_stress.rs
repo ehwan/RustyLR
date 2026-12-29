@@ -68,7 +68,7 @@ use crate::tokens::RepToken;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Start` with `Global` by default. Use `StartContext::new(data)?` or `StartContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`StartDfsContext`].
+///Parse `Start` with `StartContext::new(data)` for `Global` or `StartContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`StartDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type StartContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = StartDfsContext<
     __RustyLRAllocator,

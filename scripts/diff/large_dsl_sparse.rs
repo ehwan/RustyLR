@@ -216,7 +216,7 @@ use crate::tokens::DslToken;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Script` with `Global` by default. Use `ScriptContext::new(data)?` or `ScriptContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`ScriptDfsContext`].
+///Parse `Script` with `ScriptContext::new(data)` for `Global` or `ScriptContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`ScriptDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ScriptContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ScriptDfsContext<
     __RustyLRAllocator,

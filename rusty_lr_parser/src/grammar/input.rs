@@ -49,7 +49,7 @@ impl Grammar {
     pub fn parse_args(input: TokenStream) -> Result<GrammarArgs, (ParseArgError, SpanManager)> {
         // A failed feed consumes the active branch. Its diagnostics now
         // own the span table, and a failed allocation may have no spans.
-        let mut context = GrammarContext::new(GrammarArgs::default())
+        let mut context = GrammarContext::try_new(GrammarArgs::default())
             .map_err(|error| (ParseArgError::Allocation(error), SpanManager::new()))?;
         crate::parser::lexer::feed_recursive(input, &mut context)
             .and_then(|()| context.accept())

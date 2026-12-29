@@ -27,16 +27,16 @@ mod tests {
 
     #[test]
     fn recover_and_reuse_the_context() {
-        let mut ctx = ReadingsContext::new(()).unwrap();
+        let mut ctx = ReadingsContext::new(());
         let (values, _) = ctx.parse(b"1;?;9;").unwrap();
         assert_eq!(values, [Some(1), None, Some(9)]);
-        ctx.reset(()).unwrap();
+        ctx.reset(());
         assert_eq!(ctx.parse(b"3;").unwrap().0, [Some(3)]);
     }
 
     #[test]
     fn enumerate_both_groupings() {
-        let mut ctx = ExprContext::new(()).unwrap();
+        let mut ctx = ExprContext::new(());
         let results = ctx.parse_all("7-3-1").unwrap().map(Result::unwrap);
         let values: alloc::vec::Vec<_> = results.map(|(value, _)| value).collect();
         assert_eq!(values, [3, 5]);

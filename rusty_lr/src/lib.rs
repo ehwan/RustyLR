@@ -59,10 +59,10 @@
 //! # }
 //! # }
 //! # fn main() -> Result<(), parser::ParseError> {
-//! let mut context = parser::ExprContext::with_default_userdata()?;
+//! let mut context = parser::ExprContext::new(());
 //! let (first, _) = context.parse("7-3-1")?;
 //!
-//! context.reset(())?;
+//! context.reset(());
 //! let mut values = Vec::new();
 //! for result in context.parse_all("7-3-1")? {
 //!     let (value, _) = result?;
@@ -89,15 +89,18 @@
 //!
 //! ## Choosing an allocator and handling failures
 //!
-//! Generated contexts use `Global` by default. Pass a handle to `new_in` to
-//! use a different allocator for the parser and generated semantic values.
+//! `new` uses `Global`. Pass a handle to `new_in` to use a different allocator
+//! for the parser and generated semantic values. Both return a context directly.
+//! Each constructor has a `try_` variant, such as `try_new` or
+//! `try_with_stack_capacity_in`, to handle allocation failures during construction.
 //! A reference can serve as the handle. In a grammar, `$allocator` names its
 //! type and `allocator` gives a reduce action the handle itself.
 //!
 //! The generated `ParseError<A>` is a [`Failure`](parser::Failure) in both
 //! cases. Only `Failure::Syntax` carries an input position. The `?` operator
-//! also converts [`AllocationError`](parser::AllocationError) from a constructor,
-//! query, reset or iterator item into `Failure::Allocation`.
+//! also converts [`AllocationError`](parser::AllocationError) from a `try_`
+//! method or iterator item into `Failure::Allocation`. For example, use
+//! `context.try_reset(data)?` to handle a failure to allocate fresh stacks.
 //!
 #![cfg_attr(feature = "derive", doc = "```rust")]
 #![cfg_attr(not(feature = "derive"), doc = "```ignore")]
@@ -113,7 +116,7 @@
 //! }
 //!
 //! fn read(input: &str) -> Result<Vec<char>, parser::ParseError> {
-//!     let mut context = parser::WordContext::new(())?;
+//!     let mut context = parser::WordContext::try_new(())?;
 //!     let (letters, _) = context.parse(input)?;
 //!     Ok(letters)
 //! }
@@ -125,7 +128,7 @@
 //! }
 //!
 //! let arena = System;
-//! let mut context = parser::WordContext::new_in((), &arena).unwrap();
+//! let mut context = parser::WordContext::new_in((), &arena);
 //! let (word, _) = context.parse("abc").unwrap();
 //! drop(context);
 //! let _: &Vec<char, &System> = &word;
@@ -146,13 +149,16 @@
 //! Its `can_feed`, `can_accept`, `can_panic` and `expected_token` queries consider
 //! saved alternatives without running Rust actions. An action can still reject
 //! a path that these queries consider possible. With the `tree` feature, call
-//! `context.to_tree_list()?` to inspect the active syntax tree. A failed
+//! `context.to_tree_list()` to inspect the active syntax tree. Use the
+//! corresponding `try_` methods to handle allocation failures. A failed
 //! query leaves the active search usable.
 //!
 //! Use `userdata_mut()` to edit the active branch. Put updates that need to run
 //! again during replay in a reduce action. To abandon the current branch, call
 //! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).
-//! On success it returns the discarded user data if a branch existed.
+//! It returns the discarded user data if a branch existed. Use
+//! [`try_discard_branch()`](parser::nondeterministic::Context::try_discard_branch)
+//! to handle allocation failures during replay.
 //! Check `!context.is_invalid()` to see if another branch survived.
 //!
 //! ## Checking a grammar

@@ -22,7 +22,7 @@ use super::Node;
 use super::NodeId;
 use super::ParseError;
 use super::ParseErrorBranch;
-use super::node::NodePool;
+use super::node::{NodePool, Reserve, StackAllocation, TryReserve};
 use super::plan::DirectAction;
 use super::plan::FeedPlanContainer;
 use super::plan::NodeSubRange;
@@ -283,14 +283,19 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 /// # Allocators and failures
 ///
 /// Use [`Self::new`] for `Global` or [`Self::new_in`] to supply an allocator.
-/// Both report the same [`AllocationError`](crate::parser::AllocationError).
+/// Constructors and [`Self::reset`] use the standard allocation error handler,
+/// which normally aborts the process in a `std` binary.
+/// Use their `try_` variants to handle allocation failures yourself.
+/// The choice never changes how later parsing operations report errors.
+/// Queries, debugging methods and [`Self::discard_branch`] panic on an
+/// allocation error unless you use their `try_` variants.
 ///
 /// | Operation | On allocation failure |
 /// | --- | --- |
-/// | Construction | No context is returned. |
+/// | [`Self::try_new`], [`Self::try_new_in`], [`Self::try_with_default_userdata`], [`Self::try_with_stack_capacity`] or [`Self::try_with_stack_capacity_in`] | Returns [`AllocationError`](crate::parser::AllocationError). |
 /// | [`Self::parse`], [`Self::feed`], [`Self::accept`] and their variants | [`Failure::Allocation`] stops every branch. Start a new parse with [`Self::reset`]. |
-/// | [`Self::discard_branch`] or [`Self::reset`] | The context needs a successful reset before more input. |
-/// | Queries or [`Self::try_clone`] | The original search remains usable. |
+/// | [`Self::try_discard_branch`] or [`Self::try_reset`] | The context needs a successful reset before more input. |
+/// | Fallible queries, debugging methods or [`Self::try_clone`] | The original search remains usable. |
 /// | Advancing a result iterator | One `Err`, then `None`. Earlier results remain valid. |
 ///
 /// The allocator also backs generated lists and automatic boxes. A borrowed
@@ -395,19 +400,33 @@ impl<
 {
     /// Start a parse with `userdata` and the default `Global` allocator.
     ///
-    /// # Errors
-    ///
-    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
-    /// initial parser storage cannot be allocated. Use [`Self::new_in`] to
-    /// choose a different allocator.
+    /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
+    /// if the initial allocation fails. Use [`Self::try_new`] to handle that failure.
     #[inline]
-    pub fn new(userdata: Data::UserData) -> AllocResult<Self>
+    pub fn new(userdata: Data::UserData) -> Self
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
         Self::with_stack_capacity(userdata, 0)
     }
+
+    /// Like [`Self::new`], reporting failure to allocate the initial parser storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// initial parser storage cannot be allocated. Use [`Self::try_new_in`] to
+    /// choose a different allocator.
+    #[inline]
+    pub fn try_new(userdata: Data::UserData) -> AllocResult<Self>
+    where
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        Self::try_with_stack_capacity(userdata, 0)
+    }
+
     /// Start a parse with `userdata` and the supplied allocator.
     ///
     /// The generated context infers its allocator type from this argument.
@@ -415,14 +434,52 @@ impl<
     /// Explicit handles bypass the thread-local cache, even for `Global`.
     /// [`Self::reset`] retains the same handle.
     ///
+    /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
+    /// if the allocator refuses a request. Use [`Self::try_new_in`] to handle that failure.
+    #[inline]
+    pub fn new_in(userdata: Data::UserData, allocator: Data::Allocator) -> Self {
+        Self::with_stack_capacity_in(userdata, 0, allocator)
+    }
+
+    /// Like [`Self::new_in`], reporting failure to allocate the initial parser storage.
+    ///
     /// # Errors
     ///
     /// Returns [`AllocationError`](crate::parser::AllocationError) if the
     /// initial parser storage cannot be allocated.
     #[inline]
-    pub fn new_in(userdata: Data::UserData, allocator: Data::Allocator) -> AllocResult<Self> {
-        Self::with_stack_capacity_in(userdata, 0, allocator)
+    pub fn try_new_in(userdata: Data::UserData, allocator: Data::Allocator) -> AllocResult<Self> {
+        Self::try_with_stack_capacity_in(userdata, 0, allocator)
     }
+
+    /// Like [`Self::new`], using `Default::default()` as user data.
+    /// Use [`Self::try_with_default_userdata`] to handle allocation failures.
+    #[inline]
+    pub fn with_default_userdata() -> Self
+    where
+        Data::UserData: Default,
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        Self::new(Default::default())
+    }
+
+    /// Like [`Self::try_new`], using `Default::default()` as user data.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// initial parser storage cannot be allocated.
+    #[inline]
+    pub fn try_with_default_userdata() -> AllocResult<Self>
+    where
+        Data::UserData: Default,
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        Self::try_new(Default::default())
+    }
+
     /// Return the handle used by this context.
     pub fn allocator(&self) -> Data::Allocator {
         self.allocator
@@ -434,18 +491,80 @@ impl<
     /// Use a measured stack depth for similar inputs. For untrusted data,
     /// cap the hint independently of the input length.
     ///
+    /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
+    /// if allocation fails. Use [`Self::try_with_stack_capacity`] to handle
+    /// both allocation failure and capacity overflow.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the requested capacity exceeds a stack's size limit.
+    #[inline]
+    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> Self
+    where
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        let Ok(context) = Self::allocate_global::<Reserve>(userdata, capacity);
+        context
+    }
+
+    /// Like [`Self::with_stack_capacity`], reporting reservation failures.
+    ///
     /// # Errors
     ///
     /// Returns [`AllocationError`](crate::parser::AllocationError) if the
     /// capacity is too large or the initial allocation fails.
     #[inline]
-    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> AllocResult<Self>
+    pub fn try_with_stack_capacity(userdata: Data::UserData, capacity: usize) -> AllocResult<Self>
+    where
+        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+        StateIndex: 'static,
+    {
+        Self::allocate_global::<TryReserve>(userdata, capacity)
+    }
+
+    /// Like [`Self::with_stack_capacity`], with the explicit allocator of [`Self::new_in`].
+    /// Use [`Self::try_with_stack_capacity_in`] to handle reservation failures.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the requested capacity exceeds a stack's size limit.
+    #[inline]
+    pub fn with_stack_capacity_in(
+        userdata: Data::UserData,
+        capacity: usize,
+        allocator: Data::Allocator,
+    ) -> Self {
+        let Ok(context) = Self::allocate::<Reserve>(userdata, capacity, allocator, None);
+        context
+    }
+
+    /// Like [`Self::with_stack_capacity_in`], reporting reservation failures.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
+    /// capacity is too large or the initial allocation fails.
+    #[inline]
+    pub fn try_with_stack_capacity_in(
+        userdata: Data::UserData,
+        capacity: usize,
+        allocator: Data::Allocator,
+    ) -> AllocResult<Self> {
+        Self::allocate::<TryReserve>(userdata, capacity, allocator, None)
+    }
+
+    #[inline]
+    fn allocate_global<R: StackAllocation>(
+        userdata: Data::UserData,
+        capacity: usize,
+    ) -> Result<Self, R::Error>
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
         if super::node::reuse_root::<Data>() {
-            let mut context = Self::allocate(
+            let mut context = Self::allocate::<R>(
                 userdata,
                 capacity,
                 alloc::alloc::Global,
@@ -454,27 +573,17 @@ impl<
             context.return_root = Some(super::node::store_spare::<P, Data>);
             Ok(context)
         } else {
-            Self::with_stack_capacity_in(userdata, capacity, alloc::alloc::Global)
+            Self::allocate::<R>(userdata, capacity, alloc::alloc::Global, None)
         }
-    }
-    /// Like [`Self::with_stack_capacity`], using the handle from [`Self::new_in`].
-    /// The capacity hint includes the virtual start symbol.
-    #[inline]
-    pub fn with_stack_capacity_in(
-        userdata: Data::UserData,
-        capacity: usize,
-        allocator: Data::Allocator,
-    ) -> AllocResult<Self> {
-        Self::allocate(userdata, capacity, allocator, None)
     }
 
     #[inline(always)]
-    fn allocate(
+    fn allocate<R: StackAllocation>(
         userdata: Data::UserData,
         capacity: usize,
         allocator: Data::Allocator,
         exchange: Option<fn(&mut super::node::SpareStack<Data, StateIndex>)>,
-    ) -> AllocResult<Self> {
+    ) -> Result<Self, R::Error> {
         const {
             assert!(LIST_FOLD_SLOTS <= 1);
             assert!(!Data::HAS_LIST_FOLDS || LIST_FOLD_SLOTS == 1);
@@ -493,12 +602,12 @@ impl<
         } else {
             32
         };
-        let root_node = super::node::new_root::<P, Data>(&mut context.pool, capacity, exchange)?;
+        let root_node = super::node::new_root::<P, Data, R>(&mut context.pool, capacity, exchange)?;
+        context.init_start_branch::<R>(root_node, Start::BRANCH_INDEX)?;
         context.active = Some(ActiveBranch {
             node: root_node,
             userdata,
         });
-        context.init_start_branch(Start::BRANCH_INDEX)?;
         Ok(context)
     }
 
@@ -506,20 +615,34 @@ impl<
     /// Reuses available stack storage. Iterators from [Self::parse_all] and
     /// [Self::accept_all] own their search buffers and remain usable independently.
     ///
+    /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
+    /// if fresh storage is needed and allocation fails. Use [`Self::try_reset`]
+    /// to handle that failure.
+    pub fn reset(&mut self, userdata: Data::UserData) {
+        let Ok(()) = self.reset_inner::<Reserve>(userdata);
+    }
+
+    /// Like [`Self::reset`], reporting allocation failures.
+    ///
     /// # Errors
     ///
     /// Reset may need fresh storage, for example after a result iterator
-    /// took ownership of the previous stacks. On failure [`Self::is_invalid`]
-    /// remains true. Retry `reset` with new user data or drop the context.
-    pub fn reset(&mut self, userdata: Data::UserData) -> AllocResult<()> {
-        let result = self.reset_inner(userdata);
+    /// took ownership of the previous stacks. On failure the new user data
+    /// is dropped, [`Self::is_invalid`] is true and the error is
+    /// [`AllocationError`](crate::parser::AllocationError). Retry with fresh
+    /// user data or drop the context.
+    pub fn try_reset(&mut self, userdata: Data::UserData) -> AllocResult<()> {
+        let result = self.reset_inner::<TryReserve>(userdata);
         if result.is_err() {
             self.abandon();
         }
         result
     }
     #[inline(always)]
-    fn reset_inner(&mut self, userdata: Data::UserData) -> AllocResult<()> {
+    fn reset_inner<R: StackAllocation>(
+        &mut self,
+        userdata: Data::UserData,
+    ) -> Result<(), R::Error> {
         self.columns = Store::default();
         self.active = None;
         self.checkpoints.clear();
@@ -531,9 +654,10 @@ impl<
         self.simulated.clear();
         self.feed_plan_container.clear_plans();
         self.query_scratch.get_mut().clear();
-        let node = self.pool.new_node()?;
+        let node = self.pool.new_node_with::<R>()?;
+        // Publish the branch only once all stacks contain the virtual start.
+        self.init_start_branch::<R>(node, Start::BRANCH_INDEX)?;
         self.active = Some(ActiveBranch { node, userdata });
-        self.init_start_branch(Start::BRANCH_INDEX)?;
         Ok(())
     }
 
@@ -574,18 +698,11 @@ impl<
         }
     }
 
-    /// Like [`Self::new`], using `Default::default()` as user data and `Global` as the allocator.
-    #[inline]
-    pub fn with_default_userdata() -> AllocResult<Self>
-    where
-        Data::UserData: Default,
-        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
-        StateIndex: 'static,
-    {
-        Self::new(Default::default())
-    }
-
-    fn init_start_branch(&mut self, branch_idx: u32) -> AllocResult<()> {
+    fn init_start_branch<R: StackAllocation>(
+        &mut self,
+        node: NodeId,
+        branch_idx: u32,
+    ) -> Result<(), R::Error> {
         let class = P::TermClass::from_virtual_start(branch_idx);
         // Generated virtual starts have a single plain shift.
         let shift_to = P::DIRECT
@@ -599,22 +716,21 @@ impl<
                     branch_idx
                 )
             });
-        let root_node_idx = self.active.as_ref().unwrap().node;
-        let root_node = self.pool.node_mut(root_node_idx);
-        root_node.state_stack.push_checked(shift_to)?;
-        root_node.data_stack.push_checked(Data::new_empty())?;
+        let root_node = self.pool.node_mut(node);
+        R::push(&mut root_node.state_stack, shift_to)?;
+        R::push(&mut root_node.data_stack, Data::new_empty())?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            root_node
-                .location_stack
-                .push_checked(Data::Location::new(core::iter::empty(), 0))?;
+            R::push(
+                &mut root_node.location_stack,
+                Data::Location::new(core::iter::empty(), 0),
+            )?;
         }
         #[cfg(feature = "tree")]
         {
-            root_node
-                .tree_stack
-                .push_checked(crate::tree::Tree::new_terminal(
-                    TerminalSymbol::VirtualStart(branch_idx),
-                ))?;
+            R::push(
+                &mut root_node.tree_stack,
+                crate::tree::Tree::new_terminal(TerminalSymbol::VirtualStart(branch_idx)),
+            )?;
         }
         Ok(())
     }
@@ -715,9 +831,29 @@ impl<
         Ok(copy)
     }
 
-    /// For debugging: get the syntax tree list of the active branch from root to top.
+    /// Copy the active branch's syntax trees from root to top.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no active branch or allocation fails.
+    /// Use [`Self::try_to_tree_list`] to handle allocation failures.
     #[cfg(feature = "tree")]
-    pub fn to_tree_list(
+    pub fn to_tree_list(&self) -> crate::tree::TreeList<Data::Term, Data::NonTerm, Data::Allocator>
+    where
+        Data::Term: Clone,
+        Data::NonTerm: Clone,
+    {
+        self.try_to_tree_list()
+            .expect("failed to copy syntax trees")
+    }
+
+    /// Like [`Self::to_tree_list`], returning an allocation error if copying fails.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no active branch.
+    #[cfg(feature = "tree")]
+    pub fn try_to_tree_list(
         &self,
     ) -> AllocResult<crate::tree::TreeList<Data::Term, Data::NonTerm, Data::Allocator>>
     where
@@ -736,8 +872,23 @@ impl<
         Ok(crate::tree::TreeList { trees })
     }
 
-    /// For debugging: verifies node-pool reachability, reference counts, and buffer invariants.
-    pub fn debug_check(&self) -> AllocResult<()> {
+    /// Verify node-pool reachability, reference counts and buffer invariants.
+    ///
+    /// # Panics
+    ///
+    /// Panics on a broken invariant or allocation failure.
+    /// Use [`Self::try_debug_check`] to handle allocation failures.
+    pub fn debug_check(&self) {
+        self.try_debug_check()
+            .expect("failed to allocate invariant check storage")
+    }
+
+    /// Like [`Self::debug_check`], returning an allocation error if scratch storage is unavailable.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a parser invariant is broken.
+    pub fn try_debug_check(&self) -> AllocResult<()> {
         let roots = self
             .active
             .iter()
@@ -5000,15 +5151,31 @@ impl<
     /// Explicitly discard the current active parse branch, returning its `UserData` while
     /// advancing the context to the next valid branch at the current input position.
     ///
-    /// Returns `Ok(None)` if the context is already consumed. Otherwise
-    /// `Ok(Some(userdata))` contains the discarded branch's data. Use
+    /// Returns `None` if the context is already consumed. Otherwise
+    /// `Some(userdata)` contains the discarded branch's data. Use
     /// [`Self::is_invalid`] to check whether the search is exhausted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if replay fails to allocate. Use [`Self::try_discard_branch`]
+    /// to handle that failure.
+    pub fn discard_branch(&mut self) -> Option<Data::UserData>
+    where
+        Data: Clone,
+        Data::UserData: Clone,
+        P::Term: Clone,
+    {
+        self.try_discard_branch()
+            .expect("failed to allocate during branch replay")
+    }
+
+    /// Like [`Self::discard_branch`], reporting allocation failures.
     ///
     /// # Errors
     ///
     /// If replay fails to allocate, the entire search stops. Call
     /// [`Self::reset`] successfully before providing new input.
-    pub fn discard_branch(&mut self) -> AllocResult<Option<Data::UserData>>
+    pub fn try_discard_branch(&mut self) -> AllocResult<Option<Data::UserData>>
     where
         Data: Clone,
         Data::UserData: Clone,
@@ -5848,13 +6015,12 @@ mod tests {
         macro_rules! check {
             ($parser:ty) => {{
                 for n in 2..12 {
-                    let mut ctx =
-                        Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]).unwrap();
+                    let mut ctx = Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]);
                     for _ in 0..n {
                         ctx.feed('a').unwrap();
-                        ctx.debug_check().unwrap();
+                        ctx.debug_check();
                     }
-                    assert!(ctx.can_accept().unwrap());
+                    assert!(ctx.can_accept());
                     let all = ctx
                         .clone()
                         .accept_all()
@@ -6070,8 +6236,7 @@ mod tests {
         // - 1 branch that shifted all 4 'a's into Rep (accepts after 'b' as (4,0), NoAction on EOF).
         //
         // With ReduceFirst, DFS explores (1,3), then (2,2), then (3,1), then the 4-'a' Rep branch.
-        let mut rf =
-            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for ch in ['a', 'a', 'a', 'a'] {
             rf.feed(ch).unwrap();
         }
@@ -6086,24 +6251,23 @@ mod tests {
                 probe_b.feed('b').unwrap();
                 assert_eq!(probe_b.accept().unwrap().0, (4, 0));
             }
-            rf.discard_branch().unwrap();
+            rf.discard_branch();
         }
         assert_eq!(rf_results, vec![(1, 3), (2, 2), (3, 1)]);
 
         // With ShiftFirst, DFS shifts greedily into Rep first:
         // After feeding "aaaa", the active branch is the 4-'a' Rep branch (so feeding 'b' yields (4, 0)),
         // while calling accept() backtracks one step to (3, 1), and discard_branch() visits (3, 1), (2, 2), (1, 3).
-        let mut sf =
-            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for ch in ['a', 'a', 'a', 'a'] {
             sf.feed(ch).unwrap();
         }
         // Pure-CFG queries must still see EOF as acceptable via the saved reduce checkpoints even
         // though the active branch shifted all 4 'a's into Rep.
-        assert!(sf.can_accept().unwrap());
-        assert!(sf.can_feed(&'a').unwrap());
-        assert!(sf.can_feed(&'b').unwrap());
-        let (exp_terms, _) = sf.expected_token().unwrap();
+        assert!(sf.can_accept());
+        assert!(sf.can_feed(&'a'));
+        assert!(sf.can_feed(&'b'));
+        let (exp_terms, _) = sf.expected_token();
         assert!(exp_terms.contains(&TestTerm::A));
         assert!(exp_terms.contains(&TestTerm::B));
         assert!(exp_terms.contains(&TestTerm::Eof));
@@ -6118,12 +6282,12 @@ mod tests {
         assert_eq!(first_val, (3, 1));
 
         // Discard the 4-'a' active branch, then verify the remaining branches in exact order:
-        sf.discard_branch().unwrap().unwrap();
+        sf.discard_branch().unwrap();
         let mut sf_results = Vec::new();
         while !sf.is_invalid() {
             let mut probe = sf.clone();
             sf_results.push(probe.accept().unwrap().0);
-            sf.discard_branch().unwrap();
+            sf.discard_branch();
         }
         assert_eq!(sf_results, vec![(3, 1), (2, 2), (1, 3)]);
     }
@@ -6132,8 +6296,7 @@ mod tests {
     fn shift_first_greedy_match_without_backtrack_before_b() {
         // Input "aaab": only (3, 0) is valid.
         // ShiftFirst greedily shifts all 3 'a's and directly reduces on 'b' without trying earlier reductions.
-        let mut sf =
-            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for ch in ['a', 'a', 'a', 'b'] {
             sf.feed(ch).unwrap();
         }
@@ -6148,11 +6311,10 @@ mod tests {
         // Input "aa": active branch shifts both 'a's; on EOF it fails with NoAction, backtracks to
         // checkpoint at index 1 with pending reductions 2 and 7, tries rule 2 first and succeeds with (1, 1).
         let mut sf =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
-                .unwrap();
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
         sf.feed('a').unwrap();
         sf.feed('a').unwrap();
-        assert!(sf.can_accept().unwrap());
+        assert!(sf.can_accept());
         let (val, log) = sf.accept().unwrap();
         assert_eq!(val, (1, 1));
         assert_eq!(log, vec!["rep_base"]);
@@ -6160,8 +6322,7 @@ mod tests {
         // Now test failure on invalid token: feed 'a', 'a', then invalid 'c' (maps to Error -> NoAction).
         // A failed lookahead discards all saved branches.
         let mut sf_recover =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
-                .unwrap();
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
         sf_recover.feed('a').unwrap();
         sf_recover.feed('a').unwrap();
         let err = sf_recover.feed('c').unwrap_err().into_syntax().unwrap();
@@ -6178,13 +6339,12 @@ mod tests {
         const DEPTH: usize = 500;
 
         // 1. Deep single-step reduction chain on 'b' via `next_plan: Some(...)` continuation.
-        let mut sf =
-            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for _ in 0..DEPTH {
             sf.feed('a').unwrap();
         }
         sf.feed('b').unwrap();
-        sf.debug_check().unwrap();
+        sf.debug_check();
         let (val, log) = sf.accept().unwrap();
         assert_eq!(val, (DEPTH, 0));
         assert_eq!(log.len(), DEPTH);
@@ -6192,12 +6352,11 @@ mod tests {
 
         // 2. Backtrack from greedy branch on EOF: resumes checkpoint with `next_plan: None`,
         // then completes the remaining (DEPTH - 2) reductions via plan continuation.
-        let mut sf_bt =
-            Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut sf_bt = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for _ in 0..DEPTH {
             sf_bt.feed('a').unwrap();
         }
-        sf_bt.debug_check().unwrap();
+        sf_bt.debug_check();
         let (val, log) = sf_bt.accept().unwrap();
         assert_eq!(val, (DEPTH - 1, 1));
         assert_eq!(log.len(), DEPTH - 1);
@@ -6208,13 +6367,12 @@ mod tests {
     fn plan_continuation_reduce_first_errors_and_discard_branch() {
         // 1. ReduceFirst deep continuation chain on 'b' and branch ordering on discard_branch().
         const DEPTH: usize = 200;
-        let mut rf =
-            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for _ in 0..DEPTH {
             rf.feed('a').unwrap();
         }
         rf.feed('b').unwrap();
-        rf.debug_check().unwrap();
+        rf.debug_check();
         let (val, log) = rf.accept().unwrap();
         // ReduceFirst reduces `Rep -> 'a'` on the first 'a', then shifts the remaining
         // DEPTH - 1 'a's into right-recursive `Tail -> 'a' Tail` and unwinds all DEPTH - 1
@@ -6224,19 +6382,19 @@ mod tests {
 
         // Discard branches created across continuation checkpoints in ReduceFirst order.
         let mut rf_discard =
-            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new()).unwrap();
+            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
         for _ in 0..5 {
             rf_discard.feed('a').unwrap();
         }
-        rf_discard.debug_check().unwrap();
+        rf_discard.debug_check();
         let mut results = Vec::new();
         while !rf_discard.is_invalid() {
             let mut probe = rf_discard.clone();
             if let Ok((pair, _)) = probe.accept() {
                 results.push(pair);
             }
-            let _ = rf_discard.discard_branch().unwrap();
-            rf_discard.debug_check().unwrap();
+            let _ = rf_discard.discard_branch();
+            rf_discard.debug_check();
         }
         assert_eq!(results, vec![(1, 4), (2, 3), (3, 2), (4, 1)]);
 
@@ -6245,19 +6403,18 @@ mod tests {
         // (which fails with ReduceAction error and is pruned) and yields all remaining valid
         // ShiftFirst parses in exact order while keeping pool/checkpoint invariants intact.
         let mut mr =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new())
-                .unwrap();
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
         for _ in 0..5 {
             mr.feed('a').unwrap();
         }
         mr.feed('b').unwrap();
-        mr.debug_check().unwrap();
+        mr.debug_check();
         let mut mr_results = Vec::new();
         while !mr.is_invalid() {
             let mut probe = mr.clone();
             mr_results.push(probe.accept().unwrap().0);
-            let _ = mr.discard_branch().unwrap();
-            mr.debug_check().unwrap();
+            let _ = mr.discard_branch();
+            mr.debug_check();
         }
         assert_eq!(mr_results, vec![(5, 0), (4, 1), (3, 2), (2, 3), (1, 4)]);
     }

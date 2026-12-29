@@ -368,25 +368,51 @@ impl<
     /// earlier token may temporarily still make `can_feed` return `true`
     /// until replay occurs during `feed()`/`accept()`.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// If the simulation cannot allocate scratch storage, returns
-    /// [`AllocationError`](crate::parser::AllocationError). The search is unchanged.
-    pub fn can_feed(&self, term: &P::Term) -> AllocResult<bool> {
+    /// Panics if simulation cannot allocate scratch storage.
+    /// Use [`Self::try_can_feed`] to handle that failure.
+    pub fn can_feed(&self, term: &P::Term) -> bool {
+        self.try_can_feed(term).expect("failed to simulate a token")
+    }
+
+    /// Like [`Self::can_feed`], returning an allocation error if simulation
+    /// cannot allocate scratch storage. The search is unchanged.
+    pub fn try_can_feed(&self, term: &P::Term) -> AllocResult<bool> {
         Ok(!self.is_invalid() && self.can_feed_class(P::TermClass::from_term(term))?)
     }
 
     /// Check if the current context can accept `EOF` according to CFG simulation.
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
-    pub fn can_accept(&self) -> AllocResult<bool> {
+    ///
+    /// # Panics
+    ///
+    /// Panics on allocation failure. See [`Self::try_can_accept`].
+    pub fn can_accept(&self) -> bool {
+        self.try_can_accept()
+            .expect("failed to simulate end of input")
+    }
+
+    /// Like [`Self::can_accept`], reporting allocation failures.
+    pub fn try_can_accept(&self) -> AllocResult<bool> {
         Ok(!self.is_invalid() && self.can_feed_class(P::TermClass::EOF)?)
     }
 
     /// Check if the current context can enter panic mode according to CFG simulation.
     ///
     /// Uses the same pure-CFG checkpoint simulation caveat as [`Context::can_feed`].
-    pub fn can_panic(&self) -> AllocResult<bool> {
+    ///
+    /// # Panics
+    ///
+    /// Panics on allocation failure. See [`Self::try_can_panic`].
+    pub fn can_panic(&self) -> bool {
+        self.try_can_panic()
+            .expect("failed to simulate error recovery")
+    }
+
+    /// Like [`Self::can_panic`], reporting allocation failures.
+    pub fn try_can_panic(&self) -> AllocResult<bool> {
         Ok(P::ERROR_USED && self.any_query_stack(|stack| self.query_recovery(stack, None))?)
     }
 
@@ -403,12 +429,31 @@ impl<
     /// Both vectors are sorted and contain no duplicates. They use the
     /// context's allocator and can outlive the context.
     ///
+    /// # Panics
+    ///
+    /// Panics on allocation failure. See [`Self::try_expected_token`].
+    pub fn expected_token(
+        &self,
+    ) -> (
+        Vec<P::TermClass, Data::Allocator>,
+        Vec<P::NonTerm, Data::Allocator>,
+    )
+    where
+        P::TermClass: Ord,
+        P::NonTerm: Ord,
+    {
+        self.try_expected_token()
+            .expect("failed to collect expected symbols")
+    }
+
+    /// Like [`Self::expected_token`], reporting allocation failures.
+    ///
     /// # Errors
     ///
     /// If simulation or collection cannot allocate storage, returns
     /// [`AllocationError`](crate::parser::AllocationError). The original
     /// search remains usable. An empty result means no symbols are expected.
-    pub fn expected_token(
+    pub fn try_expected_token(
         &self,
     ) -> AllocResult<(
         Vec<P::TermClass, Data::Allocator>,
@@ -433,7 +478,27 @@ impl<
     }
 
     /// Same as [`Context::expected_token`], returning printable `&'static str` iterators.
+    ///
+    /// # Panics
+    ///
+    /// Panics on allocation failure. See [`Self::try_expected_token_str`].
     pub fn expected_token_str(
+        &self,
+    ) -> (
+        impl Iterator<Item = &'static str> + use<P, Data, Start, I, N, L, Store>,
+        impl Iterator<Item = &'static str> + use<P, Data, Start, I, N, L, Store>,
+    )
+    where
+        P::TermClass: Ord,
+        P::NonTerm: Ord,
+    {
+        self.try_expected_token_str()
+            .expect("failed to collect expected symbol names")
+    }
+
+    /// Like [`Self::expected_token_str`], reporting allocation failures
+    /// before either iterator is returned.
+    pub fn try_expected_token_str(
         &self,
     ) -> AllocResult<(
         impl Iterator<Item = &'static str> + use<P, Data, Start, I, N, L, Store>,
@@ -443,7 +508,7 @@ impl<
         P::TermClass: Ord,
         P::NonTerm: Ord,
     {
-        let (terms, nonterms) = self.expected_token()?;
+        let (terms, nonterms) = self.try_expected_token()?;
         Ok((
             terms.into_iter().map(|term| term.as_str()),
             nonterms.into_iter().map(|nonterm| nonterm.as_str()),

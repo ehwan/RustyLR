@@ -14,7 +14,9 @@ The first argument is a [grammar file](../SYNTAX.md#grammar-files). The second i
 
 ## Upgrading an existing parser
 
-For `rusty_lr` 5.1, use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Constructors, `reset` and queries now return `Result`. Use `?` at those call sites and on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
+**Unreleased breaking change.** Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../README.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
+
+**Upgrading to `rusty_lr` 5.1.** Use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Use `?` on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
 
 When a grammar returns a generated repetition list, change its type from `Vec<T>` to [`Vec<T, $allocator>`](../SYNTAX.md#allocator-type-optional). A context constructed with `new` still returns `Vec<T>` to its caller.
 
