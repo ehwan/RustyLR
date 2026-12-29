@@ -15,8 +15,8 @@ pub(crate) mod terminalset;
 pub mod utils;
 
 pub use parser::args::{
-    Bounds, GrammarArgs, IdentOrLiteral, Optimization, PatternArgs, PrecDPrecArgs, RuleDefArgs,
-    RuleLineArgs, TableLayout,
+    AllowTarget, Bounds, GrammarArgs, IdentOrLiteral, Optimization, PatternArgs, PrecDPrecArgs,
+    RuleDefArgs, RuleLineArgs, TableLayout,
 };
 pub use parser::location::{Located, Location};
 pub use terminalset::{TerminalSet, TerminalSetItem};

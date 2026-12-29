@@ -9,6 +9,6 @@ pub(super) fn find_references(content: &str, target_pos: Position) -> Option<Vec
 
 /// Finds all references of the symbol under the cursor, including declarations.
 pub(super) fn find_references_in(source: &Source, target_pos: Position) -> Option<Vec<Range>> {
-    let references = source.symbols().references(source.offset(target_pos))?;
+    let (_, references) = source.symbols().references(source.offset(target_pos))?;
     Some(references.map(|range| source.range(range)).collect())
 }

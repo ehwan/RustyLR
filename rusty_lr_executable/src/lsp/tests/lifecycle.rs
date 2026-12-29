@@ -375,3 +375,91 @@ fn cached_partial_grammars_keep_lexical_highlighting_and_recovered_symbols() {
         );
     }
 }
+
+#[test]
+fn rename_uses_current_utf16_ranges_and_negotiated_document_versions() {
+    for versioned in [true, false] {
+        let (client, server) = Connection::memory();
+        let session = thread::spawn(move || serve(&server));
+        let init = request(
+            &client,
+            "initialize",
+            json!({
+                "capabilities": {"workspace": {"workspaceEdit": {"documentChanges": versioned}},
+                "textDocument": {"rename": {"prepareSupport": true}}}
+            }),
+        );
+        assert_eq!(
+            init["capabilities"]["renameProvider"]["prepareProvider"],
+            true
+        );
+        notify(&client, "initialized", json!({}));
+        let text =
+            "%%\r\n%tokentype char;\r\n%start S;\r\nS(char): /*😀*/ 값 { 값 };\r\n값(char): 'x';";
+        let prepare = |col| {
+            request(
+                &client,
+                "textDocument/prepareRename",
+                json!({
+                    "textDocument":{"uri":URI}, "position":{"line":3,"character":col}
+                }),
+            )
+        };
+        let rename = |version| {
+            let result = request(
+                &client,
+                "textDocument/rename",
+                json!({
+                    "textDocument":{"uri":URI}, "position":{"line":3,"character":16}, "newName":"항"
+                }),
+            );
+            if versioned {
+                assert!(result.get("changes").is_none());
+                let doc = &result["documentChanges"][0];
+                assert_eq!(doc["textDocument"], json!({"uri":URI, "version":version}));
+                doc["edits"].clone()
+            } else {
+                assert!(result.get("documentChanges").is_none());
+                result["changes"][URI].clone()
+            }
+        };
+        open(&client, text);
+        published(&client, Some(1));
+        assert_eq!(
+            prepare(16),
+            json!({"placeholder":"값","range":{
+                "start":{"line":3,"character":16}, "end":{"line":3,"character":17}
+            }})
+        );
+        assert!(prepare(20).is_null()); // plain Rust
+        let edits = rename(1);
+        assert_eq!(edits.as_array().unwrap().len(), 2);
+        assert_eq!(edits[0]["newText"], "값=항");
+        assert_eq!(edits[0]["range"], prepare(16)["range"]);
+        assert_eq!(edits[1]["range"]["start"], json!({"line":4,"character":0}));
+
+        let changed = text.replace('값', "Item");
+        change(&client, 4, json!([{"text":changed}]));
+        change(&client, 3, json!([{"text":text}]));
+        notify(
+            &client,
+            "textDocument/didSave",
+            json!({"textDocument":{"uri":URI}}),
+        );
+        published(&client, Some(4));
+        assert_eq!(rename(4)[0]["newText"], "Item=항");
+        assert_eq!(prepare(17)["placeholder"], "Item");
+        notify(
+            &client,
+            "textDocument/didClose",
+            json!({"textDocument":{"uri":URI}}),
+        );
+        published(&client, None);
+        assert!(prepare(16).is_null());
+        open(&client, &text.replace('값', "Term"));
+        published(&client, Some(1));
+        assert_eq!(rename(1)[0]["newText"], "Term=항");
+        shutdown(&client);
+        session.join().unwrap().unwrap();
+    }
+}

@@ -95,7 +95,7 @@ Configure your editor to launch `rustylr lsp` over standard input and output. Cl
 
 The server uses full document synchronization. Navigation and completion use the latest text while a background worker checks grammars one at a time. Opening a file queues a check immediately. After an edit, the server waits for 120 ms of inactivity in that file, with a one-second limit on postponing the check. Saving brings a pending check forward without repeating a running or completed check.
 
-Go to Definition, Find References and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
+Go to Definition, Find References, Rename Symbol and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
 
 Editing clears outdated diagnostics and their quick fixes. Closing a document clears its diagnostics and releases the server's copy of the text. Results from an older edit or a previous open of the same file are discarded. Clients should preserve diagnostic `data` when requesting quick fixes. Clients that support versioned workspace edits can also check the document version before applying a fix.
 
@@ -104,3 +104,13 @@ Editor positions use zero-based lines and UTF-16 code units. For example, in `í•
 Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
+
+### Rename Symbol
+
+Select a token, nonterminal or precedence name in an open grammar and run **Rename Symbol**. The server updates its declarations, uses in patterns, directive targets such as `%start`, `%merge`, `%allow` and `%prec`, and [`$name` substitutions](../SYNTAX.md#variable-substitution). A `%prec` that names an explicit local binding keeps that name.
+
+Rust actions keep their [local bindings](../SYNTAX.md#named-variables). For example, renaming the token `num` to `number` changes `num { num }` to `num=number { num }`. This also preserves `@num` and Rust expressions that use the original name. Select the grammar symbol or the name after `$` to start a rename. Plain Rust identifiers, binding names, comments and strings are outside its scope.
+
+Use a distinct Rust identifier. The server rejects reserved names, raw identifiers, ambiguous declarations, syntax recovered after an error and changes that would capture a substitution or change precedence lookup. Each request uses the current text. Clients that support `documentChanges` receive a versioned edit. Other clients receive `changes` for the same file.
+
+Review uses of generated Rust names separately. For example, renaming a start symbol from `Expr` to `Sum` changes the generated context from `ExprContext` to `SumContext`. The server leaves Rust callers and other files untouched.
