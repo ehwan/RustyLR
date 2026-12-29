@@ -302,7 +302,7 @@ The development checkout still reports the same versions as `v5.1.0`. Its genera
 
 CI [tests both generators against both runtimes](scripts/compatibility/README.md). Run `python3 scripts/check_compatibility.py` to reproduce the results locally with the `v5.1.0` tag available.
 
-Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests.
+Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests. The script also runs a [seeded grammar comparison](scripts/grammar-diff/README.md) across optimization levels and table layouts.
 
 CI runs the bootstrap tests on the latest stable Rust and checks the minimum supported Rust version (MSRV) separately. To run the same MSRV tests used before [publishing](scripts/release.py), install the toolchain with `rustup toolchain install 1.101.0 --profile minimal` and run `python3 scripts/release.py msrv`. CI also compiles the [Bison comparison](benchmark/bison/README.md#reproduce) on the MSRV.
 
