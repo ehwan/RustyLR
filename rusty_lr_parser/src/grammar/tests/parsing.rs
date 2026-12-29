@@ -379,3 +379,81 @@ fn numeric_action_migration_help_survives_missing_action_errors() {
     let err = Grammar::from_grammar_args(args).err().unwrap();
     assert!(err.short_message().contains("{{ 8 }}"));
 }
+
+#[test]
+fn sep_options_are_contextual_and_do_not_repurpose_a_comma() {
+    let args = Grammar::parse_args(quote! {
+        %tokentype char; %start S;
+        S: $sep(trailing, ',') $sep(trailing, ',',) $sep(trailing, ',', trailing)
+           $sep(trailing, ',', *?, trailing) $sep(trailing, ',', +, trailing)
+           $sep(trailing, ',', +?, trailing);
+        trailing: 'a';
+    })
+    .unwrap();
+    assert!(args.error_recovered.is_empty());
+    let options: Vec<_> = args.rules[0].rule_lines[0]
+        .tokens
+        .iter()
+        .map(|(_, p)| {
+            let PatternArgs::Sep {
+                at_least_one,
+                lazy,
+                trailing,
+                ..
+            } = p
+            else {
+                panic!()
+            };
+            assert_eq!(p.to_string().ends_with(", trailing)"), trailing.is_some());
+            (*at_least_one, *lazy, trailing.is_some())
+        })
+        .collect();
+    assert_eq!(
+        options,
+        [
+            (false, false, false),
+            (false, false, false),
+            (false, false, true),
+            (false, true, true),
+            (true, false, true),
+            (true, true, true)
+        ]
+    );
+    for invalid in [
+        quote! { $sep('a', ',', +, typo) },
+        quote! { $sep('a', ',', +,) },
+        quote! { $sep('a', ',', trailing, trailing) },
+        quote! { $sep('a', ',', *, trailing, trailing) },
+    ] {
+        let result = Grammar::parse_args(quote! {%tokentype char; %start S; S: #invalid;});
+        assert!(
+            result.is_err() || !result.unwrap().error_recovered.is_empty(),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn trailing_requires_consuming_operands_even_through_forward_references() {
+    for config in [quote! {}, quote! {%optimize none;}] {
+        for (body, operand) in [
+            (
+                quote! { S: $sep(Item, ',', +, trailing); Item: Inner; Inner: | 'a'; },
+                "item",
+            ),
+            (
+                quote! { S: ($sep('a', Sep, trailing) '!')!; Sep: ','{0,1}; },
+                "separator",
+            ),
+        ] {
+            let args =
+                Grammar::parse_args(quote! { %tokentype char; %start S; #config #body }).unwrap();
+            assert!(
+                matches!(Grammar::from_grammar_args(args), Err(ParseError::NullableSepOperand{kind, ..}) if kind == operand)
+            );
+        }
+        build_grammar_only(
+            quote! { %tokentype char; %start S; #config S: $sep('a'?, ',', +) $sep('a', ','?, *); },
+        );
+    }
+}

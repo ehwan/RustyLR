@@ -404,7 +404,7 @@ Pattern(PatternArgs): ident {
 | p1=Pattern minus p2=Pattern {
     PatternArgs::Minus { base: Box::new(p1), exclude: Box::new(p2) }
 }
-| dollar ident lparen base=Pattern comma del=Pattern comma? rparen {
+| dollar ident lparen base=Pattern comma del=Pattern SepOptions rparen {
     let $ident = ident else {
         unreachable!( "Pattern-Sep-Ident" );
     };
@@ -415,99 +415,13 @@ Pattern(PatternArgs): ident {
             location: @ident,
         });
     }
+    let (at_least_one, lazy, trailing) = SepOptions;
     PatternArgs::Sep {
         base: Box::new(base),
         delimiter: Box::new(del),
-        at_least_one: false, // default is '*'
-        lazy: false,
-        location: *@$
-    }
-}
-| dollar ident lparen base=Pattern comma del=Pattern comma plus question? rparen {
-    let $ident = ident else {
-        unreachable!( "Pattern-Sep-Ident" );
-    };
-    if ident != "sep" {
-        data.error_recovered.push( RecoveredError {
-            message: "Expected $sep".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @ident,
-        });
-    }
-    PatternArgs::Sep {
-        base: Box::new(base),
-        delimiter: Box::new(del),
-        at_least_one: true,
-        lazy: question.is_some(),
-        location: *@$
-    }
-}
-| dollar ident lparen base=Pattern comma del=Pattern comma star question? rparen {
-    let $ident = ident else {
-        unreachable!( "Pattern-Sep-Ident" );
-    };
-    if ident != "sep" {
-        data.error_recovered.push( RecoveredError {
-            message: "Expected $sep".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @ident,
-        });
-    }
-    PatternArgs::Sep {
-        base: Box::new(base),
-        delimiter: Box::new(del),
-        at_least_one: false,
-        lazy: question.is_some(),
-        location: *@$
-    }
-}
-| dollar ident lparen base=Pattern comma del=Pattern error rparen {
-    let $ident = ident else {
-        unreachable!( "Pattern-Sep-Ident" );
-    };
-    if ident != "sep" {
-        data.error_recovered.push( RecoveredError {
-            message: "Expected $sep".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @ident,
-        });
-    }
-    data.error_recovered.push( RecoveredError {
-        message: "Unexpected $sep arguments".to_string(),
-        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-        location: @error
-    });
-
-    PatternArgs::Sep {
-        base: Box::new(base),
-        delimiter: Box::new(del),
-        at_least_one: false,
-        lazy: false,
-        location: *@$
-    }
-}
-| dollar ident lparen base=Pattern comma del=Pattern comma error rparen {
-    let $ident = ident else {
-        unreachable!( "Pattern-Sep-Ident" );
-    };
-    if ident != "sep" {
-        data.error_recovered.push( RecoveredError {
-            message: "Expected $sep".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-            location: @ident,
-        });
-    }
-    data.error_recovered.push( RecoveredError {
-        message: "Expected '+', '+?', '*', or '*?' repetition".to_string(),
-        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns".to_string(),
-        location: @error
-    });
-
-    PatternArgs::Sep {
-        base: Box::new(base),
-        delimiter: Box::new(del),
-        at_least_one: false,
-        lazy: false,
+        at_least_one,
+        lazy,
+        trailing,
         location: *@$
     }
 }
@@ -519,6 +433,59 @@ Pattern(PatternArgs): ident {
 //     });
 //     Pattern
 // }
+;
+
+SepOptions((bool, bool, Option<Location>))
+    : comma? { (false, false, None) }
+    | comma SepTrailing { (false, false, SepTrailing) }
+    | comma SepQuantifier { (SepQuantifier.0, SepQuantifier.1, None) }
+    | comma SepQuantifier comma SepTrailing { (SepQuantifier.0, SepQuantifier.1, SepTrailing) }
+    | error {
+        data.error_recovered.push(RecoveredError {
+            message: "Unexpected $sep arguments".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
+            location: @error,
+        });
+        (false, false, None)
+    }
+    | comma error {
+        data.error_recovered.push(RecoveredError {
+            message: "Expected '+', '+?', '*', '*?', or 'trailing'".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
+            location: @error,
+        });
+        (false, false, None)
+    }
+    | comma SepQuantifier comma error {
+        data.error_recovered.push(RecoveredError {
+            message: "Expected 'trailing' after the $sep quantifier".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
+            location: @error,
+        });
+        (SepQuantifier.0, SepQuantifier.1, None)
+    }
+;
+
+SepQuantifier((bool, bool))
+    : plus question? { (true, question.is_some()) }
+    | star question? { (false, question.is_some()) }
+;
+
+// Keep the option contextual so a symbol named trailing remains valid.
+SepTrailing(Option<Location>)
+    : ident {
+        let $ident = ident else { unreachable!("SepTrailing") };
+        if ident == "trailing" {
+            Some(@ident)
+        } else {
+            data.error_recovered.push(RecoveredError {
+                message: "Expected 'trailing' in $sep".to_string(),
+                link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists".to_string(),
+                location: @ident,
+            });
+            None
+        }
+    }
 ;
 
 Action(Option<Group>)

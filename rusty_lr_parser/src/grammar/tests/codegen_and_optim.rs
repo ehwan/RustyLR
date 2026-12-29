@@ -1579,6 +1579,16 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
             (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
             (
+                quote! {Item: '(' ')'; S: $sep(Item, ',', *, trailing) ';';},
+                false,
+                1,
+            ),
+            (
+                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +, trailing) ';' {xs};},
+                true,
+                1,
+            ),
+            (
                 quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs};},
                 true,
                 0,

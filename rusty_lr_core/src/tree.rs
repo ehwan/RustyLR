@@ -114,7 +114,12 @@ impl<Term, NonTerm, A: alloc::alloc::Allocator + Copy> TreeNonTerminal<Term, Non
                         .into_iter()
                         .next()
                         .unwrap();
-                    tree.with_leaves(plus.leaves)
+                    // A separated list may end with one explicit separator.
+                    tree.with_leaves(plus.leaves.into_iter().chain(
+                        self.tokens[1..].iter().flat_map(|token| {
+                            token.to_term_tree(term_to_display, nonterm_to_display)
+                        }),
+                    ))
                 };
                 vec![tree]
             }

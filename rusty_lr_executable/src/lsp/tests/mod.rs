@@ -413,3 +413,59 @@ fn numeric_action_warning_points_to_the_ambiguous_group() {
             .any(|d| d.severity == Some(DiagnosticSeverity::WARNING))
     );
 }
+
+#[test]
+fn trailing_is_contextual_and_preserves_the_list_hint() {
+    let src = "%%\n%tokentype char; %start S;\ntrailing(char): 'a';\nS: xs=$sep(trailing, ',', *, trailing) { xs.len(); };";
+    let kinds: Vec<_> = positions::decode(src)
+        .into_iter()
+        .filter_map(|(s, k)| (s == "trailing").then_some(k))
+        .collect();
+    assert_eq!(kinds, [1, 1, 2]);
+    let hints = inlay_hints(src, Range::new(Position::new(3, 0), Position::new(4, 0)));
+    assert_eq!(hints.len(), 2, "{hints:?}");
+    assert!(hints.iter().any(
+        |h| matches!(&h.label, InlayHintLabel::String(s) if s==": Vec<char, A>")
+            && h.position == offset_to_position(src, src.rfind(") {").unwrap() + 1)
+    ));
+    let diagnostics = super::diagnostics::compile_and_get_diagnostics(src);
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|d| d.severity == Some(DiagnosticSeverity::ERROR)),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn trailing_diagnostics_point_to_the_option_or_invalid_list() {
+    for (pattern, target, message) in [
+        ("$sep('a', ',', *, tail)", "tail", "Expected 'trailing'"),
+        (
+            "$sep('a'?, ',', trailing)",
+            "$sep('a'?, ',', trailing)",
+            "item",
+        ),
+        (
+            "$sep('a', ','?, +, trailing)",
+            "$sep('a', ','?, +, trailing)",
+            "separator",
+        ),
+    ] {
+        let src = format!("%%\n%tokentype char; %start S;\nS: {pattern};");
+        let start = src.find(target).unwrap();
+        let diagnostics = super::diagnostics::compile_and_get_diagnostics(&src);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.severity == Some(DiagnosticSeverity::ERROR)
+                    && d.message.contains(message)
+                    && d.range
+                        == Range::new(
+                            offset_to_position(&src, start),
+                            offset_to_position(&src, start + target.len())
+                        )),
+            "{diagnostics:?}"
+        );
+    }
+}

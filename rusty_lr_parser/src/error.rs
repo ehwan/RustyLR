@@ -73,6 +73,10 @@ pub enum ParseError {
         location: Location,
         reason: String,
     },
+    NullableSepOperand {
+        location: Location,
+        kind: &'static str,
+    },
     UnproductiveStart {
         location: Location,
         name: String,
@@ -297,6 +301,7 @@ impl ParseError {
             ParseError::InvalidTerminalRange { location, .. } => vec![*location],
 
             ParseError::TableConstruction { location, .. }
+            | ParseError::NullableSepOperand { location, .. }
             | ParseError::UnproductiveStart { location, .. }
             | ParseError::ReductionCycle { location, .. } => vec![*location],
             ParseError::StartNonTerminalNotDefined(loc) => vec![*loc],
@@ -344,6 +349,9 @@ impl ParseError {
             }
 
             ParseError::TableConstruction { reason, .. } => format!("Could not construct the parsing table ({reason})"),
+            ParseError::NullableSepOperand { kind, .. } => format!(
+                "The {kind} in `$sep` with `trailing` can match empty input. Use a {kind} that consumes at least one token."
+            ),
             ParseError::UnproductiveStart { name, .. } => format!(
                 "Start symbol `{name}` cannot derive a finite token sequence. Add a terminating production or choose another start symbol."
             ),

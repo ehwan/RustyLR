@@ -161,6 +161,19 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 Args(Vec<i32, $allocator>) : '('! items=$sep(Expr, ',') ')'! { items };
 ```
 
+Add `trailing` to allow one separator after the last item of a nonempty list. For example, when `Expr` matches a letter, this rule accepts `()`, `(a)`, `(a,b)`, `(a,)` and `(a,b,)`. It rejects `(,)`, `(a,,b)` and `(a,,)`.
+
+```rust
+Args(Vec<char, $allocator>) : '('! items=$sep(Expr, ',', *, trailing) ')'! { items };
+Expr(char) : ['a'-'z'];
+```
+
+`$sep(Expr, ',', trailing)` is shorthand for the same pattern. Use `+, trailing` to require at least one item. A comma alone in `$sep(Expr, ',',)` still means the default `*` without a trailing separator.
+
+With `trailing`, both the item and the separator must consume input. An empty item could make a lone separator valid, and an empty separator could give the same list two parses. Each matched separator runs its usual actions. Its value is omitted from the vector, and the [location](#location-tracking) `@items` includes any final separator.
+
+If the following pattern can also consume the separator, the grammar can have a [shift/reduce conflict](#resolving-conflicts). For example, `$sep(Expr, ',', +, trailing) ','?` can match `a,` in two ways. The greedy form tries the comma as part of the list first. The [lazy](#greedy-and-lazy-quantifiers) forms `+?, trailing` and `*?, trailing` try ending the list first.
+
 ### Counted repetition
 
 Use `Digit{2,4}` for two to four decimal digits and `Hex{8}` for exactly eight hexadecimal digits. A count applies to the whole preceding pattern. For example, `(Digit Digit){2}` matches four digits in two pairs.

@@ -1104,6 +1104,9 @@ fn pattern_syntax_label(pattern: &PatternArgs) -> Option<&'static str> {
         PatternArgs::TerminalSet(_) => Some("[...]"),
         PatternArgs::Group { .. } => Some("(...)"),
         PatternArgs::Minus { .. } => Some("A - B"),
+        PatternArgs::Sep {
+            trailing: Some(_), ..
+        } => Some("$sep(A, Sep, ..., trailing)"),
         PatternArgs::Sep { .. } => Some("$sep(A, Sep, ...)"),
         PatternArgs::Ident(_)
         | PatternArgs::Byte(_)
@@ -1199,7 +1202,7 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
             "`A - B` matches terminals in `A` excluding terminals in `B`.".to_string()
         }
         PatternArgs::Sep {
-            at_least_one, lazy, ..
+            at_least_one, lazy, trailing, ..
         } => {
             let quantifier = if *at_least_one {
                 "one or more"
@@ -1211,8 +1214,13 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
             } else {
                 "greedy / shift-first"
             };
+            let ending = if trailing.is_some() {
+                "A nonempty list may end with one separator. Its location includes that separator."
+            } else {
+                "A trailing separator is not allowed."
+            };
             format!(
-                "`$sep(A, Sep, ...)` matches {quantifier} `A` patterns separated by `Sep` ({mode}) and collects valued `A` matches into a `Vec`."
+                "Matches {quantifier} `A` patterns separated by `Sep` ({mode}) and collects valued `A` matches into a `Vec`. {ending}"
             )
         }
     }
