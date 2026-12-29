@@ -32,5 +32,6 @@ Keep cross-cutting contracts here. Explain implementation choices beside the cod
 
 ## Compatibility
 
-- Preserve Rust 2024 support on Rust 1.85. Generated parsers and the runtime must agree on the generator major and minor versions. The editor extension checks the CLI major version.
+- Keep all packages, examples and benchmarks on Rust 2024 with a minimum Rust version of 1.101. See [Contributing](../../../README.md#contributing) for the MSRV checks.
+- Generated parsers and the runtime must agree on the generator major and minor versions. The editor extension checks the CLI major version.
 - Keep examples on the public generated `<Start>Context` API and show compatible CLI and runtime versions.

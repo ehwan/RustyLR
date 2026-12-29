@@ -281,6 +281,8 @@ See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-pars
 
 Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests.
 
+CI runs the bootstrap tests on the latest stable Rust and checks the minimum supported Rust version (MSRV) separately. To run the same MSRV tests used before [publishing](scripts/release.py), install the toolchain with `rustup toolchain install 1.101.0 --profile minimal` and run `python3 scripts/release.py msrv`. CI also compiles the [Bison comparison](benchmark/bison/README.md#reproduce) on the MSRV.
+
 ## License
 
 RustyLR is available under either the [Apache License 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT).

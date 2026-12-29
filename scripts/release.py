@@ -9,19 +9,30 @@ WARNING:
   will be dirty. It is highly recommended to pass '--allow-dirty' to 'publish' or 'all' commands.
 
 Usage:
+  python3 scripts/release.py msrv
   python3 scripts/release.py bump
   python3 scripts/release.py publish [cargo_publish_args...]
   python3 scripts/release.py publish --allow-dirty
   python3 scripts/release.py all [cargo_publish_args...]
   python3 scripts/release.py all --allow-dirty
+
+Install the minimum Rust toolchain before running these commands (see README.md).
+Both publish and all run the same MSRV checks before publishing. The bump
+command also refreshes the separate Bison workspace's tracked Cargo.lock
+using Cargo. This may access the registry but does not require Bison.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
 import subprocess
 import shutil
+
+MSRV = "1.101"
+MSRV_CARGO = ["cargo", f"+{MSRV}.0"]
+BISON_MANIFEST = "benchmark/bison/Cargo.toml"
 
 # The publishing order of packages based on internal dependencies
 PUBLISH_ORDER = [
@@ -187,6 +198,8 @@ def update_generated_parser_version_tuples(root_dir, relative_path, package_map)
 def run_bump(root_dir):
     """Bumps all project versions and updates their inter-dependencies."""
     print("=== STARTING VERSION BUMP ===")
+    # Verify the toolchain for the lockfile update before editing any manifests.
+    subprocess.run(MSRV_CARGO + ["--version"], cwd=root_dir, check=True)
     cargo_files = get_all_cargo_toml_files(root_dir)
     
     # Exclude the workspace root Cargo.toml itself
@@ -316,6 +329,13 @@ def run_bump(root_dir):
             package_map,
         )
                 
+    # The main workspace never resolves this separate, tracked lockfile.
+    # Let Cargo update local versions without compiling the C fixtures.
+    subprocess.run(
+        MSRV_CARGO + ["tree", "--manifest-path", BISON_MANIFEST, "--depth", "0"],
+        cwd=root_dir, check=True,
+    )
+
     print("\n=== SUMMARY OF VERSION CHANGES ===")
     for name, info in package_map.items():
         print(f"  {name: <25}: {info['old_version']} -> {info['new_version']}")
@@ -435,6 +455,32 @@ def comment_out_workspace_members(content, keep_member):
             new_lines.append(line)
     return '\n'.join(new_lines) + '\n'
 
+def run_msrv(root_dir):
+    """Check both workspaces' manifests and test the main workspace on the MSRV."""
+    print(f"Checking Rust {MSRV}.0 support...", flush=True)
+    for manifest in ("Cargo.toml", BISON_MANIFEST):
+        metadata = subprocess.check_output(
+            MSRV_CARGO + ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
+            cwd=root_dir,
+        )
+        for package in json.loads(metadata)["packages"]:
+            if package["rust_version"] != MSRV or package["edition"] != "2024":
+                sys.exit(f'{package["manifest_path"]} must declare edition = "2024" and rust-version = "{MSRV}"')
+
+    def cargo(*args):
+        subprocess.run([*MSRV_CARGO, *args], cwd=root_dir, check=True)
+
+    # Resolve the tracked lockfile without requiring Bison on release machines.
+    cargo("tree", "--locked", "--manifest-path", BISON_MANIFEST, "--depth", "0")
+    # Isolate optional features before workspace feature unification can hide errors.
+    cargo("test", "-p", "rusty_lr", "--features", "derive")
+    cargo(
+        "test", "-p", "rusty_lr_core", "-p", "rusty_lr", "-p", "no_std_parser",
+        "--no-default-features", "--features", "rusty_lr/derive",
+    )
+    cargo("test", "--workspace")
+
+
 def run_publish(root_dir, cargo_args):
     """Publishes all workspace packages in the correct dependency order."""
     print("=== STARTING WORKSPACE PUBLISH ===")
@@ -447,6 +493,9 @@ def run_publish(root_dir, cargo_args):
         shutil.copyfile(backup_cargo_path, root_cargo_path)
         os.remove(backup_cargo_path)
         
+    # Both publish paths must test the full workspace before isolating crates.
+    run_msrv(root_dir)
+
     # Create backup of the original root Cargo.toml
     shutil.copyfile(root_cargo_path, backup_cargo_path)
     
@@ -547,8 +596,9 @@ def main():
     )
     parser.add_argument(
         "command",
-        choices=["bump", "publish", "all"],
-        help="Action to perform: 'bump' (version bump), 'publish' (sequence publish), or 'all' (bump -> bootstrap -> publish)."
+        choices=["msrv", "bump", "publish", "all"],
+        help="'msrv' tests the minimum Rust version, 'bump' updates versions and the Bison lockfile, "
+             "'publish' checks MSRV and publishes, and 'all' runs bump, bootstrap and publish."
     )
     
     # parse_known_args returns the parsed args namespace and a list of remaining arguments
@@ -567,7 +617,9 @@ def main():
     if args.command in ["bump", "all"]:
         check_git_clean(root_dir)
             
-    if args.command == "bump":
+    if args.command == "msrv":
+        run_msrv(root_dir)
+    elif args.command == "bump":
         run_bump(root_dir)
     elif args.command == "publish":
         run_publish(root_dir, cargo_args)
@@ -578,4 +630,7 @@ def main():
         run_git_commit(root_dir, package_map)
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Release check failed: {error}")
