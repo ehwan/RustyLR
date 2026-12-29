@@ -5,6 +5,8 @@ fn run(cmd: &mut Command) {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(bison_comparison)");
+    println!("cargo:rustc-cfg=bison_comparison");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut bindings = String::new();
     let mut archive = Command::new("ar");

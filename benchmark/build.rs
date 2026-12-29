@@ -13,6 +13,7 @@ fn build_grammar(grammar_path: &str, out_name: &str) {
 }
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(bison_comparison)");
     let grammars = [
         ("grammars/json.rustylr", "json"),
         ("grammars/calc_u8.rustylr", "calc_u8"),

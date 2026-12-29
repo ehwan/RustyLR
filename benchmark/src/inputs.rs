@@ -23,6 +23,7 @@ impl<T> TokenInput<T> {
 }
 
 /// One else after a chain of if statements gives one attachment per level.
+#[cfg(not(bison_comparison))]
 pub fn dangling_else_inputs() -> [(ByteInput, u64); 2] {
     [("nested_64", 64), ("nested_128", 128)].map(|(name, depth)| {
         let mut data = vec![b'i'; depth];
