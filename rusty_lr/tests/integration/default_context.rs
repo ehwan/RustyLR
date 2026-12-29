@@ -2,6 +2,46 @@ use std::marker::PhantomData;
 
 use rusty_lr::lr1;
 
+mod default_trait {
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Counter(u32);
+
+    impl Default for Counter {
+        fn default() -> Self {
+            Self(41)
+        }
+    }
+
+    lr1! {
+        %tokentype char;
+        %userdata Counter;
+        %start Expr;
+        %start Letter;
+
+        Expr(u32): '+' { data.0 += 1; data.0 };
+        Letter(char): c='a' { c };
+    }
+
+    #[derive(Default)]
+    struct Session {
+        expr: ExprContext,
+        letter: LetterContext,
+    }
+
+    #[test]
+    fn default_initializes_each_start_with_its_own_userdata() {
+        let input = "+";
+        let expected = (42, Counter(42));
+        assert_eq!(ExprContext::default().parse(input).unwrap(), expected);
+
+        let mut session = Session::default();
+        assert_eq!(session.expr.parse(input).unwrap(), expected);
+        assert_eq!(session.letter.parse("a").unwrap(), ('a', Counter(41)));
+    }
+}
+
 mod clone_trait {
     use super::*;
 

@@ -316,6 +316,8 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 /// # Allocators and failures
 ///
 /// Use [`Self::new`] for `Global` or [`Self::new_in`] to supply an allocator.
+/// With `Global` and user data that implements [`Default`], you can also use
+/// `ExprContext::default()` or derive `Default` for a struct containing the context.
 /// Constructors and [`Self::reset`] use the standard allocation error handler,
 /// which normally aborts the process in a `std` binary.
 /// Use their `try_` variants to handle allocation failures yourself.
@@ -420,6 +422,26 @@ impl<
         {
             recycle(&mut self.pool);
         }
+    }
+}
+
+impl<
+    P: Parser<Term = Data::Term, NonTerm = Data::NonTerm, StateIndex = StateIndex>,
+    Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
+    Start: StartExtractor<Data>,
+    StateIndex: Index + 'static,
+    const MAX_REDUCE_RULES: usize,
+    const LIST_FOLD_SLOTS: usize,
+    Store: StreamStorage<Data>,
+> Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
+where
+    Data::UserData: Default,
+{
+    /// Equivalent to [`Self::with_default_userdata`]. Use
+    /// [`Self::try_with_default_userdata`] to handle allocation failures.
+    #[inline]
+    fn default() -> Self {
+        Self::with_default_userdata()
     }
 }
 
