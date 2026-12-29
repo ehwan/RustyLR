@@ -955,19 +955,24 @@ impl<
         }
     }
 
-    fn oldest_checkpoint(
-        &self,
-    ) -> Option<&Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>> {
+    fn oldest_checkpoint_index(&self) -> Option<usize> {
+        let (first, rest) = self.checkpoints.split_first()?;
+        let mut oldest = first.input_index;
         if Data::HAS_MERGES {
-            self.checkpoints.iter().min_by_key(|cp| cp.input_index)
-        } else {
-            self.checkpoints.first()
+            // Merge probes can reorder resume positions, but no live checkpoint
+            // can refer to input before the front of the replay buffer.
+            for cp in rest {
+                if oldest == self.buffer_start_index {
+                    break;
+                }
+                oldest = oldest.min(cp.input_index);
+            }
         }
+        Some(oldest)
     }
 
     fn trim_input_buffer(&mut self) {
-        if let Some(first_cp) = self.oldest_checkpoint() {
-            let needed_from = first_cp.input_index;
+        if let Some(needed_from) = self.oldest_checkpoint_index() {
             while self.buffer_start_index < needed_from && !self.input_buffer.is_empty() {
                 self.input_buffer.pop_front();
                 self.buffer_start_index += 1;
@@ -6099,6 +6104,24 @@ mod tests {
                 _ => unreachable!(),
             }
             Ok(())
+        }
+    }
+
+    #[test]
+    fn trim_follows_resume_positions_after_merge_reordering() {
+        let mut ctx = Context::<ShiftFirstSparseParser, TestData<true>, StartS, u8, 4>::new(vec![]);
+        for _ in 0..5 {
+            ctx.feed('a').unwrap();
+        }
+        assert_eq!(ctx.checkpoint_count(), 4);
+        // Model the order left by a merge probe. Popping position 4 must
+        // retain 1, then popping 1 must release just the first buffered token.
+        ctx.checkpoints.swap(0, 2); // [3, 2, 1, 4]
+        for start in [1, 2, 3, 5] {
+            ctx.discard_branch().unwrap();
+            ctx.debug_check();
+            assert_eq!(ctx.buffer_start_index, start);
+            assert_eq!(ctx.input_buffer.len(), 5 - start);
         }
     }
 
