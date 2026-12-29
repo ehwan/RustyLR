@@ -1,11 +1,12 @@
 use clap::{CommandFactory, Parser};
 
 use std::fs::write;
+use std::process::ExitCode;
 
 mod arg;
 mod lsp;
 
-fn main() {
+fn main() -> ExitCode {
     let args = arg::Args::parse();
 
     if let Some(command) = args.command {
@@ -16,16 +17,22 @@ fn main() {
                 }
             }
         }
-        return;
+        return ExitCode::SUCCESS;
     }
 
-    let args = args.generate;
+    match run(args.generate) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(()) => ExitCode::FAILURE,
+    }
+}
+
+fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     let input_file = match args.input_file.as_deref() {
         Some(input_file) => input_file,
         None => {
             let _ = arg::Args::command().print_help();
             eprintln!();
-            return;
+            return Ok(());
         }
     };
 
@@ -50,19 +57,14 @@ fn main() {
     builder.layout(args.layout.into());
     builder.dense_limit(args.dense_limit);
 
+    // The builder reports its own diagnostics before returning an error.
     if args.analyze {
-        match builder.analyze() {
-            Ok(grammar) => print_state(&grammar, args.state),
-            Err(_) => std::process::exit(1),
-        }
-        return;
+        let grammar = builder.analyze().map_err(drop)?;
+        return print_state(&grammar, args.state);
     }
-    let out = match builder.build_impl() {
-        Ok(out) => out,
-        Err(_) => std::process::exit(1),
-    };
 
-    print_state(&out.grammar, args.state);
+    let out = builder.build_impl().map_err(drop)?;
+    print_state(&out.grammar, args.state)?;
 
     // format the generated code
     let user_code = if args.no_format {
@@ -108,16 +110,14 @@ fn main() {
         generated_code,
         "Generated Codes End"
     );
-    match write(args.output_file.clone(), output_string) {
-        Ok(_) => {}
-        Err(e) => {
-            eprintln!("Error writing output file: {}", e);
-            return;
-        }
-    }
+    write(&args.output_file, output_string)
+        .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file))
 }
 
-fn print_state(grammar: &rusty_lr_parser::grammar::Grammar, state: Option<usize>) {
+fn print_state(
+    grammar: &rusty_lr_parser::grammar::Grammar,
+    state: Option<usize>,
+) -> Result<(), ()> {
     if let Some(state_idx) = state {
         let term_class_map = |term| grammar.class_pretty_name_list(term, 4);
         let nonterm_map = |nonterm| grammar.nonterm_pretty_name(nonterm);
@@ -262,7 +262,9 @@ fn print_state(grammar: &rusty_lr_parser::grammar::Grammar, state: Option<usize>
                 println!("}}");
             }
         } else {
-            println!("State {state_idx} does not exist.");
+            eprintln!("State {state_idx} does not exist.");
+            return Err(());
         }
     }
+    Ok(())
 }

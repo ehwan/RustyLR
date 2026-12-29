@@ -42,12 +42,18 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 
 </details>
 
+## Exit status
+
+`rustylr` exits with code `0` on success and `1` if it cannot read the grammar, build the parser or write the output file. Invalid command-line values such as `--state abc` give exit code `2`.
+
+If the grammar has no state `N`, `--state N` reports the error on stderr and exits with code `1` in both analysis and generation modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error.
+
 ## Options
 
 | Option | Effect |
 | --- | --- |
 | `--analyze` | Check the grammar and skip code generation. |
-| `--state N` | Print details of state `N`. Without `--analyze` the command also writes the parser. |
+| `--state N` | Print details of state `N`. If the state exists, the command also writes the parser unless you use `--analyze`. |
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports. Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |
