@@ -187,6 +187,10 @@
 //! assert!(error.action_errors().copied().eq(["out of range"]));
 //! ```
 //!
+//! To keep the span chosen by an action, use [`SpannedError`](parser::SpannedError).
+//! Enable the `source` feature for underlined UTF-8 excerpts. See
+//! [showing the source of an error](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#showing-the-source-of-an-error).
+//!
 //! ## Working with a partially parsed input
 //!
 //! When input arrives incrementally, call `feed()` for a token or `feed_many()`

@@ -541,6 +541,41 @@ Quotient(i32) : a=Term '/' b=Term {
 
 Returning `Err` rejects the current branch. Other actions, including a competing shift, remain available.
 
+#### Showing the source of an error
+
+Use [`SpannedError`](rusty_lr_core/src/parser/report.rs) to keep a location with each action error. Choose `@$` for the whole reduction or a named [location](#location-tracking) such as `@b` for one operand.
+
+```rust
+%location core::ops::Range<usize>;
+%error rusty_lr::parser::SpannedError<&'static str>;
+
+Quotient(i32) : a=Term '/' b=Term {
+    if b == 0 {
+        return Err(rusty_lr::parser::SpannedError::new(@b.clone(), "division by zero"));
+    }
+    a / b
+};
+```
+
+For example, when an action rejects `256` after reading all three digits, `error.location()` can point to EOF at `3..3` while the action's `@$` covers `0..3`. Each item in `error.action_errors()` has its own `span` and `error`. A custom location type `L` can use `SpannedError<E, L>`.
+
+Enable the `source` feature of `rusty_lr` to print a [source excerpt](rusty_lr_core/src/parser/source.rs). Supply UTF-8 byte ranges from the original input. Convert custom locations explicitly. A logical token index alone cannot locate a byte in the text.
+
+```rust
+use rusty_lr::parser::{Report, SpannedError};
+
+if let Some(action) = error.action_errors().next() {
+    eprintln!("{}", action.with_source("input", input).with_label("divisor must be nonzero"));
+} else if let Some(span) = error.location() {
+    let problem = SpannedError::new(span.clone(), Report(&error));
+    eprintln!("{}", problem.with_source("input", input));
+} else {
+    eprintln!("{}", Report(&error));
+}
+```
+
+This example selects the first rejection even in a mixed failure. Use [`Report`](#reporting-failures) for a summary across branches or when the source is unavailable.
+
 ### Panic-mode error recovery
 
 Use the reserved terminal `error` to tell the parser where it can resume after a syntax error. Choose a recognizable boundary such as a closing brace or semicolon.

@@ -98,7 +98,7 @@ impl Write for Brief<'_> {
     }
 }
 
-fn field(
+pub(super) fn field(
     out: &mut dyn Write,
     full: bool,
     fallback: &str,
@@ -251,5 +251,38 @@ impl<T, L, E: Display, U, C: TerminalClass<Term = T>, A: Allocator> Display
             |out, error| write!(out, "{error}"),
             |out, class| out.write_str(class.as_str()),
         )
+    }
+}
+
+/// An error paired with the location chosen by its author.
+///
+/// Use this as the grammar's `%error` type to keep a reduction's `@$` or
+/// a particular child's `@name` alongside each rejection. The parser's
+/// lookahead location remains independent. [`Report`] uses the inner message.
+/// Enable the `source` feature to display a byte range with its source text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpannedError<E, L = core::ops::Range<usize>> {
+    /// Location of the problem, in the grammar's chosen coordinate system.
+    pub span: L,
+    /// The original error, available without formatting.
+    pub error: E,
+}
+
+impl<E, L> SpannedError<E, L> {
+    /// Pair an explicit location with an error.
+    pub fn new(span: L, error: E) -> Self {
+        Self { span, error }
+    }
+}
+
+impl<E: Display, L> Display for SpannedError<E, L> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.error, f)
+    }
+}
+
+impl<E: core::error::Error + 'static, L: Debug> core::error::Error for SpannedError<E, L> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        Some(&self.error)
     }
 }
