@@ -239,3 +239,56 @@ fn simple_edits_and_duplicate_opens_preserve_diagnostic_ownership() {
     shutdown(&client);
     session.join().unwrap().unwrap();
 }
+
+#[test]
+fn repetition_fixes_require_the_current_published_range_and_version() {
+    let (client, server) = Connection::memory();
+    let session = thread::spawn(move || serve(&server));
+    request(
+        &client,
+        "initialize",
+        json!({"capabilities":{"workspace":{"workspaceEdit":{"documentChanges":true}}}}),
+    );
+    notify(&client, "initialized", json!({}));
+    let src = "%%\r\n%tokentype char; %start S;\r\nS: 'a' /*😀*/ { 8 };";
+    open(&client, src);
+    let old = published(&client, Some(1)).remove(0);
+    change(&client, 4, json!([{"text":src.replace('8', "9")}]));
+    assert!(published(&client, Some(4)).is_empty());
+    notify(
+        &client,
+        "textDocument/didSave",
+        json!({"textDocument":{"uri":URI}}),
+    );
+    let current = published(&client, Some(4)).remove(0);
+    assert_eq!(current.range, old.range);
+    assert_eq!(actions(&client, &old), json!([]));
+
+    let mut bad = current.clone();
+    bad.range.start.character = 10; // between the emoji's surrogate halves
+    assert_eq!(actions(&client, &bad), json!([]));
+    bad.range = lsp_types::Range::new(current.range.end, current.range.start);
+    assert_eq!(actions(&client, &bad), json!([]));
+    bad.range.end.line = u32::MAX;
+    assert_eq!(actions(&client, &bad), json!([]));
+
+    let fixes = actions(&client, &current);
+    let fixes = fixes.as_array().unwrap();
+    assert_eq!(fixes.len(), 3);
+    for fix in fixes {
+        assert_eq!(
+            fix["edit"]["documentChanges"][0]["textDocument"],
+            json!({"uri":URI, "version":4})
+        );
+    }
+    assert_eq!(
+        fixes[0]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+        "{{ 9 }}"
+    );
+    assert_eq!(
+        fixes[1]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+        ",9"
+    );
+    shutdown(&client);
+    session.join().unwrap().unwrap();
+}

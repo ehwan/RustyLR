@@ -184,6 +184,8 @@ The [greedy and lazy](#greedy-and-lazy-quantifiers) rules apply at each possible
 
 **Migrating numeric actions.** After a pattern, both `Hex{8}` and `Hex { 8 }` mean eight occurrences. At the end of an alternative, RustyLR warns when the same block could have been a [reduce action](#reduceaction-optional). Write `Hex {{ 8 }}` to match one `Hex` and return the number 8, or `Hex{8,8}` to make the count explicit. An action with an expression such as `{ x + 1 }` and an integer block on an empty alternative remain actions.
 
+The language server offers both interpretations as quick fixes for each `ambiguous_repetition` warning. Both preserve comments, spacing and the spelling of the number. For example, the fixed repetition for `Hex { 0_8 }` is `Hex { 0_8,0_8 }`. The [`%allow` quick fix](#diagnostic-suppression) silences the warning for the entire nonterminal and leaves the repetition unchanged.
+
 ### Greedy and lazy quantifiers
 
 When the parser can extend a match or finish it, a greedy quantifier tries to extend it first. A lazy one tries to finish first. Both keep the other choice available for [backtracking](README.md#how-backtracking-works).
