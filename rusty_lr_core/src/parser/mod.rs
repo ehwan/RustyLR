@@ -75,7 +75,11 @@ pub fn __assert_rusty_lr_parser_version_compatible(
 /// A trait for Parser that holds the entire parser table.
 /// This trait will be automatically implemented by rusty_lr
 pub trait Parser {
-    /// whether the `error` token was used in the grammar.
+    /// Whether the grammar uses the `error` recovery symbol.
+    ///
+    /// When false, DFS can omit recovery even if conflicts require
+    /// backtracking. A `%error` declaration alone sets the action error
+    /// type and does not enable recovery.
     const ERROR_USED: bool;
     /// Whether a final action cell can contain a shift and a reduction or
     /// multiple reductions. This includes error and EOF lookaheads.

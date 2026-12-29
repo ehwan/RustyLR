@@ -107,6 +107,21 @@ mod nested {
     }
 
     #[test]
+    fn action_errors_without_recovery_preserve_buffered_choices() {
+        // The initial 2 rejects every path at EOF. DFS must replay earlier
+        // tokens and report each branch's data in the original search order.
+        let mut ctx = SContext::new(vec![2]);
+        let error = ctx.parse("xxx").unwrap_err().into_syntax().unwrap();
+        assert_eq!(error.input_index, 3);
+        assert_eq!(error.branch_errors.len(), 8);
+        for (i, branch) in error.branch_errors.iter().enumerate() {
+            let i = i as u8;
+            assert_eq!(branch.reduce_action_error(), Some(&"rejected"));
+            assert_eq!(branch.userdata(), &[2, i >> 2, (i >> 1) & 1, i & 1]);
+        }
+    }
+
+    #[test]
     fn replay_and_eof_choices_survive_semantic_pruning() {
         for len in 1..=9 {
             let mut ctx = SContext::new(vec![]);
