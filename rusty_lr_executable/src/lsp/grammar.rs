@@ -1,16 +1,48 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Spacing, TokenStream, TokenTree};
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{
     GrammarArgs, IdentOrLiteral, Located, PatternArgs, PrecDPrecArgs, TerminalSetItem,
 };
+use std::ops::Range;
 use std::str::FromStr;
 
-use super::diagnostics::split_stream;
+/// Only a top-level pair of percent signs separates the grammar. Keep its
+/// absolute span for edits and diagnostics, even if the prelude contains "%%".
+pub(super) fn split_stream(input: TokenStream) -> Result<(Range<usize>, TokenStream), ()> {
+    let mut tokens = input.into_iter().peekable();
+    while let Some(token) = tokens.next() {
+        if let TokenTree::Punct(first) = token
+            && first.as_char() == '%'
+            && first.spacing() == Spacing::Joint
+            && let Some(TokenTree::Punct(second)) = tokens.peek()
+            && second.as_char() == '%'
+            && second.spacing() == Spacing::Alone
+        {
+            let separator = first.span().byte_range().start..second.span().byte_range().end;
+            tokens.next();
+            return Ok((separator, tokens.collect()));
+        }
+    }
+    Err(())
+}
+
+pub(super) fn parse_with_separator(content: &str) -> Result<(Range<usize>, GrammarArgs), ()> {
+    let tokens = TokenStream::from_str(content).map_err(|_| ())?;
+    let (separator, grammar) = split_stream(tokens)?;
+    Ok((separator, Grammar::parse_args(grammar).map_err(|_| ())?))
+}
 
 pub(super) fn parse_args(content: &str) -> Result<GrammarArgs, ()> {
-    let token_stream = TokenStream::from_str(content).map_err(|_| ())?;
-    let (_, macro_stream) = split_stream(token_stream)?;
-    Grammar::parse_args(macro_stream).map_err(|_| ())
+    parse_with_separator(content).map(|(_, args)| args)
+}
+
+/// Type resolution assumes a token type exists. Keep other partially
+/// entered directives usable for editing, even before full validation.
+pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
+    if args.token_typename.is_empty() {
+        return None;
+    }
+    Grammar::from_grammar_args(args.clone()).ok()
 }
 
 #[derive(Clone, Copy)]

@@ -9,8 +9,8 @@ use rusty_lr_parser::{GrammarArgs, Location, PatternArgs};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::grammar::parse_args;
+use super::position::{LineIndex, Source};
 use crate::lsp::hover;
-use crate::lsp::position::{offset_to_position, position_to_offset};
 
 pub(crate) const DIRECTIVES: &[&str] = &[
     "%token",
@@ -66,10 +66,15 @@ enum CompletionMode {
 }
 
 pub fn completions(content: &str, position: Position) -> CompletionResponse {
-    let offset = position_to_offset(content, position);
+    completions_in(LineIndex::default().source(content), position)
+}
+
+pub(super) fn completions_in(source: Source<'_>, position: Position) -> CompletionResponse {
+    let content = source.text;
+    let offset = source.offset(position);
     let mode = completion_mode(content, offset);
     let whitespace_trigger = previous_char(content, offset).is_some_and(char::is_whitespace);
-    let replace_range = replacement_range(content, offset, mode);
+    let replace_range = replacement_range(source, offset, mode);
 
     let parsed = parse_args(content).ok();
     let names = parsed
@@ -569,7 +574,7 @@ fn previous_char(content: &str, offset: usize) -> Option<char> {
     content[..offset.min(content.len())].chars().next_back()
 }
 
-fn replacement_range(content: &str, offset: usize, mode: CompletionMode) -> Range {
+fn replacement_range(source: Source<'_>, offset: usize, mode: CompletionMode) -> Range {
     let include_sigils = matches!(
         mode,
         CompletionMode::Directive
@@ -577,11 +582,8 @@ fn replacement_range(content: &str, offset: usize, mode: CompletionMode) -> Rang
             | CompletionMode::Location
             | CompletionMode::AllowTarget
     );
-    let start = current_prefix_start(content, offset, include_sigils);
-    Range::new(
-        offset_to_position(content, start),
-        offset_to_position(content, offset),
-    )
+    let start = current_prefix_start(source.text, offset, include_sigils);
+    source.range(start..offset)
 }
 
 pub(crate) fn current_prefix_start(content: &str, offset: usize, include_sigils: bool) -> usize {
@@ -590,10 +592,7 @@ pub(crate) fn current_prefix_start(content: &str, offset: usize, include_sigils:
         let Some(ch) = content[..start].chars().next_back() else {
             break;
         };
-        if is_ident_continue(ch)
-            || (include_sigils && matches!(ch, '$' | '@' | '%'))
-            || (include_sigils && ch.is_ascii_digit())
-        {
+        if is_ident_continue(ch) || (include_sigils && matches!(ch, '$' | '@' | '%')) {
             start -= ch.len_utf8();
         } else {
             break;
@@ -604,12 +603,14 @@ pub(crate) fn current_prefix_start(content: &str, offset: usize, include_sigils:
 
 fn line_prefix(content: &str, offset: usize) -> &str {
     let offset = offset.min(content.len());
-    let line_start = content[..offset].rfind('\n').map_or(0, |idx| idx + 1);
+    let line_start = content[..offset]
+        .rfind(['\r', '\n'])
+        .map_or(0, |idx| idx + 1);
     &content[line_start..offset]
 }
 
 pub(crate) fn is_ident_continue(ch: char) -> bool {
-    ch == '_' || ch.is_ascii_alphanumeric()
+    unicode_ident::is_xid_continue(ch)
 }
 
 #[derive(Default)]
@@ -654,7 +655,7 @@ impl CompletionNames {
             .split_once("%%")
             .map_or(content, |(_, grammar)| grammar);
 
-        for raw_line in grammar.lines() {
+        for raw_line in grammar.split(['\r', '\n']) {
             let line = raw_line.trim_start();
             if let Some(rest) = line.strip_prefix("%token") {
                 if let Some(name) = first_ident(rest) {
@@ -697,7 +698,7 @@ struct ResolvedRustType {
 
 impl ResolvedTypes {
     fn from_args(args: &GrammarArgs) -> Self {
-        let Ok(grammar) = Grammar::from_grammar_args(args.clone()) else {
+        let Some(grammar) = super::grammar::resolve_grammar(args) else {
             return ResolvedTypes::default();
         };
 
@@ -739,10 +740,10 @@ pub(crate) fn line_text_for_location(
         .get_byterange(location)
         .map_or(0, |range| range.start);
     let start = content[..offset.min(content.len())]
-        .rfind('\n')
+        .rfind(['\r', '\n'])
         .map_or(0, |idx| idx + 1);
     let end = content[offset.min(content.len())..]
-        .find('\n')
+        .find(['\r', '\n'])
         .map_or(content.len(), |idx| offset + idx);
     content[start..end].trim().to_string()
 }
@@ -757,7 +758,7 @@ pub(crate) fn rule_definition_text(
         .get_byterange(&rule.name.location())
         .map_or(0, |range| range.start);
     let start = content[..rule_start.min(content.len())]
-        .rfind('\n')
+        .rfind(['\r', '\n'])
         .map_or(0, |idx| idx + 1);
     let first_separator = rule.rule_lines.first().and_then(|line| {
         args.span_manager
@@ -783,10 +784,10 @@ pub(crate) fn rule_definition_text(
 }
 
 fn first_ident(text: &str) -> Option<&str> {
-    let start = text.find(|ch: char| ch == '_' || ch.is_ascii_alphabetic())?;
+    let start = text.find(|ch: char| ch == '_' || unicode_ident::is_xid_start(ch))?;
     let rest = &text[start..];
     let end = rest
-        .find(|ch: char| !(ch == '_' || ch.is_ascii_alphanumeric()))
+        .find(|ch: char| !is_ident_continue(ch))
         .unwrap_or(rest.len());
     Some(&rest[..end])
 }
@@ -845,7 +846,7 @@ pub(crate) struct ReduceActionReference {
 }
 
 fn variables_for_offset(args: &GrammarArgs, content: &str, offset: usize) -> LineVariables {
-    let grammar = Grammar::from_grammar_args(args.clone()).ok();
+    let grammar = super::grammar::resolve_grammar(args);
     for rule in &args.rules {
         match location_type_for_rule_header(args, rule, offset) {
             LocationType::NonTerminalDefinition => {

@@ -3,69 +3,72 @@ use proc_macro2::{TokenStream, TokenTree};
 use rusty_lr_parser::{GrammarArgs, PatternArgs};
 use std::ops::Range;
 
-use crate::lsp::position::range_to_lsp_range;
+use super::position::{LineIndex, Source, line_ending};
 
 const RULE_INDENT: &str = "    ";
 const ACTION_INNER_INDENT: &str = "        ";
 
 pub fn formatting(content: &str) -> Vec<TextEdit> {
-    let Ok(args) = super::grammar::parse_args(content) else {
+    formatting_in(LineIndex::default().source(content))
+}
+
+pub(super) fn formatting_in(source: Source<'_>) -> Vec<TextEdit> {
+    let content = source.text;
+    let Ok((separator, args)) = super::grammar::parse_with_separator(content) else {
         return Vec::new();
     };
 
     let mut edits = Vec::new();
-    edits.extend(directive_edits(content));
-    edits.extend(rule_edits(&args, content));
+    edits.extend(directive_edits_in(source, separator.end));
+    edits.extend(rule_edits(&args, source));
     edits
 }
 
+#[cfg(test)]
 pub(super) fn directive_edits(content: &str) -> Vec<TextEdit> {
-    let Some(grammar_start) = content.find("%%").map(|idx| idx + 2) else {
-        return Vec::new();
-    };
+    let (separator, _) = super::grammar::split_stream(content.parse().unwrap()).unwrap();
+    directive_edits_in(LineIndex::default().source(content), separator.end)
+}
+
+fn directive_edits_in(source: Source<'_>, grammar_start: usize) -> Vec<TextEdit> {
+    let content = source.text;
 
     let comments = comment_ranges(content);
     let mut edits = Vec::new();
-    let mut offset = line_start(content, grammar_start);
-    while offset < content.len() {
-        let current_line_end = line_end(content, offset);
-        if offset >= grammar_start {
-            let line_prefix = &content[offset..current_line_end];
-            let leading = line_prefix.len() - line_prefix.trim_start().len();
-            let directive_start = offset + leading;
-            if content[directive_start..current_line_end].starts_with('%') {
-                if let Some((range_end, new_text)) =
-                    format_directive_block(content, directive_start, &comments)
-                {
-                    edits.push(TextEdit {
-                        range: range_to_lsp_range(content, offset..range_end),
-                        new_text,
-                    });
-                    offset = content[range_end..]
-                        .find('\n')
-                        .map_or(content.len(), |idx| range_end + idx + 1);
-                    continue;
-                }
-            }
+    let mut number = source.line_number(grammar_start) + 1;
+    while let Some(line) = source.line(number) {
+        number += 1;
+        let prefix = &content[line.clone()];
+        let directive = prefix.trim_start();
+        if !directive.starts_with('%') {
+            continue;
         }
-        offset = content[current_line_end..]
-            .find('\n')
-            .map_or(content.len(), |idx| current_line_end + idx + 1);
+        let start = line.end - directive.len();
+        if let Some((end, new_text)) = format_directive_block(source, line.start, start, &comments)
+        {
+            edits.push(TextEdit {
+                range: source.range(line.start..end),
+                new_text,
+            });
+            number = source.line_number(end) + 1;
+        }
     }
     edits
 }
 
 fn format_directive_block(
-    content: &str,
+    source: Source<'_>,
+    line_start: usize,
     start: usize,
     comments: &[Range<usize>],
 ) -> Option<(usize, String)> {
+    let content = source.text;
     let semicolon = find_directive_semicolon(content, start)?;
     if range_has_comment(comments, start..semicolon) {
         return None;
     }
 
-    let range_end = line_end(content, semicolon + 1);
+    let range_end = source.line(source.line_number(semicolon))?.end;
     let directive = &content[start..semicolon];
     let trailing = content[semicolon + 1..range_end].trim_end();
     let mut formatted = normalize_directive_spacing(directive);
@@ -74,7 +77,7 @@ fn format_directive_block(
         formatted.push_str(trailing);
     }
 
-    (formatted != content[line_start(content, start)..range_end]).then_some((range_end, formatted))
+    (formatted != content[line_start..range_end]).then_some((range_end, formatted))
 }
 
 fn normalize_directive_spacing(directive: &str) -> String {
@@ -147,7 +150,7 @@ fn find_directive_semicolon(content: &str, start: usize) -> Option<usize> {
                 Some((_, '/')) => {
                     iter.next();
                     while let Some((_, next_ch)) = iter.peek() {
-                        if *next_ch == '\n' || *next_ch == '\r' {
+                        if *next_ch == '\n' {
                             break;
                         }
                         iter.next();
@@ -208,7 +211,9 @@ fn is_single_quote_literal_start(text: &str, quote_idx: usize) -> bool {
     false
 }
 
-fn rule_edits(args: &GrammarArgs, content: &str) -> Vec<TextEdit> {
+fn rule_edits(args: &GrammarArgs, source: Source<'_>) -> Vec<TextEdit> {
+    let content = source.text;
+    let newline = line_ending(content);
     let comments = comment_ranges(content);
     args.rules
         .iter()
@@ -217,7 +222,13 @@ fn rule_edits(args: &GrammarArgs, content: &str) -> Vec<TextEdit> {
                 .span_manager
                 .get_byterange(&rule.name.location())?
                 .start;
-            let start = line_start(content, rule_start);
+            let start = source.line(source.line_number(rule_start))?.start;
+            // Each edit replaces complete lines. Skip a rule if either
+            // boundary would also replace another rule or directive.
+            if !content[start..rule_start].trim().is_empty() {
+                return None;
+            }
+            let end = rule_block_end(args, source, rule)?;
             let first_separator = rule.rule_lines.first().and_then(|line| {
                 args.span_manager
                     .get_byterange(&line.separator_location)
@@ -235,7 +246,7 @@ fn rule_edits(args: &GrammarArgs, content: &str) -> Vec<TextEdit> {
                     .as_ref()
                     .and_then(|action| token_stream_text(content, action));
 
-                formatted.push('\n');
+                formatted.push_str(newline);
                 formatted.push_str(RULE_INDENT);
                 formatted.push(if line_idx == 0 { ':' } else { '|' });
                 if !tokens.is_empty() {
@@ -248,38 +259,40 @@ fn rule_edits(args: &GrammarArgs, content: &str) -> Vec<TextEdit> {
                 }
                 if let Some(action) = action {
                     formatted.push(' ');
-                    formatted.push_str(&format_reduce_action(&action));
+                    formatted.push_str(&format_reduce_action(&action, newline));
                 }
             }
-            formatted.push('\n');
+            formatted.push_str(newline);
             formatted.push_str(RULE_INDENT);
             formatted.push(';');
 
-            let end = rule_block_end(args, content, rule)?;
             let action_ranges = rule
                 .rule_lines
                 .iter()
                 .filter_map(|line| line.reduce_action.as_ref().and_then(token_stream_range))
                 .collect::<Vec<_>>();
-            if has_comment_outside_ranges(&comments, start..end, &action_ranges) {
+            if formatted == content[start..end]
+                || has_comment_outside_ranges(&comments, start..end, &action_ranges)
+            {
                 return None;
             }
 
             Some(TextEdit {
-                range: range_to_lsp_range(content, start..end),
+                range: source.range(start..end),
                 new_text: formatted,
             })
         })
         .collect()
 }
 
-pub(super) fn format_reduce_action(action: &str) -> String {
+pub(super) fn format_reduce_action(action: &str, newline: &str) -> String {
     let trimmed = action.trim();
-    if !trimmed.contains('\n') {
+    if !trimmed.contains(['\r', '\n']) {
         return trimmed.to_string();
     }
 
-    let lines = trimmed.lines().collect::<Vec<_>>();
+    let normalized = trimmed.replace("\r\n", "\n").replace('\r', "\n");
+    let lines = normalized.lines().collect::<Vec<_>>();
     let last_non_empty = lines.iter().rposition(|line| !line.trim().is_empty());
     let body_indent = lines
         .iter()
@@ -304,7 +317,7 @@ pub(super) fn format_reduce_action(action: &str) -> String {
             }
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join(newline)
 }
 
 fn leading_indent_len(line: &str) -> usize {
@@ -345,6 +358,8 @@ fn comment_ranges(content: &str) -> Vec<Range<usize>> {
             '/' => match iter.peek().copied() {
                 Some((next_idx, '/')) => {
                     iter.next();
+                    // Rust line comments end at LF, even though LSP also
+                    // counts a bare CR as a line break for positions.
                     let end = content[next_idx + 1..]
                         .find('\n')
                         .map_or(content.len(), |line_end| next_idx + 1 + line_end);
@@ -462,13 +477,16 @@ fn line_modifiers_text(
 
 fn rule_block_end(
     args: &GrammarArgs,
-    content: &str,
+    source: Source<'_>,
     rule: &rusty_lr_parser::RuleDefArgs,
 ) -> Option<usize> {
+    let content = source.text;
     let last_line_idx = rule.rule_lines.len().checked_sub(1)?;
     let end_hint = rule_line_end(args, content, rule, last_line_idx);
     let semicolon = content[end_hint.min(content.len())..].find(';')?;
-    Some(line_end(content, end_hint + semicolon + 1))
+    let after = end_hint + semicolon + 1;
+    let end = source.line(source.line_number(after))?.end;
+    content[after..end].trim().is_empty().then_some(end)
 }
 
 fn rule_line_end(
@@ -661,16 +679,4 @@ fn token_tree_range(token: TokenTree) -> std::ops::Range<usize> {
         TokenTree::Punct(punct) => punct.span().byte_range(),
         TokenTree::Literal(lit) => lit.span().byte_range(),
     }
-}
-
-fn line_start(content: &str, offset: usize) -> usize {
-    content[..offset.min(content.len())]
-        .rfind('\n')
-        .map_or(0, |idx| idx + 1)
-}
-
-fn line_end(content: &str, offset: usize) -> usize {
-    content[offset.min(content.len())..]
-        .find('\n')
-        .map_or(content.len(), |idx| offset + idx)
 }

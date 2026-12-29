@@ -1,43 +1,27 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
-use proc_macro2::{Spacing, TokenStream, TokenTree};
+use proc_macro2::TokenStream;
 use rusty_lr_parser::error::{Info, ParseError};
 use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar};
 use serde_json::json;
 use std::str::FromStr;
 
-use crate::lsp::position::range_to_lsp_range;
-
-/// Splits a TokenStream by the `%%` separator.
-pub fn split_stream(token_stream: TokenStream) -> Result<(TokenStream, TokenStream), ()> {
-    let mut token_stream = token_stream.into_iter().peekable();
-    let mut output_stream = TokenStream::new();
-
-    while let Some(token) = token_stream.next() {
-        if let TokenTree::Punct(token) = &token {
-            if token.as_char() == '%' && token.spacing() == Spacing::Joint {
-                if let Some(TokenTree::Punct(next)) = token_stream.peek() {
-                    if next.as_char() == '%' && next.spacing() == Spacing::Alone {
-                        token_stream.next();
-                        let macro_stream: TokenStream = token_stream.collect();
-                        return Ok((output_stream, macro_stream));
-                    }
-                }
-            }
-        }
-        output_stream.extend(std::iter::once(token));
-    }
-    Err(())
-}
+use super::grammar::split_stream;
+use super::position::{LineIndex, Source};
 
 /// Runs the compiler's parser/builder pipeline on the given file content and gathers all diagnostics.
 pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
+    compile_and_get_diagnostics_in(LineIndex::default().source(content))
+}
+
+pub(super) fn compile_and_get_diagnostics_in(source: Source<'_>) -> Vec<Diagnostic> {
+    let content = source.text;
     // 1. Parse TokenStream from content
     let token_stream = match TokenStream::from_str(content) {
         Ok(ts) => ts,
         Err(e) => {
             let range = e.span().byte_range();
             return vec![Diagnostic {
-                range: range_to_lsp_range(content, range),
+                range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: None,
                 code_description: None,
@@ -51,7 +35,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
     };
 
     // 2. Split into Rust code and grammar sections
-    let (_, macro_stream) = match split_stream(token_stream) {
+    let (separator, macro_stream) = match split_stream(token_stream) {
         Ok(res) => res,
         Err(_) => {
             return vec![Diagnostic {
@@ -76,7 +60,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             let location = e.location();
             let range = sm.get_byterange(&location).unwrap_or(0..0);
             return vec![Diagnostic {
-                range: range_to_lsp_range(content, range),
+                range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: None,
                 code_description: None,
@@ -97,7 +81,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             .get_byterange(&error.location)
             .unwrap_or(0..0);
         diagnostics.push(Diagnostic {
-            range: range_to_lsp_range(content, range),
+            range: source.range(range),
             severity: Some(DiagnosticSeverity::ERROR),
             code: None,
             code_description: None,
@@ -121,7 +105,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
         for loc in e.locations() {
             let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
             diagnostics.push(Diagnostic {
-                range: range_to_lsp_range(content, range),
+                range: source.range(range),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: None,
                 code_description: None,
@@ -143,7 +127,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             for loc in e.locations() {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
-                    range: range_to_lsp_range(content, range),
+                    range: source.range(range),
                     severity: Some(DiagnosticSeverity::ERROR),
                     code: None,
                     code_description: None,
@@ -172,7 +156,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
                 } => {
                     let range = span_manager.get_byterange(&location).unwrap_or(0..0);
                     diagnostics.push(Diagnostic {
-                        range: range_to_lsp_range(content, range),
+                        range: source.range(range),
                         severity: Some(DiagnosticSeverity::ERROR),
                         code: None,
                         code_description: None,
@@ -190,7 +174,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
                     for loc in err.locations() {
                         let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                         diagnostics.push(Diagnostic {
-                            range: range_to_lsp_range(content, range),
+                            range: source.range(range),
                             severity: Some(DiagnosticSeverity::ERROR),
                             code: None,
                             code_description: None,
@@ -229,10 +213,8 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             .map(|s| json!({ "rustylr_allow": s }));
         let locs = rendered.primary_locations();
         if locs.is_empty() {
-            let sep_idx = content.find("%%").unwrap_or(0);
-            let range = sep_idx..(sep_idx + 2);
             diagnostics.push(Diagnostic {
-                range: range_to_lsp_range(content, range),
+                range: source.range(separator.clone()),
                 severity: Some(severity),
                 code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                 code_description: None,
@@ -246,7 +228,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             for loc in locs {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
-                    range: range_to_lsp_range(content, range),
+                    range: source.range(range),
                     severity: Some(severity),
                     code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                     code_description: None,
@@ -269,10 +251,8 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
         let msg = rendered.format_plain(false);
         let locs = warning.locations();
         if locs.is_empty() {
-            let sep_idx = content.find("%%").unwrap_or(0);
-            let range = sep_idx..(sep_idx + 2);
             diagnostics.push(Diagnostic {
-                range: range_to_lsp_range(content, range),
+                range: source.range(separator.clone()),
                 severity: Some(DiagnosticSeverity::WARNING),
                 code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                 code_description: None,
@@ -286,7 +266,7 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
             for loc in locs {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
-                    range: range_to_lsp_range(content, range),
+                    range: source.range(range),
                     severity: Some(DiagnosticSeverity::WARNING),
                     code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
                     code_description: None,

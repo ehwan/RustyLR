@@ -2,20 +2,28 @@ use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, Range};
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{GrammarArgs, PatternArgs};
 
+use super::position::{LineIndex, Source};
 use crate::lsp::completion;
 use crate::lsp::hover;
-use crate::lsp::position::{offset_to_position, position_to_offset};
 
 pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
+    inlay_hints_in(LineIndex::default().source(content), range)
+}
+
+pub(super) fn inlay_hints_in(source: Source<'_>, range: Range) -> Vec<InlayHint> {
+    let content = source.text;
+    // Test the actual insertion point, not the span of the surrounding pattern.
+    let visible = source.offset(range.start)..source.offset(range.end);
+    if visible.is_empty() {
+        return Vec::new();
+    }
     let Ok(args) = super::grammar::parse_args(content) else {
         return Vec::new();
     };
-    let Ok(grammar) = Grammar::from_grammar_args(args.clone()) else {
+    let Some(grammar) = super::grammar::resolve_grammar(&args) else {
         return Vec::new();
     };
 
-    let range_start = position_to_offset(content, range.start);
-    let range_end = position_to_offset(content, range.end);
     let mut hints = Vec::new();
 
     for (_, action) in &args.merges {
@@ -25,9 +33,9 @@ pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
             continue;
         };
         let span = group.span().byte_range();
-        if ranges_overlap(span.start, span.end, range_start, range_end) {
+        if visible.contains(&span.start) {
             hints.push(InlayHint {
-                position: offset_to_position(content, span.start),
+                position: source.position(span.start),
                 label: InlayHintLabel::String("MergeAction".to_string()),
                 kind: None,
                 text_edits: None,
@@ -51,48 +59,42 @@ pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
                 else {
                     continue;
                 };
-                if !ranges_overlap(
-                    pattern_range.start,
-                    pattern_range.end,
-                    range_start,
-                    range_end,
-                ) {
+                if !visible.contains(&pattern_range.end) {
                     continue;
                 }
 
-                hints.push(pattern_inlay_hint(&args, &grammar, content, pattern));
+                hints.push(pattern_inlay_hint(
+                    &args,
+                    &grammar,
+                    source.position(pattern_range.end),
+                    pattern,
+                ));
             }
 
-            if let Some(reduce_action) = &line.reduce_action {
-                if let Some(proc_macro2::TokenTree::Group(group)) =
+            if let Some(reduce_action) = &line.reduce_action
+                && let Some(proc_macro2::TokenTree::Group(group)) =
                     reduce_action.clone().into_iter().next()
-                {
-                    if group.delimiter() == proc_macro2::Delimiter::Brace {
-                        let action_range = group.span().byte_range();
-                        if ranges_overlap(
-                            action_range.start,
-                            action_range.end,
-                            range_start,
-                            range_end,
-                        ) {
-                            hints.push(InlayHint {
-                                position: offset_to_position(content, action_range.start),
-                                label: InlayHintLabel::String("ReduceAction".to_string()),
-                                kind: None,
-                                text_edits: None,
-                                tooltip: Some(lsp_types::InlayHintTooltip::MarkupContent(lsp_types::MarkupContent {
-                                    kind: lsp_types::MarkupKind::Markdown,
-                                    value: format!(
-                                        "A block of Rust code executed when this production rule is reduced.\n\n[Reduce Actions]({}#reduceaction-optional)",
-                                        completion::SYNTAX_URL
-                                    ),
-                                })),
-                                padding_left: Some(true),
-                                padding_right: Some(true),
-                                data: None,
-                            });
-                        }
-                    }
+                && group.delimiter() == proc_macro2::Delimiter::Brace
+            {
+                let action_range = group.span().byte_range();
+                if visible.contains(&action_range.start) {
+                    let tooltip = lsp_types::MarkupContent {
+                        kind: lsp_types::MarkupKind::Markdown,
+                        value: format!(
+                            "A block of Rust code executed when this production rule is reduced.\n\n[Reduce Actions]({}#reduceaction-optional)",
+                            completion::SYNTAX_URL
+                        ),
+                    };
+                    hints.push(InlayHint {
+                        position: source.position(action_range.start),
+                        label: InlayHintLabel::String("ReduceAction".to_string()),
+                        kind: None,
+                        text_edits: None,
+                        tooltip: Some(lsp_types::InlayHintTooltip::MarkupContent(tooltip)),
+                        padding_left: Some(true),
+                        padding_right: Some(true),
+                        data: None,
+                    });
                 }
             }
         }
@@ -104,16 +106,12 @@ pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
 fn pattern_inlay_hint(
     args: &GrammarArgs,
     grammar: &Grammar,
-    content: &str,
+    position: lsp_types::Position,
     pattern: &PatternArgs,
 ) -> InlayHint {
-    let end = args
-        .span_manager
-        .get_byterange(&pattern.location())
-        .map_or(0, |range| range.end);
     let final_type = hover::pattern_final_type(args, grammar, pattern);
     InlayHint {
-        position: offset_to_position(content, end),
+        position,
         label: InlayHintLabel::String(format!(": {final_type}")),
         kind: Some(InlayHintKind::TYPE),
         text_edits: None,
@@ -122,8 +120,4 @@ fn pattern_inlay_hint(
         padding_right: None,
         data: None,
     }
-}
-
-fn ranges_overlap(start_a: usize, end_a: usize, start_b: usize, end_b: usize) -> bool {
-    start_a <= end_b && start_b <= end_a
 }

@@ -1,3 +1,4 @@
+use super::position::{LineIndex, Source, line_ending};
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, DocumentChanges, OneOf,
     OptionalVersionedTextDocumentIdentifier, Position, Range, TextDocumentEdit, TextEdit, Uri,
@@ -11,21 +12,38 @@ pub fn code_actions(
     version: Option<i32>,
     diagnostics: Vec<Diagnostic>,
 ) -> Vec<CodeActionOrCommand> {
-    let insert_position = allow_insert_position(content);
+    code_actions_in(LineIndex::default().source(content), uri, version, diagnostics)
+}
+
+pub(super) fn code_actions_in(
+    source: Source<'_>,
+    uri: Uri,
+    version: Option<i32>,
+    diagnostics: Vec<Diagnostic>,
+) -> Vec<CodeActionOrCommand> {
+    let mut diagnostics = diagnostics
+        .into_iter()
+        .filter_map(|diag| allow_suggestion(&diag).map(|allow| (allow, diag)))
+        .peekable();
+    if diagnostics.peek().is_none() {
+        return Vec::new();
+    }
+    let Some((insert_position, needs_newline)) = allow_insert_position(source) else {
+        return Vec::new();
+    };
+    let newline = line_ending(source.text);
+    let prefix = if needs_newline { newline } else { "" };
     let mut seen = HashSet::new();
     let mut actions = Vec::new();
 
-    for diagnostic in diagnostics {
-        let Some(allow) = allow_suggestion(&diagnostic) else {
-            continue;
-        };
+    for (allow, diagnostic) in diagnostics {
         if !seen.insert(allow.clone()) {
             continue;
         }
 
         let edit = TextEdit::new(
             Range::new(insert_position, insert_position),
-            format!("{allow}\n"),
+            format!("{prefix}{allow}{newline}"),
         );
         // A document can change between offering and applying the action.
         let workspace_edit = if let Some(version) = version {
@@ -68,10 +86,16 @@ fn allow_suggestion(diagnostic: &Diagnostic) -> Option<String> {
         .map(str::to_string)
 }
 
-fn allow_insert_position(content: &str) -> Position {
-    let line = content
-        .lines()
-        .position(|line| line.trim() == "%%")
-        .map_or(0, |line| line + 1);
-    Position::new(line as u32, 0)
+fn allow_insert_position(source: Source<'_>) -> Option<(Position, bool)> {
+    let (separator, _) = super::grammar::split_stream(source.text.parse().ok()?).ok()?;
+    let number = source.line_number(separator.end);
+    let line = source.line(number)?;
+    if source.text[separator.end..line.end].trim().is_empty()
+        && let Some(next) = source.line(number + 1)
+    {
+        return Some((source.position(next.start), false));
+    }
+    // A separator at EOF or followed by grammar on the same line needs
+    // a new line before the directive. Never insert into the Rust prelude.
+    Some((source.position(separator.end), true))
 }
