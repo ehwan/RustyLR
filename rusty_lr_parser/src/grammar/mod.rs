@@ -329,6 +329,32 @@ impl Grammar {
         }
     }
 
+    /// The resolver partitions explicit literals into ordered, disjoint
+    /// ranges before terminals with equivalent actions are merged.
+    fn covers_literal_domain(&self) -> bool {
+        let last = if self.is_u8 {
+            u8::MAX as u32
+        } else if self.is_char {
+            char::MAX as u32
+        } else {
+            // Arbitrary Rust token patterns have no known finite domain.
+            return false;
+        };
+        let mut next = 0;
+        for (start, end) in self.range_resolver.scalar_ranges() {
+            if start as u32 != next {
+                return false;
+            }
+            // A Rust char cannot be a UTF-16 surrogate.
+            next = if end == '\u{d7ff}' {
+                0xe000
+            } else {
+                end as u32 + 1
+            };
+        }
+        next > last
+    }
+
     /// returns either 'term' or 'TerminalClassX'
     pub fn class_pretty_name_abbr(&self, class_idx: TerminalClass) -> String {
         let class = &self.terminal_classes[class_idx];
@@ -354,19 +380,35 @@ impl Grammar {
             TerminalSymbol::VirtualStart(i) => return format!("VirtualStart({})", i),
             TerminalSymbol::Terminal(class_idx) => {
                 let class = &self.terminal_classes[class_idx];
-                let len: usize = class
-                    .terminals
+                // A merged fallback class can still match explicit ranges.
+                // Display only those ranges if the complement is empty.
+                use std::borrow::Cow;
+                let terminals = if class_idx == self.other_terminal_class_id
+                    && class.terminals.len() > 1
+                    && self.covers_literal_domain()
+                {
+                    Cow::Owned(
+                        class
+                            .terminals
+                            .iter()
+                            .copied()
+                            .filter(|&t| t != self.other_terminal_index)
+                            .collect::<Vec<_>>(),
+                    )
+                } else {
+                    Cow::Borrowed(class.terminals.as_slice())
+                };
+                let len: usize = terminals
                     .iter()
                     .map(|term| self.terminals[*term].name.count())
                     .sum();
                 if len == 1 {
                     // Exactly one single-character/token terminal is matched. Print it directly.
-                    self.term_pretty_name(class.terminals[0])
-                } else if class.terminals.len() < max_len {
+                    self.term_pretty_name(terminals[0])
+                } else if terminals.len() < max_len {
                     // Matches a range or multiple terminals (less than max_len).
                     // Wrap in brackets `[...]` to clearly signify a character class/set in diagnostics.
-                    let f = self.terminal_classes[class_idx]
-                        .terminals
+                    let f = terminals
                         .iter()
                         .map(|&term| self.term_pretty_name(term))
                         .collect::<Vec<_>>()
@@ -374,10 +416,9 @@ impl Grammar {
                     format!("[{f}]")
                 } else {
                     // Matches a large range or set of terminals. Wrap the truncated list in brackets.
-                    let class = &self.terminal_classes[class_idx];
-                    let first = class.terminals[0];
-                    let second = class.terminals[1];
-                    let last = *class.terminals.last().unwrap();
+                    let first = terminals[0];
+                    let second = terminals[1];
+                    let last = *terminals.last().unwrap();
 
                     let first = self.term_pretty_name(first);
                     let second = self.term_pretty_name(second);

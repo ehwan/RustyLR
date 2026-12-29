@@ -1,3 +1,125 @@
+mod byte_fallback {
+    use rusty_lr::parser::terminalclass::TerminalClass;
+
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        S: b'a' [b'\x00'-b'\xff']
+         | b'b' [^b'\x00'-b'\xff']
+         | b'c' [^b'a']
+         | b"def" [^b'\x00'-b'\xff'] b"gh";
+    }
+
+    #[test]
+    fn expected_classes_have_a_concrete_byte() {
+        for prefix in ["a", "b", "c", "def"] {
+            let mut ctx = SContext::new(());
+            ctx.feed_many(prefix).unwrap();
+            let mut reachable = Vec::new();
+            for byte in 0..=u8::MAX {
+                let viable = ctx.try_clone().unwrap().feed(byte).is_ok();
+                assert_eq!(ctx.can_feed(&byte), viable);
+                if viable {
+                    reachable.push(TerminalClasses::from_term(&byte));
+                }
+            }
+            reachable.sort_unstable();
+            reachable.dedup();
+            assert_eq!(ctx.expected_token().0, reachable, "{prefix}");
+            assert!(
+                ctx.expected_token_str()
+                    .0
+                    .eq(reachable.iter().map(TerminalClass::as_str))
+            );
+        }
+    }
+}
+
+mod merged_byte_fallback {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        // Declare Z separately so it can merge with the fallback.
+        %allow shift_reduce_conflict(b'Z');
+        S: [^b'\x00'-b'Y' b'['-b'\xff'];
+    }
+
+    #[test]
+    fn merged_class_keeps_its_explicit_byte() {
+        let mut ctx = SContext::new(());
+        assert!(ctx.expected_token_str().0.eq(["b'Z'"]));
+        ctx.parse([b'Z']).unwrap();
+    }
+}
+
+mod scalar_fallback {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %optimize none;
+        %start S;
+        S: 'x' | 'x' [^'\0'-'\u{d7ff}' '\u{e000}'-'\u{10ffff}']
+         | 'y' ['\0'-'\u{10ffff}'];
+    }
+
+    #[test]
+    fn surrogates_are_not_possible_inputs() {
+        let mut ctx = SContext::new(());
+        ctx.feed('x').unwrap();
+        assert!(ctx.expected_token_str().0.eq(["eof"]));
+        ctx.accept().unwrap();
+        for boundary in ['\u{d7ff}', '\u{e000}', char::MAX] {
+            ctx.reset(());
+            ctx.parse(['y', boundary]).unwrap();
+        }
+    }
+}
+
+mod last_scalar {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        S: [^'\0'-'\u{10fffe}'];
+    }
+
+    #[test]
+    fn one_remaining_scalar_keeps_the_fallback() {
+        let mut ctx = SContext::new(());
+        assert!(ctx.expected_token_str().0.eq(["<Others>"]));
+        ctx.parse([char::MAX]).unwrap();
+    }
+}
+
+mod named_fallback {
+    #[derive(Clone, Debug)]
+    pub enum Token {
+        A,
+        B,
+        C,
+    }
+
+    rusty_lr::lr1! {
+        %tokentype Token;
+        %token r#type Token::A;
+        %token b Token::B;
+        %start S;
+        S: r#type | b [^r#type b];
+    }
+
+    #[test]
+    fn fallback_uses_the_public_label() {
+        let mut ctx = SContext::new(());
+        assert!(ctx.expected_token_str().0.any(|t| t == "r#type"));
+        ctx.parse([Token::A]).unwrap();
+        ctx.reset(());
+        ctx.feed(Token::B).unwrap();
+        assert!(ctx.expected_token_str().0.eq(["<Others>"]));
+        let class = ctx.expected_token().0[0];
+        assert_eq!(format!("{class}"), "<Others>");
+        assert_eq!(format!("{class:?}"), "<Others>");
+        ctx.parse([Token::C]).unwrap();
+    }
+}
+
 mod precedence {
     rusty_lr::lr1! {
         %tokentype char;

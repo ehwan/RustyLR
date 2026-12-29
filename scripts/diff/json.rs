@@ -151,6 +151,7 @@ pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rus
     std::ops::Range<usize>,
     ::rusty_lr::DefaultReduceActionError,
     Vec<std::ops::Range<usize>>,
+    TerminalClasses,
     __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes
