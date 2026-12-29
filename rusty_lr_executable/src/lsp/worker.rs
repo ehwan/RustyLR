@@ -6,20 +6,21 @@ use std::thread;
 use std::time::Instant;
 
 use super::documents::{Documents, NextAnalysis};
+use super::position::Source;
 use super::{ServerError, compile_diagnostics, publish_diagnostics};
 
 pub(super) struct Worker {
-    jobs: Sender<Arc<str>>,
+    jobs: Sender<Arc<Source>>,
     results: Receiver<Vec<Diagnostic>>,
 }
 
 impl Worker {
-    pub fn new(jobs: Sender<Arc<str>>, results: Receiver<Vec<Diagnostic>>) -> Self {
+    pub fn new(jobs: Sender<Arc<Source>>, results: Receiver<Vec<Diagnostic>>) -> Self {
         Self { jobs, results }
     }
 
     pub fn spawn() -> std::io::Result<Self> {
-        let (jobs, input) = bounded::<Arc<str>>(1);
+        let (jobs, input) = bounded::<Arc<Source>>(1);
         let (output, results) = bounded(1);
         // The worker owns neither the connection nor its writer. Dropping
         // both channels stops it without delaying shutdown on a long grammar.
@@ -28,9 +29,9 @@ impl Worker {
             // Leave room for recursive grammar processing on a spawned thread.
             .stack_size(8 * 1024 * 1024)
             .spawn(move || {
-                for text in input {
+                for source in input {
                     // proc_macro2 spans and parser state stay on this thread.
-                    if output.send(compile_diagnostics(&text)).is_err() {
+                    if output.send(compile_diagnostics(&source)).is_err() {
                         break;
                     }
                 }
@@ -49,9 +50,9 @@ impl Worker {
             let timer = match documents.next_analysis(Instant::now()) {
                 NextAnalysis::Idle => never(),
                 NextAnalysis::WaitUntil(deadline) => at(deadline),
-                NextAnalysis::Start(text) => {
+                NextAnalysis::Start(source) => {
                     self.jobs
-                        .send(text)
+                        .send(source)
                         .map_err(|_| "diagnostics worker stopped")?;
                     never()
                 }

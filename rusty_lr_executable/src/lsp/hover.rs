@@ -7,14 +7,20 @@ use std::collections::BTreeSet;
 use std::ops::Range as ByteRange;
 use std::str::FromStr;
 
+use super::position::Source;
 use crate::lsp::completion::{
     self, ALLOW_DIAGNOSTICS, DIRECTIVES, LocationType, PRODUCTION_DIRECTIVES,
     SUBSTITUTION_VARIABLES, SYNTAX_URL,
 };
-use crate::lsp::position::position_to_offset;
 
-pub fn hover(content: &str, position: Position) -> Option<Hover> {
-    let offset = position_to_offset(content, position);
+#[cfg(test)]
+pub(super) fn hover(content: &str, position: Position) -> Option<Hover> {
+    hover_in(&Source::new(content), position)
+}
+
+pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
+    let content = source.text();
+    let offset = source.offset(position);
     let parsed = super::grammar::parse_args(content).ok();
     let location_type = parsed
         .as_ref()
@@ -30,13 +36,13 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
                 .find(|(label, _)| *label == word)
             {
                 return Some(markdown_hover(
-                    content,
+                    source,
                     format!("### `{label}: {ty}`\n\n{doc}"),
                     None,
                 ));
             }
             if matches!(content.as_bytes().get(offset), Some(b'{' | b'}')) {
-                return Some(markdown_hover(content, doc, None));
+                return Some(markdown_hover(source, doc, None));
             }
         }
         for (name, target) in &args.allowed_diagnostics {
@@ -49,23 +55,23 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
                     "End-of-input terminal in `%allow {}($);`. Conflicts on other terminals remain visible.\n\n[Diagnostic suppression]({SYNTAX_URL}#diagnostic-suppression)",
                     name.value()
                 );
-                return Some(markdown_hover(content, doc, Some(range)));
+                return Some(markdown_hover(source, doc, Some(range)));
             }
         }
         if let Some((brace_range, doc)) = reduce_action_brace_at_offset(args, content, offset) {
-            return Some(markdown_hover(content, doc, Some(brace_range)));
+            return Some(markdown_hover(source, doc, Some(brace_range)));
         }
 
         if let Some((pattern, range)) = pattern_at_offset(args, offset) {
             return Some(markdown_hover(
-                content,
+                source,
                 pattern_documentation(args, pattern, content),
                 Some(range),
             ));
         }
 
         if let Some((range, doc)) = definition_at_offset(args, content, offset) {
-            return Some(markdown_hover(content, doc, Some(range)));
+            return Some(markdown_hover(source, doc, Some(range)));
         }
     }
 
@@ -129,16 +135,16 @@ pub fn hover(content: &str, position: Position) -> Option<Hover> {
     }
 
     let documentation = documentation?;
-    Some(markdown_hover(content, documentation, None))
+    Some(markdown_hover(source, documentation, None))
 }
 
-fn markdown_hover(content: &str, value: String, range: Option<ByteRange<usize>>) -> Hover {
+fn markdown_hover(source: &Source, value: String, range: Option<ByteRange<usize>>) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
             value,
         }),
-        range: range.map(|range| crate::lsp::position::range_to_lsp_range(content, range)),
+        range: range.map(|range| source.range(range)),
     }
 }
 
@@ -211,7 +217,7 @@ fn definition_at_offset(
     content: &str,
     offset: usize,
 ) -> Option<(ByteRange<usize>, String)> {
-    let grammar = Grammar::from_grammar_args(args.clone()).ok();
+    let grammar = super::grammar::resolve_grammar(args);
 
     for (terminal, _) in &args.terminals {
         if let Some(range) = args.span_manager.get_byterange(&terminal.location()) {
@@ -407,7 +413,7 @@ pub(crate) fn dollar_name_substitution_documentation(
 
     // Check non-terminal rule definitions (production type substitution).
     if let Some(rule) = args.rules.iter().find(|r| r.name.value() == name) {
-        let grammar = Grammar::from_grammar_args(args.clone()).ok();
+        let grammar = super::grammar::resolve_grammar(args);
         let prod_type = grammar
             .as_ref()
             .and_then(|g| g.nonterminal_type(name))
@@ -556,8 +562,7 @@ pub(super) fn merge_bindings(args: &GrammarArgs, name: &str) -> Vec<(&'static st
             type_stream_name(&resolve_type_stream(args, stream.clone(), &mut Vec::new()));
         let declared = declared.strip_prefix("box ").unwrap_or(&declared);
         let ty = if declared == "_" {
-            Grammar::from_grammar_args(args.clone())
-                .ok()
+            super::grammar::resolve_grammar(args)
                 .and_then(|g| {
                     g.nonterminals
                         .iter()
@@ -589,8 +594,7 @@ pub(super) fn merge_bindings(args: &GrammarArgs, name: &str) -> Vec<(&'static st
 }
 
 fn token_type_name(args: &GrammarArgs) -> String {
-    Grammar::from_grammar_args(args.clone())
-        .ok()
+    super::grammar::resolve_grammar(args)
         .map(|grammar| type_stream_name(grammar.token_type()))
         .unwrap_or_else(|| {
             resolve_provider_type_name(args, "tokentype")
@@ -873,7 +877,7 @@ fn pattern_documentation(args: &GrammarArgs, pattern: &PatternArgs, content: &st
     }
 
     let pattern_text = pattern_text(args, pattern, content);
-    let grammar = Grammar::from_grammar_args(args.clone()).ok();
+    let grammar = super::grammar::resolve_grammar(args);
     let pattern_type = grammar
         .as_ref()
         .and_then(|grammar| pattern_type(args, grammar, pattern));
@@ -906,7 +910,7 @@ fn identifier_pattern_documentation(
         return None;
     };
 
-    let grammar = Grammar::from_grammar_args(args.clone()).ok()?;
+    let grammar = super::grammar::resolve_grammar(args)?;
     nonterminal_symbol_documentation(args, &grammar, content, ident.value())
         .or_else(|| terminal_symbol_documentation(args, &grammar, content, ident.value()))
         .or_else(|| pattern_keyword_documentation(pattern))

@@ -82,6 +82,8 @@ The server uses full document synchronization. Navigation and completion use the
 
 Editing clears outdated diagnostics and their quick fixes. Closing a document clears its diagnostics and releases the server's copy of the text. Results from an older edit or a previous open of the same file are discarded. Clients should preserve diagnostic `data` when requesting quick fixes. Clients that support versioned workspace edits can also check the document version before applying a fix.
 
+Editor positions use zero-based lines and UTF-16 code units. For example, in `한😀x` the `x` starts at column 3. Positions count LF, CRLF and CR as line breaks. Rust line comments still extend to the next LF or the end of the file. A column beyond the end of a line refers to that line's end. Inlay hints are returned for insertion positions inside the requested range, excluding its end.
+
 Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.

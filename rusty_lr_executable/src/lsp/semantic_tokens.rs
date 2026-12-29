@@ -1,30 +1,29 @@
-use crate::lsp::position::offset_to_position;
+use super::grammar::split_stream;
+use super::position::{ends_line, utf16_len};
 use lsp_types::{SemanticToken, SemanticTokens};
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use rusty_lr_parser::grammar::Grammar;
 use std::collections::HashSet;
+use std::ops::Range;
 use std::str::FromStr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RawSemanticToken {
-    line: u32,
-    start: u32,
-    length: u32,
+    range: Range<usize>,
     token_type: u32,
 }
 
 /// Main entry point for semantic tokens: takes file content and returns encoded SemanticTokens.
 pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
-    let grammar_start = find_grammar_start_offset(content).unwrap_or(0);
-    let grammar_section = &content[grammar_start..];
-
-    let token_stream = TokenStream::from_str(grammar_section).ok()?;
-    let tokens: Vec<TokenTree> = token_stream.into_iter().collect();
-
-    // 1. Collect terminal and non-terminal names
+    let stream = TokenStream::from_str(content).ok()?;
+    // Reuse the original spans throughout, including any Rust prelude.
+    let section = split_stream(stream.clone())
+        .ok()
+        .map(|(_, grammar)| grammar);
+    let tokens: Vec<_> = section.clone().unwrap_or(stream).into_iter().collect();
     let (mut terminals, mut non_terminals) = collect_names(&tokens);
 
-    // Also attempt to get names from completion module's parsed GrammarArgs if possible
-    if let Ok(args) = crate::lsp::grammar::parse_args(content) {
+    if let Some(args) = section.and_then(|grammar| Grammar::parse_args(grammar).ok()) {
         for (term, _) in args.terminals {
             terminals.insert(term.value().clone());
         }
@@ -40,12 +39,9 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
 
     terminals.insert("error".to_string());
 
-    // 2. Traverse tokens to build RawSemanticToken list
     let mut raw_tokens = Vec::new();
     traverse_tokens(
         tokens,
-        content,
-        grammar_start,
         false,
         false,
         &terminals,
@@ -53,62 +49,58 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
         &mut raw_tokens,
     );
 
-    // 3. Sort tokens: by line, then by start character
-    raw_tokens.sort_by(|a, b| {
-        if a.line != b.line {
-            a.line.cmp(&b.line)
-        } else {
-            a.start.cmp(&b.start)
-        }
-    });
-
-    // 4. Delta-encode the sorted tokens
-    let mut data = Vec::new();
-    let mut last_line = 0;
-    let mut last_start = 0;
-
-    for token in raw_tokens {
-        let delta_line = token.line - last_line;
-        let delta_start = if delta_line == 0 {
-            token.start - last_start
-        } else {
-            token.start
-        };
-
-        data.push(SemanticToken {
-            delta_line,
-            delta_start,
-            length: token.length,
-            token_type: token.token_type,
-            token_modifiers_bitset: 0,
-        });
-
-        last_line = token.line;
-        last_start = token.start;
-    }
-
+    raw_tokens.sort_by_key(|t| (t.range.start, t.range.end));
     Some(SemanticTokens {
         result_id: None,
-        data,
+        data: encode(content, raw_tokens),
     })
 }
 
-/// Find the end of the `%%` separator, which marks the start of the grammar section.
-fn find_grammar_start_offset(content: &str) -> Option<usize> {
-    let token_stream = TokenStream::from_str(content).ok()?;
-    let mut iter = token_stream.into_iter().peekable();
-    while let Some(token) = iter.next() {
-        if let TokenTree::Punct(punct) = &token {
-            if punct.as_char() == '%' && punct.spacing() == proc_macro2::Spacing::Joint {
-                if let Some(TokenTree::Punct(next)) = iter.peek() {
-                    if next.as_char() == '%' && next.spacing() == proc_macro2::Spacing::Alone {
-                        return Some(next.span().byte_range().end);
-                    }
-                }
+/// LSP deltas are relative to the previous token's start. Carry its width
+/// forward, then scan only the gap, even on long non-ASCII lines.
+fn encode(content: &str, tokens: Vec<RawSemanticToken>) -> Vec<SemanticToken> {
+    let mut data = Vec::with_capacity(tokens.len());
+    let mut previous_end = 0;
+    let mut previous_length = 0;
+    for token in tokens {
+        let Range { start, end } = token.range;
+        let Some(text) = content.get(start..end) else {
+            continue;
+        };
+        // proc_macro2 synthesizes a doc attribute whose identifiers span
+        // the entire comment. Never color it as a binding.
+        if start < previous_end
+            || text.is_empty()
+            || text.starts_with("//")
+            || text.starts_with("/*")
+            || text.contains(['\r', '\n'])
+        {
+            continue;
+        }
+        let mut delta_line = 0;
+        let mut delta_start = previous_length;
+        let gap = &content[previous_end..start];
+        for (i, ch) in gap.char_indices() {
+            if ends_line(gap, i) {
+                delta_line += 1;
+                delta_start = 0;
+            } else {
+                delta_start += ch.len_utf16() as u32;
             }
         }
+
+        let length = utf16_len(text);
+        data.push(SemanticToken {
+            delta_line,
+            delta_start,
+            length,
+            token_type: token.token_type,
+            token_modifiers_bitset: 0,
+        });
+        previous_end = end;
+        previous_length = length;
     }
-    None
+    data
 }
 
 /// Helper to scan top-level tokens in the grammar section to extract terminal/non-terminal declarations.
@@ -158,22 +150,15 @@ fn collect_names(tokens: &[TokenTree]) -> (HashSet<String>, HashSet<String>) {
                 }
             }
             TokenTree::Ident(ident) => {
-                // Rule definition: Ident [type] : ...
-                let mut temp_iter = iter.clone();
-                let mut is_rule = false;
-                if let Some(next) = temp_iter.peek() {
-                    if let TokenTree::Group(group) = next {
-                        if group.delimiter() == proc_macro2::Delimiter::Parenthesis {
-                            temp_iter.next();
-                        }
-                    }
-                }
-                if let Some(TokenTree::Punct(punct)) = temp_iter.peek() {
-                    if punct.as_char() == ':' {
-                        is_rule = true;
-                    }
-                }
-                if is_rule {
+                // A rule may have a result type. A path such as Token::Num
+                // in a terminal declaration does not declare a rule.
+                let mut rest = iter.clone();
+                rest.next_if(
+                    |t| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis),
+                );
+                if matches!(rest.next(), Some(TokenTree::Punct(p)) if p.as_char() == ':')
+                    && !matches!(rest.peek(), Some(TokenTree::Punct(p)) if p.as_char() == ':')
+                {
                     non_terminals.insert(ident.to_string());
                 }
             }
@@ -187,8 +172,6 @@ fn collect_names(tokens: &[TokenTree]) -> (HashSet<String>, HashSet<String>) {
 /// Recursive traversal of the token stream.
 fn traverse_tokens(
     tokens: Vec<TokenTree>,
-    full_content: &str,
-    section_offset: usize,
     in_merge: bool,
     in_action: bool,
     terminals: &HashSet<String>,
@@ -204,12 +187,10 @@ fn traverse_tokens(
         match token {
             TokenTree::Group(group) => {
                 let delimiter = group.delimiter();
-                let sub_in_action = in_action || delimiter == proc_macro2::Delimiter::Brace;
+                let sub_in_action = in_action || delimiter == Delimiter::Brace;
                 let sub_tokens: Vec<TokenTree> = group.stream().into_iter().collect();
                 traverse_tokens(
                     sub_tokens,
-                    full_content,
-                    section_offset,
                     in_merge || merge_directive,
                     sub_in_action,
                     terminals,
@@ -219,245 +200,112 @@ fn traverse_tokens(
             }
             TokenTree::Punct(punct) => {
                 let ch = punct.as_char();
-                let span = punct.span();
-                let range = span.byte_range();
-                let absolute_start = section_offset + range.start;
-
-                if ch == ';' {
-                    merge_directive = false;
-                }
-                if ch == '%' {
-                    if !in_action {
-                        if let Some(TokenTree::Ident(next_ident)) = iter.peek() {
-                            let next_range = next_ident.span().byte_range();
-                            let absolute_end = section_offset + next_range.end;
-                            let start_pos = offset_to_position(full_content, absolute_start);
-                            let end_pos = offset_to_position(full_content, absolute_end);
-                            raw_tokens.push(RawSemanticToken {
-                                line: start_pos.line,
-                                start: start_pos.character,
-                                length: end_pos.character - start_pos.character,
-                                token_type: 2, // directive
-                            });
-                            merge_directive = next_ident == "merge";
-                            let policy = next_ident == "deny";
-                            let optimize = next_ident == "optimize";
-                            iter.next();
-                            if policy || optimize {
-                                if let Some(TokenTree::Ident(name)) = iter.peek() {
-                                    if (policy && (name == "conflicts" || name == "ambiguity"))
-                                        || (optimize
-                                            && name
-                                                .to_string()
-                                                .parse::<rusty_lr_parser::Optimization>()
-                                                .is_ok())
-                                    {
-                                        let range = name.span().byte_range();
-                                        let pos = offset_to_position(
-                                            full_content,
-                                            section_offset + range.start,
-                                        );
-                                        raw_tokens.push(RawSemanticToken {
-                                            line: pos.line,
-                                            start: pos.character,
-                                            length: range.len() as u32,
-                                            token_type: 2,
-                                        });
-                                        iter.next();
-                                    }
-                                }
-                            }
+                let range = punct.span().byte_range();
+                match ch {
+                    ';' => merge_directive = false,
+                    '%' if !in_action => {
+                        let Some(TokenTree::Ident(name)) = iter.peek() else {
                             continue;
+                        };
+                        push_pair(raw_tokens, range, name.span().byte_range(), 2);
+                        merge_directive = name == "merge";
+                        let policy = name == "deny";
+                        let optimize = name == "optimize";
+                        iter.next();
+                        if let Some(TokenTree::Ident(operand)) = iter.peek()
+                            && ((policy && (operand == "conflicts" || operand == "ambiguity"))
+                                || (optimize
+                                    && operand
+                                        .to_string()
+                                        .parse::<rusty_lr_parser::Optimization>()
+                                        .is_ok()))
+                        {
+                            raw_tokens.push(RawSemanticToken {
+                                range: operand.span().byte_range(),
+                                token_type: 2,
+                            });
+                            iter.next();
                         }
                     }
-                } else if ch == '$' {
-                    let mut handled = false;
-                    if let Some(next) = iter.peek() {
-                        match next {
-                            TokenTree::Ident(next_ident) => {
-                                let next_range = next_ident.span().byte_range();
-                                let absolute_end = section_offset + next_range.end;
-                                let start_pos = offset_to_position(full_content, absolute_start);
-                                let end_pos = offset_to_position(full_content, absolute_end);
-                                raw_tokens.push(RawSemanticToken {
-                                    line: start_pos.line,
-                                    start: start_pos.character,
-                                    length: end_pos.character - start_pos.character,
-                                    token_type: 4, // $var
-                                });
-                                iter.next();
-                                handled = true;
+                    '$' | '@' => {
+                        let token_type = match ch {
+                            '@' => 5,
+                            _ if eof_target => 0,
+                            _ => 4,
+                        };
+                        let suffix = match iter.peek() {
+                            Some(TokenTree::Ident(id)) => Some(id.span()),
+                            Some(TokenTree::Literal(lit))
+                                if lit.to_string().bytes().all(|b| b.is_ascii_digit()) =>
+                            {
+                                Some(lit.span())
                             }
-                            TokenTree::Literal(next_lit) => {
-                                let next_str = next_lit.to_string();
-                                if next_str.chars().all(|c| c.is_ascii_digit()) {
-                                    let next_range = next_lit.span().byte_range();
-                                    let absolute_end = section_offset + next_range.end;
-                                    let start_pos =
-                                        offset_to_position(full_content, absolute_start);
-                                    let end_pos = offset_to_position(full_content, absolute_end);
-                                    raw_tokens.push(RawSemanticToken {
-                                        line: start_pos.line,
-                                        start: start_pos.character,
-                                        length: end_pos.character - start_pos.character,
-                                        token_type: 4, // $var
-                                    });
-                                    iter.next();
-                                    handled = true;
-                                }
-                            }
-                            TokenTree::Punct(next_punct) if next_punct.as_char() == '$' => {
-                                let next_range = next_punct.span().byte_range();
-                                let absolute_end = section_offset + next_range.end;
-                                let start_pos = offset_to_position(full_content, absolute_start);
-                                let end_pos = offset_to_position(full_content, absolute_end);
-                                raw_tokens.push(RawSemanticToken {
-                                    line: start_pos.line,
-                                    start: start_pos.character,
-                                    length: end_pos.character - start_pos.character,
-                                    token_type: 4, // $var
-                                });
-                                iter.next();
-                                handled = true;
-                            }
-                            _ => {}
+                            Some(TokenTree::Punct(p)) if p.as_char() == '$' => Some(p.span()),
+                            _ => None,
+                        };
+                        if let Some(span) = suffix {
+                            push_pair(raw_tokens, range, span.byte_range(), token_type);
+                            iter.next();
+                        } else {
+                            raw_tokens.push(RawSemanticToken { range, token_type });
                         }
                     }
-                    if !handled {
-                        let start_pos = offset_to_position(full_content, absolute_start);
-                        let end_pos = offset_to_position(full_content, section_offset + range.end);
-                        raw_tokens.push(RawSemanticToken {
-                            line: start_pos.line,
-                            start: start_pos.character,
-                            length: end_pos.character - start_pos.character,
-                            token_type: if eof_target { 0 } else { 4 },
-                        });
-                    }
-                } else if ch == '@' {
-                    let mut handled = false;
-                    if let Some(next) = iter.peek() {
-                        match next {
-                            TokenTree::Ident(next_ident) => {
-                                let next_range = next_ident.span().byte_range();
-                                let absolute_end = section_offset + next_range.end;
-                                let start_pos = offset_to_position(full_content, absolute_start);
-                                let end_pos = offset_to_position(full_content, absolute_end);
-                                raw_tokens.push(RawSemanticToken {
-                                    line: start_pos.line,
-                                    start: start_pos.character,
-                                    length: end_pos.character - start_pos.character,
-                                    token_type: 5, // @loc
-                                });
-                                iter.next();
-                                handled = true;
-                            }
-                            TokenTree::Literal(next_lit) => {
-                                let next_str = next_lit.to_string();
-                                if next_str.chars().all(|c| c.is_ascii_digit()) {
-                                    let next_range = next_lit.span().byte_range();
-                                    let absolute_end = section_offset + next_range.end;
-                                    let start_pos =
-                                        offset_to_position(full_content, absolute_start);
-                                    let end_pos = offset_to_position(full_content, absolute_end);
-                                    raw_tokens.push(RawSemanticToken {
-                                        line: start_pos.line,
-                                        start: start_pos.character,
-                                        length: end_pos.character - start_pos.character,
-                                        token_type: 5, // @loc
-                                    });
-                                    iter.next();
-                                    handled = true;
-                                }
-                            }
-                            TokenTree::Punct(next_punct) if next_punct.as_char() == '$' => {
-                                let next_range = next_punct.span().byte_range();
-                                let absolute_end = section_offset + next_range.end;
-                                let start_pos = offset_to_position(full_content, absolute_start);
-                                let end_pos = offset_to_position(full_content, absolute_end);
-                                raw_tokens.push(RawSemanticToken {
-                                    line: start_pos.line,
-                                    start: start_pos.character,
-                                    length: end_pos.character - start_pos.character,
-                                    token_type: 5, // @loc
-                                });
-                                iter.next();
-                                handled = true;
-                            }
-                            _ => {}
-                        }
-                    }
-                    if !handled {
-                        let start_pos = offset_to_position(full_content, absolute_start);
-                        let end_pos = offset_to_position(full_content, section_offset + range.end);
-                        raw_tokens.push(RawSemanticToken {
-                            line: start_pos.line,
-                            start: start_pos.character,
-                            length: end_pos.character - start_pos.character,
-                            token_type: 5, // @loc
-                        });
-                    }
+                    _ => {}
                 }
             }
             TokenTree::Ident(ident) => {
                 let name = ident.to_string();
-                if in_action {
+                let token_type = if in_action {
                     if name == "lookahead"
                         || name == "allocator"
                         || (!in_merge && name == "data")
                         || (in_merge
                             && matches!(name.as_str(), "lhs" | "rhs" | "lhs_data" | "rhs_data"))
                     {
-                        let span = ident.span();
-                        let range = span.byte_range();
-                        let absolute_start = section_offset + range.start;
-                        let absolute_end = section_offset + range.end;
-                        let start_pos = offset_to_position(full_content, absolute_start);
-                        let end_pos = offset_to_position(full_content, absolute_end);
-                        raw_tokens.push(RawSemanticToken {
-                            line: start_pos.line,
-                            start: start_pos.character,
-                            length: end_pos.character - start_pos.character,
-                            token_type: 3, // binding / parameter
-                        });
+                        3
+                    } else {
+                        continue;
                     }
-                    continue;
-                }
-
-                let span = ident.span();
-                let range = span.byte_range();
-                let absolute_start = section_offset + range.start;
-                let absolute_end = section_offset + range.end;
-                let name = ident.to_string();
-
-                let mut is_binding = false;
-                if let Some(TokenTree::Punct(next_punct)) = iter.peek() {
-                    if next_punct.as_char() == '=' {
-                        is_binding = true;
-                    }
-                }
-
-                let token_type = if is_binding {
-                    Some(3) // binding
+                } else if matches!(iter.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '=') {
+                    3
                 } else if terminals.contains(&name) {
-                    Some(0) // terminal
+                    0
                 } else if non_terminals.contains(&name) {
-                    Some(1) // non-terminal
+                    1
                 } else {
-                    None
+                    continue;
                 };
-
-                if let Some(tt) = token_type {
-                    let start_pos = offset_to_position(full_content, absolute_start);
-                    let end_pos = offset_to_position(full_content, absolute_end);
-                    raw_tokens.push(RawSemanticToken {
-                        line: start_pos.line,
-                        start: start_pos.character,
-                        length: end_pos.character - start_pos.character,
-                        token_type: tt,
-                    });
-                }
+                raw_tokens.push(RawSemanticToken {
+                    range: ident.span().byte_range(),
+                    token_type,
+                });
             }
             _ => {}
         }
+    }
+}
+
+/// The token stream omits whitespace and comments. Color both pieces of a
+/// directive or substitution without coloring any intervening source text.
+fn push_pair(
+    tokens: &mut Vec<RawSemanticToken>,
+    prefix: Range<usize>,
+    suffix: Range<usize>,
+    token_type: u32,
+) {
+    if prefix.end == suffix.start {
+        tokens.push(RawSemanticToken {
+            range: prefix.start..suffix.end,
+            token_type,
+        });
+    } else {
+        tokens.push(RawSemanticToken {
+            range: prefix,
+            token_type,
+        });
+        tokens.push(RawSemanticToken {
+            range: suffix,
+            token_type,
+        });
     }
 }

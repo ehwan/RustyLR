@@ -1,3 +1,4 @@
+use super::super::position::Source;
 use super::super::{Worker, compile_diagnostics, event_loop, serve};
 use crossbeam_channel::bounded;
 use lsp_server::{Connection, Message, Notification, Request};
@@ -98,7 +99,14 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     };
 
     open(&client, CONFLICT);
-    assert_eq!(&*input.recv_timeout(TIMEOUT).unwrap(), CONFLICT);
+    let original = input.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(original.text(), CONFLICT);
+    assert!(!original.is_indexed());
+    let tokens = request(&client, "textDocument/semanticTokens/full", doc.clone());
+    assert!(!tokens["data"].as_array().unwrap().is_empty());
+    assert!(!original.is_indexed());
+    assert_eq!(definition()["range"]["start"]["line"], 3);
+    assert!(original.is_indexed());
     change(&client, 4, json!([{"text":"broken"}, {"text":VALID}]));
     change(&client, 3, json!([{"text":"older"}]));
     change(&client, 4, json!([{"text":"duplicate"}]));
@@ -109,8 +117,13 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     );
     notify(&client, "textDocument/didSave", doc.clone());
     assert_eq!(definition()["range"]["start"]["line"], 3);
-    output.send(compile_diagnostics(CONFLICT)).unwrap();
-    assert_eq!(&*input.recv_timeout(TIMEOUT).unwrap(), VALID);
+    assert_eq!(original.grammar_start(), None);
+    output.send(compile_diagnostics(&original)).unwrap();
+    assert_eq!(original.grammar_start(), Some(2));
+    let edited = input.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(edited.text(), VALID);
+    assert!(edited.is_indexed());
+    assert_eq!(edited.grammar_start(), None);
 
     notify(&client, "textDocument/didClose", doc.clone());
     assert!(published(&client, None).is_empty());
@@ -123,14 +136,17 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     assert_eq!(definition()["range"]["start"]["line"], 3);
     // Both jobs are for the same URI and client version 4.
     output.send(Vec::new()).unwrap();
-    assert_eq!(&*input.recv_timeout(TIMEOUT).unwrap(), CONFLICT);
-    output.send(compile_diagnostics(CONFLICT)).unwrap();
+    let reopened = input.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(reopened.text(), CONFLICT);
+    assert!(reopened.is_indexed());
+    assert!(!std::sync::Arc::ptr_eq(&original, &reopened));
+    output.send(compile_diagnostics(&reopened)).unwrap();
     assert_eq!(published(&client, Some(4)).len(), 1);
 
     change(&client, 5, json!([{"text":VALID}]));
     assert!(published(&client, Some(5)).is_empty());
     notify(&client, "textDocument/didSave", doc);
-    assert_eq!(&*input.recv_timeout(TIMEOUT).unwrap(), VALID);
+    assert_eq!(input.recv_timeout(TIMEOUT).unwrap().text(), VALID);
     // Shutdown must finish even if the last job never answers.
     shutdown(&client);
     session.join().unwrap().unwrap();
@@ -151,7 +167,8 @@ fn only_current_published_quick_fixes_are_accepted() {
     assert_eq!(sync["change"], 1);
     assert_eq!(sync["save"], true);
     notify(&client, "initialized", json!({}));
-    open(&client, CONFLICT);
+    let crlf = format!("/* 한😀 */\r\n{}", CONFLICT.replace('\n', "\r\n"));
+    open(&client, &crlf);
     let old = published(&client, Some(1)).remove(0);
     let fixes = actions(&client, &old);
     assert_eq!(fixes.as_array().unwrap().len(), 1);
@@ -159,13 +176,17 @@ fn only_current_published_quick_fixes_are_accepted() {
         fixes[0]["edit"]["documentChanges"][0]["textDocument"],
         json!({"uri":URI, "version":1})
     );
+    let edit = &fixes[0]["edit"]["documentChanges"][0]["edits"][0];
+    assert_eq!(edit["range"]["start"], json!({"line":2,"character":0}));
+    assert_eq!(edit["range"]["end"], edit["range"]["start"]);
+    assert!(edit["newText"].as_str().unwrap().ends_with("\r\n"));
     notify(
         &client,
         "textDocument/didClose",
         json!({"textDocument":{"uri":URI}}),
     );
     assert!(published(&client, None).is_empty());
-    open(&client, CONFLICT);
+    open(&client, &crlf);
     let mut current = published(&client, Some(1)).remove(0);
     assert_eq!(actions(&client, &old), json!([]));
     assert_eq!(actions(&client, &current).as_array().unwrap().len(), 1);
@@ -188,8 +209,8 @@ fn parsing_recovers_after_an_unwind_on_the_same_thread() {
         panic!("simulated analysis failure")
     });
     assert_eq!(result, Err("simulated analysis failure".to_owned()));
-    assert!(compile_diagnostics(VALID).is_empty());
-    assert_eq!(compile_diagnostics(CONFLICT).len(), 1);
+    assert!(compile_diagnostics(&Source::new(VALID)).is_empty());
+    assert_eq!(compile_diagnostics(&Source::new(CONFLICT)).len(), 1);
 }
 
 #[test]

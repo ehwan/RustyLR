@@ -3,14 +3,19 @@ use lsp_types::{Position, Range};
 use super::grammar::{
     IdentifierScope, collect_identifiers, identifier_at_offset, parse_args, symbol_definition,
 };
-use super::position::{position_to_offset, range_to_lsp_range};
+use super::position::Source;
+
+#[cfg(test)]
+pub(super) fn find_references(content: &str, target_pos: Position) -> Option<Vec<Range>> {
+    find_references_in(&Source::new(content), target_pos)
+}
 
 /// Finds all references of the symbol under the cursor, including declarations.
-pub fn find_references(content: &str, target_pos: Position) -> Option<Vec<Range>> {
+pub(super) fn find_references_in(source: &Source, target_pos: Position) -> Option<Vec<Range>> {
+    let content = source.text();
     let args = parse_args(content).ok()?;
     let identifiers = collect_identifiers(&args, IdentifierScope::SymbolReferences);
-    let clicked =
-        identifier_at_offset(&args, &identifiers, position_to_offset(content, target_pos))?;
+    let clicked = identifier_at_offset(&args, &identifiers, source.offset(target_pos))?;
     let name = clicked.value();
 
     // The recovery symbol is implicit and has no declaration in the grammar.
@@ -23,7 +28,7 @@ pub fn find_references(content: &str, target_pos: Position) -> Option<Vec<Range>
             .iter()
             .filter(|ident| ident.value() == name)
             .filter_map(|ident| args.span_manager.get_byterange(&ident.location()))
-            .map(|range| range_to_lsp_range(content, range))
+            .map(|range| source.range(range))
             .collect(),
     )
 }

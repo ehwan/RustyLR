@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::position::Source;
+
 const DEBOUNCE: Duration = Duration::from_millis(120);
 const MAX_DELAY: Duration = Duration::from_secs(1);
 
@@ -20,7 +22,7 @@ pub(super) struct Documents {
 }
 
 pub(super) struct Document {
-    pub text: Arc<str>,
+    pub source: Arc<Source>,
     pub version: i32,
     revision: u64,
     // Only pending work has a deadline. Save cannot restart a running or
@@ -30,11 +32,10 @@ pub(super) struct Document {
     published: Vec<Diagnostic>,
 }
 
-#[derive(Debug, PartialEq)]
 pub(super) enum NextAnalysis {
     Idle,
     WaitUntil(Instant),
-    Start(Arc<str>),
+    Start(Arc<Source>),
 }
 
 fn clear(uri: Uri, version: Option<i32>) -> Notification {
@@ -49,8 +50,8 @@ impl Documents {
         self.open.get(uri)
     }
 
-    pub fn text(&self, uri: &Uri) -> Option<&str> {
-        self.get(uri).map(|doc| doc.text.as_ref())
+    pub fn source(&self, uri: &Uri) -> Option<&Source> {
+        self.get(uri).map(|doc| doc.source.as_ref())
     }
 
     pub fn open(&mut self, item: TextDocumentItem, now: Instant) -> Option<Notification> {
@@ -58,7 +59,7 @@ impl Documents {
         let previous = self.open.insert(
             item.uri.clone(),
             Document {
-                text: item.text.into(),
+                source: Arc::new(Source::new(item.text)),
                 version: item.version,
                 revision: self.revision,
                 due: Some(now),
@@ -84,7 +85,7 @@ impl Documents {
         self.revision += 1;
         doc.version = id.version;
         doc.revision = self.revision;
-        doc.text = text.into();
+        doc.source = Arc::new(Source::new(text));
         if doc.due.is_none() {
             doc.pending_since = now;
         }
@@ -127,7 +128,7 @@ impl Documents {
         }
         doc.due = None;
         self.running = Some((uri.clone(), doc.revision));
-        NextAnalysis::Start(doc.text.clone())
+        NextAnalysis::Start(doc.source.clone())
     }
 
     pub fn finish(&mut self, mut diagnostics: Vec<Diagnostic>) -> Option<Notification> {
@@ -177,6 +178,57 @@ mod tests {
         TextDocumentItem::new(uri.clone(), "rustylr".into(), 1, text.into())
     }
 
+    fn start_job(docs: &mut Documents, now: Instant) -> Arc<Source> {
+        let Start(source) = docs.next_analysis(now) else {
+            panic!("expected a ready analysis");
+        };
+        source
+    }
+
+    #[test]
+    fn line_index_belongs_to_one_open_document_revision() {
+        let mut docs = Documents::default();
+        let uri: Uri = "file:///positions.rustylr".parse().unwrap();
+        let now = Instant::now();
+        docs.open(item(&uri, "a\r\n😀"), now);
+        let job = start_job(&mut docs, now);
+        assert!(!job.is_indexed());
+        assert_eq!(job.line(1), Some(3..7));
+        // Neither saving nor receiving a duplicate version replaces the index.
+        docs.save(&uri, now);
+        docs.change(
+            VersionedTextDocumentIdentifier::new(uri.clone(), 1),
+            "ignored".into(),
+            now,
+        );
+        assert!(Arc::ptr_eq(&job, &docs.get(&uri).unwrap().source));
+        assert!(docs.source(&uri).unwrap().is_indexed());
+
+        // Same byte length, different line starts. The running job keeps its
+        // original text even when the new index is built first on the server.
+        docs.change(
+            VersionedTextDocumentIdentifier::new(uri.clone(), 2),
+            "😀\ra\n".into(),
+            now,
+        );
+        let edited = docs.source(&uri).unwrap();
+        assert!(!edited.is_indexed());
+        assert_eq!(edited.line(1), Some(5..6));
+        assert_eq!(job.line(1), Some(3..7));
+        assert!(docs.finish(Vec::new()).is_none());
+        docs.save(&uri, now);
+        let current = start_job(&mut docs, now);
+        assert!(current.is_indexed());
+
+        let weak = Arc::downgrade(&current);
+        docs.close(uri.clone()).unwrap();
+        docs.open(item(&uri, job.text()), now);
+        assert!(!docs.source(&uri).unwrap().is_indexed());
+        assert!(docs.finish(Vec::new()).is_none());
+        drop(current);
+        assert!(weak.upgrade().is_none());
+    }
+
     #[test]
     fn debounce_is_per_document_and_save_only_accelerates_pending_work() {
         let mut docs = Documents::default();
@@ -198,17 +250,17 @@ mod tests {
             later,
         );
         let now = start + DEBOUNCE;
-        assert_eq!(docs.next_analysis(later), WaitUntil(now));
-        assert_eq!(docs.next_analysis(now), Start("edited".into()));
+        assert!(matches!(docs.next_analysis(later), WaitUntil(due) if due == now));
+        assert_eq!(start_job(&mut docs, now).text(), "edited");
         docs.finish(Vec::new()).unwrap();
-        assert_eq!(docs.next_analysis(now), WaitUntil(later + DEBOUNCE));
+        assert!(matches!(docs.next_analysis(now), WaitUntil(due) if due == later + DEBOUNCE));
         docs.save(&a, now);
-        assert_eq!(docs.next_analysis(now), Start("latest".into()));
+        assert_eq!(start_job(&mut docs, now).text(), "latest");
         docs.save(&a, now);
         docs.finish(Vec::new()).unwrap();
-        assert_eq!(docs.next_analysis(now), Idle);
+        assert!(matches!(docs.next_analysis(now), Idle));
         docs.save(&a, now);
-        assert_eq!(docs.next_analysis(now), Idle);
+        assert!(matches!(docs.next_analysis(now), Idle));
     }
 
     #[test]
@@ -217,7 +269,7 @@ mod tests {
         let uri: Uri = "file:///edit.rustylr".parse().unwrap();
         let start = Instant::now();
         docs.open(item(&uri, "open"), start);
-        assert_eq!(docs.next_analysis(start), Start("open".into()));
+        assert_eq!(start_job(&mut docs, start).text(), "open");
         docs.finish(Vec::new()).unwrap();
         let mut now = start;
         let mut version = 1;
@@ -230,11 +282,11 @@ mod tests {
             );
             now += DEBOUNCE / 2;
         }
-        assert_eq!(docs.next_analysis(start + MAX_DELAY), Start("edit".into()));
+        assert_eq!(start_job(&mut docs, start + MAX_DELAY).text(), "edit");
         docs.close(uri.clone()).unwrap();
         assert!(docs.finish(Vec::new()).is_none());
         docs.open(item(&uri, "new"), now);
         docs.close(uri).unwrap();
-        assert_eq!(docs.next_analysis(now), Idle);
+        assert!(matches!(docs.next_analysis(now), Idle));
     }
 }

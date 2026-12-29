@@ -35,6 +35,7 @@ mod semantic_tokens;
 mod worker;
 
 use documents::Documents;
+use position::Source;
 use worker::Worker;
 type ServerError = Box<dyn Error + Send + Sync>;
 
@@ -176,9 +177,9 @@ fn event_loop(
                     let position = params.text_document_position_params.position;
 
                     let mut response = Response::new_ok(id.clone(), serde_json::Value::Null);
-                    if let Some(content) = documents.text(&uri) {
+                    if let Some(source) = documents.source(&uri) {
                         match catch_lsp_panic(|| {
-                            goto_definition::find_definition(content, position)
+                            goto_definition::find_definition_in(source, position)
                         }) {
                             Ok(Some(range)) => {
                                 let loc = Location::new(uri.clone(), range);
@@ -205,8 +206,8 @@ fn event_loop(
                     let position = params.text_document_position.position;
 
                     let mut response = Response::new_ok(id.clone(), serde_json::Value::Null);
-                    if let Some(content) = documents.text(&uri) {
-                        match catch_lsp_panic(|| references::find_references(content, position)) {
+                    if let Some(source) = documents.source(&uri) {
+                        match catch_lsp_panic(|| references::find_references_in(source, position)) {
                             Ok(Some(locations)) => {
                                 let mapped_locations = locations
                                     .into_iter()
@@ -234,8 +235,8 @@ fn event_loop(
 
                     let uri = params.text_document_position.text_document.uri;
                     let position = params.text_document_position.position;
-                    let response = if let Some(content) = documents.text(&uri) {
-                        match catch_lsp_panic(|| completion::completions(content, position)) {
+                    let response = if let Some(source) = documents.source(&uri) {
+                        match catch_lsp_panic(|| completion::completions_in(source, position)) {
                             Ok(completions) => Response::new_ok(id, completions),
                             Err(message) => {
                                 eprintln!("RustyLR completion panicked: {message}");
@@ -260,8 +261,8 @@ fn event_loop(
 
                     let uri = params.text_document_position_params.text_document.uri;
                     let position = params.text_document_position_params.position;
-                    let response = if let Some(content) = documents.text(&uri) {
-                        match catch_lsp_panic(|| hover::hover(content, position)) {
+                    let response = if let Some(source) = documents.source(&uri) {
+                        match catch_lsp_panic(|| hover::hover_in(source, position)) {
                             Ok(hover) => Response::new_ok(id, hover),
                             Err(message) => {
                                 eprintln!("RustyLR hover panicked: {message}");
@@ -283,8 +284,8 @@ fn event_loop(
 
                     let uri = params.text_document.uri;
                     let range = params.range;
-                    let response = if let Some(content) = documents.text(&uri) {
-                        match catch_lsp_panic(|| inlay_hint::inlay_hints(content, range)) {
+                    let response = if let Some(source) = documents.source(&uri) {
+                        match catch_lsp_panic(|| inlay_hint::inlay_hints_in(source, range)) {
                             Ok(hints) => Response::new_ok(id, Some(hints)),
                             Err(message) => {
                                 eprintln!("RustyLR inlay hint panicked: {message}");
@@ -308,8 +309,8 @@ fn event_loop(
                     let response = if let Some(doc) = documents.get(&uri) {
                         match catch_lsp_panic(|| {
                             let current = doc.current_diagnostics(params.context.diagnostics);
-                            code_action::code_actions(
-                                &doc.text,
+                            code_action::code_actions_in(
+                                &doc.source,
                                 uri,
                                 versioned_edits.then_some(doc.version),
                                 current,
@@ -335,8 +336,8 @@ fn event_loop(
                     };
 
                     let uri = params.text_document.uri;
-                    let response = if let Some(content) = documents.text(&uri) {
-                        match catch_lsp_panic(|| formatter::formatting(content)) {
+                    let response = if let Some(source) = documents.source(&uri) {
+                        match catch_lsp_panic(|| formatter::formatting_in(source)) {
                             Ok(edits) => Response::new_ok(id, Some(edits)),
                             Err(message) => {
                                 eprintln!("RustyLR formatting panicked: {message}");
@@ -358,8 +359,10 @@ fn event_loop(
 
                     let uri = params.text_document.uri;
                     let response = if semantic_tokens_enabled {
-                        if let Some(content) = documents.text(&uri) {
-                            match catch_lsp_panic(|| semantic_tokens::semantic_tokens(content)) {
+                        if let Some(source) = documents.source(&uri) {
+                            match catch_lsp_panic(|| {
+                                semantic_tokens::semantic_tokens(source.text())
+                            }) {
                                 Ok(Some(tokens)) => Response::new_ok(
                                     id,
                                     Some(lsp_types::SemanticTokensResult::Tokens(tokens)),
@@ -507,8 +510,8 @@ fn publish_diagnostics(
     Ok(())
 }
 
-fn compile_diagnostics(content: &str) -> Vec<Diagnostic> {
-    match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics(content)) {
+fn compile_diagnostics(source: &Source) -> Vec<Diagnostic> {
+    match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics_in(source)) {
         Ok(diags) => diags,
         Err(message) => vec![Diagnostic {
             range: Range::default(),

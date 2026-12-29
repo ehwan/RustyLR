@@ -15,6 +15,7 @@ mod completion;
 mod hover;
 mod lifecycle;
 mod navigation_and_format;
+mod positions;
 
 #[test]
 fn position_utf8_utf16_roundtrip_and_completion_triggers() {
@@ -65,24 +66,7 @@ E(i32) : left=E plus num { $1 + $3 }
        ;
 List(Vec<i32>) : $sep(E, comma, +) { E };
 "#;
-    let res = semantic_tokens(grammar).expect("Failed to parse semantic tokens");
-    assert!(!res.data.is_empty());
-
-    let mut decoded = Vec::new();
-    let (mut line, mut ch) = (0, 0);
-    for tok in &res.data {
-        line += tok.delta_line;
-        ch = if tok.delta_line == 0 {
-            ch + tok.delta_start
-        } else {
-            tok.delta_start
-        };
-        let start = position_to_offset(grammar, Position::new(line, ch));
-        decoded.push((
-            grammar[start..start + tok.length as usize].to_string(),
-            tok.token_type,
-        ));
-    }
+    let decoded = positions::decode(grammar);
 
     for kw in ["%tokentype", "%start", "%token", "%left", "%prec"] {
         assert!(decoded.contains(&(kw.to_string(), 2)));
