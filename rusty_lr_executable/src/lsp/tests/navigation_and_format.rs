@@ -458,11 +458,47 @@ fn multiple_conflicts_keep_details_and_individual_quick_fixes() {
             .unwrap();
         assert_eq!(d.severity, Some(severity));
         assert!(d.message.contains(detail), "{}", d.message);
+        // The editor uses the file's optimization level (none). Only
+        // lookahead reports cite a state, including unknown results.
+        if let Some((prefix, _)) = d.message.split_once(" before compression") {
+            let (_, index) = prefix.rsplit_once("state ").unwrap();
+            assert!(d.message.contains(&format!("--analysis-state {index}`")));
+        } else {
+            assert_eq!(token, '+');
+            assert!(!d.message.contains("--analysis-state"));
+        }
         let directive = d.data.as_ref().unwrap()["rustylr_allow"].as_str().unwrap();
         let remaining =
             compile_and_get_diagnostics(&source.replace("%%", &format!("%% {directive}")));
         assert_eq!(remaining.len(), 3);
         assert!(remaining.iter().all(|other| other.data != d.data));
+    }
+}
+
+#[test]
+fn state_hints_require_a_successful_grammar_check() {
+    // An unrelated denied ambiguity prevents inspection of the d conflict.
+    let source = include_str!("../../../../example/diagnostics/multiple.rustylr")
+        .replace("%optimize none;", "%optimize balanced; %deny ambiguity;");
+    for (allow, inspectable) in [("", false), ("%allow shift_reduce_conflict('+');", true)] {
+        let diagnostics =
+            compile_and_get_diagnostics(&source.replace("%%", &format!("%% {allow}")));
+        let d = diagnostics
+            .iter()
+            .find(|d| d.message.contains("conflict on 'd'"))
+            .unwrap();
+        assert_eq!(d.severity, Some(DiagnosticSeverity::INFORMATION));
+        assert!(
+            d.message.contains("state 16 before compression"),
+            "{}",
+            d.message
+        );
+        assert_eq!(
+            d.message.contains("--analysis-state 16"),
+            inspectable,
+            "{}",
+            d.message
+        );
     }
 }
 

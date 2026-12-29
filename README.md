@@ -257,6 +257,7 @@ Run `rustylr src/grammar.rustylr src/parser.rs` whenever you change the grammar.
 | Task | Command |
 | --- | --- |
 | Check the grammar without writing code | `rustylr --analyze src/grammar.rustylr` |
+| Inspect a [state from a lookahead report](example/diagnostics/README.md#inspecting-a-conflict-state) | `rustylr --analyze src/grammar.rustylr --analysis-state N` |
 | Inspect the initial parser state | `rustylr --analyze src/grammar.rustylr --state 0` |
 | Start the language server | `rustylr lsp` |
 

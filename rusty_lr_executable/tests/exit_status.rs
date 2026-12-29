@@ -58,40 +58,38 @@ fn output_write_errors_fail_generation() {
 #[test]
 fn missing_state_never_creates_or_overwrites_output() {
     let fixture = Fixture::new("missing-state");
-    let cases: &[&[&str]] = &[
-        &["--analyze", "--state", "999999", "input.rustylr"],
-        &[
-            "--analyze",
-            "--state",
-            "999999",
-            "input.rustylr",
-            "parser.rs",
-        ],
-        &["--state", "999999", "input.rustylr"],
-        &["--state", "999999", "input.rustylr", "parser.rs"],
-    ];
+    let modes: &[&[&str]] = &[&["--analyze"], &[]];
+    let destinations: &[&[&str]] = &[&["input.rustylr"], &["input.rustylr", "parser.rs"]];
     let outputs = [
         fixture.dir.join("out.tab.rs"),
         fixture.dir.join("parser.rs"),
     ];
-    for args in cases {
-        let check = || {
-            let result = fixture.run(args);
-            assert_eq!(result.status.code(), Some(1), "{args:?} {result:?}");
-            let message = "State 999999 does not exist.";
-            assert!(String::from_utf8_lossy(&result.stderr).contains(message));
-            assert!(!String::from_utf8_lossy(&result.stdout).contains(message));
-        };
+    for (option, label) in [("--state", "State"), ("--analysis-state", "Analysis state")] {
+        for mode in modes {
+            for destination in destinations {
+                let args = [*mode, &[option, "999999"], *destination].concat();
+                let check = || {
+                    let result = fixture.run(&args);
+                    assert_eq!(result.status.code(), Some(1), "{args:?} {result:?}");
+                    let message = format!("{label} 999999 does not exist.");
+                    assert!(
+                        String::from_utf8_lossy(&result.stderr).contains(&message),
+                        "{result:?}"
+                    );
+                    assert!(!String::from_utf8_lossy(&result.stdout).contains(&message));
+                };
 
-        check();
-        for path in &outputs {
-            assert!(!path.exists(), "{args:?} created {path:?}");
-            fs::write(path, "original").unwrap();
-        }
-        check();
-        for path in &outputs {
-            assert_eq!(fs::read(path).unwrap(), b"original", "{args:?} {path:?}");
-            fs::remove_file(path).unwrap();
+                check();
+                for path in &outputs {
+                    assert!(!path.exists(), "{args:?} created {path:?}");
+                    fs::write(path, "original").unwrap();
+                }
+                check();
+                for path in &outputs {
+                    assert_eq!(fs::read(path).unwrap(), b"original", "{args:?} {path:?}");
+                    fs::remove_file(path).unwrap();
+                }
+            }
         }
     }
 }
@@ -113,16 +111,20 @@ fn argument_and_grammar_errors_precede_state_lookup() {
         "%%\n%tokentype char; %start S; S: S;",
     )
     .unwrap();
-    let malformed = fixture.run(&["--state", "abc", "input.rustylr"]);
-    assert_eq!(malformed.status.code(), Some(2), "{malformed:?}");
-    assert!(String::from_utf8_lossy(&malformed.stderr).contains("--state"));
+    for option in ["--state", "--analysis-state"] {
+        let malformed = fixture.run(&[option, "abc", "input.rustylr"]);
+        assert_eq!(malformed.status.code(), Some(2), "{malformed:?}");
+        assert!(String::from_utf8_lossy(&malformed.stderr).contains(option));
 
-    let invalid = fixture.run(&["--state", "999999", "input.rustylr"]);
-    assert_eq!(invalid.status.code(), Some(1), "{invalid:?}");
-    let text = String::from_utf8_lossy(&invalid.stdout).to_string()
-        + &String::from_utf8_lossy(&invalid.stderr);
-    assert!(text.contains("cannot derive a finite token sequence"));
-    assert!(!text.contains("State 999999"));
+        let invalid = fixture.run(&[option, "999999", "input.rustylr"]);
+        assert_eq!(invalid.status.code(), Some(1), "{invalid:?}");
+        let text = String::from_utf8_lossy(&invalid.stdout).to_string()
+            + &String::from_utf8_lossy(&invalid.stderr);
+        assert!(text.contains("cannot derive a finite token sequence"));
+        assert!(!text.contains("999999 does not exist."));
+    }
+    let both = fixture.run(&["--state", "0", "--analysis-state", "0", "input.rustylr"]);
+    assert_eq!(both.status.code(), Some(2), "{both:?}");
     assert!(!fixture.dir.join("out.tab.rs").exists());
 }
 
@@ -274,4 +276,35 @@ fn failed_replacement_keeps_the_locked_parser_and_cleans_up() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("Error writing output file"));
     assert_eq!(fs::read(output).unwrap(), b"original");
     assert_eq!(fs::read_dir(&fixture.dir).unwrap().count(), 2);
+}
+
+#[test]
+fn analysis_state_preserves_generation_and_denied_conflict_errors() {
+    let fixture = Fixture::new("analysis-state");
+    let source = include_str!("../../example/diagnostics/multiple.rustylr");
+    let path = fixture.dir.join("input.rustylr");
+    fs::write(&path, source).unwrap();
+    let args = ["--optimize", "balanced", "input.rustylr", "parser.rs"];
+    let dest = fixture.dir.join("parser.rs");
+    assert!(fixture.run(&args).status.success());
+    let expected = fs::read(&dest).unwrap();
+    fs::write(&dest, "original").unwrap();
+    let inspect = [&args[..], &["-c", "--analysis-state", "16"]].concat();
+    let generated = fixture.run(&inspect);
+    assert!(generated.status.success(), "{generated:?}");
+    assert!(String::from_utf8_lossy(&generated.stdout).contains("Analysis state 16:"));
+    assert_eq!(fs::read(&dest).unwrap(), expected);
+
+    fs::write(path, source.replace("%%", "%% %deny conflicts;")).unwrap();
+    fs::write(&dest, "original").unwrap();
+    let denied = fixture.run(&inspect);
+    assert_eq!(denied.status.code(), Some(1), "{denied:?}");
+    let text = String::from_utf8_lossy(&denied.stdout).to_string()
+        + &String::from_utf8_lossy(&denied.stderr);
+    assert!(text.contains("because of `%deny conflicts;`"), "{text}");
+    assert!(
+        !text.contains("Analysis state 16:") && !text.contains("--analysis-state"),
+        "{text}"
+    );
+    assert_eq!(fs::read(dest).unwrap(), b"original");
 }

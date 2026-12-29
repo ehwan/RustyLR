@@ -14,6 +14,7 @@ pub struct IntermediateChain<TermClass> {
 
 /// One decoded parser-table row used by generated code and the grammar builder before converting
 /// to a concrete runtime table layout.
+#[derive(Clone)]
 pub struct IntermediateState<TermClass, NonTerm> {
     pub shift_goto_map_term: Vec<(TermClass, IntermediateShift<usize>)>, // must be sorted
     pub shift_goto_map_nonterm: Vec<(NonTerm, IntermediateShift<usize>)>, // must be sorted
