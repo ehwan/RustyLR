@@ -182,7 +182,7 @@ Every context constructor returns the context directly unless its name starts wi
 | Initial state | Returns the context | Returns `Result` |
 | --- | --- | --- |
 | User data and `Global` | `new(data)` | `try_new(data)` |
-| Default user data and `Global` | `with_default_userdata()` | `try_with_default_userdata()` |
+| Default user data and `Global` | `default()` or `with_default_userdata()` | `try_with_default_userdata()` |
 | User data and an explicit allocator | `new_in(data, alloc)` | `try_new_in(data, alloc)` |
 | Stack capacity and `Global` | `with_stack_capacity(data, n)` | `try_with_stack_capacity(data, n)` |
 | Stack capacity and an explicit allocator | `with_stack_capacity_in(data, n, alloc)` | `try_with_stack_capacity_in(data, n, alloc)` |
