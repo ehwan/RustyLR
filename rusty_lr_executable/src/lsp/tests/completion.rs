@@ -446,3 +446,27 @@ fn counted_completion_inserts_a_suffix_and_preserves_the_symbol() {
         assert_eq!((edit.range.start, edit.range.end), (pos, pos));
     }
 }
+
+#[test]
+fn completes_trailing_only_in_sep_options() {
+    for (body, offer) in [
+        ("$sep('a', ',', |);", true),
+        ("$sep('a', ',', +?, tra|);", true),
+        ("$sep(('a' 'b'), ',', *, |", true),
+        ("$sep($sep('a', ',', +), ';', *?, |);", true),
+        ("$sep('a', |);", false),
+        ("$sep('a', ',', +) |;", false),
+        ("'a' { f(x, |) };", false),
+    ] {
+        let src = format!("%%\n%tokentype char; %start S;\nS: {body}");
+        let cursor = src.find('|').unwrap();
+        let src = src.replace('|', "");
+        let choices = items(completions(&src, offset_to_position(&src, cursor)));
+        let item = choices.iter().find(|i| i.label == "trailing");
+        assert_eq!(item.is_some(), offer, "{body}");
+        if let Some(item) = item {
+            assert!(markdown_value(item).contains("one final separator"));
+            assert_eq!(choices.len(), 1);
+        }
+    }
+}

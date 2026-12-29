@@ -13,6 +13,12 @@ struct RawSemanticToken {
     token_type: u32,
 }
 
+#[derive(Default)]
+struct PatternSpans {
+    counts: HashSet<usize>,
+    trailing: HashSet<usize>,
+}
+
 /// Main entry point for semantic tokens: takes file content and returns encoded SemanticTokens.
 pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
     let stream = TokenStream::from_str(content).ok()?;
@@ -23,7 +29,7 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
     let tokens: Vec<_> = section.clone().unwrap_or(stream).into_iter().collect();
     let (mut terminals, mut non_terminals) = collect_names(&tokens);
 
-    let mut counts = HashSet::new();
+    let mut spans = PatternSpans::default();
     if let Some(args) = section.and_then(|grammar| Grammar::parse_args(grammar).ok()) {
         // Only grammar suffixes are numbers. An identical brace group
         // inside Rust or following %prec is a reduce action.
@@ -37,7 +43,15 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
             if let rusty_lr_parser::PatternArgs::Counted { op_location, .. } = pattern
                 && let Some(range) = args.span_manager.get_byterange(op_location)
             {
-                counts.insert(range.start);
+                spans.counts.insert(range.start);
+            }
+            if let rusty_lr_parser::PatternArgs::Sep {
+                trailing: Some(location),
+                ..
+            } = pattern
+                && let Some(range) = args.span_manager.get_byterange(location)
+            {
+                spans.trailing.insert(range.start);
             }
             patterns.extend(super::hover::pattern_children(pattern));
         }
@@ -63,7 +77,7 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
         false,
         &terminals,
         &non_terminals,
-        &counts,
+        &spans,
         &mut raw_tokens,
     );
 
@@ -194,7 +208,7 @@ fn traverse_tokens(
     in_action: bool,
     terminals: &HashSet<String>,
     non_terminals: &HashSet<String>,
-    counts: &HashSet<usize>,
+    spans: &PatternSpans,
     raw_tokens: &mut Vec<RawSemanticToken>,
 ) {
     let mut merge_directive = false;
@@ -207,7 +221,7 @@ fn traverse_tokens(
             TokenTree::Group(group) => {
                 let delimiter = group.delimiter();
                 if delimiter == Delimiter::Brace
-                    && counts.contains(&group.span().byte_range().start)
+                    && spans.counts.contains(&group.span().byte_range().start)
                 {
                     for token in group.stream() {
                         if let TokenTree::Literal(number) = token {
@@ -227,7 +241,7 @@ fn traverse_tokens(
                     sub_in_action,
                     terminals,
                     non_terminals,
-                    counts,
+                    spans,
                     raw_tokens,
                 );
             }
@@ -301,6 +315,8 @@ fn traverse_tokens(
                     }
                 } else if matches!(iter.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '=') {
                     3
+                } else if spans.trailing.contains(&ident.span().byte_range().start) {
+                    2
                 } else if terminals.contains(&name) {
                     0
                 } else if non_terminals.contains(&name) {

@@ -23,7 +23,7 @@ use std::boxed::Box;
 ====================================Grammar=====================================
 
 # of terminal classes: 45
-# of states: 213
+# of states: 215
 
 0: Rule -> ident RuleType colon RuleLines semicolon
 1: Rule -> ident RuleType colon RuleLines error semicolon
@@ -70,140 +70,145 @@ use std::boxed::Box;
 42: Pattern -> char_literal
 43: Pattern -> str_literal
 44: Pattern -> Pattern minus Pattern
-45: Pattern -> dollar ident lparen Pattern comma Pattern comma? rparen
-46: Pattern -> dollar ident lparen Pattern comma Pattern comma plus question? rparen
-47: Pattern -> dollar ident lparen Pattern comma Pattern comma star question? rparen
-48: Pattern -> dollar ident lparen Pattern comma Pattern error rparen
-49: Pattern -> dollar ident lparen Pattern comma Pattern comma error rparen
-50: Action -> bracegroup
-51: Action -> error
-52: Action ->
-53: IdentOrLiteral -> ident
-54: IdentOrLiteral -> byte_literal
-55: IdentOrLiteral -> char_literal
-56: AllowTarget -> ident
-57: AllowTarget -> dollar
-58: AllowTarget -> byte_literal
-59: AllowTarget -> char_literal
-60: AllowTarget -> char_literal minus char_literal
-61: AllowTarget -> byte_literal minus byte_literal
-62: AllowTarget -> TerminalSet
-63: Directive -> percent token ident [^semicolon]+ semicolon
-64: Directive -> percent token ident semicolon
-65: Directive -> percent token error semicolon
-66: Directive -> percent merge ident Action semicolon
-67: Directive -> percent merge error semicolon
-68: Directive -> percent start ident semicolon
-69: Directive -> percent start error semicolon
-70: Directive -> percent tokentype [^semicolon]+ semicolon
-71: Directive -> percent tokentype semicolon
-72: Directive -> percent userdata [^semicolon]+ semicolon
-73: Directive -> percent userdata semicolon
-74: Directive -> percent left IdentOrLiteral+ semicolon
-75: Directive -> percent left error semicolon
-76: Directive -> percent right IdentOrLiteral+ semicolon
-77: Directive -> percent right error semicolon
-78: Directive -> percent precedence IdentOrLiteral+ semicolon
-79: Directive -> percent precedence error semicolon
-80: Directive -> percent errortype [^semicolon]+ semicolon
-81: Directive -> percent errortype semicolon
-82: Directive -> percent moduleprefix [^semicolon]+ semicolon
-83: Directive -> percent moduleprefix semicolon
-84: Directive -> percent lalr semicolon
-85: Directive -> percent lalr error semicolon
-86: Directive -> percent optimize ident semicolon
-87: Directive -> percent optimize error semicolon
-88: Directive -> percent location [^semicolon]+ semicolon
-89: Directive -> percent location semicolon
-90: Directive -> percent deny ident semicolon
-91: Directive -> percent deny error semicolon
-92: Directive -> percent allow ident semicolon
-93: Directive -> percent allow ident lparen AllowTarget rparen semicolon
-94: Directive -> percent allow ident lparen error rparen semicolon
-95: Directive -> percent allow error semicolon
-96: Directive -> percent ident semicolon
-97: Directive -> percent error semicolon
-98: GrammarLine -> Rule
-99: GrammarLine -> Directive
-100: Grammar -> GrammarLine+
-101: MappedSymbol+ -> MappedSymbol
-102: MappedSymbol+ -> MappedSymbol+ MappedSymbol
-103: MappedSymbol* -> MappedSymbol+
-104: MappedSymbol* ->
-105: PrecDef+ -> PrecDef
-106: PrecDef+ -> PrecDef+ PrecDef
-107: PrecDef* -> PrecDef+
-108: PrecDef* ->
-109: caret? -> caret
-110: caret? ->
-111: TerminalSetItem+ -> TerminalSetItem
-112: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
-113: TerminalSetItem* -> TerminalSetItem+
-114: TerminalSetItem* ->
-115: Pattern+ -> Pattern
-116: Pattern+ -> Pattern+ Pattern
-117: Pattern* -> Pattern+
-118: Pattern* ->
-119: $sep(Pattern*, pipe, +) -> Pattern*
-120: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
-121: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
-122: comma? -> comma
-123: comma? ->
-124: question? -> question
-125: question? ->
-126: [^semicolon] -> ident
-127: [^semicolon] -> colon
-128: [^semicolon] -> pipe
-129: [^semicolon] -> percent
-130: [^semicolon] -> equal
-131: [^semicolon] -> plus
-132: [^semicolon] -> star
-133: [^semicolon] -> question
-134: [^semicolon] -> caret
-135: [^semicolon] -> minus
-136: [^semicolon] -> exclamation
-137: [^semicolon] -> dot
-138: [^semicolon] -> dollar
-139: [^semicolon] -> comma
-140: [^semicolon] -> int_literal
-141: [^semicolon] -> byte_literal
-142: [^semicolon] -> byte_str_literal
-143: [^semicolon] -> char_literal
-144: [^semicolon] -> str_literal
-145: [^semicolon] -> [other_literal, <Others>]
-146: [^semicolon] -> parengroup
-147: [^semicolon] -> bracegroup
-148: [^semicolon] -> bounds
-149: [^semicolon] -> lparen
-150: [^semicolon] -> rparen
-151: [^semicolon] -> lbracket
-152: [^semicolon] -> rbracket
-153: [^semicolon] -> left
-154: [^semicolon] -> right
-155: [^semicolon] -> token
-156: [^semicolon] -> merge
-157: [^semicolon] -> start
-158: [^semicolon] -> tokentype
-159: [^semicolon] -> userdata
-160: [^semicolon] -> errortype
-161: [^semicolon] -> moduleprefix
-162: [^semicolon] -> lalr
-163: [^semicolon] -> prec
-164: [^semicolon] -> precedence
-165: [^semicolon] -> optimize
-166: [^semicolon] -> dprec
-167: [^semicolon] -> location
-168: [^semicolon] -> allow
-169: [^semicolon] -> deny
-170: [^semicolon]+ -> [^semicolon]
-171: [^semicolon]+ -> [^semicolon]+ [^semicolon]
-172: [^semicolon]+ -> [^semicolon]+
-173: IdentOrLiteral+ -> IdentOrLiteral
-174: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
-175: IdentOrLiteral+ -> IdentOrLiteral+
-176: GrammarLine+ -> GrammarLine
-177: GrammarLine+ -> GrammarLine GrammarLine+
-178: Augmented -> VirtualStart(0) Grammar eof
+45: Pattern -> dollar ident lparen Pattern comma Pattern SepOptions rparen
+46: SepOptions -> comma?
+47: SepOptions -> comma ident
+48: SepOptions -> comma SepQuantifier
+49: SepOptions -> comma SepQuantifier comma ident
+50: SepOptions -> error
+51: SepOptions -> comma error
+52: SepOptions -> comma SepQuantifier comma error
+53: SepQuantifier -> plus question?
+54: SepQuantifier -> star question?
+55: Action -> bracegroup
+56: Action -> error
+57: Action ->
+58: IdentOrLiteral -> ident
+59: IdentOrLiteral -> byte_literal
+60: IdentOrLiteral -> char_literal
+61: AllowTarget -> ident
+62: AllowTarget -> dollar
+63: AllowTarget -> byte_literal
+64: AllowTarget -> char_literal
+65: AllowTarget -> char_literal minus char_literal
+66: AllowTarget -> byte_literal minus byte_literal
+67: AllowTarget -> TerminalSet
+68: Directive -> percent token ident [^semicolon]+ semicolon
+69: Directive -> percent token ident semicolon
+70: Directive -> percent token error semicolon
+71: Directive -> percent merge ident Action semicolon
+72: Directive -> percent merge error semicolon
+73: Directive -> percent start ident semicolon
+74: Directive -> percent start error semicolon
+75: Directive -> percent tokentype [^semicolon]+ semicolon
+76: Directive -> percent tokentype semicolon
+77: Directive -> percent userdata [^semicolon]+ semicolon
+78: Directive -> percent userdata semicolon
+79: Directive -> percent left IdentOrLiteral+ semicolon
+80: Directive -> percent left error semicolon
+81: Directive -> percent right IdentOrLiteral+ semicolon
+82: Directive -> percent right error semicolon
+83: Directive -> percent precedence IdentOrLiteral+ semicolon
+84: Directive -> percent precedence error semicolon
+85: Directive -> percent errortype [^semicolon]+ semicolon
+86: Directive -> percent errortype semicolon
+87: Directive -> percent moduleprefix [^semicolon]+ semicolon
+88: Directive -> percent moduleprefix semicolon
+89: Directive -> percent lalr semicolon
+90: Directive -> percent lalr error semicolon
+91: Directive -> percent optimize ident semicolon
+92: Directive -> percent optimize error semicolon
+93: Directive -> percent location [^semicolon]+ semicolon
+94: Directive -> percent location semicolon
+95: Directive -> percent deny ident semicolon
+96: Directive -> percent deny error semicolon
+97: Directive -> percent allow ident semicolon
+98: Directive -> percent allow ident lparen AllowTarget rparen semicolon
+99: Directive -> percent allow ident lparen error rparen semicolon
+100: Directive -> percent allow error semicolon
+101: Directive -> percent ident semicolon
+102: Directive -> percent error semicolon
+103: GrammarLine -> Rule
+104: GrammarLine -> Directive
+105: Grammar -> GrammarLine+
+106: MappedSymbol+ -> MappedSymbol
+107: MappedSymbol+ -> MappedSymbol+ MappedSymbol
+108: MappedSymbol* -> MappedSymbol+
+109: MappedSymbol* ->
+110: PrecDef+ -> PrecDef
+111: PrecDef+ -> PrecDef+ PrecDef
+112: PrecDef* -> PrecDef+
+113: PrecDef* ->
+114: caret? -> caret
+115: caret? ->
+116: TerminalSetItem+ -> TerminalSetItem
+117: TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
+118: TerminalSetItem* -> TerminalSetItem+
+119: TerminalSetItem* ->
+120: Pattern+ -> Pattern
+121: Pattern+ -> Pattern+ Pattern
+122: Pattern* -> Pattern+
+123: Pattern* ->
+124: $sep(Pattern*, pipe, +) -> Pattern*
+125: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
+126: $sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +)
+127: comma? -> comma
+128: comma? ->
+129: question? -> question
+130: question? ->
+131: [^semicolon] -> ident
+132: [^semicolon] -> colon
+133: [^semicolon] -> pipe
+134: [^semicolon] -> percent
+135: [^semicolon] -> equal
+136: [^semicolon] -> plus
+137: [^semicolon] -> star
+138: [^semicolon] -> question
+139: [^semicolon] -> caret
+140: [^semicolon] -> minus
+141: [^semicolon] -> exclamation
+142: [^semicolon] -> dot
+143: [^semicolon] -> dollar
+144: [^semicolon] -> comma
+145: [^semicolon] -> int_literal
+146: [^semicolon] -> byte_literal
+147: [^semicolon] -> byte_str_literal
+148: [^semicolon] -> char_literal
+149: [^semicolon] -> str_literal
+150: [^semicolon] -> [other_literal, <Others>]
+151: [^semicolon] -> parengroup
+152: [^semicolon] -> bracegroup
+153: [^semicolon] -> bounds
+154: [^semicolon] -> lparen
+155: [^semicolon] -> rparen
+156: [^semicolon] -> lbracket
+157: [^semicolon] -> rbracket
+158: [^semicolon] -> left
+159: [^semicolon] -> right
+160: [^semicolon] -> token
+161: [^semicolon] -> merge
+162: [^semicolon] -> start
+163: [^semicolon] -> tokentype
+164: [^semicolon] -> userdata
+165: [^semicolon] -> errortype
+166: [^semicolon] -> moduleprefix
+167: [^semicolon] -> lalr
+168: [^semicolon] -> prec
+169: [^semicolon] -> precedence
+170: [^semicolon] -> optimize
+171: [^semicolon] -> dprec
+172: [^semicolon] -> location
+173: [^semicolon] -> allow
+174: [^semicolon] -> deny
+175: [^semicolon]+ -> [^semicolon]
+176: [^semicolon]+ -> [^semicolon]+ [^semicolon]
+177: [^semicolon]+ -> [^semicolon]+
+178: IdentOrLiteral+ -> IdentOrLiteral
+179: IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
+180: IdentOrLiteral+ -> IdentOrLiteral+
+181: GrammarLine+ -> GrammarLine
+182: GrammarLine+ -> GrammarLine GrammarLine+
+183: Augmented -> VirtualStart(0) Grammar eof
 
 */
 // =============================Generated Codes Begin==============================
@@ -473,37 +478,39 @@ pub enum NonTerminals {
     TerminalSetItem,
     TerminalSet,
     Pattern,
+    SepOptions,
+    SepQuantifier,
     Action,
     IdentOrLiteral,
     AllowTarget,
     Directive,
     GrammarLine,
     Grammar,
-    _MappedSymbolPlusInner16,
-    _MappedSymbolStar17,
-    _PrecDefPlusInner18,
-    _PrecDefStar19,
-    _caretQuestion20,
-    _TerminalSetItemPlusInner21,
-    _TerminalSetItemStar22,
-    _PatternPlusInner23,
-    _PatternStar24,
-    __PatternStar24SepPlusInner25,
-    __PatternStar24SepPlus26,
-    _commaQuestion27,
-    _questionQuestion28,
-    _TermSet29,
-    __TermSet29PlusInner30,
-    __TermSet29Plus31,
-    _IdentOrLiteralPlusInner32,
-    _IdentOrLiteralPlus33,
-    _GrammarLinePlus34,
+    _MappedSymbolPlusInner19,
+    _MappedSymbolStar20,
+    _PrecDefPlusInner21,
+    _PrecDefStar22,
+    _caretQuestion23,
+    _TerminalSetItemPlusInner24,
+    _TerminalSetItemStar25,
+    _PatternPlusInner26,
+    _PatternStar27,
+    __PatternStar27SepPlusInner28,
+    __PatternStar27SepPlus29,
+    _commaQuestion30,
+    _questionQuestion31,
+    _TermSet32,
+    __TermSet32PlusInner33,
+    __TermSet32Plus34,
+    _IdentOrLiteralPlusInner35,
+    _IdentOrLiteralPlus36,
+    _GrammarLinePlus37,
     Augmented,
 }
 impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
-        assert!(value < 35usize, "Non-terminal index out of bounds");
+        assert!(value < 37usize, "Non-terminal index out of bounds");
         unsafe { ::core::mem::transmute(value as usize) }
     }
 }
@@ -531,31 +538,33 @@ impl ::rusty_lr_core::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::TerminalSetItem => "TerminalSetItem",
             NonTerminals::TerminalSet => "TerminalSet",
             NonTerminals::Pattern => "Pattern",
+            NonTerminals::SepOptions => "SepOptions",
+            NonTerminals::SepQuantifier => "SepQuantifier",
             NonTerminals::Action => "Action",
             NonTerminals::IdentOrLiteral => "IdentOrLiteral",
             NonTerminals::AllowTarget => "AllowTarget",
             NonTerminals::Directive => "Directive",
             NonTerminals::GrammarLine => "GrammarLine",
             NonTerminals::Grammar => "Grammar",
-            NonTerminals::_MappedSymbolPlusInner16 => "MappedSymbol+",
-            NonTerminals::_MappedSymbolStar17 => "MappedSymbol*",
-            NonTerminals::_PrecDefPlusInner18 => "PrecDef+",
-            NonTerminals::_PrecDefStar19 => "PrecDef*",
-            NonTerminals::_caretQuestion20 => "caret?",
-            NonTerminals::_TerminalSetItemPlusInner21 => "TerminalSetItem+",
-            NonTerminals::_TerminalSetItemStar22 => "TerminalSetItem*",
-            NonTerminals::_PatternPlusInner23 => "Pattern+",
-            NonTerminals::_PatternStar24 => "Pattern*",
-            NonTerminals::__PatternStar24SepPlusInner25 => "$sep(Pattern*, pipe, +)",
-            NonTerminals::__PatternStar24SepPlus26 => "$sep(Pattern*, pipe, +)",
-            NonTerminals::_commaQuestion27 => "comma?",
-            NonTerminals::_questionQuestion28 => "question?",
-            NonTerminals::_TermSet29 => "[^semicolon]",
-            NonTerminals::__TermSet29PlusInner30 => "[^semicolon]+",
-            NonTerminals::__TermSet29Plus31 => "[^semicolon]+",
-            NonTerminals::_IdentOrLiteralPlusInner32 => "IdentOrLiteral+",
-            NonTerminals::_IdentOrLiteralPlus33 => "IdentOrLiteral+",
-            NonTerminals::_GrammarLinePlus34 => "GrammarLine+",
+            NonTerminals::_MappedSymbolPlusInner19 => "MappedSymbol+",
+            NonTerminals::_MappedSymbolStar20 => "MappedSymbol*",
+            NonTerminals::_PrecDefPlusInner21 => "PrecDef+",
+            NonTerminals::_PrecDefStar22 => "PrecDef*",
+            NonTerminals::_caretQuestion23 => "caret?",
+            NonTerminals::_TerminalSetItemPlusInner24 => "TerminalSetItem+",
+            NonTerminals::_TerminalSetItemStar25 => "TerminalSetItem*",
+            NonTerminals::_PatternPlusInner26 => "Pattern+",
+            NonTerminals::_PatternStar27 => "Pattern*",
+            NonTerminals::__PatternStar27SepPlusInner28 => "$sep(Pattern*, pipe, +)",
+            NonTerminals::__PatternStar27SepPlus29 => "$sep(Pattern*, pipe, +)",
+            NonTerminals::_commaQuestion30 => "comma?",
+            NonTerminals::_questionQuestion31 => "question?",
+            NonTerminals::_TermSet32 => "[^semicolon]",
+            NonTerminals::__TermSet32PlusInner33 => "[^semicolon]+",
+            NonTerminals::__TermSet32Plus34 => "[^semicolon]+",
+            NonTerminals::_IdentOrLiteralPlusInner35 => "IdentOrLiteral+",
+            NonTerminals::_IdentOrLiteralPlus36 => "IdentOrLiteral+",
+            NonTerminals::_GrammarLinePlus37 => "GrammarLine+",
             NonTerminals::Augmented => "Augmented",
         }
     }
@@ -570,67 +579,69 @@ impl ::rusty_lr_core::parser::nonterminal::NonTerminal for NonTerminals {
             NonTerminals::TerminalSetItem => None,
             NonTerminals::TerminalSet => None,
             NonTerminals::Pattern => None,
+            NonTerminals::SepOptions => None,
+            NonTerminals::SepQuantifier => None,
             NonTerminals::Action => None,
             NonTerminals::IdentOrLiteral => None,
             NonTerminals::AllowTarget => None,
             NonTerminals::Directive => None,
             NonTerminals::GrammarLine => None,
             NonTerminals::Grammar => None,
-            NonTerminals::_MappedSymbolPlusInner16 => {
+            NonTerminals::_MappedSymbolPlusInner19 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_MappedSymbolStar17 => {
+            NonTerminals::_MappedSymbolStar20 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_PrecDefPlusInner18 => {
+            NonTerminals::_PrecDefPlusInner21 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_PrecDefStar19 => {
+            NonTerminals::_PrecDefStar22 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_caretQuestion20 => {
+            NonTerminals::_caretQuestion23 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_TerminalSetItemPlusInner21 => {
+            NonTerminals::_TerminalSetItemPlusInner24 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_TerminalSetItemStar22 => {
+            NonTerminals::_TerminalSetItemStar25 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::_PatternPlusInner23 => {
+            NonTerminals::_PatternPlusInner26 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_PatternStar24 => {
+            NonTerminals::_PatternStar27 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Star)
             }
-            NonTerminals::__PatternStar24SepPlusInner25 => {
+            NonTerminals::__PatternStar27SepPlusInner28 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::__PatternStar24SepPlus26 => {
+            NonTerminals::__PatternStar27SepPlus29 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Plus)
             }
-            NonTerminals::_commaQuestion27 => {
+            NonTerminals::_commaQuestion30 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_questionQuestion28 => {
+            NonTerminals::_questionQuestion31 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Optional)
             }
-            NonTerminals::_TermSet29 => {
+            NonTerminals::_TermSet32 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::TerminalSet)
             }
-            NonTerminals::__TermSet29PlusInner30 => {
+            NonTerminals::__TermSet32PlusInner33 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::__TermSet29Plus31 => {
+            NonTerminals::__TermSet32Plus34 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Plus)
             }
-            NonTerminals::_IdentOrLiteralPlusInner32 => {
+            NonTerminals::_IdentOrLiteralPlusInner35 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft)
             }
-            NonTerminals::_IdentOrLiteralPlus33 => {
+            NonTerminals::_IdentOrLiteralPlus36 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::Plus)
             }
-            NonTerminals::_GrammarLinePlus34 => {
+            NonTerminals::_GrammarLinePlus37 => {
                 Some(::rusty_lr_core::parser::nonterminal::NonTerminalType::PlusRight)
             }
             NonTerminals::Augmented => {
@@ -669,6 +680,8 @@ pub enum __RustyLRData<
     __RustyLRData17,
     __RustyLRData18,
     __RustyLRData19,
+    __RustyLRData20,
+    __RustyLRData21,
 > {
     __Allocator(
         ::core::convert::Infallible,
@@ -694,6 +707,8 @@ pub enum __RustyLRData<
     __variant17(__RustyLRData17),
     __variant18(__RustyLRData18),
     __variant19(__RustyLRData19),
+    __variant20(__RustyLRData20),
+    __variant21(__RustyLRData21),
     Empty,
 }
 #[doc(hidden)]
@@ -709,6 +724,8 @@ pub type __Data<__RustyLRAllocator> = __RustyLRData<
     TerminalSetItem,
     TerminalSet,
     PatternArgs,
+    (bool, bool, Option<Location>),
+    (bool, bool),
     IdentOrLiteral,
     AllowTarget,
     Vec<(Option<Located<String>>, PatternArgs), __RustyLRAllocator>,
@@ -747,6 +764,8 @@ impl<__RustyLRAllocator: ::rusty_lr_core::__prelude::Allocator + Copy> ::core::f
             Self::__variant17(..) => f.write_str(stringify!(__variant17)),
             Self::__variant18(..) => f.write_str(stringify!(__variant18)),
             Self::__variant19(..) => f.write_str(stringify!(__variant19)),
+            Self::__variant20(..) => f.write_str(stringify!(__variant20)),
+            Self::__variant21(..) => f.write_str(stringify!(__variant21)),
             Self::Empty => f.write_str("Empty"),
         }
     }
@@ -782,6 +801,28 @@ impl<
     __RustyLRAllocator: ::rusty_lr_core::__prelude::Allocator + Copy,
 > __Data<__RustyLRAllocator> {
     fn custom_reduce_action_0(
+        mut ident: Lexed,
+        mut __rustylr_location_ident: Location,
+        __rustylr_allocator: __RustyLRAllocator,
+        data: &mut GrammarArgs,
+    ) -> Result<Option<Location>, ::rusty_lr_core::DefaultReduceActionError> {
+        Ok({
+            let Lexed::Ident(ident) = ident else { unreachable!("SepTrailing") };
+            if ident == "trailing" {
+                Some(__rustylr_location_ident)
+            } else {
+                data.error_recovered
+                    .push(RecoveredError {
+                        message: "Expected 'trailing' in $sep".to_string(),
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists"
+                            .to_string(),
+                        location: __rustylr_location_ident,
+                    });
+                None
+            }
+        })
+    }
+    fn custom_reduce_action_1(
         mut t: Vec<Lexed, __RustyLRAllocator>,
         __rustylr_allocator: __RustyLRAllocator,
         data: &mut GrammarArgs,
@@ -917,7 +958,7 @@ impl<
     #[inline(always)]
     fn __take__variant10<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> IdentOrLiteral {
+    ) -> (bool, bool, Option<Location>) {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -929,7 +970,7 @@ impl<
     #[inline(always)]
     fn __take__variant11<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> AllowTarget {
+    ) -> (bool, bool) {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -941,7 +982,7 @@ impl<
     #[inline(always)]
     fn __take__variant12<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<(Option<Located<String>>, PatternArgs), __RustyLRAllocator> {
+    ) -> IdentOrLiteral {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -953,7 +994,7 @@ impl<
     #[inline(always)]
     fn __take__variant13<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<PrecDPrecArgs, __RustyLRAllocator> {
+    ) -> AllowTarget {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -965,7 +1006,7 @@ impl<
     #[inline(always)]
     fn __take__variant14<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Option<Lexed> {
+    ) -> Vec<(Option<Located<String>>, PatternArgs), __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -977,7 +1018,7 @@ impl<
     #[inline(always)]
     fn __take__variant15<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<TerminalSetItem, __RustyLRAllocator> {
+    ) -> Vec<PrecDPrecArgs, __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -989,7 +1030,7 @@ impl<
     #[inline(always)]
     fn __take__variant16<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<PatternArgs, __RustyLRAllocator> {
+    ) -> Option<Lexed> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -1001,7 +1042,7 @@ impl<
     #[inline(always)]
     fn __take__variant17<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<Vec<PatternArgs, __RustyLRAllocator>, __RustyLRAllocator> {
+    ) -> Vec<TerminalSetItem, __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -1013,7 +1054,7 @@ impl<
     #[inline(always)]
     fn __take__variant18<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<Lexed, __RustyLRAllocator> {
+    ) -> Vec<PatternArgs, __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
@@ -1025,13 +1066,37 @@ impl<
     #[inline(always)]
     fn __take__variant19<const KEEP: bool>(
         stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
-    ) -> Vec<IdentOrLiteral, __RustyLRAllocator> {
+    ) -> Vec<Vec<PatternArgs, __RustyLRAllocator>, __RustyLRAllocator> {
         let slot = if KEEP {
             ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
         } else {
             stack.pop().unwrap()
         };
         let Self::__variant19(value) = slot else { unreachable!() };
+        value
+    }
+    #[inline(always)]
+    fn __take__variant20<const KEEP: bool>(
+        stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
+    ) -> Vec<Lexed, __RustyLRAllocator> {
+        let slot = if KEEP {
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+        } else {
+            stack.pop().unwrap()
+        };
+        let Self::__variant20(value) = slot else { unreachable!() };
+        value
+    }
+    #[inline(always)]
+    fn __take__variant21<const KEEP: bool>(
+        stack: &mut ::rusty_lr_core::__prelude::Vec<Self, __RustyLRAllocator>,
+    ) -> Vec<IdentOrLiteral, __RustyLRAllocator> {
+        let slot = if KEEP {
+            ::core::mem::replace(stack.last_mut().unwrap(), Self::Empty)
+        } else {
+            stack.pop().unwrap()
+        };
+        let Self::__variant21(value) = slot else { unreachable!() };
         value
     }
     ///Rule -> ident RuleType colon RuleLines semicolon
@@ -1386,11 +1451,11 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant13(_)))
+                __Data:: < __RustyLRAllocator > ::__variant15(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant12(_)))
+                __Data:: < __RustyLRAllocator > ::__variant14(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1398,8 +1463,8 @@ impl<
             __location_stack.truncate(__location_stack.len() - 3);
         }
         let mut Action = Self::__take__variant2::<false>(__data_stack);
-        let mut PrecDef = Self::__take__variant13::<false>(__data_stack);
-        let mut MappedSymbol = Self::__take__variant12::<true>(__data_stack);
+        let mut PrecDef = Self::__take__variant15::<false>(__data_stack);
+        let mut MappedSymbol = Self::__take__variant14::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
@@ -1434,7 +1499,7 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant10(_)))
+                __Data:: < __RustyLRAllocator > ::__variant12(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -1451,7 +1516,7 @@ impl<
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
-        let mut IdentOrLiteral = Self::__take__variant10::<false>(__data_stack);
+        let mut IdentOrLiteral = Self::__take__variant12::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
@@ -2399,11 +2464,11 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant15(_)))
+                __Data:: < __RustyLRAllocator > ::__variant17(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant14(_)))
+                __Data:: < __RustyLRAllocator > ::__variant16(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -2426,8 +2491,8 @@ impl<
             __location_stack.pop().unwrap()
         };
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut TerminalSetItem = Self::__take__variant15::<false>(__data_stack);
-        let mut caret = Self::__take__variant14::<false>(__data_stack);
+        let mut TerminalSetItem = Self::__take__variant17::<false>(__data_stack);
+        let mut caret = Self::__take__variant16::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
@@ -2470,7 +2535,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant14(_)))
+                __Data:: < __RustyLRAllocator > ::__variant16(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -2498,7 +2563,7 @@ impl<
             __location_stack.pop().unwrap()
         };
         __data_stack.truncate(__data_stack.len() - 2);
-        let mut caret = Self::__take__variant14::<false>(__data_stack);
+        let mut caret = Self::__take__variant16::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
@@ -3155,7 +3220,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant17(_)))
+                __Data:: < __RustyLRAllocator > ::__variant19(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -3178,7 +3243,7 @@ impl<
             __location_stack.pop().unwrap()
         };
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut Pattern = Self::__take__variant17::<false>(__data_stack);
+        let mut Pattern = Self::__take__variant19::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
@@ -3474,7 +3539,7 @@ impl<
         *__data_stack.last_mut().unwrap() = Self::__variant9(__res);
         Ok(())
     }
-    ///Pattern -> dollar ident lparen Pattern comma Pattern comma? rparen
+    ///Pattern -> dollar ident lparen Pattern comma Pattern SepOptions rparen
     #[inline]
     fn reduce_Pattern_18(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
@@ -3496,7 +3561,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::Empty))
+                __Data:: < __RustyLRAllocator > ::__variant10(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -3538,7 +3603,8 @@ impl<
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
-        __data_stack.truncate(__data_stack.len() - 2);
+        __data_stack.truncate(__data_stack.len() - 1);
+        let mut SepOptions = Self::__take__variant10::<false>(__data_stack);
         let mut del = Self::__take__variant9::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         let mut base = Self::__take__variant9::<false>(__data_stack);
@@ -3560,11 +3626,13 @@ impl<
                             location: __rustylr_location_ident,
                         });
                 }
+                let (at_least_one, lazy, trailing) = SepOptions;
                 PatternArgs::Sep {
                     base: Box::new(base),
                     delimiter: Box::new(del),
-                    at_least_one: false,
-                    lazy: false,
+                    at_least_one,
+                    lazy,
+                    trailing,
                     location: *__rustylr_location0,
                 }
             })
@@ -3573,9 +3641,9 @@ impl<
         __data_stack.push_value(Self::__variant9(__res))?;
         Ok(())
     }
-    ///Pattern -> dollar ident lparen Pattern comma Pattern comma plus question? rparen
+    ///SepOptions -> comma?
     #[inline]
-    fn reduce_Pattern_19(
+    fn reduce_SepOptions_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -3590,328 +3658,221 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant14(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 9usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-        }
-        let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 8);
-        }
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut question = Self::__take__variant14::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 2);
-        let mut del = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut base = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut ident = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({
-                let Lexed::Ident(ident) = ident else {
-                    unreachable!("Pattern-Sep-Ident");
-                };
-                if ident != "sep" {
-                    data.error_recovered
-                        .push(RecoveredError {
-                            message: "Expected $sep".to_string(),
-                            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
-                                .to_string(),
-                            location: __rustylr_location_ident,
-                        });
-                }
-                PatternArgs::Sep {
-                    base: Box::new(base),
-                    delimiter: Box::new(del),
-                    at_least_one: true,
-                    lazy: question.is_some(),
-                    location: *__rustylr_location0,
-                }
-            })
-        })()
-            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        __data_stack.push_value(Self::__variant9(__res))?;
-        Ok(())
-    }
-    ///Pattern -> dollar ident lparen Pattern comma Pattern comma star question? rparen
-    #[inline]
-    fn reduce_Pattern_20(
-        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
-        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
-        __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<
-        (),
-        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
-    > {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant14(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 9usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-        }
-        let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 8);
-        }
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut question = Self::__take__variant14::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 2);
-        let mut del = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut base = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut ident = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({
-                let Lexed::Ident(ident) = ident else {
-                    unreachable!("Pattern-Sep-Ident");
-                };
-                if ident != "sep" {
-                    data.error_recovered
-                        .push(RecoveredError {
-                            message: "Expected $sep".to_string(),
-                            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
-                                .to_string(),
-                            location: __rustylr_location_ident,
-                        });
-                }
-                PatternArgs::Sep {
-                    base: Box::new(base),
-                    delimiter: Box::new(del),
-                    at_least_one: false,
-                    lazy: question.is_some(),
-                    location: *__rustylr_location0,
-                }
-            })
-        })()
-            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        __data_stack.push_value(Self::__variant9(__res))?;
-        Ok(())
-    }
-    ///Pattern -> dollar ident lparen Pattern comma Pattern error rparen
-    #[inline]
-    fn reduce_Pattern_21(
-        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
-        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
-        __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
-        data: &mut GrammarArgs,
-        __rustylr_location0: &mut Location,
-    ) -> Result<
-        (),
-        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
-    > {
-        #[cfg(debug_assertions)]
-        {
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (false, false, None) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
+        Ok(())
+    }
+    ///SepOptions -> comma ident
+    #[inline]
+    fn reduce_SepOptions_1(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_)))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        let mut __rustylr_location_1 = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut __rustylr_data_1 = Self::__take__terminals::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        let __rustylr_data_1 = Self::custom_reduce_action_0(
+                __rustylr_data_1,
+                __rustylr_location_1,
+                __rustylr_allocator,
+                data,
+            )
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        let mut SepTrailing = __rustylr_data_1;
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (false, false, SepTrailing) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant10(__res))?;
+        Ok(())
+    }
+    ///SepOptions -> comma SepQuantifier
+    #[inline]
+    fn reduce_SepOptions_2(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant11(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
                 __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
+            __location_stack.truncate(__location_stack.len() - 2);
         }
+        let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (SepQuantifier.0, SepQuantifier.1, None) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant10(__res))?;
+        Ok(())
+    }
+    ///SepOptions -> comma SepQuantifier comma ident
+    #[inline]
+    fn reduce_SepOptions_3(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant11(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        let mut __rustylr_location_3 = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+        } else {
+            __location_stack.pop().unwrap()
+        };
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 3);
+        }
+        let mut __rustylr_data_3 = Self::__take__terminals::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        let __rustylr_data_3 = Self::custom_reduce_action_0(
+                __rustylr_data_3,
+                __rustylr_location_3,
+                __rustylr_allocator,
+                data,
+            )
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        let mut SepTrailing = __rustylr_data_3;
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (SepQuantifier.0, SepQuantifier.1, SepTrailing) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant10(__res))?;
+        Ok(())
+    }
+    ///SepOptions -> error
+    #[inline]
+    fn reduce_SepOptions_4(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
         } else {
             __location_stack.pop().unwrap()
         };
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 4);
-        }
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
-        __data_stack.truncate(__data_stack.len() - 2);
-        let mut del = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut base = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut ident = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
-                let Lexed::Ident(ident) = ident else {
-                    unreachable!("Pattern-Sep-Ident");
-                };
-                if ident != "sep" {
-                    data.error_recovered
-                        .push(RecoveredError {
-                            message: "Expected $sep".to_string(),
-                            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
-                                .to_string(),
-                            location: __rustylr_location_ident,
-                        });
-                }
                 data.error_recovered
                     .push(RecoveredError {
                         message: "Unexpected $sep arguments".to_string(),
-                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists"
                             .to_string(),
                         location: __rustylr_location_error,
                     });
-                PatternArgs::Sep {
-                    base: Box::new(base),
-                    delimiter: Box::new(del),
-                    at_least_one: false,
-                    lazy: false,
-                    location: *__rustylr_location0,
-                }
+                (false, false, None)
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        __data_stack.push_value(Self::__variant9(__res))?;
+        *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
         Ok(())
     }
-    ///Pattern -> dollar ident lparen Pattern comma Pattern comma error rparen
+    ///SepOptions -> comma error
     #[inline]
-    fn reduce_Pattern_22(
+    fn reduce_SepOptions_5(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -3926,107 +3887,182 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 4usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 5usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant9(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 6usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
-                __RustyLRAllocator > ::Empty))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 7usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
-            );
-            debug_assert!(
-                matches!(__data_stack.get(__data_stack.len() - 1 - 8usize), Some(&
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
                 __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
                 __RustyLRAllocator > ::Empty))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
         } else {
             __location_stack.pop().unwrap()
         };
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.truncate(__location_stack.len() - 5);
+            __location_stack.pop();
         }
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+        __data_stack.truncate(__data_stack.len() - 2);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({
+                data.error_recovered
+                    .push(RecoveredError {
+                        message: "Expected '+', '+?', '*', '*?', or 'trailing'"
+                            .to_string(),
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists"
+                            .to_string(),
+                        location: __rustylr_location_error,
+                    });
+                (false, false, None)
+            })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant10(__res))?;
+        Ok(())
+    }
+    ///SepOptions -> comma SepQuantifier comma error
+    #[inline]
+    fn reduce_SepOptions_6(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant11(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <Location as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
         } else {
             __location_stack.pop().unwrap()
         };
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
+            __location_stack.truncate(__location_stack.len() - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 3);
-        let mut del = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut base = Self::__take__variant9::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut ident = Self::__take__terminals::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 2);
+        let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
-                let Lexed::Ident(ident) = ident else {
-                    unreachable!("Pattern-Sep-Ident");
-                };
-                if ident != "sep" {
-                    data.error_recovered
-                        .push(RecoveredError {
-                            message: "Expected $sep".to_string(),
-                            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
-                                .to_string(),
-                            location: __rustylr_location_ident,
-                        });
-                }
                 data.error_recovered
                     .push(RecoveredError {
-                        message: "Expected '+', '+?', '*', or '*?' repetition"
+                        message: "Expected 'trailing' after the $sep quantifier"
                             .to_string(),
-                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#patterns"
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#repetition-and-lists"
                             .to_string(),
                         location: __rustylr_location_error,
                     });
-                PatternArgs::Sep {
-                    base: Box::new(base),
-                    delimiter: Box::new(del),
-                    at_least_one: false,
-                    lazy: false,
-                    location: *__rustylr_location0,
-                }
+                (SepQuantifier.0, SepQuantifier.1, None)
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        __data_stack.push_value(Self::__variant9(__res))?;
+        __data_stack.push_value(Self::__variant10(__res))?;
+        Ok(())
+    }
+    ///SepQuantifier -> plus question?
+    #[inline]
+    fn reduce_SepQuantifier_0(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant16(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut question = Self::__take__variant16::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (true, question.is_some()) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant11(__res))?;
+        Ok(())
+    }
+    ///SepQuantifier -> star question?
+    #[inline]
+    fn reduce_SepQuantifier_1(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<Location, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
+        data: &mut GrammarArgs,
+        __rustylr_location0: &mut Location,
+    ) -> Result<
+        (),
+        ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
+    > {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant16(_)))
+            );
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.truncate(__location_stack.len() - 2);
+        }
+        let mut question = Self::__take__variant16::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+            Ok({ (false, question.is_some()) })
+        })()
+            .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
+        __data_stack.push_value(Self::__variant11(__res))?;
         Ok(())
     }
     ///Action -> bracegroup
@@ -4173,7 +4209,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
     }
     ///IdentOrLiteral -> byte_literal
@@ -4215,7 +4251,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
     }
     ///IdentOrLiteral -> char_literal
@@ -4257,7 +4293,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
         Ok(())
     }
     ///AllowTarget -> ident
@@ -4299,7 +4335,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///AllowTarget -> dollar
@@ -4339,7 +4375,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        __data_stack.push_value(Self::__variant11(__res))?;
+        __data_stack.push_value(Self::__variant13(__res))?;
         Ok(())
     }
     ///AllowTarget -> byte_literal
@@ -4381,7 +4417,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///AllowTarget -> char_literal
@@ -4423,7 +4459,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///AllowTarget -> char_literal minus char_literal
@@ -4488,7 +4524,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///AllowTarget -> byte_literal minus byte_literal
@@ -4553,7 +4589,7 @@ impl<
             })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///AllowTarget -> TerminalSet
@@ -4586,7 +4622,7 @@ impl<
             Ok({ AllowTarget::TerminalSet(TerminalSet) })
         })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
-        *__data_stack.last_mut().unwrap() = Self::__variant11(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
         Ok(())
     }
     ///Directive -> percent token ident [^semicolon]+ semicolon
@@ -4610,7 +4646,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -4640,10 +4676,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_3 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_3 = Self::__take__variant20::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_3 = Self::custom_reduce_action_0(
+        let __rustylr_data_3 = Self::custom_reduce_action_1(
                 __rustylr_data_3,
                 __rustylr_allocator,
                 data,
@@ -5066,7 +5102,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5092,9 +5128,9 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_2 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_2 = Self::__take__variant20::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
+        let __rustylr_data_2 = Self::custom_reduce_action_1(
                 __rustylr_data_2,
                 __rustylr_allocator,
                 data,
@@ -5189,7 +5225,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5215,9 +5251,9 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_2 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_2 = Self::__take__variant20::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
+        let __rustylr_data_2 = Self::custom_reduce_action_1(
                 __rustylr_data_2,
                 __rustylr_allocator,
                 data,
@@ -5312,7 +5348,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant19(_)))
+                __Data:: < __RustyLRAllocator > ::__variant21(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5338,7 +5374,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut IdentOrLiteral = Self::__take__variant19::<false>(__data_stack);
+        let mut IdentOrLiteral = Self::__take__variant21::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
@@ -5437,7 +5473,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant19(_)))
+                __Data:: < __RustyLRAllocator > ::__variant21(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5463,7 +5499,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut IdentOrLiteral = Self::__take__variant19::<false>(__data_stack);
+        let mut IdentOrLiteral = Self::__take__variant21::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
@@ -5562,7 +5598,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant19(_)))
+                __Data:: < __RustyLRAllocator > ::__variant21(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5588,7 +5624,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut IdentOrLiteral = Self::__take__variant19::<false>(__data_stack);
+        let mut IdentOrLiteral = Self::__take__variant21::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
@@ -5687,7 +5723,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5713,9 +5749,9 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_2 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_2 = Self::__take__variant20::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
+        let __rustylr_data_2 = Self::custom_reduce_action_1(
                 __rustylr_data_2,
                 __rustylr_allocator,
                 data,
@@ -5810,7 +5846,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -5836,9 +5872,9 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_2 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_2 = Self::__take__variant20::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
+        let __rustylr_data_2 = Self::custom_reduce_action_1(
                 __rustylr_data_2,
                 __rustylr_allocator,
                 data,
@@ -6176,7 +6212,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -6202,9 +6238,9 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_2 = Self::__take__variant18::<false>(__data_stack);
+        let mut __rustylr_data_2 = Self::__take__variant20::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
+        let __rustylr_data_2 = Self::custom_reduce_action_1(
                 __rustylr_data_2,
                 __rustylr_allocator,
                 data,
@@ -6505,7 +6541,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant11(_)))
+                __Data:: < __RustyLRAllocator > ::__variant13(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 3usize), Some(&
@@ -6540,7 +6576,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 2);
-        let mut AllowTarget = Self::__take__variant11::<false>(__data_stack);
+        let mut AllowTarget = Self::__take__variant13::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
@@ -6864,7 +6900,7 @@ impl<
     }
     ///MappedSymbol+ -> MappedSymbol
     #[inline]
-    fn reduce__MappedSymbolPlusInner16_0(
+    fn reduce__MappedSymbolPlusInner19_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -6895,12 +6931,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant12(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant14(__res);
         Ok(())
     }
     ///MappedSymbol+ -> MappedSymbol+ MappedSymbol
     #[inline]
-    fn reduce__MappedSymbolPlusInner16_1(
+    fn reduce__MappedSymbolPlusInner19_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -6919,7 +6955,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant12(_)))
+                __Data:: < __RustyLRAllocator > ::__variant14(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6929,7 +6965,7 @@ impl<
         let mut A = Self::__take__variant6::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant12(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant14(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -6939,7 +6975,7 @@ impl<
     }
     ///MappedSymbol* ->
     #[inline]
-    fn reduce__MappedSymbolStar17_1(
+    fn reduce__MappedSymbolStar20_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -6954,12 +6990,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = ::rusty_lr_core::__prelude::Vec::new_in(__rustylr_allocator);
-        __data_stack.push_value(Self::__variant12(__res))?;
+        __data_stack.push_value(Self::__variant14(__res))?;
         Ok(())
     }
     ///PrecDef+ -> PrecDef
     #[inline]
-    fn reduce__PrecDefPlusInner18_0(
+    fn reduce__PrecDefPlusInner21_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -6990,12 +7026,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant13(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant15(__res);
         Ok(())
     }
     ///PrecDef+ -> PrecDef+ PrecDef
     #[inline]
-    fn reduce__PrecDefPlusInner18_1(
+    fn reduce__PrecDefPlusInner21_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7014,7 +7050,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant13(_)))
+                __Data:: < __RustyLRAllocator > ::__variant15(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -7024,7 +7060,7 @@ impl<
         let mut A = Self::__take__variant5::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant13(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant15(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7034,7 +7070,7 @@ impl<
     }
     ///PrecDef* ->
     #[inline]
-    fn reduce__PrecDefStar19_1(
+    fn reduce__PrecDefStar22_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7049,12 +7085,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = ::rusty_lr_core::__prelude::Vec::new_in(__rustylr_allocator);
-        __data_stack.push_value(Self::__variant13(__res))?;
+        __data_stack.push_value(Self::__variant15(__res))?;
         Ok(())
     }
     ///caret? -> caret
     #[inline]
-    fn reduce__caretQuestion20_0(
+    fn reduce__caretQuestion23_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7079,12 +7115,12 @@ impl<
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
-        *__data_stack.last_mut().unwrap() = Self::__variant14(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant16(__res);
         Ok(())
     }
     ///caret? ->
     #[inline]
-    fn reduce__caretQuestion20_1(
+    fn reduce__caretQuestion23_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7099,12 +7135,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
-        __data_stack.push_value(Self::__variant14(__res))?;
+        __data_stack.push_value(Self::__variant16(__res))?;
         Ok(())
     }
     ///TerminalSetItem+ -> TerminalSetItem
     #[inline]
-    fn reduce__TerminalSetItemPlusInner21_0(
+    fn reduce__TerminalSetItemPlusInner24_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7135,12 +7171,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant15(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant17(__res);
         Ok(())
     }
     ///TerminalSetItem+ -> TerminalSetItem+ TerminalSetItem
     #[inline]
-    fn reduce__TerminalSetItemPlusInner21_1(
+    fn reduce__TerminalSetItemPlusInner24_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7159,7 +7195,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant15(_)))
+                __Data:: < __RustyLRAllocator > ::__variant17(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -7169,7 +7205,7 @@ impl<
         let mut A = Self::__take__variant7::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant15(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant17(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7179,7 +7215,7 @@ impl<
     }
     ///TerminalSetItem* ->
     #[inline]
-    fn reduce__TerminalSetItemStar22_1(
+    fn reduce__TerminalSetItemStar25_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7194,12 +7230,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = ::rusty_lr_core::__prelude::Vec::new_in(__rustylr_allocator);
-        __data_stack.push_value(Self::__variant15(__res))?;
+        __data_stack.push_value(Self::__variant17(__res))?;
         Ok(())
     }
     ///Pattern+ -> Pattern
     #[inline]
-    fn reduce__PatternPlusInner23_0(
+    fn reduce__PatternPlusInner26_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7230,12 +7266,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant16(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant18(__res);
         Ok(())
     }
     ///Pattern+ -> Pattern+ Pattern
     #[inline]
-    fn reduce__PatternPlusInner23_1(
+    fn reduce__PatternPlusInner26_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7254,7 +7290,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant16(_)))
+                __Data:: < __RustyLRAllocator > ::__variant18(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -7264,7 +7300,7 @@ impl<
         let mut A = Self::__take__variant9::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant16(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant18(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7274,7 +7310,7 @@ impl<
     }
     ///Pattern* ->
     #[inline]
-    fn reduce__PatternStar24_1(
+    fn reduce__PatternStar27_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7289,12 +7325,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = ::rusty_lr_core::__prelude::Vec::new_in(__rustylr_allocator);
-        __data_stack.push_value(Self::__variant16(__res))?;
+        __data_stack.push_value(Self::__variant18(__res))?;
         Ok(())
     }
     ///$sep(Pattern*, pipe, +) -> Pattern*
     #[inline]
-    fn reduce___PatternStar24SepPlusInner25_0(
+    fn reduce___PatternStar27SepPlusInner28_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7309,14 +7345,14 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant16(_)))
+                __Data:: < __RustyLRAllocator > ::__variant18(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
-        let mut __token0 = Self::__take__variant16::<true>(__data_stack);
+        let mut __token0 = Self::__take__variant18::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
             let __first = __token0;
@@ -7325,12 +7361,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant17(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant19(__res);
         Ok(())
     }
     ///$sep(Pattern*, pipe, +) -> $sep(Pattern*, pipe, +) pipe Pattern*
     #[inline]
-    fn reduce___PatternStar24SepPlusInner25_1(
+    fn reduce___PatternStar27SepPlusInner28_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7345,7 +7381,7 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant16(_)))
+                __Data:: < __RustyLRAllocator > ::__variant18(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
@@ -7354,18 +7390,18 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant17(_)))
+                __Data:: < __RustyLRAllocator > ::__variant19(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
-        let mut __token1 = Self::__take__variant16::<false>(__data_stack);
+        let mut __token1 = Self::__take__variant18::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant17(__rustylr_items) => __rustylr_items.push_value(__token1)?,
+            Self::__variant19(__rustylr_items) => __rustylr_items.push_value(__token1)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7375,7 +7411,7 @@ impl<
     }
     ///question? -> question
     #[inline]
-    fn reduce__questionQuestion28_0(
+    fn reduce__questionQuestion31_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7400,12 +7436,12 @@ impl<
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
-        *__data_stack.last_mut().unwrap() = Self::__variant14(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant16(__res);
         Ok(())
     }
     ///question? ->
     #[inline]
-    fn reduce__questionQuestion28_1(
+    fn reduce__questionQuestion31_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7420,12 +7456,12 @@ impl<
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
         let __res = None;
-        __data_stack.push_value(Self::__variant14(__res))?;
+        __data_stack.push_value(Self::__variant16(__res))?;
         Ok(())
     }
     ///[^semicolon]+ -> [^semicolon]
     #[inline]
-    fn reduce___TermSet29PlusInner30_0(
+    fn reduce___TermSet32PlusInner33_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7456,12 +7492,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant18(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant20(__res);
         Ok(())
     }
     ///[^semicolon]+ -> [^semicolon]+ [^semicolon]
     #[inline]
-    fn reduce___TermSet29PlusInner30_1(
+    fn reduce___TermSet32PlusInner33_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7480,7 +7516,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant18(_)))
+                __Data:: < __RustyLRAllocator > ::__variant20(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
@@ -7490,7 +7526,7 @@ impl<
         let mut A = Self::__take__terminals::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant18(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant20(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7500,7 +7536,7 @@ impl<
     }
     ///IdentOrLiteral+ -> IdentOrLiteral
     #[inline]
-    fn reduce__IdentOrLiteralPlusInner32_0(
+    fn reduce__IdentOrLiteralPlusInner35_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7515,14 +7551,14 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant10(_)))
+                __Data:: < __RustyLRAllocator > ::__variant12(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
-        let mut A = Self::__take__variant10::<true>(__data_stack);
+        let mut A = Self::__take__variant12::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
             let __first = A;
@@ -7531,12 +7567,12 @@ impl<
                 __rustylr_allocator,
             )?
         };
-        *__data_stack.last_mut().unwrap() = Self::__variant19(__res);
+        *__data_stack.last_mut().unwrap() = Self::__variant21(__res);
         Ok(())
     }
     ///IdentOrLiteral+ -> IdentOrLiteral+ IdentOrLiteral
     #[inline]
-    fn reduce__IdentOrLiteralPlusInner32_1(
+    fn reduce__IdentOrLiteralPlusInner35_1(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<Location, __RustyLRAllocator>,
         __push_data: bool,
@@ -7551,21 +7587,21 @@ impl<
         {
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant10(_)))
+                __Data:: < __RustyLRAllocator > ::__variant12(_)))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__variant19(_)))
+                __Data:: < __RustyLRAllocator > ::__variant21(_)))
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 2);
         }
-        let mut A = Self::__take__variant10::<false>(__data_stack);
+        let mut A = Self::__take__variant12::<false>(__data_stack);
         let __rustylr_slot = __data_stack.last_mut().unwrap();
         match __rustylr_slot {
-            Self::__variant19(__rustylr_items) => __rustylr_items.push_value(A)?,
+            Self::__variant21(__rustylr_items) => __rustylr_items.push_value(A)?,
             _ => unreachable!(),
         }
         if !__push_data {
@@ -7697,19 +7733,44 @@ impl<
                     )
                 }
                 Self::__variant10(__value) => {
-                    Self::__variant10(
-                        (&::rusty_lr_core::parser::allocation::Leaf(__value))
+                    Self::__variant10((
+                        (&::rusty_lr_core::parser::allocation::Leaf(&(__value).0))
                             .copy_value()?,
-                    )
+                        (&::rusty_lr_core::parser::allocation::Leaf(&(__value).1))
+                            .copy_value()?,
+                        match &(__value).2 {
+                            Some(__item) => {
+                                Some(
+                                    (&::rusty_lr_core::parser::allocation::Leaf(__item))
+                                        .copy_value()?,
+                                )
+                            }
+                            None => None,
+                        },
+                    ))
                 }
                 Self::__variant11(__value) => {
-                    Self::__variant11(
-                        (&::rusty_lr_core::parser::allocation::Leaf(__value))
+                    Self::__variant11((
+                        (&::rusty_lr_core::parser::allocation::Leaf(&(__value).0))
                             .copy_value()?,
-                    )
+                        (&::rusty_lr_core::parser::allocation::Leaf(&(__value).1))
+                            .copy_value()?,
+                    ))
                 }
                 Self::__variant12(__value) => {
                     Self::__variant12(
+                        (&::rusty_lr_core::parser::allocation::Leaf(__value))
+                            .copy_value()?,
+                    )
+                }
+                Self::__variant13(__value) => {
+                    Self::__variant13(
+                        (&::rusty_lr_core::parser::allocation::Leaf(__value))
+                            .copy_value()?,
+                    )
+                }
+                Self::__variant14(__value) => {
+                    Self::__variant14(
                         ::rusty_lr_core::parser::allocation::copy_list(
                             __value,
                             |__item| Ok((
@@ -7728,30 +7789,6 @@ impl<
                         )?,
                     )
                 }
-                Self::__variant13(__value) => {
-                    Self::__variant13(
-                        ::rusty_lr_core::parser::allocation::copy_list(
-                            __value,
-                            |__item| Ok(
-                                (&::rusty_lr_core::parser::allocation::Leaf(__item))
-                                    .copy_value()?,
-                            ),
-                        )?,
-                    )
-                }
-                Self::__variant14(__value) => {
-                    Self::__variant14(
-                        match __value {
-                            Some(__item) => {
-                                Some(
-                                    (&::rusty_lr_core::parser::allocation::Leaf(__item))
-                                        .copy_value()?,
-                                )
-                            }
-                            None => None,
-                        },
-                    )
-                }
                 Self::__variant15(__value) => {
                     Self::__variant15(
                         ::rusty_lr_core::parser::allocation::copy_list(
@@ -7765,13 +7802,15 @@ impl<
                 }
                 Self::__variant16(__value) => {
                     Self::__variant16(
-                        ::rusty_lr_core::parser::allocation::copy_list(
-                            __value,
-                            |__item| Ok(
-                                (&::rusty_lr_core::parser::allocation::Leaf(__item))
-                                    .copy_value()?,
-                            ),
-                        )?,
+                        match __value {
+                            Some(__item) => {
+                                Some(
+                                    (&::rusty_lr_core::parser::allocation::Leaf(__item))
+                                        .copy_value()?,
+                                )
+                            }
+                            None => None,
+                        },
                     )
                 }
                 Self::__variant17(__value) => {
@@ -7779,13 +7818,8 @@ impl<
                         ::rusty_lr_core::parser::allocation::copy_list(
                             __value,
                             |__item| Ok(
-                                ::rusty_lr_core::parser::allocation::copy_list(
-                                    __item,
-                                    |__item| Ok(
-                                        (&::rusty_lr_core::parser::allocation::Leaf(__item))
-                                            .copy_value()?,
-                                    ),
-                                )?,
+                                (&::rusty_lr_core::parser::allocation::Leaf(__item))
+                                    .copy_value()?,
                             ),
                         )?,
                     )
@@ -7803,6 +7837,33 @@ impl<
                 }
                 Self::__variant19(__value) => {
                     Self::__variant19(
+                        ::rusty_lr_core::parser::allocation::copy_list(
+                            __value,
+                            |__item| Ok(
+                                ::rusty_lr_core::parser::allocation::copy_list(
+                                    __item,
+                                    |__item| Ok(
+                                        (&::rusty_lr_core::parser::allocation::Leaf(__item))
+                                            .copy_value()?,
+                                    ),
+                                )?,
+                            ),
+                        )?,
+                    )
+                }
+                Self::__variant20(__value) => {
+                    Self::__variant20(
+                        ::rusty_lr_core::parser::allocation::copy_list(
+                            __value,
+                            |__item| Ok(
+                                (&::rusty_lr_core::parser::allocation::Leaf(__item))
+                                    .copy_value()?,
+                            ),
+                        )?,
+                    )
+                }
+                Self::__variant21(__value) => {
+                    Self::__variant21(
                         ::rusty_lr_core::parser::allocation::copy_list(
                             __value,
                             |__item| Ok(
@@ -8305,7 +8366,7 @@ impl<
                 )
             }
             46usize => {
-                Self::reduce_Pattern_19(
+                Self::reduce_SepOptions_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8315,7 +8376,7 @@ impl<
                 )
             }
             47usize => {
-                Self::reduce_Pattern_20(
+                Self::reduce_SepOptions_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8325,7 +8386,7 @@ impl<
                 )
             }
             48usize => {
-                Self::reduce_Pattern_21(
+                Self::reduce_SepOptions_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8335,7 +8396,7 @@ impl<
                 )
             }
             49usize => {
-                Self::reduce_Pattern_22(
+                Self::reduce_SepOptions_3(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8345,7 +8406,7 @@ impl<
                 )
             }
             50usize => {
-                Self::reduce_Action_0(
+                Self::reduce_SepOptions_4(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8355,7 +8416,7 @@ impl<
                 )
             }
             51usize => {
-                Self::reduce_Action_1(
+                Self::reduce_SepOptions_5(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8365,7 +8426,7 @@ impl<
                 )
             }
             52usize => {
-                Self::reduce_Action_2(
+                Self::reduce_SepOptions_6(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8375,7 +8436,7 @@ impl<
                 )
             }
             53usize => {
-                Self::reduce_IdentOrLiteral_0(
+                Self::reduce_SepQuantifier_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8385,7 +8446,7 @@ impl<
                 )
             }
             54usize => {
-                Self::reduce_IdentOrLiteral_1(
+                Self::reduce_SepQuantifier_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8395,7 +8456,7 @@ impl<
                 )
             }
             55usize => {
-                Self::reduce_IdentOrLiteral_2(
+                Self::reduce_Action_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8405,7 +8466,7 @@ impl<
                 )
             }
             56usize => {
-                Self::reduce_AllowTarget_0(
+                Self::reduce_Action_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8415,7 +8476,7 @@ impl<
                 )
             }
             57usize => {
-                Self::reduce_AllowTarget_1(
+                Self::reduce_Action_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8425,7 +8486,7 @@ impl<
                 )
             }
             58usize => {
-                Self::reduce_AllowTarget_2(
+                Self::reduce_IdentOrLiteral_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8435,7 +8496,7 @@ impl<
                 )
             }
             59usize => {
-                Self::reduce_AllowTarget_3(
+                Self::reduce_IdentOrLiteral_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8445,7 +8506,7 @@ impl<
                 )
             }
             60usize => {
-                Self::reduce_AllowTarget_4(
+                Self::reduce_IdentOrLiteral_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8455,7 +8516,7 @@ impl<
                 )
             }
             61usize => {
-                Self::reduce_AllowTarget_5(
+                Self::reduce_AllowTarget_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8465,7 +8526,7 @@ impl<
                 )
             }
             62usize => {
-                Self::reduce_AllowTarget_6(
+                Self::reduce_AllowTarget_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8475,7 +8536,7 @@ impl<
                 )
             }
             63usize => {
-                Self::reduce_Directive_0(
+                Self::reduce_AllowTarget_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8485,7 +8546,7 @@ impl<
                 )
             }
             64usize => {
-                Self::reduce_Directive_1(
+                Self::reduce_AllowTarget_3(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8495,7 +8556,7 @@ impl<
                 )
             }
             65usize => {
-                Self::reduce_Directive_2(
+                Self::reduce_AllowTarget_4(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8505,7 +8566,7 @@ impl<
                 )
             }
             66usize => {
-                Self::reduce_Directive_3(
+                Self::reduce_AllowTarget_5(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8515,7 +8576,7 @@ impl<
                 )
             }
             67usize => {
-                Self::reduce_Directive_4(
+                Self::reduce_AllowTarget_6(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8525,7 +8586,7 @@ impl<
                 )
             }
             68usize => {
-                Self::reduce_Directive_5(
+                Self::reduce_Directive_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8535,7 +8596,7 @@ impl<
                 )
             }
             69usize => {
-                Self::reduce_Directive_6(
+                Self::reduce_Directive_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8545,7 +8606,7 @@ impl<
                 )
             }
             70usize => {
-                Self::reduce_Directive_7(
+                Self::reduce_Directive_2(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8555,7 +8616,7 @@ impl<
                 )
             }
             71usize => {
-                Self::reduce_Directive_8(
+                Self::reduce_Directive_3(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8565,7 +8626,7 @@ impl<
                 )
             }
             72usize => {
-                Self::reduce_Directive_9(
+                Self::reduce_Directive_4(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8575,7 +8636,7 @@ impl<
                 )
             }
             73usize => {
-                Self::reduce_Directive_10(
+                Self::reduce_Directive_5(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8585,7 +8646,7 @@ impl<
                 )
             }
             74usize => {
-                Self::reduce_Directive_11(
+                Self::reduce_Directive_6(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8595,7 +8656,7 @@ impl<
                 )
             }
             75usize => {
-                Self::reduce_Directive_12(
+                Self::reduce_Directive_7(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8605,7 +8666,7 @@ impl<
                 )
             }
             76usize => {
-                Self::reduce_Directive_13(
+                Self::reduce_Directive_8(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8615,7 +8676,7 @@ impl<
                 )
             }
             77usize => {
-                Self::reduce_Directive_14(
+                Self::reduce_Directive_9(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8625,7 +8686,7 @@ impl<
                 )
             }
             78usize => {
-                Self::reduce_Directive_15(
+                Self::reduce_Directive_10(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8635,7 +8696,7 @@ impl<
                 )
             }
             79usize => {
-                Self::reduce_Directive_16(
+                Self::reduce_Directive_11(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8645,7 +8706,7 @@ impl<
                 )
             }
             80usize => {
-                Self::reduce_Directive_17(
+                Self::reduce_Directive_12(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8655,7 +8716,7 @@ impl<
                 )
             }
             81usize => {
-                Self::reduce_Directive_18(
+                Self::reduce_Directive_13(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8665,7 +8726,7 @@ impl<
                 )
             }
             82usize => {
-                Self::reduce_Directive_19(
+                Self::reduce_Directive_14(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8675,7 +8736,7 @@ impl<
                 )
             }
             83usize => {
-                Self::reduce_Directive_20(
+                Self::reduce_Directive_15(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8685,7 +8746,7 @@ impl<
                 )
             }
             84usize => {
-                Self::reduce_Directive_21(
+                Self::reduce_Directive_16(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8695,7 +8756,7 @@ impl<
                 )
             }
             85usize => {
-                Self::reduce_Directive_22(
+                Self::reduce_Directive_17(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8705,7 +8766,7 @@ impl<
                 )
             }
             86usize => {
-                Self::reduce_Directive_23(
+                Self::reduce_Directive_18(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8715,7 +8776,7 @@ impl<
                 )
             }
             87usize => {
-                Self::reduce_Directive_24(
+                Self::reduce_Directive_19(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8725,7 +8786,7 @@ impl<
                 )
             }
             88usize => {
-                Self::reduce_Directive_25(
+                Self::reduce_Directive_20(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8735,7 +8796,7 @@ impl<
                 )
             }
             89usize => {
-                Self::reduce_Directive_26(
+                Self::reduce_Directive_21(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8745,7 +8806,7 @@ impl<
                 )
             }
             90usize => {
-                Self::reduce_Directive_27(
+                Self::reduce_Directive_22(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8755,7 +8816,7 @@ impl<
                 )
             }
             91usize => {
-                Self::reduce_Directive_28(
+                Self::reduce_Directive_23(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8765,7 +8826,7 @@ impl<
                 )
             }
             92usize => {
-                Self::reduce_Directive_29(
+                Self::reduce_Directive_24(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8775,7 +8836,7 @@ impl<
                 )
             }
             93usize => {
-                Self::reduce_Directive_30(
+                Self::reduce_Directive_25(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8785,7 +8846,7 @@ impl<
                 )
             }
             94usize => {
-                Self::reduce_Directive_31(
+                Self::reduce_Directive_26(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8795,7 +8856,7 @@ impl<
                 )
             }
             95usize => {
-                Self::reduce_Directive_32(
+                Self::reduce_Directive_27(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8805,7 +8866,7 @@ impl<
                 )
             }
             96usize => {
-                Self::reduce_Directive_33(
+                Self::reduce_Directive_28(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8815,7 +8876,7 @@ impl<
                 )
             }
             97usize => {
-                Self::reduce_Directive_34(
+                Self::reduce_Directive_29(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8825,7 +8886,27 @@ impl<
                 )
             }
             98usize => {
-                Self::reduce_GrammarLine_0(
+                Self::reduce_Directive_30(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            99usize => {
+                Self::reduce_Directive_31(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            100usize => {
+                Self::reduce_Directive_32(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8835,7 +8916,7 @@ impl<
                 )
             }
             101usize => {
-                Self::reduce__MappedSymbolPlusInner16_0(
+                Self::reduce_Directive_33(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8845,7 +8926,7 @@ impl<
                 )
             }
             102usize => {
-                Self::reduce__MappedSymbolPlusInner16_1(
+                Self::reduce_Directive_34(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8854,18 +8935,8 @@ impl<
                     location0,
                 )
             }
-            104usize => {
-                Self::reduce__MappedSymbolStar17_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    lookahead,
-                    user_data,
-                    location0,
-                )
-            }
-            105usize => {
-                Self::reduce__PrecDefPlusInner18_0(
+            103usize => {
+                Self::reduce_GrammarLine_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8875,7 +8946,7 @@ impl<
                 )
             }
             106usize => {
-                Self::reduce__PrecDefPlusInner18_1(
+                Self::reduce__MappedSymbolPlusInner19_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8884,8 +8955,8 @@ impl<
                     location0,
                 )
             }
-            108usize => {
-                Self::reduce__PrecDefStar19_1(
+            107usize => {
+                Self::reduce__MappedSymbolPlusInner19_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8895,7 +8966,7 @@ impl<
                 )
             }
             109usize => {
-                Self::reduce__caretQuestion20_0(
+                Self::reduce__MappedSymbolStar20_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8905,7 +8976,7 @@ impl<
                 )
             }
             110usize => {
-                Self::reduce__caretQuestion20_1(
+                Self::reduce__PrecDefPlusInner21_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8915,7 +8986,7 @@ impl<
                 )
             }
             111usize => {
-                Self::reduce__TerminalSetItemPlusInner21_0(
+                Self::reduce__PrecDefPlusInner21_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8924,8 +8995,8 @@ impl<
                     location0,
                 )
             }
-            112usize => {
-                Self::reduce__TerminalSetItemPlusInner21_1(
+            113usize => {
+                Self::reduce__PrecDefStar22_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8935,7 +9006,7 @@ impl<
                 )
             }
             114usize => {
-                Self::reduce__TerminalSetItemStar22_1(
+                Self::reduce__caretQuestion23_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8945,7 +9016,7 @@ impl<
                 )
             }
             115usize => {
-                Self::reduce__PatternPlusInner23_0(
+                Self::reduce__caretQuestion23_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8955,7 +9026,7 @@ impl<
                 )
             }
             116usize => {
-                Self::reduce__PatternPlusInner23_1(
+                Self::reduce__TerminalSetItemPlusInner24_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8964,8 +9035,8 @@ impl<
                     location0,
                 )
             }
-            118usize => {
-                Self::reduce__PatternStar24_1(
+            117usize => {
+                Self::reduce__TerminalSetItemPlusInner24_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8975,7 +9046,7 @@ impl<
                 )
             }
             119usize => {
-                Self::reduce___PatternStar24SepPlusInner25_0(
+                Self::reduce__TerminalSetItemStar25_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8985,7 +9056,27 @@ impl<
                 )
             }
             120usize => {
-                Self::reduce___PatternStar24SepPlusInner25_1(
+                Self::reduce__PatternPlusInner26_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            121usize => {
+                Self::reduce__PatternPlusInner26_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            123usize => {
+                Self::reduce__PatternStar27_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -8995,7 +9086,7 @@ impl<
                 )
             }
             124usize => {
-                Self::reduce__questionQuestion28_0(
+                Self::reduce___PatternStar27SepPlusInner28_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9005,7 +9096,7 @@ impl<
                 )
             }
             125usize => {
-                Self::reduce__questionQuestion28_1(
+                Self::reduce___PatternStar27SepPlusInner28_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9014,8 +9105,8 @@ impl<
                     location0,
                 )
             }
-            170usize => {
-                Self::reduce___TermSet29PlusInner30_0(
+            129usize => {
+                Self::reduce__questionQuestion31_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9024,8 +9115,8 @@ impl<
                     location0,
                 )
             }
-            171usize => {
-                Self::reduce___TermSet29PlusInner30_1(
+            130usize => {
+                Self::reduce__questionQuestion31_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9034,8 +9125,8 @@ impl<
                     location0,
                 )
             }
-            173usize => {
-                Self::reduce__IdentOrLiteralPlusInner32_0(
+            175usize => {
+                Self::reduce___TermSet32PlusInner33_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9044,8 +9135,8 @@ impl<
                     location0,
                 )
             }
-            174usize => {
-                Self::reduce__IdentOrLiteralPlusInner32_1(
+            176usize => {
+                Self::reduce___TermSet32PlusInner33_1(
                     data_stack,
                     location_stack,
                     push_data,
@@ -9054,8 +9145,28 @@ impl<
                     location0,
                 )
             }
-            103usize | 107usize | 113usize | 117usize | 121usize | 172usize
-            | 175usize => {
+            178usize => {
+                Self::reduce__IdentOrLiteralPlusInner35_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            179usize => {
+                Self::reduce__IdentOrLiteralPlusInner35_1(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            108usize | 112usize | 118usize | 122usize | 126usize | 177usize
+            | 180usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
@@ -9064,18 +9175,18 @@ impl<
                 }
                 Ok(())
             }
-            123usize => {
+            128usize => {
                 data_stack.push_value(Self::Empty)?;
                 Ok(())
             }
-            122usize | 176usize => {
+            127usize | 181usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
-            177usize => {
+            182usize => {
                 if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
@@ -9117,29 +9228,30 @@ impl Parser {
     const __ROWS: ::rusty_lr_core::parser::table::SerializedRows = ::rusty_lr_core::parser::table::SerializedRows {
         rule_names: &[
             0, 0, 1, 1, 2, 2, 3, 4, 4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7,
-            7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9,
-            9, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12,
-            12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
-            12, 12, 12, 12, 12, 12, 12, 12, 13, 13, 14, 15, 15, 16, 16, 17, 17, 18, 18,
-            19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 26, 26, 27, 27, 28, 28,
-            28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
-            28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
-            28, 28, 28, 28, 29, 29, 30, 31, 31, 32, 33, 33, 34,
+            7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9,
+            9, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14,
+            14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14,
+            14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 15, 15, 16, 17, 17, 18,
+            18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 28,
+            28, 29, 29, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
+            30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
+            30, 30, 30, 30, 30, 30, 30, 30, 30, 31, 31, 32, 33, 33, 34, 35, 35, 36,
         ],
         rule_lengths: &[
             5, 6, 1, 0, 3, 1, 3, 3, 3, 3, 3, 2, 1, 3, 3, 1, 3, 3, 1, 3, 3, 1, 3, 3, 4, 4,
-            1, 1, 2, 3, 2, 3, 2, 3, 2, 3, 2, 1, 3, 3, 1, 1, 1, 1, 3, 8, 10, 10, 8, 9, 1,
-            1, 0, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4,
-            4, 4, 4, 4, 3, 4, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4, 7, 7, 4, 3, 3, 1, 1, 1, 1, 2,
-            1, 0, 1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 3, 1, 1, 0, 1, 0, 1, 1, 1,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 3,
+            1, 1, 2, 3, 2, 3, 2, 3, 2, 3, 2, 1, 3, 3, 1, 1, 1, 1, 3, 8, 1, 2, 2, 4, 1, 2,
+            4, 2, 2, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 5, 4, 4, 5, 4, 4, 4, 4, 3, 4,
+            3, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4, 7, 7, 4, 3, 3, 1,
+            1, 1, 1, 2, 1, 0, 1, 2, 1, 0, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 3, 1, 1, 0, 1,
+            0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1,
+            2, 3,
         ],
         shift_term_data: &[
-            2147516463, 2147549184, 3637252, 2147581967, 163842, 2147680256, 294919,
+            2147516463, 2147549184, 3702788, 2147581967, 163842, 2147680256, 294919,
             327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305, 557075,
             229381, 2147745792, 294919, 327688, 2147876875, 2147909644, 2147942413,
-            2147975182, 524305, 557075, 2150072365, 2147745792, 294919, 327688,
+            2147975182, 524305, 557075, 2150137901, 2147745792, 294919, 327688,
             2147876875, 2147909644, 2147942413, 2147975182, 524305, 557075, 2147745792,
             294919, 327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
             557075, 2148859949, 2148073478, 2148139008, 2148270091, 2148401165,
@@ -9155,131 +9267,132 @@ impl Parser {
             1540136, 1605673, 1671210, 2149187627, 1769516, 1966083, 2147745792, 294919,
             327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305, 557075,
             2064402, 2129929, 2148958247, 1540136, 1605673, 1671210, 2149187627, 1769516,
-            2149941293, 2162727, 2293800, 2149875757, 2149679145, 2261010, 2149679145,
-            2359314, 2424850, 2490386, 2555922, 2148958247, 1540136, 1605673, 1671210,
-            2149187627, 1769516, 2686979, 3506214, 2151022637, 2147680256, 294919,
-            327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305, 557075,
-            2148958247, 1540136, 1605673, 1671210, 2149187627, 1769516, 2147680256,
+            2150006829, 2149646336, 2195495, 2293800, 2149842989, 2149711913, 2149711913,
+            2424841, 2149941248, 2149974061, 2588690, 2148958247, 1540136, 1605673,
+            1671210, 2149187627, 1769516, 2752515, 3571750, 2151088173, 2147680256,
             294919, 327688, 2147876875, 2147909644, 2147942413, 2147975182, 524305,
-            557075, 2916356, 2949151, 3145762, 2150727725, 2150465536, 2150498315,
-            2150531085, 2150563885, 2150662154, 2150694957, 2916356, 2150891536,
-            2150924333, 3571750, 2151153664, 3735573, 3997718, 4161559, 4489240, 4685849,
-            4849690, 4980763, 5111836, 5242909, 2152857630, 5505056, 5668897, 2153316387,
-            5963812, 6586405, 2154233901, 3702822, 2150465536, 2150498315, 2150531085,
-            2151252013, 3801126, 2150465536, 2150498315, 2150531085, 3964966, 2150465536,
-            2150498315, 2150531085, 2151514157, 4063270, 4128806, 2151677952, 2151907373,
-            2151743488, 2151743489, 2151743490, 2151743491, 2151743492, 2151743493,
-            2151743494, 2151743495, 2151743496, 2151743497, 2151743498, 2151743499,
-            2151743500, 2151743501, 2151743502, 2151743503, 2151743504, 2151743505,
-            2151743506, 2151743507, 2151743508, 2151743509, 2151743510, 2151743511,
-            2151743512, 2151743513, 2151743514, 2151743515, 2151743516, 2151743517,
-            2151743518, 2151743519, 2151743520, 2151743521, 2151743522, 2151743523,
-            2151743524, 2151743525, 4227110, 2151743527, 2151743528, 2151743529,
-            2151743530, 2151743531, 2151743532, 2151809024, 2151809025, 2151809026,
+            557075, 2148958247, 1540136, 1605673, 1671210, 2149187627, 1769516,
+            2147680256, 294919, 327688, 2147876875, 2147909644, 2147942413, 2147975182,
+            524305, 557075, 2981892, 3014687, 3211298, 2150793261, 2150531072,
+            2150563851, 2150596621, 2150629421, 2150727690, 2150760493, 2981892,
+            2150957072, 2150989869, 3637286, 2151219200, 3801109, 4063254, 4227095,
+            4554776, 4751385, 4915226, 5046299, 5177372, 5308445, 2152923166, 5570592,
+            5734433, 2153381923, 6029348, 6651941, 2154299437, 3768358, 2150531072,
+            2150563851, 2150596621, 2151317549, 3866662, 2150531072, 2150563851,
+            2150596621, 4030502, 2150531072, 2150563851, 2150596621, 2151579693, 4128806,
+            4194342, 2151743488, 2151972909, 2151809024, 2151809025, 2151809026,
             2151809027, 2151809028, 2151809029, 2151809030, 2151809031, 2151809032,
             2151809033, 2151809034, 2151809035, 2151809036, 2151809037, 2151809038,
             2151809039, 2151809040, 2151809041, 2151809042, 2151809043, 2151809044,
             2151809045, 2151809046, 2151809047, 2151809048, 2151809049, 2151809050,
             2151809051, 2151809052, 2151809053, 2151809054, 2151809055, 2151809056,
-            2151809057, 2151809058, 2151809059, 2151809060, 2151809061, 2151809063,
-            2151809064, 2151809065, 2151809066, 2151809067, 2151809068, 4390950, 4456486,
-            2152005632, 2152103981, 2150891536, 2150924333, 4587558, 4653094, 2152202240,
-            2152267821, 4751398, 4816934, 2151743488, 2151743489, 2151743490, 2151743491,
-            2151743492, 2151743493, 2151743494, 2151743495, 2151743496, 2151743497,
-            2151743498, 2151743499, 2151743500, 2151743501, 2151743502, 2151743503,
-            2151743504, 2151743505, 2151743506, 2151743507, 2151743508, 2151743509,
-            2151743510, 2151743511, 2151743512, 2151743513, 2151743514, 2151743515,
-            2151743516, 2151743517, 2151743518, 2151743519, 2151743520, 2151743521,
-            2151743522, 2151743523, 2151743524, 2151743525, 4882470, 2151743527,
-            2151743528, 2151743529, 2151743530, 2151743531, 2151743532, 4948006,
-            2151743488, 2151743489, 2151743490, 2151743491, 2151743492, 2151743493,
-            2151743494, 2151743495, 2151743496, 2151743497, 2151743498, 2151743499,
-            2151743500, 2151743501, 2151743502, 2151743503, 2151743504, 2151743505,
-            2151743506, 2151743507, 2151743508, 2151743509, 2151743510, 2151743511,
-            2151743512, 2151743513, 2151743514, 2151743515, 2151743516, 2151743517,
-            2151743518, 2151743519, 2151743520, 2151743521, 2151743522, 2151743523,
-            2151743524, 2151743525, 5013542, 2151743527, 2151743528, 2151743529,
-            2151743530, 2151743531, 2151743532, 5079078, 2151743488, 2151743489,
-            2151743490, 2151743491, 2151743492, 2151743493, 2151743494, 2151743495,
-            2151743496, 2151743497, 2151743498, 2151743499, 2151743500, 2151743501,
-            2151743502, 2151743503, 2151743504, 2151743505, 2151743506, 2151743507,
-            2151743508, 2151743509, 2151743510, 2151743511, 2151743512, 2151743513,
-            2151743514, 2151743515, 2151743516, 2151743517, 2151743518, 2151743519,
-            2151743520, 2151743521, 2151743522, 2151743523, 2151743524, 2151743525,
-            5144614, 2151743527, 2151743528, 2151743529, 2151743530, 2151743531,
-            2151743532, 5210150, 2151743488, 2151743489, 2151743490, 2151743491,
-            2151743492, 2151743493, 2151743494, 2151743495, 2151743496, 2151743497,
-            2151743498, 2151743499, 2151743500, 2151743501, 2151743502, 2151743503,
-            2151743504, 2151743505, 2151743506, 2151743507, 2151743508, 2151743509,
-            2151743510, 2151743511, 2151743512, 2151743513, 2151743514, 2151743515,
-            2151743516, 2151743517, 2151743518, 2151743519, 2151743520, 2151743521,
-            2151743522, 2151743523, 2151743524, 2151743525, 5275686, 2151743527,
-            2151743528, 2151743529, 2151743530, 2151743531, 2151743532, 5341222, 5406758,
-            2152923181, 5472294, 2150465536, 2150498315, 2150531085, 2153021485, 5570598,
-            5636134, 2153185280, 2153250861, 5734438, 5799974, 2151743488, 2151743489,
-            2151743490, 2151743491, 2151743492, 2151743493, 2151743494, 2151743495,
-            2151743496, 2151743497, 2151743498, 2151743499, 2151743500, 2151743501,
-            2151743502, 2151743503, 2151743504, 2151743505, 2151743506, 2151743507,
-            2151743508, 2151743509, 2151743510, 2151743511, 2151743512, 2151743513,
-            2151743514, 2151743515, 2151743516, 2151743517, 2151743518, 2151743519,
-            2151743520, 2151743521, 2151743522, 2151743523, 2151743524, 2151743525,
-            5865510, 2151743527, 2151743528, 2151743529, 2151743530, 2151743531,
-            2151743532, 5931046, 2153480192, 2154004525, 6029329, 6488102, 2153545728,
-            294919, 6094856, 2153611275, 2153709581, 557075, 2153807917, 6160428,
-            2153676811, 6258732, 2153775117, 6553638, 2154102784, 2154168365, 6651942,
-            6717478, 6783014, 2147549184, 3637252, 2154430510,
+            2151809057, 2151809058, 2151809059, 2151809060, 2151809061, 4292646,
+            2151809063, 2151809064, 2151809065, 2151809066, 2151809067, 2151809068,
+            2151874560, 2151874561, 2151874562, 2151874563, 2151874564, 2151874565,
+            2151874566, 2151874567, 2151874568, 2151874569, 2151874570, 2151874571,
+            2151874572, 2151874573, 2151874574, 2151874575, 2151874576, 2151874577,
+            2151874578, 2151874579, 2151874580, 2151874581, 2151874582, 2151874583,
+            2151874584, 2151874585, 2151874586, 2151874587, 2151874588, 2151874589,
+            2151874590, 2151874591, 2151874592, 2151874593, 2151874594, 2151874595,
+            2151874596, 2151874597, 2151874599, 2151874600, 2151874601, 2151874602,
+            2151874603, 2151874604, 4456486, 4522022, 2152071168, 2152169517, 2150957072,
+            2150989869, 4653094, 4718630, 2152267776, 2152333357, 4816934, 4882470,
+            2151809024, 2151809025, 2151809026, 2151809027, 2151809028, 2151809029,
+            2151809030, 2151809031, 2151809032, 2151809033, 2151809034, 2151809035,
+            2151809036, 2151809037, 2151809038, 2151809039, 2151809040, 2151809041,
+            2151809042, 2151809043, 2151809044, 2151809045, 2151809046, 2151809047,
+            2151809048, 2151809049, 2151809050, 2151809051, 2151809052, 2151809053,
+            2151809054, 2151809055, 2151809056, 2151809057, 2151809058, 2151809059,
+            2151809060, 2151809061, 4948006, 2151809063, 2151809064, 2151809065,
+            2151809066, 2151809067, 2151809068, 5013542, 2151809024, 2151809025,
+            2151809026, 2151809027, 2151809028, 2151809029, 2151809030, 2151809031,
+            2151809032, 2151809033, 2151809034, 2151809035, 2151809036, 2151809037,
+            2151809038, 2151809039, 2151809040, 2151809041, 2151809042, 2151809043,
+            2151809044, 2151809045, 2151809046, 2151809047, 2151809048, 2151809049,
+            2151809050, 2151809051, 2151809052, 2151809053, 2151809054, 2151809055,
+            2151809056, 2151809057, 2151809058, 2151809059, 2151809060, 2151809061,
+            5079078, 2151809063, 2151809064, 2151809065, 2151809066, 2151809067,
+            2151809068, 5144614, 2151809024, 2151809025, 2151809026, 2151809027,
+            2151809028, 2151809029, 2151809030, 2151809031, 2151809032, 2151809033,
+            2151809034, 2151809035, 2151809036, 2151809037, 2151809038, 2151809039,
+            2151809040, 2151809041, 2151809042, 2151809043, 2151809044, 2151809045,
+            2151809046, 2151809047, 2151809048, 2151809049, 2151809050, 2151809051,
+            2151809052, 2151809053, 2151809054, 2151809055, 2151809056, 2151809057,
+            2151809058, 2151809059, 2151809060, 2151809061, 5210150, 2151809063,
+            2151809064, 2151809065, 2151809066, 2151809067, 2151809068, 5275686,
+            2151809024, 2151809025, 2151809026, 2151809027, 2151809028, 2151809029,
+            2151809030, 2151809031, 2151809032, 2151809033, 2151809034, 2151809035,
+            2151809036, 2151809037, 2151809038, 2151809039, 2151809040, 2151809041,
+            2151809042, 2151809043, 2151809044, 2151809045, 2151809046, 2151809047,
+            2151809048, 2151809049, 2151809050, 2151809051, 2151809052, 2151809053,
+            2151809054, 2151809055, 2151809056, 2151809057, 2151809058, 2151809059,
+            2151809060, 2151809061, 5341222, 2151809063, 2151809064, 2151809065,
+            2151809066, 2151809067, 2151809068, 5406758, 5472294, 2152988717, 5537830,
+            2150531072, 2150563851, 2150596621, 2153087021, 5636134, 5701670, 2153250816,
+            2153316397, 5799974, 5865510, 2151809024, 2151809025, 2151809026, 2151809027,
+            2151809028, 2151809029, 2151809030, 2151809031, 2151809032, 2151809033,
+            2151809034, 2151809035, 2151809036, 2151809037, 2151809038, 2151809039,
+            2151809040, 2151809041, 2151809042, 2151809043, 2151809044, 2151809045,
+            2151809046, 2151809047, 2151809048, 2151809049, 2151809050, 2151809051,
+            2151809052, 2151809053, 2151809054, 2151809055, 2151809056, 2151809057,
+            2151809058, 2151809059, 2151809060, 2151809061, 5931046, 2151809063,
+            2151809064, 2151809065, 2151809066, 2151809067, 2151809068, 5996582,
+            2153545728, 2154070061, 6094865, 6553638, 2153611264, 294919, 6160392,
+            2153676811, 2153775117, 557075, 2153873453, 6225964, 2153742347, 6324268,
+            2153840653, 6619174, 2154168320, 2154233901, 6717478, 6783014, 6848550,
+            2147549184, 3702788, 2154496046,
         ],
         shift_term_offsets: &[
             0, 1, 3, 4, 4, 5, 14, 15, 25, 25, 25, 25, 34, 34, 34, 34, 34, 44, 45, 45, 49,
             50, 52, 52, 52, 53, 55, 55, 55, 56, 58, 58, 58, 59, 59, 59, 62, 62, 63, 63,
             63, 70, 79, 80, 80, 86, 87, 87, 88, 88, 89, 89, 89, 90, 90, 99, 104, 113,
-            119, 119, 120, 129, 129, 130, 130, 138, 141, 142, 142, 143, 143, 144, 145,
-            145, 146, 146, 147, 147, 148, 148, 148, 154, 157, 166, 166, 166, 172, 181,
-            181, 182, 185, 189, 189, 189, 189, 189, 189, 191, 191, 191, 191, 191, 192,
-            192, 194, 194, 194, 194, 194, 195, 195, 195, 212, 213, 213, 217, 218, 218,
-            218, 221, 221, 222, 222, 226, 227, 227, 228, 228, 230, 275, 275, 275, 319,
-            319, 320, 320, 321, 321, 323, 325, 326, 326, 327, 327, 329, 330, 330, 331,
-            331, 376, 376, 377, 377, 422, 422, 423, 423, 468, 468, 469, 469, 514, 514,
-            515, 515, 517, 517, 518, 518, 522, 523, 523, 524, 524, 526, 527, 527, 528,
-            528, 573, 573, 574, 574, 576, 578, 585, 585, 585, 586, 587, 587, 588, 589,
-            589, 589, 589, 589, 589, 589, 589, 590, 590, 592, 593, 593, 594, 594, 595,
-            595, 595, 597, 597, 598, 598,
+            119, 119, 120, 129, 129, 130, 130, 138, 142, 142, 143, 143, 143, 144, 144,
+            144, 145, 147, 147, 147, 147, 148, 148, 148, 148, 154, 157, 166, 166, 166,
+            172, 181, 181, 182, 185, 189, 189, 189, 189, 189, 189, 191, 191, 191, 191,
+            191, 192, 192, 194, 194, 194, 194, 194, 195, 195, 195, 212, 213, 213, 217,
+            218, 218, 218, 221, 221, 222, 222, 226, 227, 227, 228, 228, 230, 275, 275,
+            275, 319, 319, 320, 320, 321, 321, 323, 325, 326, 326, 327, 327, 329, 330,
+            330, 331, 331, 376, 376, 377, 377, 422, 422, 423, 423, 468, 468, 469, 469,
+            514, 514, 515, 515, 517, 517, 518, 518, 522, 523, 523, 524, 524, 526, 527,
+            527, 528, 528, 573, 573, 574, 574, 576, 578, 585, 585, 585, 586, 587, 587,
+            588, 589, 589, 589, 589, 589, 589, 589, 589, 590, 590, 592, 593, 593, 594,
+            594, 595, 595, 595, 597, 597, 598, 598,
         ],
         shift_term_folds: &[],
         shift_nonterm_data: &[
-            2154299392, 6848524, 2154332173, 2154397710, 6914081, 2147614721, 2150137858,
-            2151088131, 2150236165, 2148761607, 2150268936, 2150301711, 2150367248,
-            2148761607, 2150105096, 2148761607, 2148794376, 2148761607, 2148925448,
-            2149318678, 2149384215, 2149416984, 2149515289, 2148106259, 2148597766,
-            2148630548, 2148696085, 2148663302, 2148761607, 2149580808, 2148761607,
-            2149285896, 2148761607, 2149351432, 2148761607, 2148925448, 2149318678,
-            2149482519, 2150006810, 2149711899, 2149810203, 2150203395, 2150236165,
-            2148761607, 2150268936, 2150301711, 2150367248, 2150334469, 2148761607,
-            2150268936, 2150760452, 2150793233, 2150858770, 2150596618, 2150825988,
-            2150957065, 2151317514, 2151350303, 2151415840, 2151383050, 2151317514,
-            2151350303, 2151579680, 2151743516, 2151776285, 2151841822, 2151809052,
-            2152038409, 2151743516, 2151776285, 2152398878, 2151743516, 2151776285,
-            2152529950, 2151743516, 2151776285, 2152661022, 2151743516, 2151776285,
-            2152792094, 2151317514, 2151350303, 2153087008, 2151743516, 2151776285,
-            2153381918, 2153873415, 2153906187, 2154299392, 6848524, 2154332173,
-            2154364961,
+            2154364928, 6914062, 2154397711, 2154463248, 6979619, 2147614721, 2150203394,
+            2151153667, 2150301701, 2148761607, 2150334472, 2150367249, 2150432786,
+            2148761607, 2150170632, 2148761607, 2148794376, 2148761607, 2148925448,
+            2149318680, 2149384217, 2149416986, 2149515291, 2148106261, 2148597766,
+            2148630550, 2148696087, 2148663302, 2148761607, 2149580808, 2148761607,
+            2149285896, 2148761607, 2149351432, 2148761607, 2148925448, 2149318680,
+            2149482521, 2150039561, 2150105116, 2149875722, 2149744669, 2149810205,
+            2150268931, 2150301701, 2148761607, 2150334472, 2150367249, 2150432786,
+            2150400005, 2148761607, 2150334472, 2150825988, 2150858771, 2150924308,
+            2150662156, 2150891524, 2151022603, 2151383052, 2151415841, 2151481378,
+            2151448588, 2151383052, 2151415841, 2151645218, 2151809054, 2151841823,
+            2151907360, 2151874590, 2152103947, 2151809054, 2151841823, 2152464416,
+            2151809054, 2151841823, 2152595488, 2151809054, 2151841823, 2152726560,
+            2151809054, 2151841823, 2152857632, 2151383052, 2151415841, 2153152546,
+            2151809054, 2151841823, 2153447456, 2153938951, 2153971725, 2154364928,
+            6914062, 2154397711, 2154430499,
         ],
         shift_nonterm_offsets: &[
             0, 0, 5, 6, 6, 6, 13, 13, 15, 15, 15, 15, 17, 17, 17, 17, 17, 23, 24, 24, 27,
             27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 28, 28, 28, 28,
             28, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 32, 32, 34, 34,
-            34, 34, 38, 38, 38, 38, 39, 39, 40, 40, 40, 40, 41, 41, 41, 41, 41, 41, 41,
-            41, 41, 41, 41, 41, 47, 47, 47, 47, 50, 50, 53, 53, 54, 54, 54, 54, 54, 54,
-            54, 54, 54, 54, 54, 55, 55, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 59,
-            59, 59, 59, 60, 60, 60, 60, 63, 63, 63, 63, 63, 63, 66, 66, 66, 67, 67, 67,
-            67, 67, 67, 67, 68, 68, 68, 68, 68, 68, 68, 68, 68, 68, 71, 71, 71, 71, 74,
-            74, 74, 74, 77, 77, 77, 77, 80, 80, 80, 80, 80, 80, 80, 80, 83, 83, 83, 83,
-            83, 83, 83, 83, 83, 83, 86, 86, 86, 86, 86, 86, 88, 88, 88, 88, 88, 88, 88,
-            88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 88, 92,
-            92, 92, 92,
+            34, 34, 38, 38, 38, 38, 40, 41, 41, 42, 42, 42, 43, 43, 43, 43, 43, 43, 43,
+            43, 43, 43, 43, 43, 43, 43, 49, 49, 49, 49, 52, 52, 55, 55, 56, 56, 56, 56,
+            56, 56, 56, 56, 56, 56, 56, 57, 57, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58,
+            58, 61, 61, 61, 61, 62, 62, 62, 62, 65, 65, 65, 65, 65, 65, 68, 68, 68, 69,
+            69, 69, 69, 69, 69, 69, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 73, 73, 73,
+            73, 76, 76, 76, 76, 79, 79, 79, 79, 82, 82, 82, 82, 82, 82, 82, 82, 85, 85,
+            85, 85, 85, 85, 85, 85, 85, 85, 88, 88, 88, 88, 88, 88, 90, 90, 90, 90, 90,
+            90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90,
+            90, 94, 94, 94, 94,
         ],
         reduce_data: &[
-            2, 1, 3, 2, 1, 2, 3, 1, 104, 4, 1, 104, 16, 1, 104, 38, 1, 104, 45, 1, 104,
+            2, 1, 3, 2, 1, 2, 3, 1, 109, 4, 1, 109, 16, 1, 109, 38, 1, 109, 45, 1, 109,
             0, 1, 27, 3, 1, 27, 4, 1, 27, 7, 1, 27, 8, 1, 27, 11, 1, 27, 12, 1, 27, 13,
             1, 27, 14, 1, 27, 16, 1, 27, 17, 1, 27, 19, 1, 27, 38, 1, 27, 39, 1, 27, 40,
             1, 27, 41, 1, 27, 42, 1, 27, 43, 1, 27, 44, 1, 27, 45, 1, 27, 0, 1, 27, 3, 1,
@@ -9301,9 +9414,9 @@ impl Parser {
             42, 45, 1, 42, 0, 1, 43, 3, 1, 43, 4, 1, 43, 7, 1, 43, 8, 1, 43, 9, 1, 43,
             11, 1, 43, 12, 1, 43, 13, 1, 43, 14, 1, 43, 16, 1, 43, 17, 1, 43, 18, 1, 43,
             19, 1, 43, 38, 1, 43, 39, 1, 43, 40, 1, 43, 41, 1, 43, 42, 1, 43, 43, 1, 43,
-            44, 1, 43, 45, 1, 43, 3, 1, 118, 18, 1, 118, 0, 1, 110, 11, 1, 110, 13, 1,
-            110, 20, 1, 110, 45, 1, 110, 0, 1, 109, 11, 1, 109, 13, 1, 109, 20, 1, 109,
-            45, 1, 109, 20, 1, 114, 0, 1, 15, 11, 1, 15, 13, 1, 15, 20, 1, 15, 0, 1, 16,
+            44, 1, 43, 45, 1, 43, 3, 1, 123, 18, 1, 123, 0, 1, 115, 11, 1, 115, 13, 1,
+            115, 20, 1, 115, 45, 1, 115, 0, 1, 114, 11, 1, 114, 13, 1, 114, 20, 1, 114,
+            45, 1, 114, 20, 1, 119, 0, 1, 15, 11, 1, 15, 13, 1, 15, 20, 1, 15, 0, 1, 16,
             11, 1, 16, 13, 1, 16, 20, 1, 16, 0, 1, 17, 11, 1, 17, 13, 1, 17, 20, 1, 17,
             0, 1, 21, 11, 1, 21, 13, 1, 21, 20, 1, 21, 0, 1, 22, 11, 1, 22, 13, 1, 22,
             20, 1, 22, 0, 1, 23, 11, 1, 23, 13, 1, 23, 20, 1, 23, 0, 1, 18, 11, 1, 18,
@@ -9311,8 +9424,8 @@ impl Parser {
             11, 1, 20, 13, 1, 20, 20, 1, 20, 0, 1, 25, 3, 1, 25, 4, 1, 25, 7, 1, 25, 8,
             1, 25, 9, 1, 25, 11, 1, 25, 12, 1, 25, 13, 1, 25, 14, 1, 25, 16, 1, 25, 17,
             1, 25, 18, 1, 25, 19, 1, 25, 38, 1, 25, 39, 1, 25, 40, 1, 25, 41, 1, 25, 42,
-            1, 25, 43, 1, 25, 44, 1, 25, 45, 1, 25, 0, 1, 111, 11, 1, 111, 13, 1, 111,
-            20, 1, 111, 20, 1, 113, 0, 1, 112, 11, 1, 112, 13, 1, 112, 20, 1, 112, 0, 1,
+            1, 25, 43, 1, 25, 44, 1, 25, 45, 1, 25, 0, 1, 116, 11, 1, 116, 13, 1, 116,
+            20, 1, 116, 20, 1, 118, 0, 1, 117, 11, 1, 117, 13, 1, 117, 20, 1, 117, 0, 1,
             24, 3, 1, 24, 4, 1, 24, 7, 1, 24, 8, 1, 24, 9, 1, 24, 11, 1, 24, 12, 1, 24,
             13, 1, 24, 14, 1, 24, 16, 1, 24, 17, 1, 24, 18, 1, 24, 19, 1, 24, 38, 1, 24,
             39, 1, 24, 40, 1, 24, 41, 1, 24, 42, 1, 24, 43, 1, 24, 44, 1, 24, 45, 1, 24,
@@ -9322,8 +9435,8 @@ impl Parser {
             37, 0, 1, 39, 3, 1, 39, 4, 1, 39, 7, 1, 39, 8, 1, 39, 9, 1, 39, 11, 1, 39,
             12, 1, 39, 13, 1, 39, 14, 1, 39, 16, 1, 39, 17, 1, 39, 18, 1, 39, 19, 1, 39,
             38, 1, 39, 39, 1, 39, 40, 1, 39, 41, 1, 39, 42, 1, 39, 43, 1, 39, 44, 1, 39,
-            45, 1, 39, 0, 1, 115, 3, 1, 115, 7, 1, 115, 8, 1, 115, 11, 1, 115, 12, 1,
-            115, 13, 1, 115, 14, 1, 115, 17, 1, 115, 18, 1, 115, 19, 1, 115, 0, 1, 30, 3,
+            45, 1, 39, 0, 1, 120, 3, 1, 120, 7, 1, 120, 8, 1, 120, 11, 1, 120, 12, 1,
+            120, 13, 1, 120, 14, 1, 120, 17, 1, 120, 18, 1, 120, 19, 1, 120, 0, 1, 30, 3,
             1, 30, 4, 1, 30, 7, 1, 30, 8, 1, 30, 9, 1, 30, 11, 1, 30, 12, 1, 30, 13, 1,
             30, 14, 1, 30, 16, 1, 30, 17, 1, 30, 18, 1, 30, 19, 1, 30, 38, 1, 30, 39, 1,
             30, 40, 1, 30, 42, 1, 30, 43, 1, 30, 44, 1, 30, 45, 1, 30, 0, 1, 31, 3, 1,
@@ -9353,103 +9466,92 @@ impl Parser {
             39, 1, 29, 40, 1, 29, 41, 1, 29, 42, 1, 29, 43, 1, 29, 44, 1, 29, 45, 1, 29,
             0, 1, 44, 3, 1, 44, 4, 1, 44, 7, 1, 44, 8, 1, 44, 9, 1, 44, 11, 1, 44, 12, 1,
             44, 13, 1, 44, 14, 1, 44, 16, 1, 44, 17, 1, 44, 18, 1, 44, 19, 1, 44, 38, 1,
-            44, 44, 1, 44, 45, 1, 44, 3, 1, 117, 18, 1, 117, 0, 1, 116, 3, 1, 116, 7, 1,
-            116, 8, 1, 116, 11, 1, 116, 12, 1, 116, 13, 1, 116, 14, 1, 116, 17, 1, 116,
-            18, 1, 116, 19, 1, 116, 3, 1, 119, 18, 1, 119, 18, 1, 121, 3, 1, 118, 18, 1,
-            118, 3, 1, 120, 18, 1, 120, 0, 1, 38, 3, 1, 38, 4, 1, 38, 7, 1, 38, 8, 1, 38,
+            44, 44, 1, 44, 45, 1, 44, 3, 1, 122, 18, 1, 122, 0, 1, 121, 3, 1, 121, 7, 1,
+            121, 8, 1, 121, 11, 1, 121, 12, 1, 121, 13, 1, 121, 14, 1, 121, 17, 1, 121,
+            18, 1, 121, 19, 1, 121, 3, 1, 124, 18, 1, 124, 18, 1, 126, 3, 1, 123, 18, 1,
+            123, 3, 1, 125, 18, 1, 125, 0, 1, 38, 3, 1, 38, 4, 1, 38, 7, 1, 38, 8, 1, 38,
             9, 1, 38, 11, 1, 38, 12, 1, 38, 13, 1, 38, 14, 1, 38, 16, 1, 38, 17, 1, 38,
             18, 1, 38, 19, 1, 38, 38, 1, 38, 39, 1, 38, 40, 1, 38, 41, 1, 38, 42, 1, 38,
-            43, 1, 38, 44, 1, 38, 45, 1, 38, 18, 1, 123, 18, 1, 122, 18, 1, 125, 18, 1,
-            124, 0, 1, 46, 3, 1, 46, 4, 1, 46, 7, 1, 46, 8, 1, 46, 9, 1, 46, 11, 1, 46,
-            12, 1, 46, 13, 1, 46, 14, 1, 46, 16, 1, 46, 17, 1, 46, 18, 1, 46, 19, 1, 46,
-            38, 1, 46, 39, 1, 46, 40, 1, 46, 41, 1, 46, 42, 1, 46, 43, 1, 46, 44, 1, 46,
-            45, 1, 46, 18, 1, 125, 0, 1, 47, 3, 1, 47, 4, 1, 47, 7, 1, 47, 8, 1, 47, 9,
-            1, 47, 11, 1, 47, 12, 1, 47, 13, 1, 47, 14, 1, 47, 16, 1, 47, 17, 1, 47, 18,
-            1, 47, 19, 1, 47, 38, 1, 47, 39, 1, 47, 40, 1, 47, 41, 1, 47, 42, 1, 47, 43,
-            1, 47, 44, 1, 47, 45, 1, 47, 0, 1, 49, 3, 1, 49, 4, 1, 49, 7, 1, 49, 8, 1,
-            49, 9, 1, 49, 11, 1, 49, 12, 1, 49, 13, 1, 49, 14, 1, 49, 16, 1, 49, 17, 1,
-            49, 18, 1, 49, 19, 1, 49, 38, 1, 49, 39, 1, 49, 40, 1, 49, 41, 1, 49, 42, 1,
-            49, 43, 1, 49, 44, 1, 49, 45, 1, 49, 0, 1, 48, 3, 1, 48, 4, 1, 48, 7, 1, 48,
-            8, 1, 48, 9, 1, 48, 11, 1, 48, 12, 1, 48, 13, 1, 48, 14, 1, 48, 16, 1, 48,
-            17, 1, 48, 18, 1, 48, 19, 1, 48, 38, 1, 48, 39, 1, 48, 40, 1, 48, 41, 1, 48,
-            42, 1, 48, 43, 1, 48, 44, 1, 48, 45, 1, 48, 0, 1, 45, 3, 1, 45, 4, 1, 45, 7,
-            1, 45, 8, 1, 45, 9, 1, 45, 11, 1, 45, 12, 1, 45, 13, 1, 45, 14, 1, 45, 16, 1,
-            45, 17, 1, 45, 18, 1, 45, 19, 1, 45, 38, 1, 45, 39, 1, 45, 40, 1, 45, 41, 1,
-            45, 42, 1, 45, 43, 1, 45, 44, 1, 45, 45, 1, 45, 0, 1, 14, 3, 1, 14, 4, 1, 14,
-            7, 1, 14, 8, 1, 14, 11, 1, 14, 12, 1, 14, 13, 1, 14, 14, 1, 14, 16, 1, 14,
-            17, 1, 14, 19, 1, 14, 38, 1, 14, 45, 1, 14, 0, 1, 13, 3, 1, 13, 4, 1, 13, 7,
-            1, 13, 8, 1, 13, 11, 1, 13, 12, 1, 13, 13, 1, 13, 14, 1, 13, 16, 1, 13, 17,
-            1, 13, 19, 1, 13, 38, 1, 13, 45, 1, 13, 3, 1, 104, 4, 1, 104, 16, 1, 104, 38,
-            1, 104, 45, 1, 104, 3, 1, 4, 38, 1, 4, 45, 1, 4, 0, 1, 101, 3, 1, 101, 4, 1,
-            101, 7, 1, 101, 8, 1, 101, 11, 1, 101, 12, 1, 101, 13, 1, 101, 14, 1, 101,
-            16, 1, 101, 17, 1, 101, 19, 1, 101, 38, 1, 101, 45, 1, 101, 0, 1, 12, 3, 1,
-            12, 4, 1, 12, 7, 1, 12, 8, 1, 12, 11, 1, 12, 12, 1, 12, 13, 1, 12, 14, 1, 12,
-            16, 1, 12, 17, 1, 12, 19, 1, 12, 38, 1, 12, 45, 1, 12, 3, 1, 103, 4, 1, 103,
-            16, 1, 103, 38, 1, 103, 45, 1, 103, 0, 1, 102, 3, 1, 102, 4, 1, 102, 7, 1,
-            102, 8, 1, 102, 11, 1, 102, 12, 1, 102, 13, 1, 102, 14, 1, 102, 16, 1, 102,
-            17, 1, 102, 19, 1, 102, 38, 1, 102, 45, 1, 102, 3, 1, 108, 16, 1, 108, 38, 1,
-            108, 45, 1, 108, 0, 1, 53, 3, 1, 53, 4, 1, 53, 11, 1, 53, 13, 1, 53, 16, 1,
-            53, 38, 1, 53, 45, 1, 53, 0, 1, 54, 3, 1, 54, 4, 1, 54, 11, 1, 54, 13, 1, 54,
-            16, 1, 54, 38, 1, 54, 45, 1, 54, 0, 1, 55, 3, 1, 55, 4, 1, 55, 11, 1, 55, 13,
-            1, 55, 16, 1, 55, 38, 1, 55, 45, 1, 55, 3, 1, 8, 4, 1, 8, 16, 1, 8, 38, 1, 8,
-            45, 1, 8, 3, 1, 7, 4, 1, 7, 16, 1, 7, 38, 1, 7, 45, 1, 7, 3, 1, 9, 4, 1, 9,
-            16, 1, 9, 38, 1, 9, 45, 1, 9, 3, 1, 10, 4, 1, 10, 16, 1, 10, 38, 1, 10, 45,
-            1, 10, 3, 1, 11, 4, 1, 11, 16, 1, 11, 38, 1, 11, 45, 1, 11, 3, 1, 105, 4, 1,
-            105, 16, 1, 105, 38, 1, 105, 45, 1, 105, 3, 1, 107, 16, 1, 107, 38, 1, 107,
-            45, 1, 107, 3, 1, 106, 4, 1, 106, 16, 1, 106, 38, 1, 106, 45, 1, 106, 3, 1,
-            52, 38, 1, 52, 3, 1, 50, 38, 1, 50, 45, 1, 50, 3, 1, 51, 38, 1, 51, 45, 1,
-            51, 3, 1, 6, 38, 1, 6, 45, 1, 6, 0, 1, 0, 4, 1, 0, 46, 1, 0, 0, 1, 1, 4, 1,
-            1, 46, 1, 1, 3, 1, 5, 38, 1, 5, 45, 1, 5, 0, 1, 96, 4, 1, 96, 46, 1, 96, 0,
-            1, 75, 4, 1, 75, 46, 1, 75, 0, 1, 173, 11, 1, 173, 13, 1, 173, 38, 1, 173,
-            38, 1, 175, 0, 1, 174, 11, 1, 174, 13, 1, 174, 38, 1, 174, 0, 1, 74, 4, 1,
-            74, 46, 1, 74, 0, 1, 77, 4, 1, 77, 46, 1, 77, 0, 1, 76, 4, 1, 76, 46, 1, 76,
-            0, 1, 64, 4, 1, 64, 46, 1, 64, 0, 1, 170, 1, 1, 170, 2, 1, 170, 3, 1, 170, 4,
-            1, 170, 5, 1, 170, 6, 1, 170, 7, 1, 170, 8, 1, 170, 9, 1, 170, 10, 1, 170,
-            11, 1, 170, 12, 1, 170, 13, 1, 170, 14, 1, 170, 15, 1, 170, 16, 1, 170, 17,
-            1, 170, 18, 1, 170, 19, 1, 170, 20, 1, 170, 21, 1, 170, 22, 1, 170, 23, 1,
-            170, 24, 1, 170, 25, 1, 170, 26, 1, 170, 27, 1, 170, 28, 1, 170, 29, 1, 170,
-            30, 1, 170, 31, 1, 170, 32, 1, 170, 33, 1, 170, 34, 1, 170, 35, 1, 170, 36,
-            1, 170, 37, 1, 170, 38, 1, 170, 39, 1, 170, 40, 1, 170, 41, 1, 170, 42, 1,
-            170, 43, 1, 170, 44, 1, 170, 38, 1, 172, 0, 1, 171, 1, 1, 171, 2, 1, 171, 3,
-            1, 171, 4, 1, 171, 5, 1, 171, 6, 1, 171, 7, 1, 171, 8, 1, 171, 9, 1, 171, 10,
-            1, 171, 11, 1, 171, 12, 1, 171, 13, 1, 171, 14, 1, 171, 15, 1, 171, 16, 1,
-            171, 17, 1, 171, 18, 1, 171, 19, 1, 171, 20, 1, 171, 21, 1, 171, 22, 1, 171,
-            23, 1, 171, 24, 1, 171, 25, 1, 171, 26, 1, 171, 27, 1, 171, 28, 1, 171, 29,
-            1, 171, 30, 1, 171, 31, 1, 171, 32, 1, 171, 33, 1, 171, 34, 1, 171, 35, 1,
-            171, 36, 1, 171, 37, 1, 171, 38, 1, 171, 39, 1, 171, 40, 1, 171, 41, 1, 171,
-            42, 1, 171, 43, 1, 171, 44, 1, 171, 0, 1, 63, 4, 1, 63, 46, 1, 63, 0, 1, 65,
-            4, 1, 65, 46, 1, 65, 38, 1, 52, 0, 1, 66, 4, 1, 66, 46, 1, 66, 0, 1, 67, 4,
-            1, 67, 46, 1, 67, 0, 1, 68, 4, 1, 68, 46, 1, 68, 0, 1, 69, 4, 1, 69, 46, 1,
-            69, 0, 1, 71, 4, 1, 71, 46, 1, 71, 0, 1, 70, 4, 1, 70, 46, 1, 70, 0, 1, 73,
-            4, 1, 73, 46, 1, 73, 0, 1, 72, 4, 1, 72, 46, 1, 72, 0, 1, 81, 4, 1, 81, 46,
-            1, 81, 0, 1, 80, 4, 1, 80, 46, 1, 80, 0, 1, 83, 4, 1, 83, 46, 1, 83, 0, 1,
-            82, 4, 1, 82, 46, 1, 82, 0, 1, 84, 4, 1, 84, 46, 1, 84, 0, 1, 85, 4, 1, 85,
-            46, 1, 85, 0, 1, 79, 4, 1, 79, 46, 1, 79, 0, 1, 78, 4, 1, 78, 46, 1, 78, 0,
-            1, 86, 4, 1, 86, 46, 1, 86, 0, 1, 87, 4, 1, 87, 46, 1, 87, 0, 1, 89, 4, 1,
-            89, 46, 1, 89, 0, 1, 88, 4, 1, 88, 46, 1, 88, 18, 1, 56, 18, 1, 57, 18, 1,
-            58, 18, 1, 61, 18, 1, 59, 18, 1, 60, 0, 1, 94, 4, 1, 94, 46, 1, 94, 18, 1,
-            62, 0, 1, 93, 4, 1, 93, 46, 1, 93, 0, 1, 92, 4, 1, 92, 46, 1, 92, 0, 1, 95,
-            4, 1, 95, 46, 1, 95, 0, 1, 90, 4, 1, 90, 46, 1, 90, 0, 1, 91, 4, 1, 91, 46,
-            1, 91, 0, 1, 97, 4, 1, 97, 46, 1, 97, 0, 1, 98, 4, 1, 98, 46, 1, 98, 46, 1,
-            176, 46, 1, 177,
+            43, 1, 38, 44, 1, 38, 45, 1, 38, 18, 1, 128, 18, 1, 127, 18, 1, 47, 9, 1,
+            130, 18, 1, 130, 9, 1, 129, 18, 1, 129, 9, 1, 53, 18, 1, 53, 9, 1, 130, 18,
+            1, 130, 9, 1, 54, 18, 1, 54, 18, 1, 51, 18, 1, 48, 18, 1, 49, 18, 1, 52, 18,
+            1, 50, 0, 1, 45, 3, 1, 45, 4, 1, 45, 7, 1, 45, 8, 1, 45, 9, 1, 45, 11, 1, 45,
+            12, 1, 45, 13, 1, 45, 14, 1, 45, 16, 1, 45, 17, 1, 45, 18, 1, 45, 19, 1, 45,
+            38, 1, 45, 39, 1, 45, 40, 1, 45, 41, 1, 45, 42, 1, 45, 43, 1, 45, 44, 1, 45,
+            45, 1, 45, 18, 1, 46, 0, 1, 14, 3, 1, 14, 4, 1, 14, 7, 1, 14, 8, 1, 14, 11,
+            1, 14, 12, 1, 14, 13, 1, 14, 14, 1, 14, 16, 1, 14, 17, 1, 14, 19, 1, 14, 38,
+            1, 14, 45, 1, 14, 0, 1, 13, 3, 1, 13, 4, 1, 13, 7, 1, 13, 8, 1, 13, 11, 1,
+            13, 12, 1, 13, 13, 1, 13, 14, 1, 13, 16, 1, 13, 17, 1, 13, 19, 1, 13, 38, 1,
+            13, 45, 1, 13, 3, 1, 109, 4, 1, 109, 16, 1, 109, 38, 1, 109, 45, 1, 109, 3,
+            1, 4, 38, 1, 4, 45, 1, 4, 0, 1, 106, 3, 1, 106, 4, 1, 106, 7, 1, 106, 8, 1,
+            106, 11, 1, 106, 12, 1, 106, 13, 1, 106, 14, 1, 106, 16, 1, 106, 17, 1, 106,
+            19, 1, 106, 38, 1, 106, 45, 1, 106, 0, 1, 12, 3, 1, 12, 4, 1, 12, 7, 1, 12,
+            8, 1, 12, 11, 1, 12, 12, 1, 12, 13, 1, 12, 14, 1, 12, 16, 1, 12, 17, 1, 12,
+            19, 1, 12, 38, 1, 12, 45, 1, 12, 3, 1, 108, 4, 1, 108, 16, 1, 108, 38, 1,
+            108, 45, 1, 108, 0, 1, 107, 3, 1, 107, 4, 1, 107, 7, 1, 107, 8, 1, 107, 11,
+            1, 107, 12, 1, 107, 13, 1, 107, 14, 1, 107, 16, 1, 107, 17, 1, 107, 19, 1,
+            107, 38, 1, 107, 45, 1, 107, 3, 1, 113, 16, 1, 113, 38, 1, 113, 45, 1, 113,
+            0, 1, 58, 3, 1, 58, 4, 1, 58, 11, 1, 58, 13, 1, 58, 16, 1, 58, 38, 1, 58, 45,
+            1, 58, 0, 1, 59, 3, 1, 59, 4, 1, 59, 11, 1, 59, 13, 1, 59, 16, 1, 59, 38, 1,
+            59, 45, 1, 59, 0, 1, 60, 3, 1, 60, 4, 1, 60, 11, 1, 60, 13, 1, 60, 16, 1, 60,
+            38, 1, 60, 45, 1, 60, 3, 1, 8, 4, 1, 8, 16, 1, 8, 38, 1, 8, 45, 1, 8, 3, 1,
+            7, 4, 1, 7, 16, 1, 7, 38, 1, 7, 45, 1, 7, 3, 1, 9, 4, 1, 9, 16, 1, 9, 38, 1,
+            9, 45, 1, 9, 3, 1, 10, 4, 1, 10, 16, 1, 10, 38, 1, 10, 45, 1, 10, 3, 1, 11,
+            4, 1, 11, 16, 1, 11, 38, 1, 11, 45, 1, 11, 3, 1, 110, 4, 1, 110, 16, 1, 110,
+            38, 1, 110, 45, 1, 110, 3, 1, 112, 16, 1, 112, 38, 1, 112, 45, 1, 112, 3, 1,
+            111, 4, 1, 111, 16, 1, 111, 38, 1, 111, 45, 1, 111, 3, 1, 57, 38, 1, 57, 3,
+            1, 55, 38, 1, 55, 45, 1, 55, 3, 1, 56, 38, 1, 56, 45, 1, 56, 3, 1, 6, 38, 1,
+            6, 45, 1, 6, 0, 1, 0, 4, 1, 0, 46, 1, 0, 0, 1, 1, 4, 1, 1, 46, 1, 1, 3, 1, 5,
+            38, 1, 5, 45, 1, 5, 0, 1, 101, 4, 1, 101, 46, 1, 101, 0, 1, 80, 4, 1, 80, 46,
+            1, 80, 0, 1, 178, 11, 1, 178, 13, 1, 178, 38, 1, 178, 38, 1, 180, 0, 1, 179,
+            11, 1, 179, 13, 1, 179, 38, 1, 179, 0, 1, 79, 4, 1, 79, 46, 1, 79, 0, 1, 82,
+            4, 1, 82, 46, 1, 82, 0, 1, 81, 4, 1, 81, 46, 1, 81, 0, 1, 69, 4, 1, 69, 46,
+            1, 69, 0, 1, 175, 1, 1, 175, 2, 1, 175, 3, 1, 175, 4, 1, 175, 5, 1, 175, 6,
+            1, 175, 7, 1, 175, 8, 1, 175, 9, 1, 175, 10, 1, 175, 11, 1, 175, 12, 1, 175,
+            13, 1, 175, 14, 1, 175, 15, 1, 175, 16, 1, 175, 17, 1, 175, 18, 1, 175, 19,
+            1, 175, 20, 1, 175, 21, 1, 175, 22, 1, 175, 23, 1, 175, 24, 1, 175, 25, 1,
+            175, 26, 1, 175, 27, 1, 175, 28, 1, 175, 29, 1, 175, 30, 1, 175, 31, 1, 175,
+            32, 1, 175, 33, 1, 175, 34, 1, 175, 35, 1, 175, 36, 1, 175, 37, 1, 175, 38,
+            1, 175, 39, 1, 175, 40, 1, 175, 41, 1, 175, 42, 1, 175, 43, 1, 175, 44, 1,
+            175, 38, 1, 177, 0, 1, 176, 1, 1, 176, 2, 1, 176, 3, 1, 176, 4, 1, 176, 5, 1,
+            176, 6, 1, 176, 7, 1, 176, 8, 1, 176, 9, 1, 176, 10, 1, 176, 11, 1, 176, 12,
+            1, 176, 13, 1, 176, 14, 1, 176, 15, 1, 176, 16, 1, 176, 17, 1, 176, 18, 1,
+            176, 19, 1, 176, 20, 1, 176, 21, 1, 176, 22, 1, 176, 23, 1, 176, 24, 1, 176,
+            25, 1, 176, 26, 1, 176, 27, 1, 176, 28, 1, 176, 29, 1, 176, 30, 1, 176, 31,
+            1, 176, 32, 1, 176, 33, 1, 176, 34, 1, 176, 35, 1, 176, 36, 1, 176, 37, 1,
+            176, 38, 1, 176, 39, 1, 176, 40, 1, 176, 41, 1, 176, 42, 1, 176, 43, 1, 176,
+            44, 1, 176, 0, 1, 68, 4, 1, 68, 46, 1, 68, 0, 1, 70, 4, 1, 70, 46, 1, 70, 38,
+            1, 57, 0, 1, 71, 4, 1, 71, 46, 1, 71, 0, 1, 72, 4, 1, 72, 46, 1, 72, 0, 1,
+            73, 4, 1, 73, 46, 1, 73, 0, 1, 74, 4, 1, 74, 46, 1, 74, 0, 1, 76, 4, 1, 76,
+            46, 1, 76, 0, 1, 75, 4, 1, 75, 46, 1, 75, 0, 1, 78, 4, 1, 78, 46, 1, 78, 0,
+            1, 77, 4, 1, 77, 46, 1, 77, 0, 1, 86, 4, 1, 86, 46, 1, 86, 0, 1, 85, 4, 1,
+            85, 46, 1, 85, 0, 1, 88, 4, 1, 88, 46, 1, 88, 0, 1, 87, 4, 1, 87, 46, 1, 87,
+            0, 1, 89, 4, 1, 89, 46, 1, 89, 0, 1, 90, 4, 1, 90, 46, 1, 90, 0, 1, 84, 4, 1,
+            84, 46, 1, 84, 0, 1, 83, 4, 1, 83, 46, 1, 83, 0, 1, 91, 4, 1, 91, 46, 1, 91,
+            0, 1, 92, 4, 1, 92, 46, 1, 92, 0, 1, 94, 4, 1, 94, 46, 1, 94, 0, 1, 93, 4, 1,
+            93, 46, 1, 93, 18, 1, 61, 18, 1, 62, 18, 1, 63, 18, 1, 66, 18, 1, 64, 18, 1,
+            65, 0, 1, 99, 4, 1, 99, 46, 1, 99, 18, 1, 67, 0, 1, 98, 4, 1, 98, 46, 1, 98,
+            0, 1, 97, 4, 1, 97, 46, 1, 97, 0, 1, 100, 4, 1, 100, 46, 1, 100, 0, 1, 95, 4,
+            1, 95, 46, 1, 95, 0, 1, 96, 4, 1, 96, 46, 1, 96, 0, 1, 102, 4, 1, 102, 46, 1,
+            102, 0, 1, 103, 4, 1, 103, 46, 1, 103, 46, 1, 181, 46, 1, 182,
         ],
         reduce_offsets: &[
             0, 0, 0, 3, 6, 6, 21, 81, 81, 147, 213, 213, 213, 279, 345, 411, 477, 483,
             498, 513, 516, 528, 528, 540, 552, 564, 564, 576, 588, 600, 600, 612, 624,
             624, 690, 702, 705, 717, 717, 783, 849, 849, 849, 849, 915, 948, 1011, 1077,
             1140, 1206, 1269, 1335, 1401, 1464, 1530, 1530, 1581, 1587, 1620, 1626, 1629,
-            1635, 1641, 1641, 1707, 1710, 1713, 1716, 1719, 1719, 1785, 1788, 1788, 1854,
-            1854, 1920, 1920, 1986, 1986, 2052, 2094, 2136, 2136, 2151, 2160, 2202, 2244,
-            2259, 2301, 2313, 2313, 2313, 2337, 2361, 2385, 2400, 2415, 2415, 2430, 2445,
-            2460, 2475, 2487, 2502, 2508, 2517, 2526, 2535, 2544, 2544, 2553, 2562, 2562,
-            2562, 2571, 2571, 2571, 2580, 2592, 2595, 2607, 2607, 2616, 2616, 2616, 2625,
-            2625, 2634, 2634, 2634, 2643, 2778, 2781, 2916, 2916, 2925, 2925, 2934, 2934,
-            2937, 2937, 2946, 2946, 2955, 2955, 2955, 2964, 2964, 2973, 2973, 2982, 2982,
-            2991, 2991, 3000, 3000, 3009, 3009, 3018, 3018, 3027, 3027, 3036, 3036, 3045,
-            3045, 3054, 3054, 3063, 3063, 3063, 3072, 3072, 3081, 3081, 3081, 3090, 3090,
-            3099, 3099, 3108, 3108, 3117, 3117, 3117, 3117, 3120, 3123, 3126, 3126, 3129,
-            3132, 3132, 3135, 3135, 3144, 3147, 3147, 3156, 3165, 3165, 3174, 3174, 3174,
-            3183, 3183, 3192, 3192, 3201, 3210, 3213, 3216, 3216, 3216,
+            1635, 1641, 1641, 1707, 1710, 1713, 1716, 1722, 1728, 1734, 1740, 1746, 1749,
+            1752, 1752, 1755, 1758, 1761, 1761, 1827, 1830, 1872, 1914, 1914, 1929, 1938,
+            1980, 2022, 2037, 2079, 2091, 2091, 2091, 2115, 2139, 2163, 2178, 2193, 2193,
+            2208, 2223, 2238, 2253, 2265, 2280, 2286, 2295, 2304, 2313, 2322, 2322, 2331,
+            2340, 2340, 2340, 2349, 2349, 2349, 2358, 2370, 2373, 2385, 2385, 2394, 2394,
+            2394, 2403, 2403, 2412, 2412, 2412, 2421, 2556, 2559, 2694, 2694, 2703, 2703,
+            2712, 2712, 2715, 2715, 2724, 2724, 2733, 2733, 2733, 2742, 2742, 2751, 2751,
+            2760, 2760, 2769, 2769, 2778, 2778, 2787, 2787, 2796, 2796, 2805, 2805, 2814,
+            2814, 2823, 2823, 2832, 2832, 2841, 2841, 2841, 2850, 2850, 2859, 2859, 2859,
+            2868, 2868, 2877, 2877, 2886, 2886, 2895, 2895, 2895, 2895, 2898, 2901, 2904,
+            2904, 2907, 2910, 2910, 2913, 2913, 2922, 2925, 2925, 2934, 2943, 2943, 2952,
+            2952, 2952, 2961, 2961, 2970, 2970, 2979, 2988, 2991, 2994, 2994, 2994,
         ],
     };
 }
@@ -9466,12 +9568,12 @@ impl ::rusty_lr_core::parser::Parser for Parser {
     const HAS_CHAINS: bool = true;
     const HAS_TERMINAL_FOLDS: bool = false;
     const DIRECT: Option<::rusty_lr_core::parser::table::DirectTables> = {
-        static ACTIONS: [u32; 10224usize] = Parser::__ROWS
-            .actions::<10224usize>(48usize);
-        static GOTOS: [u16; 7455usize] = Parser::__ROWS.gotos::<7455usize>(35usize);
+        static ACTIONS: [u32; 10320usize] = Parser::__ROWS
+            .actions::<10320usize>(48usize);
+        static GOTOS: [u16; 7955usize] = Parser::__ROWS.gotos::<7955usize>(37usize);
         Some(::rusty_lr_core::parser::table::DirectTables {
             width: 48usize,
-            goto_width: 35usize,
+            goto_width: 37usize,
             actions: &ACTIONS,
             gotos: &GOTOS,
             folds: Self::__ROWS.shift_term_folds,
@@ -9488,18 +9590,18 @@ impl ::rusty_lr_core::parser::Parser for Parser {
             let mut rules = [RuleInfo {
                 lhs: NonTerminals::from_usize(0),
                 len: 0,
-            }; 179usize];
+            }; 184usize];
             let mut i = 0;
-            while i < 179usize {
+            while i < 184usize {
                 rules[i] = RuleInfo {
                     lhs: NonTerminals::from_usize(names[i] as usize),
                     len: lengths[i] as usize,
                 };
                 i += 1;
             }
-            let mut states = [StaticState::Ordinary; 213usize];
-            states[212usize] = StaticState::Accept;
-            const CHAINS: &[u16] = &[10, 11, 2, 193, 194, 2, 196, 197, 2];
+            let mut states = [StaticState::Ordinary; 215usize];
+            states[214usize] = StaticState::Accept;
+            const CHAINS: &[u16] = &[10, 11, 2, 195, 196, 2, 198, 199, 2];
             const STEPS: &[u16] = &[32768, 17, 18, 38, 18, 38];
             let mut steps = [ChainStep {
                 expected: TerminalClasses::from_usize(0),
@@ -9538,7 +9640,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                     FlatActions {
                         terms: StaticRows {
                             values: &{
-                                let mut values = [const { None }; 6630usize];
+                                let mut values = [const { None }; 6569usize];
                                 values[0] = Some(
                                     TermAction::Shift(ShiftTarget::new(1, true)),
                                 );
@@ -9546,7 +9648,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(2, true)),
                                 );
                                 values[5] = Some(
-                                    TermAction::Shift(ShiftTarget::new(111, false)),
+                                    TermAction::Shift(ShiftTarget::new(113, false)),
                                 );
                                 values[6] = Some(TermAction::Reduce(3));
                                 values[19] = Some(
@@ -9559,8 +9661,8 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[22] = Some(
                                     TermAction::Shift(ShiftTarget::new(6, true)),
                                 );
-                                values[25] = Some(TermAction::Reduce(104));
-                                values[26] = Some(TermAction::Reduce(104));
+                                values[25] = Some(TermAction::Reduce(109));
+                                values[26] = Some(TermAction::Reduce(109));
                                 values[29] = Some(
                                     TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
@@ -9579,15 +9681,15 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[36] = Some(
                                     TermAction::Shift(ShiftTarget::new(15, true)),
                                 );
-                                values[38] = Some(TermAction::Reduce(104));
+                                values[38] = Some(TermAction::Reduce(109));
                                 values[39] = Some(
                                     TermAction::Shift(ShiftTarget::new(16, false)),
                                 );
                                 values[41] = Some(
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
-                                values[60] = Some(TermAction::Reduce(104));
-                                values[67] = Some(TermAction::Reduce(104));
+                                values[60] = Some(TermAction::Reduce(109));
+                                values[67] = Some(TermAction::Reduce(109));
                                 values[68] = Some(TermAction::Reduce(27));
                                 values[71] = Some(TermAction::Reduce(27));
                                 values[72] = Some(TermAction::Reduce(27));
@@ -9639,7 +9741,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
                                 values[159] = Some(
-                                    TermAction::Shift(ShiftTarget::new(79, true)),
+                                    TermAction::Shift(ShiftTarget::new(81, true)),
                                 );
                                 values[160] = Some(TermAction::Reduce(27));
                                 values[163] = Some(TermAction::Reduce(27));
@@ -9803,7 +9905,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[456] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, true)),
                                 );
-                                values[459] = Some(TermAction::Reduce(118));
+                                values[459] = Some(TermAction::Reduce(123));
                                 values[463] = Some(
                                     TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
@@ -9825,26 +9927,26 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[473] = Some(
                                     TermAction::Shift(ShiftTarget::new(16, false)),
                                 );
-                                values[474] = Some(TermAction::Reduce(118));
+                                values[474] = Some(TermAction::Reduce(123));
                                 values[475] = Some(
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
                                 values[501] = Some(
                                     TermAction::Shift(ShiftTarget::new(42, true)),
                                 );
-                                values[502] = Some(TermAction::Reduce(110));
+                                values[502] = Some(TermAction::Reduce(115));
                                 values[508] = Some(
                                     TermAction::Shift(ShiftTarget::new(18, true)),
                                 );
-                                values[513] = Some(TermAction::Reduce(110));
-                                values[515] = Some(TermAction::Reduce(110));
-                                values[522] = Some(TermAction::Reduce(110));
-                                values[547] = Some(TermAction::Reduce(110));
-                                values[548] = Some(TermAction::Reduce(109));
-                                values[559] = Some(TermAction::Reduce(109));
-                                values[561] = Some(TermAction::Reduce(109));
-                                values[568] = Some(TermAction::Reduce(109));
-                                values[593] = Some(TermAction::Reduce(109));
+                                values[513] = Some(TermAction::Reduce(115));
+                                values[515] = Some(TermAction::Reduce(115));
+                                values[522] = Some(TermAction::Reduce(115));
+                                values[547] = Some(TermAction::Reduce(115));
+                                values[548] = Some(TermAction::Reduce(114));
+                                values[559] = Some(TermAction::Reduce(114));
+                                values[561] = Some(TermAction::Reduce(114));
+                                values[568] = Some(TermAction::Reduce(114));
+                                values[593] = Some(TermAction::Reduce(114));
                                 values[594] = Some(
                                     TermAction::Shift(ShiftTarget::new(20, true)),
                                 );
@@ -9854,7 +9956,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[607] = Some(
                                     TermAction::Shift(ShiftTarget::new(28, true)),
                                 );
-                                values[614] = Some(TermAction::Reduce(114));
+                                values[614] = Some(TermAction::Reduce(119));
                                 values[639] = Some(
                                     TermAction::Shift(ShiftTarget::new(32, true)),
                                 );
@@ -9946,10 +10048,10 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1059] = Some(TermAction::Reduce(25));
                                 values[1060] = Some(TermAction::Reduce(25));
                                 values[1061] = Some(TermAction::Reduce(25));
-                                values[1062] = Some(TermAction::Reduce(111));
-                                values[1073] = Some(TermAction::Reduce(111));
-                                values[1075] = Some(TermAction::Reduce(111));
-                                values[1082] = Some(TermAction::Reduce(111));
+                                values[1062] = Some(TermAction::Reduce(116));
+                                values[1073] = Some(TermAction::Reduce(116));
+                                values[1075] = Some(TermAction::Reduce(116));
+                                values[1082] = Some(TermAction::Reduce(116));
                                 values[1083] = Some(
                                     TermAction::Shift(ShiftTarget::new(20, true)),
                                 );
@@ -9959,11 +10061,11 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1096] = Some(
                                     TermAction::Shift(ShiftTarget::new(28, true)),
                                 );
-                                values[1103] = Some(TermAction::Reduce(113));
-                                values[1104] = Some(TermAction::Reduce(112));
-                                values[1115] = Some(TermAction::Reduce(112));
-                                values[1117] = Some(TermAction::Reduce(112));
-                                values[1124] = Some(TermAction::Reduce(112));
+                                values[1103] = Some(TermAction::Reduce(118));
+                                values[1104] = Some(TermAction::Reduce(117));
+                                values[1115] = Some(TermAction::Reduce(117));
+                                values[1117] = Some(TermAction::Reduce(117));
+                                values[1124] = Some(TermAction::Reduce(117));
                                 values[1125] = Some(
                                     TermAction::Shift(ShiftTarget::new(38, false)),
                                 );
@@ -10084,17 +10186,17 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1318] = Some(TermAction::Reduce(39));
                                 values[1319] = Some(TermAction::Reduce(39));
                                 values[1320] = Some(TermAction::Reduce(39));
-                                values[1321] = Some(TermAction::Reduce(115));
-                                values[1324] = Some(TermAction::Reduce(115));
-                                values[1328] = Some(TermAction::Reduce(115));
-                                values[1329] = Some(TermAction::Reduce(115));
-                                values[1332] = Some(TermAction::Reduce(115));
-                                values[1333] = Some(TermAction::Reduce(115));
-                                values[1334] = Some(TermAction::Reduce(115));
-                                values[1335] = Some(TermAction::Reduce(115));
-                                values[1338] = Some(TermAction::Reduce(115));
-                                values[1339] = Some(TermAction::Reduce(115));
-                                values[1340] = Some(TermAction::Reduce(115));
+                                values[1321] = Some(TermAction::Reduce(120));
+                                values[1324] = Some(TermAction::Reduce(120));
+                                values[1328] = Some(TermAction::Reduce(120));
+                                values[1329] = Some(TermAction::Reduce(120));
+                                values[1332] = Some(TermAction::Reduce(120));
+                                values[1333] = Some(TermAction::Reduce(120));
+                                values[1334] = Some(TermAction::Reduce(120));
+                                values[1335] = Some(TermAction::Reduce(120));
+                                values[1338] = Some(TermAction::Reduce(120));
+                                values[1339] = Some(TermAction::Reduce(120));
+                                values[1340] = Some(TermAction::Reduce(120));
                                 values[1360] = Some(
                                     TermAction::Shift(ShiftTarget::new(45, true)),
                                 );
@@ -10381,7 +10483,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1846] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, true)),
                                 );
-                                values[1849] = Some(TermAction::Reduce(117));
+                                values[1849] = Some(TermAction::Reduce(122));
                                 values[1853] = Some(
                                     TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
@@ -10403,21 +10505,21 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1863] = Some(
                                     TermAction::Shift(ShiftTarget::new(16, false)),
                                 );
-                                values[1864] = Some(TermAction::Reduce(117));
+                                values[1864] = Some(TermAction::Reduce(122));
                                 values[1865] = Some(
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
-                                values[1866] = Some(TermAction::Reduce(116));
-                                values[1869] = Some(TermAction::Reduce(116));
-                                values[1873] = Some(TermAction::Reduce(116));
-                                values[1874] = Some(TermAction::Reduce(116));
-                                values[1877] = Some(TermAction::Reduce(116));
-                                values[1878] = Some(TermAction::Reduce(116));
-                                values[1879] = Some(TermAction::Reduce(116));
-                                values[1880] = Some(TermAction::Reduce(116));
-                                values[1883] = Some(TermAction::Reduce(116));
-                                values[1884] = Some(TermAction::Reduce(116));
-                                values[1885] = Some(TermAction::Reduce(116));
+                                values[1866] = Some(TermAction::Reduce(121));
+                                values[1869] = Some(TermAction::Reduce(121));
+                                values[1873] = Some(TermAction::Reduce(121));
+                                values[1874] = Some(TermAction::Reduce(121));
+                                values[1877] = Some(TermAction::Reduce(121));
+                                values[1878] = Some(TermAction::Reduce(121));
+                                values[1879] = Some(TermAction::Reduce(121));
+                                values[1880] = Some(TermAction::Reduce(121));
+                                values[1883] = Some(TermAction::Reduce(121));
+                                values[1884] = Some(TermAction::Reduce(121));
+                                values[1885] = Some(TermAction::Reduce(121));
                                 values[1905] = Some(
                                     TermAction::Shift(ShiftTarget::new(45, true)),
                                 );
@@ -10436,16 +10538,16 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1910] = Some(
                                     TermAction::Shift(ShiftTarget::new(54, false)),
                                 );
-                                values[1911] = Some(TermAction::Reduce(119));
-                                values[1926] = Some(TermAction::Reduce(119));
+                                values[1911] = Some(TermAction::Reduce(124));
+                                values[1926] = Some(TermAction::Reduce(124));
                                 values[1927] = Some(
                                     TermAction::Shift(ShiftTarget::new(60, false)),
                                 );
-                                values[1942] = Some(TermAction::Reduce(121));
+                                values[1942] = Some(TermAction::Reduce(126));
                                 values[1943] = Some(
                                     TermAction::Shift(ShiftTarget::new(8, true)),
                                 );
-                                values[1946] = Some(TermAction::Reduce(118));
+                                values[1946] = Some(TermAction::Reduce(123));
                                 values[1950] = Some(
                                     TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
@@ -10467,12 +10569,12 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[1960] = Some(
                                     TermAction::Shift(ShiftTarget::new(16, false)),
                                 );
-                                values[1961] = Some(TermAction::Reduce(118));
+                                values[1961] = Some(TermAction::Reduce(123));
                                 values[1962] = Some(
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
-                                values[1963] = Some(TermAction::Reduce(120));
-                                values[1978] = Some(TermAction::Reduce(120));
+                                values[1963] = Some(TermAction::Reduce(125));
+                                values[1978] = Some(TermAction::Reduce(125));
                                 values[1979] = Some(
                                     TermAction::Shift(ShiftTarget::new(63, false)),
                                 );
@@ -10501,7 +10603,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 values[2026] = Some(
                                     TermAction::Shift(ShiftTarget::new(65, false)),
                                 );
-                                values[2035] = Some(TermAction::Reduce(123));
+                                values[2035] = Some(TermAction::Reduce(128));
                                 values[2056] = Some(
                                     TermAction::Shift(ShiftTarget::new(45, true)),
                                 );
@@ -10521,1889 +10623,1815 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(54, false)),
                                 );
                                 values[2062] = Some(
-                                    TermAction::Shift(ShiftTarget::new(75, true)),
+                                    TermAction::Shift(ShiftTarget::new(77, true)),
                                 );
-                                values[2063] = Some(TermAction::Reduce(122));
-                                values[2084] = Some(
-                                    TermAction::Shift(ShiftTarget::new(66, false)),
+                                values[2063] = Some(
+                                    TermAction::Shift(ShiftTarget::new(66, true)),
                                 );
-                                values[2085] = Some(
+                                values[2081] = Some(TermAction::Reduce(127));
+                                values[2102] = Some(
+                                    TermAction::Shift(ShiftTarget::new(67, false)),
+                                );
+                                values[2103] = Some(
                                     TermAction::Shift(ShiftTarget::new(70, false)),
                                 );
-                                values[2090] = Some(
-                                    TermAction::Shift(ShiftTarget::new(73, true)),
+                                values[2108] = Some(
+                                    TermAction::Shift(ShiftTarget::new(72, true)),
                                 );
-                                values[2091] = Some(TermAction::Reduce(125));
-                                values[2114] = Some(
-                                    TermAction::Shift(ShiftTarget::new(67, true)),
+                                values[2109] = Some(TermAction::Reduce(47));
+                                values[2110] = Some(TermAction::Reduce(130));
+                                values[2119] = Some(TermAction::Reduce(130));
+                                values[2142] = Some(
+                                    TermAction::Shift(ShiftTarget::new(68, true)),
                                 );
-                                values[2115] = Some(TermAction::Reduce(124));
-                                values[2116] = Some(
-                                    TermAction::Shift(ShiftTarget::new(69, false)),
+                                values[2143] = Some(TermAction::Reduce(129));
+                                values[2152] = Some(TermAction::Reduce(129));
+                                values[2153] = Some(TermAction::Reduce(53));
+                                values[2162] = Some(TermAction::Reduce(53));
+                                values[2163] = Some(TermAction::Reduce(130));
+                                values[2172] = Some(TermAction::Reduce(130));
+                                values[2195] = Some(
+                                    TermAction::Shift(ShiftTarget::new(68, true)),
                                 );
-                                values[2117] = Some(TermAction::Reduce(46));
-                                values[2120] = Some(TermAction::Reduce(46));
-                                values[2121] = Some(TermAction::Reduce(46));
-                                values[2124] = Some(TermAction::Reduce(46));
-                                values[2125] = Some(TermAction::Reduce(46));
-                                values[2126] = Some(TermAction::Reduce(46));
-                                values[2128] = Some(TermAction::Reduce(46));
-                                values[2129] = Some(TermAction::Reduce(46));
-                                values[2130] = Some(TermAction::Reduce(46));
-                                values[2131] = Some(TermAction::Reduce(46));
-                                values[2133] = Some(TermAction::Reduce(46));
-                                values[2134] = Some(TermAction::Reduce(46));
-                                values[2135] = Some(TermAction::Reduce(46));
-                                values[2136] = Some(TermAction::Reduce(46));
-                                values[2155] = Some(TermAction::Reduce(46));
-                                values[2156] = Some(TermAction::Reduce(46));
-                                values[2157] = Some(TermAction::Reduce(46));
-                                values[2158] = Some(TermAction::Reduce(46));
-                                values[2159] = Some(TermAction::Reduce(46));
-                                values[2160] = Some(TermAction::Reduce(46));
-                                values[2161] = Some(TermAction::Reduce(46));
-                                values[2162] = Some(TermAction::Reduce(46));
-                                values[2163] = Some(TermAction::Reduce(125));
-                                values[2186] = Some(
-                                    TermAction::Shift(ShiftTarget::new(67, true)),
-                                );
-                                values[2187] = Some(
-                                    TermAction::Shift(ShiftTarget::new(72, false)),
-                                );
-                                values[2188] = Some(TermAction::Reduce(47));
-                                values[2191] = Some(TermAction::Reduce(47));
-                                values[2192] = Some(TermAction::Reduce(47));
-                                values[2195] = Some(TermAction::Reduce(47));
-                                values[2196] = Some(TermAction::Reduce(47));
-                                values[2197] = Some(TermAction::Reduce(47));
-                                values[2199] = Some(TermAction::Reduce(47));
-                                values[2200] = Some(TermAction::Reduce(47));
-                                values[2201] = Some(TermAction::Reduce(47));
-                                values[2202] = Some(TermAction::Reduce(47));
-                                values[2204] = Some(TermAction::Reduce(47));
-                                values[2205] = Some(TermAction::Reduce(47));
-                                values[2206] = Some(TermAction::Reduce(47));
-                                values[2207] = Some(TermAction::Reduce(47));
-                                values[2226] = Some(TermAction::Reduce(47));
-                                values[2227] = Some(TermAction::Reduce(47));
-                                values[2228] = Some(TermAction::Reduce(47));
-                                values[2229] = Some(TermAction::Reduce(47));
-                                values[2230] = Some(TermAction::Reduce(47));
-                                values[2231] = Some(TermAction::Reduce(47));
-                                values[2232] = Some(TermAction::Reduce(47));
-                                values[2233] = Some(TermAction::Reduce(47));
-                                values[2234] = Some(
+                                values[2196] = Some(TermAction::Reduce(54));
+                                values[2205] = Some(TermAction::Reduce(54));
+                                values[2206] = Some(TermAction::Reduce(51));
+                                values[2207] = Some(
                                     TermAction::Shift(ShiftTarget::new(74, false)),
                                 );
-                                values[2235] = Some(TermAction::Reduce(49));
-                                values[2238] = Some(TermAction::Reduce(49));
-                                values[2239] = Some(TermAction::Reduce(49));
-                                values[2242] = Some(TermAction::Reduce(49));
-                                values[2243] = Some(TermAction::Reduce(49));
-                                values[2244] = Some(TermAction::Reduce(49));
-                                values[2246] = Some(TermAction::Reduce(49));
-                                values[2247] = Some(TermAction::Reduce(49));
-                                values[2248] = Some(TermAction::Reduce(49));
-                                values[2249] = Some(TermAction::Reduce(49));
-                                values[2251] = Some(TermAction::Reduce(49));
-                                values[2252] = Some(TermAction::Reduce(49));
-                                values[2253] = Some(TermAction::Reduce(49));
-                                values[2254] = Some(TermAction::Reduce(49));
-                                values[2273] = Some(TermAction::Reduce(49));
-                                values[2274] = Some(TermAction::Reduce(49));
-                                values[2275] = Some(TermAction::Reduce(49));
-                                values[2276] = Some(TermAction::Reduce(49));
-                                values[2277] = Some(TermAction::Reduce(49));
-                                values[2278] = Some(TermAction::Reduce(49));
-                                values[2279] = Some(TermAction::Reduce(49));
-                                values[2280] = Some(TermAction::Reduce(49));
-                                values[2281] = Some(
-                                    TermAction::Shift(ShiftTarget::new(76, false)),
+                                values[2216] = Some(TermAction::Reduce(48));
+                                values[2217] = Some(
+                                    TermAction::Shift(ShiftTarget::new(75, true)),
                                 );
-                                values[2282] = Some(TermAction::Reduce(48));
-                                values[2285] = Some(TermAction::Reduce(48));
-                                values[2286] = Some(TermAction::Reduce(48));
-                                values[2289] = Some(TermAction::Reduce(48));
-                                values[2290] = Some(TermAction::Reduce(48));
-                                values[2291] = Some(TermAction::Reduce(48));
-                                values[2293] = Some(TermAction::Reduce(48));
-                                values[2294] = Some(TermAction::Reduce(48));
-                                values[2295] = Some(TermAction::Reduce(48));
-                                values[2296] = Some(TermAction::Reduce(48));
-                                values[2298] = Some(TermAction::Reduce(48));
-                                values[2299] = Some(TermAction::Reduce(48));
-                                values[2300] = Some(TermAction::Reduce(48));
-                                values[2301] = Some(TermAction::Reduce(48));
-                                values[2320] = Some(TermAction::Reduce(48));
-                                values[2321] = Some(TermAction::Reduce(48));
-                                values[2322] = Some(TermAction::Reduce(48));
-                                values[2323] = Some(TermAction::Reduce(48));
-                                values[2324] = Some(TermAction::Reduce(48));
-                                values[2325] = Some(TermAction::Reduce(48));
-                                values[2326] = Some(TermAction::Reduce(48));
-                                values[2327] = Some(TermAction::Reduce(48));
-                                values[2328] = Some(
-                                    TermAction::Shift(ShiftTarget::new(78, false)),
+                                values[2262] = Some(
+                                    TermAction::Shift(ShiftTarget::new(76, true)),
                                 );
-                                values[2329] = Some(TermAction::Reduce(45));
-                                values[2332] = Some(TermAction::Reduce(45));
-                                values[2333] = Some(TermAction::Reduce(45));
-                                values[2336] = Some(TermAction::Reduce(45));
-                                values[2337] = Some(TermAction::Reduce(45));
-                                values[2338] = Some(TermAction::Reduce(45));
-                                values[2340] = Some(TermAction::Reduce(45));
-                                values[2341] = Some(TermAction::Reduce(45));
-                                values[2342] = Some(TermAction::Reduce(45));
-                                values[2343] = Some(TermAction::Reduce(45));
-                                values[2345] = Some(TermAction::Reduce(45));
-                                values[2346] = Some(TermAction::Reduce(45));
-                                values[2347] = Some(TermAction::Reduce(45));
-                                values[2348] = Some(TermAction::Reduce(45));
-                                values[2367] = Some(TermAction::Reduce(45));
-                                values[2368] = Some(TermAction::Reduce(45));
-                                values[2369] = Some(TermAction::Reduce(45));
-                                values[2370] = Some(TermAction::Reduce(45));
-                                values[2371] = Some(TermAction::Reduce(45));
-                                values[2372] = Some(TermAction::Reduce(45));
-                                values[2373] = Some(TermAction::Reduce(45));
-                                values[2374] = Some(TermAction::Reduce(45));
-                                values[2375] = Some(TermAction::Reduce(14));
-                                values[2378] = Some(TermAction::Reduce(14));
-                                values[2379] = Some(TermAction::Reduce(14));
-                                values[2382] = Some(TermAction::Reduce(14));
-                                values[2383] = Some(TermAction::Reduce(14));
-                                values[2386] = Some(TermAction::Reduce(14));
-                                values[2387] = Some(TermAction::Reduce(14));
-                                values[2388] = Some(TermAction::Reduce(14));
-                                values[2389] = Some(TermAction::Reduce(14));
-                                values[2391] = Some(TermAction::Reduce(14));
-                                values[2392] = Some(TermAction::Reduce(14));
-                                values[2394] = Some(TermAction::Reduce(14));
-                                values[2413] = Some(TermAction::Reduce(14));
-                                values[2420] = Some(TermAction::Reduce(14));
-                                values[2421] = Some(TermAction::Reduce(13));
-                                values[2424] = Some(TermAction::Reduce(13));
-                                values[2425] = Some(TermAction::Reduce(13));
-                                values[2428] = Some(TermAction::Reduce(13));
-                                values[2429] = Some(TermAction::Reduce(13));
-                                values[2432] = Some(TermAction::Reduce(13));
-                                values[2433] = Some(TermAction::Reduce(13));
-                                values[2434] = Some(TermAction::Reduce(13));
-                                values[2435] = Some(TermAction::Reduce(13));
-                                values[2437] = Some(TermAction::Reduce(13));
-                                values[2438] = Some(TermAction::Reduce(13));
-                                values[2440] = Some(TermAction::Reduce(13));
-                                values[2459] = Some(TermAction::Reduce(13));
-                                values[2460] = Some(
+                                values[2263] = Some(TermAction::Reduce(49));
+                                values[2264] = Some(TermAction::Reduce(52));
+                                values[2265] = Some(TermAction::Reduce(50));
+                                values[2266] = Some(
+                                    TermAction::Shift(ShiftTarget::new(79, false)),
+                                );
+                                values[2267] = Some(TermAction::Reduce(45));
+                                values[2270] = Some(TermAction::Reduce(45));
+                                values[2271] = Some(TermAction::Reduce(45));
+                                values[2274] = Some(TermAction::Reduce(45));
+                                values[2275] = Some(TermAction::Reduce(45));
+                                values[2276] = Some(TermAction::Reduce(45));
+                                values[2278] = Some(TermAction::Reduce(45));
+                                values[2279] = Some(TermAction::Reduce(45));
+                                values[2280] = Some(TermAction::Reduce(45));
+                                values[2281] = Some(TermAction::Reduce(45));
+                                values[2283] = Some(TermAction::Reduce(45));
+                                values[2284] = Some(TermAction::Reduce(45));
+                                values[2285] = Some(TermAction::Reduce(45));
+                                values[2286] = Some(TermAction::Reduce(45));
+                                values[2305] = Some(TermAction::Reduce(45));
+                                values[2306] = Some(TermAction::Reduce(45));
+                                values[2307] = Some(TermAction::Reduce(45));
+                                values[2308] = Some(TermAction::Reduce(45));
+                                values[2309] = Some(TermAction::Reduce(45));
+                                values[2310] = Some(TermAction::Reduce(45));
+                                values[2311] = Some(TermAction::Reduce(45));
+                                values[2312] = Some(TermAction::Reduce(45));
+                                values[2313] = Some(TermAction::Reduce(46));
+                                values[2314] = Some(TermAction::Reduce(14));
+                                values[2317] = Some(TermAction::Reduce(14));
+                                values[2318] = Some(TermAction::Reduce(14));
+                                values[2321] = Some(TermAction::Reduce(14));
+                                values[2322] = Some(TermAction::Reduce(14));
+                                values[2325] = Some(TermAction::Reduce(14));
+                                values[2326] = Some(TermAction::Reduce(14));
+                                values[2327] = Some(TermAction::Reduce(14));
+                                values[2328] = Some(TermAction::Reduce(14));
+                                values[2330] = Some(TermAction::Reduce(14));
+                                values[2331] = Some(TermAction::Reduce(14));
+                                values[2333] = Some(TermAction::Reduce(14));
+                                values[2352] = Some(TermAction::Reduce(14));
+                                values[2359] = Some(TermAction::Reduce(14));
+                                values[2360] = Some(TermAction::Reduce(13));
+                                values[2363] = Some(TermAction::Reduce(13));
+                                values[2364] = Some(TermAction::Reduce(13));
+                                values[2367] = Some(TermAction::Reduce(13));
+                                values[2368] = Some(TermAction::Reduce(13));
+                                values[2371] = Some(TermAction::Reduce(13));
+                                values[2372] = Some(TermAction::Reduce(13));
+                                values[2373] = Some(TermAction::Reduce(13));
+                                values[2374] = Some(TermAction::Reduce(13));
+                                values[2376] = Some(TermAction::Reduce(13));
+                                values[2377] = Some(TermAction::Reduce(13));
+                                values[2379] = Some(TermAction::Reduce(13));
+                                values[2398] = Some(TermAction::Reduce(13));
+                                values[2399] = Some(
                                     TermAction::Shift(ShiftTarget::new(45, true)),
                                 );
-                                values[2461] = Some(
+                                values[2400] = Some(
                                     TermAction::Shift(ShiftTarget::new(47, false)),
                                 );
-                                values[2462] = Some(
+                                values[2401] = Some(
                                     TermAction::Shift(ShiftTarget::new(49, false)),
                                 );
-                                values[2463] = Some(
+                                values[2402] = Some(
                                     TermAction::Shift(ShiftTarget::new(51, false)),
                                 );
-                                values[2464] = Some(
+                                values[2403] = Some(
                                     TermAction::Shift(ShiftTarget::new(52, true)),
                                 );
-                                values[2465] = Some(
+                                values[2404] = Some(
                                     TermAction::Shift(ShiftTarget::new(54, false)),
                                 );
-                                values[2466] = Some(TermAction::Reduce(13));
-                                values[2467] = Some(
-                                    TermAction::Shift(ShiftTarget::new(82, false)),
+                                values[2405] = Some(TermAction::Reduce(13));
+                                values[2406] = Some(
+                                    TermAction::Shift(ShiftTarget::new(84, false)),
                                 );
-                                values[2502] = Some(
-                                    TermAction::Shift(ShiftTarget::new(107, false)),
-                                );
-                                values[2509] = Some(
-                                    TermAction::Shift(ShiftTarget::new(108, true)),
-                                );
-                                values[2510] = Some(
-                                    TermAction::Shift(ShiftTarget::new(6, true)),
-                                );
-                                values[2513] = Some(TermAction::Reduce(104));
-                                values[2514] = Some(TermAction::Reduce(104));
-                                values[2517] = Some(
-                                    TermAction::Shift(ShiftTarget::new(9, false)),
-                                );
-                                values[2518] = Some(
-                                    TermAction::Shift(ShiftTarget::new(10, false)),
-                                );
-                                values[2521] = Some(
-                                    TermAction::Shift(ShiftTarget::new(12, true)),
-                                );
-                                values[2522] = Some(
-                                    TermAction::Shift(ShiftTarget::new(13, true)),
-                                );
-                                values[2523] = Some(
-                                    TermAction::Shift(ShiftTarget::new(14, true)),
-                                );
-                                values[2524] = Some(
-                                    TermAction::Shift(ShiftTarget::new(15, true)),
-                                );
-                                values[2526] = Some(TermAction::Reduce(104));
-                                values[2527] = Some(
-                                    TermAction::Shift(ShiftTarget::new(16, false)),
-                                );
-                                values[2529] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
-                                );
-                                values[2548] = Some(TermAction::Reduce(104));
-                                values[2555] = Some(TermAction::Reduce(104));
-                                values[2556] = Some(TermAction::Reduce(4));
-                                values[2591] = Some(TermAction::Reduce(4));
-                                values[2598] = Some(TermAction::Reduce(4));
-                                values[2599] = Some(TermAction::Reduce(101));
-                                values[2602] = Some(TermAction::Reduce(101));
-                                values[2603] = Some(TermAction::Reduce(101));
-                                values[2606] = Some(TermAction::Reduce(101));
-                                values[2607] = Some(TermAction::Reduce(101));
-                                values[2610] = Some(TermAction::Reduce(101));
-                                values[2611] = Some(TermAction::Reduce(101));
-                                values[2612] = Some(TermAction::Reduce(101));
-                                values[2613] = Some(TermAction::Reduce(101));
-                                values[2615] = Some(TermAction::Reduce(101));
-                                values[2616] = Some(TermAction::Reduce(101));
-                                values[2618] = Some(TermAction::Reduce(101));
-                                values[2637] = Some(TermAction::Reduce(101));
-                                values[2644] = Some(TermAction::Reduce(101));
-                                values[2645] = Some(TermAction::Reduce(12));
-                                values[2648] = Some(TermAction::Reduce(12));
-                                values[2649] = Some(TermAction::Reduce(12));
-                                values[2652] = Some(TermAction::Reduce(12));
-                                values[2653] = Some(TermAction::Reduce(12));
-                                values[2656] = Some(TermAction::Reduce(12));
-                                values[2657] = Some(TermAction::Reduce(12));
-                                values[2658] = Some(TermAction::Reduce(12));
-                                values[2659] = Some(TermAction::Reduce(12));
-                                values[2661] = Some(TermAction::Reduce(12));
-                                values[2662] = Some(TermAction::Reduce(12));
-                                values[2664] = Some(TermAction::Reduce(12));
-                                values[2683] = Some(TermAction::Reduce(12));
-                                values[2684] = Some(
-                                    TermAction::Shift(ShiftTarget::new(45, true)),
-                                );
-                                values[2685] = Some(
-                                    TermAction::Shift(ShiftTarget::new(47, false)),
-                                );
-                                values[2686] = Some(
-                                    TermAction::Shift(ShiftTarget::new(49, false)),
-                                );
-                                values[2687] = Some(
-                                    TermAction::Shift(ShiftTarget::new(51, false)),
-                                );
-                                values[2688] = Some(
-                                    TermAction::Shift(ShiftTarget::new(52, true)),
-                                );
-                                values[2689] = Some(
-                                    TermAction::Shift(ShiftTarget::new(54, false)),
-                                );
-                                values[2690] = Some(TermAction::Reduce(12));
-                                values[2691] = Some(
-                                    TermAction::Shift(ShiftTarget::new(6, true)),
-                                );
-                                values[2694] = Some(TermAction::Reduce(103));
-                                values[2695] = Some(TermAction::Reduce(103));
-                                values[2698] = Some(
-                                    TermAction::Shift(ShiftTarget::new(9, false)),
-                                );
-                                values[2699] = Some(
-                                    TermAction::Shift(ShiftTarget::new(10, false)),
-                                );
-                                values[2702] = Some(
-                                    TermAction::Shift(ShiftTarget::new(12, true)),
-                                );
-                                values[2703] = Some(
-                                    TermAction::Shift(ShiftTarget::new(13, true)),
-                                );
-                                values[2704] = Some(
-                                    TermAction::Shift(ShiftTarget::new(14, true)),
-                                );
-                                values[2705] = Some(
-                                    TermAction::Shift(ShiftTarget::new(15, true)),
-                                );
-                                values[2707] = Some(TermAction::Reduce(103));
-                                values[2708] = Some(
-                                    TermAction::Shift(ShiftTarget::new(16, false)),
-                                );
-                                values[2710] = Some(
-                                    TermAction::Shift(ShiftTarget::new(17, false)),
-                                );
-                                values[2729] = Some(TermAction::Reduce(103));
-                                values[2736] = Some(TermAction::Reduce(103));
-                                values[2737] = Some(TermAction::Reduce(102));
-                                values[2740] = Some(TermAction::Reduce(102));
-                                values[2741] = Some(TermAction::Reduce(102));
-                                values[2744] = Some(TermAction::Reduce(102));
-                                values[2745] = Some(TermAction::Reduce(102));
-                                values[2748] = Some(TermAction::Reduce(102));
-                                values[2749] = Some(TermAction::Reduce(102));
-                                values[2750] = Some(TermAction::Reduce(102));
-                                values[2751] = Some(TermAction::Reduce(102));
-                                values[2753] = Some(TermAction::Reduce(102));
-                                values[2754] = Some(TermAction::Reduce(102));
-                                values[2756] = Some(TermAction::Reduce(102));
-                                values[2775] = Some(TermAction::Reduce(102));
-                                values[2782] = Some(TermAction::Reduce(102));
-                                values[2783] = Some(TermAction::Reduce(108));
-                                values[2784] = Some(
-                                    TermAction::Shift(ShiftTarget::new(89, false)),
-                                );
-                                values[2796] = Some(TermAction::Reduce(108));
-                                values[2818] = Some(TermAction::Reduce(108));
-                                values[2825] = Some(TermAction::Reduce(108));
-                                values[2826] = Some(
-                                    TermAction::Shift(ShiftTarget::new(90, false)),
-                                );
-                                values[2829] = Some(
-                                    TermAction::Shift(ShiftTarget::new(96, false)),
-                                );
-                                values[2840] = Some(
-                                    TermAction::Shift(ShiftTarget::new(99, true)),
-                                );
-                                values[2841] = Some(
-                                    TermAction::Shift(ShiftTarget::new(91, true)),
-                                );
-                                values[2852] = Some(
-                                    TermAction::Shift(ShiftTarget::new(92, true)),
-                                );
-                                values[2854] = Some(
-                                    TermAction::Shift(ShiftTarget::new(93, true)),
-                                );
-                                values[2886] = Some(
-                                    TermAction::Shift(ShiftTarget::new(94, true)),
-                                );
-                                values[2887] = Some(TermAction::Reduce(53));
-                                values[2890] = Some(TermAction::Reduce(53));
-                                values[2891] = Some(TermAction::Reduce(53));
-                                values[2898] = Some(TermAction::Reduce(53));
-                                values[2900] = Some(TermAction::Reduce(53));
-                                values[2903] = Some(TermAction::Reduce(53));
-                                values[2925] = Some(TermAction::Reduce(53));
-                                values[2932] = Some(TermAction::Reduce(53));
-                                values[2933] = Some(TermAction::Reduce(54));
-                                values[2936] = Some(TermAction::Reduce(54));
-                                values[2937] = Some(TermAction::Reduce(54));
-                                values[2944] = Some(TermAction::Reduce(54));
-                                values[2946] = Some(TermAction::Reduce(54));
-                                values[2949] = Some(TermAction::Reduce(54));
-                                values[2971] = Some(TermAction::Reduce(54));
-                                values[2978] = Some(TermAction::Reduce(54));
-                                values[2979] = Some(TermAction::Reduce(55));
-                                values[2982] = Some(TermAction::Reduce(55));
-                                values[2983] = Some(TermAction::Reduce(55));
-                                values[2990] = Some(TermAction::Reduce(55));
-                                values[2992] = Some(TermAction::Reduce(55));
-                                values[2995] = Some(TermAction::Reduce(55));
-                                values[3017] = Some(TermAction::Reduce(55));
-                                values[3024] = Some(TermAction::Reduce(55));
-                                values[3025] = Some(TermAction::Reduce(8));
-                                values[3026] = Some(TermAction::Reduce(8));
-                                values[3038] = Some(TermAction::Reduce(8));
-                                values[3060] = Some(TermAction::Reduce(8));
-                                values[3067] = Some(TermAction::Reduce(8));
-                                values[3068] = Some(TermAction::Reduce(7));
-                                values[3069] = Some(TermAction::Reduce(7));
-                                values[3081] = Some(TermAction::Reduce(7));
-                                values[3103] = Some(TermAction::Reduce(7));
-                                values[3110] = Some(TermAction::Reduce(7));
-                                values[3111] = Some(
-                                    TermAction::Shift(ShiftTarget::new(97, true)),
-                                );
-                                values[3146] = Some(
-                                    TermAction::Shift(ShiftTarget::new(98, true)),
-                                );
-                                values[3147] = Some(TermAction::Reduce(9));
-                                values[3148] = Some(TermAction::Reduce(9));
-                                values[3160] = Some(TermAction::Reduce(9));
-                                values[3182] = Some(TermAction::Reduce(9));
-                                values[3189] = Some(TermAction::Reduce(9));
-                                values[3190] = Some(TermAction::Reduce(10));
-                                values[3191] = Some(TermAction::Reduce(10));
-                                values[3203] = Some(TermAction::Reduce(10));
-                                values[3225] = Some(TermAction::Reduce(10));
-                                values[3232] = Some(TermAction::Reduce(10));
-                                values[3233] = Some(TermAction::Reduce(11));
-                                values[3234] = Some(TermAction::Reduce(11));
-                                values[3246] = Some(TermAction::Reduce(11));
-                                values[3268] = Some(TermAction::Reduce(11));
-                                values[3275] = Some(TermAction::Reduce(11));
-                                values[3276] = Some(TermAction::Reduce(105));
-                                values[3277] = Some(TermAction::Reduce(105));
-                                values[3289] = Some(TermAction::Reduce(105));
-                                values[3311] = Some(TermAction::Reduce(105));
-                                values[3318] = Some(TermAction::Reduce(105));
-                                values[3319] = Some(TermAction::Reduce(107));
-                                values[3320] = Some(
-                                    TermAction::Shift(ShiftTarget::new(89, false)),
-                                );
-                                values[3332] = Some(TermAction::Reduce(107));
-                                values[3354] = Some(TermAction::Reduce(107));
-                                values[3361] = Some(TermAction::Reduce(107));
-                                values[3362] = Some(TermAction::Reduce(106));
-                                values[3363] = Some(TermAction::Reduce(106));
-                                values[3375] = Some(TermAction::Reduce(106));
-                                values[3397] = Some(TermAction::Reduce(106));
-                                values[3404] = Some(TermAction::Reduce(106));
-                                values[3405] = Some(TermAction::Reduce(52));
-                                values[3418] = Some(
-                                    TermAction::Shift(ShiftTarget::new(104, true)),
-                                );
-                                values[3440] = Some(TermAction::Reduce(52));
-                                values[3447] = Some(
-                                    TermAction::Shift(ShiftTarget::new(105, true)),
-                                );
-                                values[3448] = Some(TermAction::Reduce(50));
-                                values[3483] = Some(TermAction::Reduce(50));
-                                values[3490] = Some(TermAction::Reduce(50));
-                                values[3491] = Some(TermAction::Reduce(51));
-                                values[3526] = Some(TermAction::Reduce(51));
-                                values[3533] = Some(TermAction::Reduce(51));
-                                values[3534] = Some(TermAction::Reduce(6));
-                                values[3569] = Some(TermAction::Reduce(6));
-                                values[3576] = Some(TermAction::Reduce(6));
-                                values[3577] = Some(TermAction::Reduce(0));
-                                values[3581] = Some(TermAction::Reduce(0));
-                                values[3623] = Some(TermAction::Reduce(0));
-                                values[3624] = Some(
+                                values[2441] = Some(
                                     TermAction::Shift(ShiftTarget::new(109, false)),
                                 );
-                                values[3625] = Some(TermAction::Reduce(1));
-                                values[3629] = Some(TermAction::Reduce(1));
-                                values[3671] = Some(TermAction::Reduce(1));
-                                values[3672] = Some(TermAction::Reduce(5));
-                                values[3707] = Some(TermAction::Reduce(5));
-                                values[3714] = Some(TermAction::Reduce(5));
-                                values[3715] = Some(
-                                    TermAction::Shift(ShiftTarget::new(112, true)),
-                                );
-                                values[3736] = Some(
-                                    TermAction::Shift(ShiftTarget::new(114, false)),
-                                );
-                                values[3737] = Some(
-                                    TermAction::Shift(ShiftTarget::new(122, false)),
-                                );
-                                values[3738] = Some(
-                                    TermAction::Shift(ShiftTarget::new(127, false)),
-                                );
-                                values[3739] = Some(
-                                    TermAction::Shift(ShiftTarget::new(137, false)),
-                                );
-                                values[3740] = Some(
-                                    TermAction::Shift(ShiftTarget::new(143, false)),
-                                );
-                                values[3741] = Some(
-                                    TermAction::Shift(ShiftTarget::new(148, false)),
-                                );
-                                values[3742] = Some(
-                                    TermAction::Shift(ShiftTarget::new(152, false)),
-                                );
-                                values[3743] = Some(
-                                    TermAction::Shift(ShiftTarget::new(156, false)),
-                                );
-                                values[3744] = Some(
-                                    TermAction::Shift(ShiftTarget::new(160, false)),
-                                );
-                                values[3745] = Some(
-                                    TermAction::Shift(ShiftTarget::new(164, true)),
-                                );
-                                values[3747] = Some(
-                                    TermAction::Shift(ShiftTarget::new(168, false)),
-                                );
-                                values[3748] = Some(
-                                    TermAction::Shift(ShiftTarget::new(173, false)),
-                                );
-                                values[3750] = Some(
-                                    TermAction::Shift(ShiftTarget::new(178, true)),
-                                );
-                                values[3751] = Some(
-                                    TermAction::Shift(ShiftTarget::new(182, false)),
-                                );
-                                values[3752] = Some(
-                                    TermAction::Shift(ShiftTarget::new(201, false)),
-                                );
-                                values[3760] = Some(
-                                    TermAction::Shift(ShiftTarget::new(206, true)),
-                                );
-                                values[3761] = Some(
-                                    TermAction::Shift(ShiftTarget::new(113, false)),
-                                );
-                                values[3762] = Some(TermAction::Reduce(96));
-                                values[3766] = Some(TermAction::Reduce(96));
-                                values[3808] = Some(TermAction::Reduce(96));
-                                values[3809] = Some(
-                                    TermAction::Shift(ShiftTarget::new(91, true)),
-                                );
-                                values[3820] = Some(
-                                    TermAction::Shift(ShiftTarget::new(92, true)),
-                                );
-                                values[3822] = Some(
-                                    TermAction::Shift(ShiftTarget::new(93, true)),
-                                );
-                                values[3854] = Some(
-                                    TermAction::Shift(ShiftTarget::new(115, true)),
-                                );
-                                values[3855] = Some(
-                                    TermAction::Shift(ShiftTarget::new(116, false)),
-                                );
-                                values[3856] = Some(TermAction::Reduce(75));
-                                values[3860] = Some(TermAction::Reduce(75));
-                                values[3902] = Some(TermAction::Reduce(75));
-                                values[3903] = Some(TermAction::Reduce(173));
-                                values[3914] = Some(TermAction::Reduce(173));
-                                values[3916] = Some(TermAction::Reduce(173));
-                                values[3941] = Some(TermAction::Reduce(173));
-                                values[3942] = Some(
-                                    TermAction::Shift(ShiftTarget::new(91, true)),
-                                );
-                                values[3953] = Some(
-                                    TermAction::Shift(ShiftTarget::new(92, true)),
-                                );
-                                values[3955] = Some(
-                                    TermAction::Shift(ShiftTarget::new(93, true)),
-                                );
-                                values[3980] = Some(TermAction::Reduce(175));
-                                values[3981] = Some(TermAction::Reduce(174));
-                                values[3992] = Some(TermAction::Reduce(174));
-                                values[3994] = Some(TermAction::Reduce(174));
-                                values[4019] = Some(TermAction::Reduce(174));
-                                values[4020] = Some(
-                                    TermAction::Shift(ShiftTarget::new(121, false)),
-                                );
-                                values[4021] = Some(TermAction::Reduce(74));
-                                values[4025] = Some(TermAction::Reduce(74));
-                                values[4067] = Some(TermAction::Reduce(74));
-                                values[4068] = Some(
-                                    TermAction::Shift(ShiftTarget::new(91, true)),
-                                );
-                                values[4079] = Some(
-                                    TermAction::Shift(ShiftTarget::new(92, true)),
-                                );
-                                values[4081] = Some(
-                                    TermAction::Shift(ShiftTarget::new(93, true)),
-                                );
-                                values[4113] = Some(
-                                    TermAction::Shift(ShiftTarget::new(123, true)),
-                                );
-                                values[4114] = Some(
-                                    TermAction::Shift(ShiftTarget::new(124, false)),
-                                );
-                                values[4115] = Some(TermAction::Reduce(77));
-                                values[4119] = Some(TermAction::Reduce(77));
-                                values[4161] = Some(TermAction::Reduce(77));
-                                values[4162] = Some(
-                                    TermAction::Shift(ShiftTarget::new(126, false)),
-                                );
-                                values[4163] = Some(TermAction::Reduce(76));
-                                values[4167] = Some(TermAction::Reduce(76));
-                                values[4209] = Some(TermAction::Reduce(76));
-                                values[4210] = Some(
-                                    TermAction::Shift(ShiftTarget::new(128, true)),
-                                );
-                                values[4255] = Some(
-                                    TermAction::Shift(ShiftTarget::new(135, true)),
-                                );
-                                values[4256] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4257] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4258] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4259] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4260] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4261] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4262] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4263] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4264] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4265] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4266] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4267] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4268] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4269] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4270] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4271] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4272] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4273] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4274] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4275] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4276] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4277] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4278] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4279] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4280] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4281] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4282] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4283] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4284] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4285] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4286] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4287] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4288] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4289] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4290] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4291] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4292] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4293] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4294] = Some(
-                                    TermAction::Shift(ShiftTarget::new(129, false)),
-                                );
-                                values[4295] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4296] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4297] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4298] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4299] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4300] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4301] = Some(TermAction::Reduce(64));
-                                values[4305] = Some(TermAction::Reduce(64));
-                                values[4347] = Some(TermAction::Reduce(64));
-                                values[4348] = Some(TermAction::Reduce(170));
-                                values[4349] = Some(TermAction::Reduce(170));
-                                values[4350] = Some(TermAction::Reduce(170));
-                                values[4351] = Some(TermAction::Reduce(170));
-                                values[4352] = Some(TermAction::Reduce(170));
-                                values[4353] = Some(TermAction::Reduce(170));
-                                values[4354] = Some(TermAction::Reduce(170));
-                                values[4355] = Some(TermAction::Reduce(170));
-                                values[4356] = Some(TermAction::Reduce(170));
-                                values[4357] = Some(TermAction::Reduce(170));
-                                values[4358] = Some(TermAction::Reduce(170));
-                                values[4359] = Some(TermAction::Reduce(170));
-                                values[4360] = Some(TermAction::Reduce(170));
-                                values[4361] = Some(TermAction::Reduce(170));
-                                values[4362] = Some(TermAction::Reduce(170));
-                                values[4363] = Some(TermAction::Reduce(170));
-                                values[4364] = Some(TermAction::Reduce(170));
-                                values[4365] = Some(TermAction::Reduce(170));
-                                values[4366] = Some(TermAction::Reduce(170));
-                                values[4367] = Some(TermAction::Reduce(170));
-                                values[4368] = Some(TermAction::Reduce(170));
-                                values[4369] = Some(TermAction::Reduce(170));
-                                values[4370] = Some(TermAction::Reduce(170));
-                                values[4371] = Some(TermAction::Reduce(170));
-                                values[4372] = Some(TermAction::Reduce(170));
-                                values[4373] = Some(TermAction::Reduce(170));
-                                values[4374] = Some(TermAction::Reduce(170));
-                                values[4375] = Some(TermAction::Reduce(170));
-                                values[4376] = Some(TermAction::Reduce(170));
-                                values[4377] = Some(TermAction::Reduce(170));
-                                values[4378] = Some(TermAction::Reduce(170));
-                                values[4379] = Some(TermAction::Reduce(170));
-                                values[4380] = Some(TermAction::Reduce(170));
-                                values[4381] = Some(TermAction::Reduce(170));
-                                values[4382] = Some(TermAction::Reduce(170));
-                                values[4383] = Some(TermAction::Reduce(170));
-                                values[4384] = Some(TermAction::Reduce(170));
-                                values[4385] = Some(TermAction::Reduce(170));
-                                values[4386] = Some(TermAction::Reduce(170));
-                                values[4387] = Some(TermAction::Reduce(170));
-                                values[4388] = Some(TermAction::Reduce(170));
-                                values[4389] = Some(TermAction::Reduce(170));
-                                values[4390] = Some(TermAction::Reduce(170));
-                                values[4391] = Some(TermAction::Reduce(170));
-                                values[4392] = Some(TermAction::Reduce(170));
-                                values[4393] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4394] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4395] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4396] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4397] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4398] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4399] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4400] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4401] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4402] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4403] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4404] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4405] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4406] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4407] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4408] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4409] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4410] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4411] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4412] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4413] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4414] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4415] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4416] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4417] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4418] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4419] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4420] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4421] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4422] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4423] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4424] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4425] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4426] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4427] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4428] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4429] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4430] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4431] = Some(TermAction::Reduce(172));
-                                values[4432] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4433] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4434] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4435] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4436] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4437] = Some(
-                                    TermAction::Shift(ShiftTarget::new(132, true)),
-                                );
-                                values[4438] = Some(TermAction::Reduce(171));
-                                values[4439] = Some(TermAction::Reduce(171));
-                                values[4440] = Some(TermAction::Reduce(171));
-                                values[4441] = Some(TermAction::Reduce(171));
-                                values[4442] = Some(TermAction::Reduce(171));
-                                values[4443] = Some(TermAction::Reduce(171));
-                                values[4444] = Some(TermAction::Reduce(171));
-                                values[4445] = Some(TermAction::Reduce(171));
-                                values[4446] = Some(TermAction::Reduce(171));
-                                values[4447] = Some(TermAction::Reduce(171));
-                                values[4448] = Some(TermAction::Reduce(171));
-                                values[4449] = Some(TermAction::Reduce(171));
-                                values[4450] = Some(TermAction::Reduce(171));
-                                values[4451] = Some(TermAction::Reduce(171));
-                                values[4452] = Some(TermAction::Reduce(171));
-                                values[4453] = Some(TermAction::Reduce(171));
-                                values[4454] = Some(TermAction::Reduce(171));
-                                values[4455] = Some(TermAction::Reduce(171));
-                                values[4456] = Some(TermAction::Reduce(171));
-                                values[4457] = Some(TermAction::Reduce(171));
-                                values[4458] = Some(TermAction::Reduce(171));
-                                values[4459] = Some(TermAction::Reduce(171));
-                                values[4460] = Some(TermAction::Reduce(171));
-                                values[4461] = Some(TermAction::Reduce(171));
-                                values[4462] = Some(TermAction::Reduce(171));
-                                values[4463] = Some(TermAction::Reduce(171));
-                                values[4464] = Some(TermAction::Reduce(171));
-                                values[4465] = Some(TermAction::Reduce(171));
-                                values[4466] = Some(TermAction::Reduce(171));
-                                values[4467] = Some(TermAction::Reduce(171));
-                                values[4468] = Some(TermAction::Reduce(171));
-                                values[4469] = Some(TermAction::Reduce(171));
-                                values[4470] = Some(TermAction::Reduce(171));
-                                values[4471] = Some(TermAction::Reduce(171));
-                                values[4472] = Some(TermAction::Reduce(171));
-                                values[4473] = Some(TermAction::Reduce(171));
-                                values[4474] = Some(TermAction::Reduce(171));
-                                values[4475] = Some(TermAction::Reduce(171));
-                                values[4476] = Some(TermAction::Reduce(171));
-                                values[4477] = Some(TermAction::Reduce(171));
-                                values[4478] = Some(TermAction::Reduce(171));
-                                values[4479] = Some(TermAction::Reduce(171));
-                                values[4480] = Some(TermAction::Reduce(171));
-                                values[4481] = Some(TermAction::Reduce(171));
-                                values[4482] = Some(TermAction::Reduce(171));
-                                values[4483] = Some(
-                                    TermAction::Shift(ShiftTarget::new(134, false)),
-                                );
-                                values[4484] = Some(TermAction::Reduce(63));
-                                values[4488] = Some(TermAction::Reduce(63));
-                                values[4530] = Some(TermAction::Reduce(63));
-                                values[4531] = Some(
-                                    TermAction::Shift(ShiftTarget::new(136, false)),
-                                );
-                                values[4532] = Some(TermAction::Reduce(65));
-                                values[4536] = Some(TermAction::Reduce(65));
-                                values[4578] = Some(TermAction::Reduce(65));
-                                values[4579] = Some(
-                                    TermAction::Shift(ShiftTarget::new(138, true)),
-                                );
-                                values[4624] = Some(
-                                    TermAction::Shift(ShiftTarget::new(141, true)),
-                                );
-                                values[4625] = Some(
-                                    TermAction::Shift(ShiftTarget::new(104, true)),
-                                );
-                                values[4647] = Some(TermAction::Reduce(52));
-                                values[4654] = Some(
-                                    TermAction::Shift(ShiftTarget::new(105, true)),
-                                );
-                                values[4655] = Some(
-                                    TermAction::Shift(ShiftTarget::new(140, false)),
-                                );
-                                values[4656] = Some(TermAction::Reduce(66));
-                                values[4660] = Some(TermAction::Reduce(66));
-                                values[4702] = Some(TermAction::Reduce(66));
-                                values[4703] = Some(
-                                    TermAction::Shift(ShiftTarget::new(142, false)),
-                                );
-                                values[4704] = Some(TermAction::Reduce(67));
-                                values[4708] = Some(TermAction::Reduce(67));
-                                values[4750] = Some(TermAction::Reduce(67));
-                                values[4751] = Some(
-                                    TermAction::Shift(ShiftTarget::new(144, true)),
-                                );
-                                values[4796] = Some(
-                                    TermAction::Shift(ShiftTarget::new(146, true)),
-                                );
-                                values[4797] = Some(
-                                    TermAction::Shift(ShiftTarget::new(145, false)),
-                                );
-                                values[4798] = Some(TermAction::Reduce(68));
-                                values[4802] = Some(TermAction::Reduce(68));
-                                values[4844] = Some(TermAction::Reduce(68));
-                                values[4845] = Some(
-                                    TermAction::Shift(ShiftTarget::new(147, false)),
-                                );
-                                values[4846] = Some(TermAction::Reduce(69));
-                                values[4850] = Some(TermAction::Reduce(69));
-                                values[4892] = Some(TermAction::Reduce(69));
-                                values[4893] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4894] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4895] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4896] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4897] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4898] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4899] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4900] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4901] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4902] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4903] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4904] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4905] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4906] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4907] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4908] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4909] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4910] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4911] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4912] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4913] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4914] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4915] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4916] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4917] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4918] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4919] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4920] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4921] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4922] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4923] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4924] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4925] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4926] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4927] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4928] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4929] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4930] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4931] = Some(
-                                    TermAction::Shift(ShiftTarget::new(149, false)),
-                                );
-                                values[4932] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4933] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4934] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4935] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4936] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4937] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[4938] = Some(TermAction::Reduce(71));
-                                values[4942] = Some(TermAction::Reduce(71));
-                                values[4984] = Some(TermAction::Reduce(71));
-                                values[4985] = Some(
-                                    TermAction::Shift(ShiftTarget::new(151, false)),
-                                );
-                                values[4986] = Some(TermAction::Reduce(70));
-                                values[4990] = Some(TermAction::Reduce(70));
-                                values[5032] = Some(TermAction::Reduce(70));
-                                values[5033] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5034] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5035] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5036] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5037] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5038] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5039] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5040] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5041] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5042] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5043] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5044] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5045] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5046] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5047] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5048] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5049] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5050] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5051] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5052] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5053] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5054] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5055] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5056] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5057] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5058] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5059] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5060] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5061] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5062] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5063] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5064] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5065] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5066] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5067] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5068] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5069] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5070] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5071] = Some(
-                                    TermAction::Shift(ShiftTarget::new(153, false)),
-                                );
-                                values[5072] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5073] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5074] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5075] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5076] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5077] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5078] = Some(TermAction::Reduce(73));
-                                values[5082] = Some(TermAction::Reduce(73));
-                                values[5124] = Some(TermAction::Reduce(73));
-                                values[5125] = Some(
-                                    TermAction::Shift(ShiftTarget::new(155, false)),
-                                );
-                                values[5126] = Some(TermAction::Reduce(72));
-                                values[5130] = Some(TermAction::Reduce(72));
-                                values[5172] = Some(TermAction::Reduce(72));
-                                values[5173] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5174] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5175] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5176] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5177] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5178] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5179] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5180] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5181] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5182] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5183] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5184] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5185] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5186] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5187] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5188] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5189] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5190] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5191] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5192] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5193] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5194] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5195] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5196] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5197] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5198] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5199] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5200] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5201] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5202] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5203] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5204] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5205] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5206] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5207] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5208] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5209] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5210] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5211] = Some(
-                                    TermAction::Shift(ShiftTarget::new(157, false)),
-                                );
-                                values[5212] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5213] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5214] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5215] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5216] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5217] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5218] = Some(TermAction::Reduce(81));
-                                values[5222] = Some(TermAction::Reduce(81));
-                                values[5264] = Some(TermAction::Reduce(81));
-                                values[5265] = Some(
-                                    TermAction::Shift(ShiftTarget::new(159, false)),
-                                );
-                                values[5266] = Some(TermAction::Reduce(80));
-                                values[5270] = Some(TermAction::Reduce(80));
-                                values[5312] = Some(TermAction::Reduce(80));
-                                values[5313] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5314] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5315] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5316] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5317] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5318] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5319] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5320] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5321] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5322] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5323] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5324] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5325] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5326] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5327] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5328] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5329] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5330] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5331] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5332] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5333] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5334] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5335] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5336] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5337] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5338] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5339] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5340] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5341] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5342] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5343] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5344] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5345] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5346] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5347] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5348] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5349] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5350] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5351] = Some(
-                                    TermAction::Shift(ShiftTarget::new(161, false)),
-                                );
-                                values[5352] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5353] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5354] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5355] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5356] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5357] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5358] = Some(TermAction::Reduce(83));
-                                values[5362] = Some(TermAction::Reduce(83));
-                                values[5404] = Some(TermAction::Reduce(83));
-                                values[5405] = Some(
-                                    TermAction::Shift(ShiftTarget::new(163, false)),
-                                );
-                                values[5406] = Some(TermAction::Reduce(82));
-                                values[5410] = Some(TermAction::Reduce(82));
-                                values[5452] = Some(TermAction::Reduce(82));
-                                values[5453] = Some(
-                                    TermAction::Shift(ShiftTarget::new(165, false)),
-                                );
-                                values[5460] = Some(
-                                    TermAction::Shift(ShiftTarget::new(166, true)),
-                                );
-                                values[5461] = Some(TermAction::Reduce(84));
-                                values[5465] = Some(TermAction::Reduce(84));
-                                values[5507] = Some(TermAction::Reduce(84));
-                                values[5508] = Some(
-                                    TermAction::Shift(ShiftTarget::new(167, false)),
-                                );
-                                values[5509] = Some(TermAction::Reduce(85));
-                                values[5513] = Some(TermAction::Reduce(85));
-                                values[5555] = Some(TermAction::Reduce(85));
-                                values[5556] = Some(
-                                    TermAction::Shift(ShiftTarget::new(91, true)),
-                                );
-                                values[5567] = Some(
-                                    TermAction::Shift(ShiftTarget::new(92, true)),
-                                );
-                                values[5569] = Some(
-                                    TermAction::Shift(ShiftTarget::new(93, true)),
-                                );
-                                values[5601] = Some(
-                                    TermAction::Shift(ShiftTarget::new(169, true)),
-                                );
-                                values[5602] = Some(
-                                    TermAction::Shift(ShiftTarget::new(170, false)),
-                                );
-                                values[5603] = Some(TermAction::Reduce(79));
-                                values[5607] = Some(TermAction::Reduce(79));
-                                values[5649] = Some(TermAction::Reduce(79));
-                                values[5650] = Some(
-                                    TermAction::Shift(ShiftTarget::new(172, false)),
-                                );
-                                values[5651] = Some(TermAction::Reduce(78));
-                                values[5655] = Some(TermAction::Reduce(78));
-                                values[5697] = Some(TermAction::Reduce(78));
-                                values[5698] = Some(
-                                    TermAction::Shift(ShiftTarget::new(174, true)),
-                                );
-                                values[5743] = Some(
-                                    TermAction::Shift(ShiftTarget::new(176, true)),
-                                );
-                                values[5744] = Some(
-                                    TermAction::Shift(ShiftTarget::new(175, false)),
-                                );
-                                values[5745] = Some(TermAction::Reduce(86));
-                                values[5749] = Some(TermAction::Reduce(86));
-                                values[5791] = Some(TermAction::Reduce(86));
-                                values[5792] = Some(
-                                    TermAction::Shift(ShiftTarget::new(177, false)),
-                                );
-                                values[5793] = Some(TermAction::Reduce(87));
-                                values[5797] = Some(TermAction::Reduce(87));
-                                values[5839] = Some(TermAction::Reduce(87));
-                                values[5840] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5841] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5842] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5843] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5844] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5845] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5846] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5847] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5848] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5849] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5850] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5851] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5852] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5853] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5854] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5855] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5856] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5857] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5858] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5859] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5860] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5861] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5862] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5863] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5864] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5865] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5866] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5867] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5868] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5869] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5870] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5871] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5872] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5873] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5874] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5875] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5876] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5877] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5878] = Some(
-                                    TermAction::Shift(ShiftTarget::new(179, false)),
-                                );
-                                values[5879] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5880] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5881] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5882] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5883] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5884] = Some(
-                                    TermAction::Shift(ShiftTarget::new(130, true)),
-                                );
-                                values[5885] = Some(TermAction::Reduce(89));
-                                values[5889] = Some(TermAction::Reduce(89));
-                                values[5931] = Some(TermAction::Reduce(89));
-                                values[5932] = Some(
-                                    TermAction::Shift(ShiftTarget::new(181, false)),
-                                );
-                                values[5933] = Some(TermAction::Reduce(88));
-                                values[5937] = Some(TermAction::Reduce(88));
-                                values[5979] = Some(TermAction::Reduce(88));
-                                values[5980] = Some(
-                                    TermAction::Shift(ShiftTarget::new(183, true)),
-                                );
-                                values[6025] = Some(
-                                    TermAction::Shift(ShiftTarget::new(199, true)),
-                                );
-                                values[6026] = Some(
-                                    TermAction::Shift(ShiftTarget::new(184, false)),
-                                );
-                                values[6047] = Some(
-                                    TermAction::Shift(ShiftTarget::new(198, false)),
-                                );
-                                values[6048] = Some(
-                                    TermAction::Shift(ShiftTarget::new(185, true)),
-                                );
-                                values[6055] = Some(
+                                values[2448] = Some(
+                                    TermAction::Shift(ShiftTarget::new(110, true)),
+                                );
+                                values[2449] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, true)),
+                                );
+                                values[2452] = Some(TermAction::Reduce(109));
+                                values[2453] = Some(TermAction::Reduce(109));
+                                values[2456] = Some(
                                     TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
-                                values[6056] = Some(
-                                    TermAction::Shift(ShiftTarget::new(186, false)),
+                                values[2457] = Some(
+                                    TermAction::Shift(ShiftTarget::new(10, false)),
                                 );
-                                values[6059] = Some(
-                                    TermAction::Shift(ShiftTarget::new(187, true)),
+                                values[2460] = Some(
+                                    TermAction::Shift(ShiftTarget::new(12, true)),
                                 );
-                                values[6061] = Some(
-                                    TermAction::Shift(ShiftTarget::new(190, true)),
+                                values[2461] = Some(
+                                    TermAction::Shift(ShiftTarget::new(13, true)),
                                 );
-                                values[6067] = Some(
+                                values[2462] = Some(
+                                    TermAction::Shift(ShiftTarget::new(14, true)),
+                                );
+                                values[2463] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, true)),
+                                );
+                                values[2465] = Some(TermAction::Reduce(109));
+                                values[2466] = Some(
+                                    TermAction::Shift(ShiftTarget::new(16, false)),
+                                );
+                                values[2468] = Some(
                                     TermAction::Shift(ShiftTarget::new(17, false)),
                                 );
-                                values[6093] = Some(
-                                    TermAction::Shift(ShiftTarget::new(193, true)),
+                                values[2487] = Some(TermAction::Reduce(109));
+                                values[2494] = Some(TermAction::Reduce(109));
+                                values[2495] = Some(TermAction::Reduce(4));
+                                values[2530] = Some(TermAction::Reduce(4));
+                                values[2537] = Some(TermAction::Reduce(4));
+                                values[2538] = Some(TermAction::Reduce(106));
+                                values[2541] = Some(TermAction::Reduce(106));
+                                values[2542] = Some(TermAction::Reduce(106));
+                                values[2545] = Some(TermAction::Reduce(106));
+                                values[2546] = Some(TermAction::Reduce(106));
+                                values[2549] = Some(TermAction::Reduce(106));
+                                values[2550] = Some(TermAction::Reduce(106));
+                                values[2551] = Some(TermAction::Reduce(106));
+                                values[2552] = Some(TermAction::Reduce(106));
+                                values[2554] = Some(TermAction::Reduce(106));
+                                values[2555] = Some(TermAction::Reduce(106));
+                                values[2557] = Some(TermAction::Reduce(106));
+                                values[2576] = Some(TermAction::Reduce(106));
+                                values[2583] = Some(TermAction::Reduce(106));
+                                values[2584] = Some(TermAction::Reduce(12));
+                                values[2587] = Some(TermAction::Reduce(12));
+                                values[2588] = Some(TermAction::Reduce(12));
+                                values[2591] = Some(TermAction::Reduce(12));
+                                values[2592] = Some(TermAction::Reduce(12));
+                                values[2595] = Some(TermAction::Reduce(12));
+                                values[2596] = Some(TermAction::Reduce(12));
+                                values[2597] = Some(TermAction::Reduce(12));
+                                values[2598] = Some(TermAction::Reduce(12));
+                                values[2600] = Some(TermAction::Reduce(12));
+                                values[2601] = Some(TermAction::Reduce(12));
+                                values[2603] = Some(TermAction::Reduce(12));
+                                values[2622] = Some(TermAction::Reduce(12));
+                                values[2623] = Some(
+                                    TermAction::Shift(ShiftTarget::new(45, true)),
                                 );
-                                values[6094] = Some(TermAction::Reduce(56));
-                                values[6095] = Some(TermAction::Reduce(57));
-                                values[6096] = Some(TermAction::Reduce(58));
-                                values[6122] = Some(
-                                    TermAction::Shift(ShiftTarget::new(188, false)),
+                                values[2624] = Some(
+                                    TermAction::Shift(ShiftTarget::new(47, false)),
                                 );
-                                values[6123] = Some(
-                                    TermAction::Shift(ShiftTarget::new(189, true)),
+                                values[2625] = Some(
+                                    TermAction::Shift(ShiftTarget::new(49, false)),
                                 );
-                                values[6124] = Some(TermAction::Reduce(61));
-                                values[6125] = Some(TermAction::Reduce(59));
-                                values[6151] = Some(
-                                    TermAction::Shift(ShiftTarget::new(191, false)),
+                                values[2626] = Some(
+                                    TermAction::Shift(ShiftTarget::new(51, false)),
                                 );
-                                values[6152] = Some(
-                                    TermAction::Shift(ShiftTarget::new(192, true)),
+                                values[2627] = Some(
+                                    TermAction::Shift(ShiftTarget::new(52, true)),
                                 );
-                                values[6153] = Some(TermAction::Reduce(60));
-                                values[6154] = Some(TermAction::Reduce(94));
-                                values[6158] = Some(TermAction::Reduce(94));
-                                values[6200] = Some(TermAction::Reduce(94));
-                                values[6201] = Some(TermAction::Reduce(62));
-                                values[6202] = Some(TermAction::Reduce(93));
-                                values[6206] = Some(TermAction::Reduce(93));
-                                values[6248] = Some(TermAction::Reduce(93));
-                                values[6249] = Some(TermAction::Reduce(92));
-                                values[6253] = Some(TermAction::Reduce(92));
-                                values[6295] = Some(TermAction::Reduce(92));
-                                values[6296] = Some(
-                                    TermAction::Shift(ShiftTarget::new(200, false)),
+                                values[2628] = Some(
+                                    TermAction::Shift(ShiftTarget::new(54, false)),
                                 );
-                                values[6297] = Some(TermAction::Reduce(95));
-                                values[6301] = Some(TermAction::Reduce(95));
-                                values[6343] = Some(TermAction::Reduce(95));
-                                values[6344] = Some(
-                                    TermAction::Shift(ShiftTarget::new(202, true)),
+                                values[2629] = Some(TermAction::Reduce(12));
+                                values[2630] = Some(
+                                    TermAction::Shift(ShiftTarget::new(6, true)),
                                 );
-                                values[6389] = Some(
-                                    TermAction::Shift(ShiftTarget::new(204, true)),
+                                values[2633] = Some(TermAction::Reduce(108));
+                                values[2634] = Some(TermAction::Reduce(108));
+                                values[2637] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
                                 );
-                                values[6390] = Some(
-                                    TermAction::Shift(ShiftTarget::new(203, false)),
+                                values[2638] = Some(
+                                    TermAction::Shift(ShiftTarget::new(10, false)),
                                 );
-                                values[6391] = Some(TermAction::Reduce(90));
-                                values[6395] = Some(TermAction::Reduce(90));
-                                values[6437] = Some(TermAction::Reduce(90));
-                                values[6438] = Some(
-                                    TermAction::Shift(ShiftTarget::new(205, false)),
+                                values[2641] = Some(
+                                    TermAction::Shift(ShiftTarget::new(12, true)),
                                 );
-                                values[6439] = Some(TermAction::Reduce(91));
-                                values[6443] = Some(TermAction::Reduce(91));
-                                values[6485] = Some(TermAction::Reduce(91));
-                                values[6486] = Some(
-                                    TermAction::Shift(ShiftTarget::new(207, false)),
+                                values[2642] = Some(
+                                    TermAction::Shift(ShiftTarget::new(13, true)),
                                 );
-                                values[6487] = Some(TermAction::Reduce(97));
-                                values[6491] = Some(TermAction::Reduce(97));
-                                values[6533] = Some(TermAction::Reduce(97));
-                                values[6534] = Some(TermAction::Reduce(98));
-                                values[6538] = Some(TermAction::Reduce(98));
-                                values[6580] = Some(TermAction::Reduce(98));
-                                values[6581] = Some(
-                                    TermAction::Shift(ShiftTarget::new(2, true)),
+                                values[2643] = Some(
+                                    TermAction::Shift(ShiftTarget::new(14, true)),
                                 );
-                                values[6585] = Some(
+                                values[2644] = Some(
+                                    TermAction::Shift(ShiftTarget::new(15, true)),
+                                );
+                                values[2646] = Some(TermAction::Reduce(108));
+                                values[2647] = Some(
+                                    TermAction::Shift(ShiftTarget::new(16, false)),
+                                );
+                                values[2649] = Some(
+                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                );
+                                values[2668] = Some(TermAction::Reduce(108));
+                                values[2675] = Some(TermAction::Reduce(108));
+                                values[2676] = Some(TermAction::Reduce(107));
+                                values[2679] = Some(TermAction::Reduce(107));
+                                values[2680] = Some(TermAction::Reduce(107));
+                                values[2683] = Some(TermAction::Reduce(107));
+                                values[2684] = Some(TermAction::Reduce(107));
+                                values[2687] = Some(TermAction::Reduce(107));
+                                values[2688] = Some(TermAction::Reduce(107));
+                                values[2689] = Some(TermAction::Reduce(107));
+                                values[2690] = Some(TermAction::Reduce(107));
+                                values[2692] = Some(TermAction::Reduce(107));
+                                values[2693] = Some(TermAction::Reduce(107));
+                                values[2695] = Some(TermAction::Reduce(107));
+                                values[2714] = Some(TermAction::Reduce(107));
+                                values[2721] = Some(TermAction::Reduce(107));
+                                values[2722] = Some(TermAction::Reduce(113));
+                                values[2723] = Some(
+                                    TermAction::Shift(ShiftTarget::new(91, false)),
+                                );
+                                values[2735] = Some(TermAction::Reduce(113));
+                                values[2757] = Some(TermAction::Reduce(113));
+                                values[2764] = Some(TermAction::Reduce(113));
+                                values[2765] = Some(
+                                    TermAction::Shift(ShiftTarget::new(92, false)),
+                                );
+                                values[2768] = Some(
+                                    TermAction::Shift(ShiftTarget::new(98, false)),
+                                );
+                                values[2779] = Some(
+                                    TermAction::Shift(ShiftTarget::new(101, true)),
+                                );
+                                values[2780] = Some(
+                                    TermAction::Shift(ShiftTarget::new(93, true)),
+                                );
+                                values[2791] = Some(
+                                    TermAction::Shift(ShiftTarget::new(94, true)),
+                                );
+                                values[2793] = Some(
+                                    TermAction::Shift(ShiftTarget::new(95, true)),
+                                );
+                                values[2825] = Some(
+                                    TermAction::Shift(ShiftTarget::new(96, true)),
+                                );
+                                values[2826] = Some(TermAction::Reduce(58));
+                                values[2829] = Some(TermAction::Reduce(58));
+                                values[2830] = Some(TermAction::Reduce(58));
+                                values[2837] = Some(TermAction::Reduce(58));
+                                values[2839] = Some(TermAction::Reduce(58));
+                                values[2842] = Some(TermAction::Reduce(58));
+                                values[2864] = Some(TermAction::Reduce(58));
+                                values[2871] = Some(TermAction::Reduce(58));
+                                values[2872] = Some(TermAction::Reduce(59));
+                                values[2875] = Some(TermAction::Reduce(59));
+                                values[2876] = Some(TermAction::Reduce(59));
+                                values[2883] = Some(TermAction::Reduce(59));
+                                values[2885] = Some(TermAction::Reduce(59));
+                                values[2888] = Some(TermAction::Reduce(59));
+                                values[2910] = Some(TermAction::Reduce(59));
+                                values[2917] = Some(TermAction::Reduce(59));
+                                values[2918] = Some(TermAction::Reduce(60));
+                                values[2921] = Some(TermAction::Reduce(60));
+                                values[2922] = Some(TermAction::Reduce(60));
+                                values[2929] = Some(TermAction::Reduce(60));
+                                values[2931] = Some(TermAction::Reduce(60));
+                                values[2934] = Some(TermAction::Reduce(60));
+                                values[2956] = Some(TermAction::Reduce(60));
+                                values[2963] = Some(TermAction::Reduce(60));
+                                values[2964] = Some(TermAction::Reduce(8));
+                                values[2965] = Some(TermAction::Reduce(8));
+                                values[2977] = Some(TermAction::Reduce(8));
+                                values[2999] = Some(TermAction::Reduce(8));
+                                values[3006] = Some(TermAction::Reduce(8));
+                                values[3007] = Some(TermAction::Reduce(7));
+                                values[3008] = Some(TermAction::Reduce(7));
+                                values[3020] = Some(TermAction::Reduce(7));
+                                values[3042] = Some(TermAction::Reduce(7));
+                                values[3049] = Some(TermAction::Reduce(7));
+                                values[3050] = Some(
+                                    TermAction::Shift(ShiftTarget::new(99, true)),
+                                );
+                                values[3085] = Some(
+                                    TermAction::Shift(ShiftTarget::new(100, true)),
+                                );
+                                values[3086] = Some(TermAction::Reduce(9));
+                                values[3087] = Some(TermAction::Reduce(9));
+                                values[3099] = Some(TermAction::Reduce(9));
+                                values[3121] = Some(TermAction::Reduce(9));
+                                values[3128] = Some(TermAction::Reduce(9));
+                                values[3129] = Some(TermAction::Reduce(10));
+                                values[3130] = Some(TermAction::Reduce(10));
+                                values[3142] = Some(TermAction::Reduce(10));
+                                values[3164] = Some(TermAction::Reduce(10));
+                                values[3171] = Some(TermAction::Reduce(10));
+                                values[3172] = Some(TermAction::Reduce(11));
+                                values[3173] = Some(TermAction::Reduce(11));
+                                values[3185] = Some(TermAction::Reduce(11));
+                                values[3207] = Some(TermAction::Reduce(11));
+                                values[3214] = Some(TermAction::Reduce(11));
+                                values[3215] = Some(TermAction::Reduce(110));
+                                values[3216] = Some(TermAction::Reduce(110));
+                                values[3228] = Some(TermAction::Reduce(110));
+                                values[3250] = Some(TermAction::Reduce(110));
+                                values[3257] = Some(TermAction::Reduce(110));
+                                values[3258] = Some(TermAction::Reduce(112));
+                                values[3259] = Some(
+                                    TermAction::Shift(ShiftTarget::new(91, false)),
+                                );
+                                values[3271] = Some(TermAction::Reduce(112));
+                                values[3293] = Some(TermAction::Reduce(112));
+                                values[3300] = Some(TermAction::Reduce(112));
+                                values[3301] = Some(TermAction::Reduce(111));
+                                values[3302] = Some(TermAction::Reduce(111));
+                                values[3314] = Some(TermAction::Reduce(111));
+                                values[3336] = Some(TermAction::Reduce(111));
+                                values[3343] = Some(TermAction::Reduce(111));
+                                values[3344] = Some(TermAction::Reduce(57));
+                                values[3357] = Some(
+                                    TermAction::Shift(ShiftTarget::new(106, true)),
+                                );
+                                values[3379] = Some(TermAction::Reduce(57));
+                                values[3386] = Some(
+                                    TermAction::Shift(ShiftTarget::new(107, true)),
+                                );
+                                values[3387] = Some(TermAction::Reduce(55));
+                                values[3422] = Some(TermAction::Reduce(55));
+                                values[3429] = Some(TermAction::Reduce(55));
+                                values[3430] = Some(TermAction::Reduce(56));
+                                values[3465] = Some(TermAction::Reduce(56));
+                                values[3472] = Some(TermAction::Reduce(56));
+                                values[3473] = Some(TermAction::Reduce(6));
+                                values[3508] = Some(TermAction::Reduce(6));
+                                values[3515] = Some(TermAction::Reduce(6));
+                                values[3516] = Some(TermAction::Reduce(0));
+                                values[3520] = Some(TermAction::Reduce(0));
+                                values[3562] = Some(TermAction::Reduce(0));
+                                values[3563] = Some(
                                     TermAction::Shift(ShiftTarget::new(111, false)),
                                 );
-                                values[6627] = Some(TermAction::Reduce(176));
-                                values[6628] = Some(TermAction::Reduce(177));
-                                values[6629] = Some(
-                                    TermAction::Shift(ShiftTarget::new(212, true)),
+                                values[3564] = Some(TermAction::Reduce(1));
+                                values[3568] = Some(TermAction::Reduce(1));
+                                values[3610] = Some(TermAction::Reduce(1));
+                                values[3611] = Some(TermAction::Reduce(5));
+                                values[3646] = Some(TermAction::Reduce(5));
+                                values[3653] = Some(TermAction::Reduce(5));
+                                values[3654] = Some(
+                                    TermAction::Shift(ShiftTarget::new(114, true)),
+                                );
+                                values[3675] = Some(
+                                    TermAction::Shift(ShiftTarget::new(116, false)),
+                                );
+                                values[3676] = Some(
+                                    TermAction::Shift(ShiftTarget::new(124, false)),
+                                );
+                                values[3677] = Some(
+                                    TermAction::Shift(ShiftTarget::new(129, false)),
+                                );
+                                values[3678] = Some(
+                                    TermAction::Shift(ShiftTarget::new(139, false)),
+                                );
+                                values[3679] = Some(
+                                    TermAction::Shift(ShiftTarget::new(145, false)),
+                                );
+                                values[3680] = Some(
+                                    TermAction::Shift(ShiftTarget::new(150, false)),
+                                );
+                                values[3681] = Some(
+                                    TermAction::Shift(ShiftTarget::new(154, false)),
+                                );
+                                values[3682] = Some(
+                                    TermAction::Shift(ShiftTarget::new(158, false)),
+                                );
+                                values[3683] = Some(
+                                    TermAction::Shift(ShiftTarget::new(162, false)),
+                                );
+                                values[3684] = Some(
+                                    TermAction::Shift(ShiftTarget::new(166, true)),
+                                );
+                                values[3686] = Some(
+                                    TermAction::Shift(ShiftTarget::new(170, false)),
+                                );
+                                values[3687] = Some(
+                                    TermAction::Shift(ShiftTarget::new(175, false)),
+                                );
+                                values[3689] = Some(
+                                    TermAction::Shift(ShiftTarget::new(180, true)),
+                                );
+                                values[3690] = Some(
+                                    TermAction::Shift(ShiftTarget::new(184, false)),
+                                );
+                                values[3691] = Some(
+                                    TermAction::Shift(ShiftTarget::new(203, false)),
+                                );
+                                values[3699] = Some(
+                                    TermAction::Shift(ShiftTarget::new(208, true)),
+                                );
+                                values[3700] = Some(
+                                    TermAction::Shift(ShiftTarget::new(115, false)),
+                                );
+                                values[3701] = Some(TermAction::Reduce(101));
+                                values[3705] = Some(TermAction::Reduce(101));
+                                values[3747] = Some(TermAction::Reduce(101));
+                                values[3748] = Some(
+                                    TermAction::Shift(ShiftTarget::new(93, true)),
+                                );
+                                values[3759] = Some(
+                                    TermAction::Shift(ShiftTarget::new(94, true)),
+                                );
+                                values[3761] = Some(
+                                    TermAction::Shift(ShiftTarget::new(95, true)),
+                                );
+                                values[3793] = Some(
+                                    TermAction::Shift(ShiftTarget::new(117, true)),
+                                );
+                                values[3794] = Some(
+                                    TermAction::Shift(ShiftTarget::new(118, false)),
+                                );
+                                values[3795] = Some(TermAction::Reduce(80));
+                                values[3799] = Some(TermAction::Reduce(80));
+                                values[3841] = Some(TermAction::Reduce(80));
+                                values[3842] = Some(TermAction::Reduce(178));
+                                values[3853] = Some(TermAction::Reduce(178));
+                                values[3855] = Some(TermAction::Reduce(178));
+                                values[3880] = Some(TermAction::Reduce(178));
+                                values[3881] = Some(
+                                    TermAction::Shift(ShiftTarget::new(93, true)),
+                                );
+                                values[3892] = Some(
+                                    TermAction::Shift(ShiftTarget::new(94, true)),
+                                );
+                                values[3894] = Some(
+                                    TermAction::Shift(ShiftTarget::new(95, true)),
+                                );
+                                values[3919] = Some(TermAction::Reduce(180));
+                                values[3920] = Some(TermAction::Reduce(179));
+                                values[3931] = Some(TermAction::Reduce(179));
+                                values[3933] = Some(TermAction::Reduce(179));
+                                values[3958] = Some(TermAction::Reduce(179));
+                                values[3959] = Some(
+                                    TermAction::Shift(ShiftTarget::new(123, false)),
+                                );
+                                values[3960] = Some(TermAction::Reduce(79));
+                                values[3964] = Some(TermAction::Reduce(79));
+                                values[4006] = Some(TermAction::Reduce(79));
+                                values[4007] = Some(
+                                    TermAction::Shift(ShiftTarget::new(93, true)),
+                                );
+                                values[4018] = Some(
+                                    TermAction::Shift(ShiftTarget::new(94, true)),
+                                );
+                                values[4020] = Some(
+                                    TermAction::Shift(ShiftTarget::new(95, true)),
+                                );
+                                values[4052] = Some(
+                                    TermAction::Shift(ShiftTarget::new(125, true)),
+                                );
+                                values[4053] = Some(
+                                    TermAction::Shift(ShiftTarget::new(126, false)),
+                                );
+                                values[4054] = Some(TermAction::Reduce(82));
+                                values[4058] = Some(TermAction::Reduce(82));
+                                values[4100] = Some(TermAction::Reduce(82));
+                                values[4101] = Some(
+                                    TermAction::Shift(ShiftTarget::new(128, false)),
+                                );
+                                values[4102] = Some(TermAction::Reduce(81));
+                                values[4106] = Some(TermAction::Reduce(81));
+                                values[4148] = Some(TermAction::Reduce(81));
+                                values[4149] = Some(
+                                    TermAction::Shift(ShiftTarget::new(130, true)),
+                                );
+                                values[4194] = Some(
+                                    TermAction::Shift(ShiftTarget::new(137, true)),
+                                );
+                                values[4195] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4196] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4197] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4198] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4199] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4200] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4201] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4202] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4203] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4204] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4205] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4206] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4207] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4208] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4209] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4210] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4211] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4212] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4213] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4214] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4215] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4216] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4217] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4218] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4219] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4220] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4221] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4222] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4223] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4224] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4225] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4226] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4227] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4228] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4229] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4230] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4231] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4232] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4233] = Some(
+                                    TermAction::Shift(ShiftTarget::new(131, false)),
+                                );
+                                values[4234] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4235] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4236] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4237] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4238] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4239] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4240] = Some(TermAction::Reduce(69));
+                                values[4244] = Some(TermAction::Reduce(69));
+                                values[4286] = Some(TermAction::Reduce(69));
+                                values[4287] = Some(TermAction::Reduce(175));
+                                values[4288] = Some(TermAction::Reduce(175));
+                                values[4289] = Some(TermAction::Reduce(175));
+                                values[4290] = Some(TermAction::Reduce(175));
+                                values[4291] = Some(TermAction::Reduce(175));
+                                values[4292] = Some(TermAction::Reduce(175));
+                                values[4293] = Some(TermAction::Reduce(175));
+                                values[4294] = Some(TermAction::Reduce(175));
+                                values[4295] = Some(TermAction::Reduce(175));
+                                values[4296] = Some(TermAction::Reduce(175));
+                                values[4297] = Some(TermAction::Reduce(175));
+                                values[4298] = Some(TermAction::Reduce(175));
+                                values[4299] = Some(TermAction::Reduce(175));
+                                values[4300] = Some(TermAction::Reduce(175));
+                                values[4301] = Some(TermAction::Reduce(175));
+                                values[4302] = Some(TermAction::Reduce(175));
+                                values[4303] = Some(TermAction::Reduce(175));
+                                values[4304] = Some(TermAction::Reduce(175));
+                                values[4305] = Some(TermAction::Reduce(175));
+                                values[4306] = Some(TermAction::Reduce(175));
+                                values[4307] = Some(TermAction::Reduce(175));
+                                values[4308] = Some(TermAction::Reduce(175));
+                                values[4309] = Some(TermAction::Reduce(175));
+                                values[4310] = Some(TermAction::Reduce(175));
+                                values[4311] = Some(TermAction::Reduce(175));
+                                values[4312] = Some(TermAction::Reduce(175));
+                                values[4313] = Some(TermAction::Reduce(175));
+                                values[4314] = Some(TermAction::Reduce(175));
+                                values[4315] = Some(TermAction::Reduce(175));
+                                values[4316] = Some(TermAction::Reduce(175));
+                                values[4317] = Some(TermAction::Reduce(175));
+                                values[4318] = Some(TermAction::Reduce(175));
+                                values[4319] = Some(TermAction::Reduce(175));
+                                values[4320] = Some(TermAction::Reduce(175));
+                                values[4321] = Some(TermAction::Reduce(175));
+                                values[4322] = Some(TermAction::Reduce(175));
+                                values[4323] = Some(TermAction::Reduce(175));
+                                values[4324] = Some(TermAction::Reduce(175));
+                                values[4325] = Some(TermAction::Reduce(175));
+                                values[4326] = Some(TermAction::Reduce(175));
+                                values[4327] = Some(TermAction::Reduce(175));
+                                values[4328] = Some(TermAction::Reduce(175));
+                                values[4329] = Some(TermAction::Reduce(175));
+                                values[4330] = Some(TermAction::Reduce(175));
+                                values[4331] = Some(TermAction::Reduce(175));
+                                values[4332] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4333] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4334] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4335] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4336] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4337] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4338] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4339] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4340] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4341] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4342] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4343] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4344] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4345] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4346] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4347] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4348] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4349] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4350] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4351] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4352] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4353] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4354] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4355] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4356] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4357] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4358] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4359] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4360] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4361] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4362] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4363] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4364] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4365] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4366] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4367] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4368] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4369] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4370] = Some(TermAction::Reduce(177));
+                                values[4371] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4372] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4373] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4374] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4375] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4376] = Some(
+                                    TermAction::Shift(ShiftTarget::new(134, true)),
+                                );
+                                values[4377] = Some(TermAction::Reduce(176));
+                                values[4378] = Some(TermAction::Reduce(176));
+                                values[4379] = Some(TermAction::Reduce(176));
+                                values[4380] = Some(TermAction::Reduce(176));
+                                values[4381] = Some(TermAction::Reduce(176));
+                                values[4382] = Some(TermAction::Reduce(176));
+                                values[4383] = Some(TermAction::Reduce(176));
+                                values[4384] = Some(TermAction::Reduce(176));
+                                values[4385] = Some(TermAction::Reduce(176));
+                                values[4386] = Some(TermAction::Reduce(176));
+                                values[4387] = Some(TermAction::Reduce(176));
+                                values[4388] = Some(TermAction::Reduce(176));
+                                values[4389] = Some(TermAction::Reduce(176));
+                                values[4390] = Some(TermAction::Reduce(176));
+                                values[4391] = Some(TermAction::Reduce(176));
+                                values[4392] = Some(TermAction::Reduce(176));
+                                values[4393] = Some(TermAction::Reduce(176));
+                                values[4394] = Some(TermAction::Reduce(176));
+                                values[4395] = Some(TermAction::Reduce(176));
+                                values[4396] = Some(TermAction::Reduce(176));
+                                values[4397] = Some(TermAction::Reduce(176));
+                                values[4398] = Some(TermAction::Reduce(176));
+                                values[4399] = Some(TermAction::Reduce(176));
+                                values[4400] = Some(TermAction::Reduce(176));
+                                values[4401] = Some(TermAction::Reduce(176));
+                                values[4402] = Some(TermAction::Reduce(176));
+                                values[4403] = Some(TermAction::Reduce(176));
+                                values[4404] = Some(TermAction::Reduce(176));
+                                values[4405] = Some(TermAction::Reduce(176));
+                                values[4406] = Some(TermAction::Reduce(176));
+                                values[4407] = Some(TermAction::Reduce(176));
+                                values[4408] = Some(TermAction::Reduce(176));
+                                values[4409] = Some(TermAction::Reduce(176));
+                                values[4410] = Some(TermAction::Reduce(176));
+                                values[4411] = Some(TermAction::Reduce(176));
+                                values[4412] = Some(TermAction::Reduce(176));
+                                values[4413] = Some(TermAction::Reduce(176));
+                                values[4414] = Some(TermAction::Reduce(176));
+                                values[4415] = Some(TermAction::Reduce(176));
+                                values[4416] = Some(TermAction::Reduce(176));
+                                values[4417] = Some(TermAction::Reduce(176));
+                                values[4418] = Some(TermAction::Reduce(176));
+                                values[4419] = Some(TermAction::Reduce(176));
+                                values[4420] = Some(TermAction::Reduce(176));
+                                values[4421] = Some(TermAction::Reduce(176));
+                                values[4422] = Some(
+                                    TermAction::Shift(ShiftTarget::new(136, false)),
+                                );
+                                values[4423] = Some(TermAction::Reduce(68));
+                                values[4427] = Some(TermAction::Reduce(68));
+                                values[4469] = Some(TermAction::Reduce(68));
+                                values[4470] = Some(
+                                    TermAction::Shift(ShiftTarget::new(138, false)),
+                                );
+                                values[4471] = Some(TermAction::Reduce(70));
+                                values[4475] = Some(TermAction::Reduce(70));
+                                values[4517] = Some(TermAction::Reduce(70));
+                                values[4518] = Some(
+                                    TermAction::Shift(ShiftTarget::new(140, true)),
+                                );
+                                values[4563] = Some(
+                                    TermAction::Shift(ShiftTarget::new(143, true)),
+                                );
+                                values[4564] = Some(
+                                    TermAction::Shift(ShiftTarget::new(106, true)),
+                                );
+                                values[4586] = Some(TermAction::Reduce(57));
+                                values[4593] = Some(
+                                    TermAction::Shift(ShiftTarget::new(107, true)),
+                                );
+                                values[4594] = Some(
+                                    TermAction::Shift(ShiftTarget::new(142, false)),
+                                );
+                                values[4595] = Some(TermAction::Reduce(71));
+                                values[4599] = Some(TermAction::Reduce(71));
+                                values[4641] = Some(TermAction::Reduce(71));
+                                values[4642] = Some(
+                                    TermAction::Shift(ShiftTarget::new(144, false)),
+                                );
+                                values[4643] = Some(TermAction::Reduce(72));
+                                values[4647] = Some(TermAction::Reduce(72));
+                                values[4689] = Some(TermAction::Reduce(72));
+                                values[4690] = Some(
+                                    TermAction::Shift(ShiftTarget::new(146, true)),
+                                );
+                                values[4735] = Some(
+                                    TermAction::Shift(ShiftTarget::new(148, true)),
+                                );
+                                values[4736] = Some(
+                                    TermAction::Shift(ShiftTarget::new(147, false)),
+                                );
+                                values[4737] = Some(TermAction::Reduce(73));
+                                values[4741] = Some(TermAction::Reduce(73));
+                                values[4783] = Some(TermAction::Reduce(73));
+                                values[4784] = Some(
+                                    TermAction::Shift(ShiftTarget::new(149, false)),
+                                );
+                                values[4785] = Some(TermAction::Reduce(74));
+                                values[4789] = Some(TermAction::Reduce(74));
+                                values[4831] = Some(TermAction::Reduce(74));
+                                values[4832] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4833] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4834] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4835] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4836] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4837] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4838] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4839] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4840] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4841] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4842] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4843] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4844] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4845] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4846] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4847] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4848] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4849] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4850] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4851] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4852] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4853] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4854] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4855] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4856] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4857] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4858] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4859] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4860] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4861] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4862] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4863] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4864] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4865] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4866] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4867] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4868] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4869] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4870] = Some(
+                                    TermAction::Shift(ShiftTarget::new(151, false)),
+                                );
+                                values[4871] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4872] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4873] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4874] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4875] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4876] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4877] = Some(TermAction::Reduce(76));
+                                values[4881] = Some(TermAction::Reduce(76));
+                                values[4923] = Some(TermAction::Reduce(76));
+                                values[4924] = Some(
+                                    TermAction::Shift(ShiftTarget::new(153, false)),
+                                );
+                                values[4925] = Some(TermAction::Reduce(75));
+                                values[4929] = Some(TermAction::Reduce(75));
+                                values[4971] = Some(TermAction::Reduce(75));
+                                values[4972] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4973] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4974] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4975] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4976] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4977] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4978] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4979] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4980] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4981] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4982] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4983] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4984] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4985] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4986] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4987] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4988] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4989] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4990] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4991] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4992] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4993] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4994] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4995] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4996] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4997] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4998] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[4999] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5000] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5001] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5002] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5003] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5004] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5005] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5006] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5007] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5008] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5009] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5010] = Some(
+                                    TermAction::Shift(ShiftTarget::new(155, false)),
+                                );
+                                values[5011] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5012] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5013] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5014] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5015] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5016] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5017] = Some(TermAction::Reduce(78));
+                                values[5021] = Some(TermAction::Reduce(78));
+                                values[5063] = Some(TermAction::Reduce(78));
+                                values[5064] = Some(
+                                    TermAction::Shift(ShiftTarget::new(157, false)),
+                                );
+                                values[5065] = Some(TermAction::Reduce(77));
+                                values[5069] = Some(TermAction::Reduce(77));
+                                values[5111] = Some(TermAction::Reduce(77));
+                                values[5112] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5113] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5114] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5115] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5116] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5117] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5118] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5119] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5120] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5121] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5122] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5123] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5124] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5125] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5126] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5127] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5128] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5129] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5130] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5131] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5132] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5133] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5134] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5135] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5136] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5137] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5138] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5139] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5140] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5141] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5142] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5143] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5144] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5145] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5146] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5147] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5148] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5149] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5150] = Some(
+                                    TermAction::Shift(ShiftTarget::new(159, false)),
+                                );
+                                values[5151] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5152] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5153] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5154] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5155] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5156] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5157] = Some(TermAction::Reduce(86));
+                                values[5161] = Some(TermAction::Reduce(86));
+                                values[5203] = Some(TermAction::Reduce(86));
+                                values[5204] = Some(
+                                    TermAction::Shift(ShiftTarget::new(161, false)),
+                                );
+                                values[5205] = Some(TermAction::Reduce(85));
+                                values[5209] = Some(TermAction::Reduce(85));
+                                values[5251] = Some(TermAction::Reduce(85));
+                                values[5252] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5253] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5254] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5255] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5256] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5257] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5258] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5259] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5260] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5261] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5262] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5263] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5264] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5265] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5266] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5267] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5268] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5269] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5270] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5271] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5272] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5273] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5274] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5275] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5276] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5277] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5278] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5279] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5280] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5281] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5282] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5283] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5284] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5285] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5286] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5287] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5288] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5289] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5290] = Some(
+                                    TermAction::Shift(ShiftTarget::new(163, false)),
+                                );
+                                values[5291] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5292] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5293] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5294] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5295] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5296] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5297] = Some(TermAction::Reduce(88));
+                                values[5301] = Some(TermAction::Reduce(88));
+                                values[5343] = Some(TermAction::Reduce(88));
+                                values[5344] = Some(
+                                    TermAction::Shift(ShiftTarget::new(165, false)),
+                                );
+                                values[5345] = Some(TermAction::Reduce(87));
+                                values[5349] = Some(TermAction::Reduce(87));
+                                values[5391] = Some(TermAction::Reduce(87));
+                                values[5392] = Some(
+                                    TermAction::Shift(ShiftTarget::new(167, false)),
+                                );
+                                values[5399] = Some(
+                                    TermAction::Shift(ShiftTarget::new(168, true)),
+                                );
+                                values[5400] = Some(TermAction::Reduce(89));
+                                values[5404] = Some(TermAction::Reduce(89));
+                                values[5446] = Some(TermAction::Reduce(89));
+                                values[5447] = Some(
+                                    TermAction::Shift(ShiftTarget::new(169, false)),
+                                );
+                                values[5448] = Some(TermAction::Reduce(90));
+                                values[5452] = Some(TermAction::Reduce(90));
+                                values[5494] = Some(TermAction::Reduce(90));
+                                values[5495] = Some(
+                                    TermAction::Shift(ShiftTarget::new(93, true)),
+                                );
+                                values[5506] = Some(
+                                    TermAction::Shift(ShiftTarget::new(94, true)),
+                                );
+                                values[5508] = Some(
+                                    TermAction::Shift(ShiftTarget::new(95, true)),
+                                );
+                                values[5540] = Some(
+                                    TermAction::Shift(ShiftTarget::new(171, true)),
+                                );
+                                values[5541] = Some(
+                                    TermAction::Shift(ShiftTarget::new(172, false)),
+                                );
+                                values[5542] = Some(TermAction::Reduce(84));
+                                values[5546] = Some(TermAction::Reduce(84));
+                                values[5588] = Some(TermAction::Reduce(84));
+                                values[5589] = Some(
+                                    TermAction::Shift(ShiftTarget::new(174, false)),
+                                );
+                                values[5590] = Some(TermAction::Reduce(83));
+                                values[5594] = Some(TermAction::Reduce(83));
+                                values[5636] = Some(TermAction::Reduce(83));
+                                values[5637] = Some(
+                                    TermAction::Shift(ShiftTarget::new(176, true)),
+                                );
+                                values[5682] = Some(
+                                    TermAction::Shift(ShiftTarget::new(178, true)),
+                                );
+                                values[5683] = Some(
+                                    TermAction::Shift(ShiftTarget::new(177, false)),
+                                );
+                                values[5684] = Some(TermAction::Reduce(91));
+                                values[5688] = Some(TermAction::Reduce(91));
+                                values[5730] = Some(TermAction::Reduce(91));
+                                values[5731] = Some(
+                                    TermAction::Shift(ShiftTarget::new(179, false)),
+                                );
+                                values[5732] = Some(TermAction::Reduce(92));
+                                values[5736] = Some(TermAction::Reduce(92));
+                                values[5778] = Some(TermAction::Reduce(92));
+                                values[5779] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5780] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5781] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5782] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5783] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5784] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5785] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5786] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5787] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5788] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5789] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5790] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5791] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5792] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5793] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5794] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5795] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5796] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5797] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5798] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5799] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5800] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5801] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5802] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5803] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5804] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5805] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5806] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5807] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5808] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5809] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5810] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5811] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5812] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5813] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5814] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5815] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5816] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5817] = Some(
+                                    TermAction::Shift(ShiftTarget::new(181, false)),
+                                );
+                                values[5818] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5819] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5820] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5821] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5822] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5823] = Some(
+                                    TermAction::Shift(ShiftTarget::new(132, true)),
+                                );
+                                values[5824] = Some(TermAction::Reduce(94));
+                                values[5828] = Some(TermAction::Reduce(94));
+                                values[5870] = Some(TermAction::Reduce(94));
+                                values[5871] = Some(
+                                    TermAction::Shift(ShiftTarget::new(183, false)),
+                                );
+                                values[5872] = Some(TermAction::Reduce(93));
+                                values[5876] = Some(TermAction::Reduce(93));
+                                values[5918] = Some(TermAction::Reduce(93));
+                                values[5919] = Some(
+                                    TermAction::Shift(ShiftTarget::new(185, true)),
+                                );
+                                values[5964] = Some(
+                                    TermAction::Shift(ShiftTarget::new(201, true)),
+                                );
+                                values[5965] = Some(
+                                    TermAction::Shift(ShiftTarget::new(186, false)),
+                                );
+                                values[5986] = Some(
+                                    TermAction::Shift(ShiftTarget::new(200, false)),
+                                );
+                                values[5987] = Some(
+                                    TermAction::Shift(ShiftTarget::new(187, true)),
+                                );
+                                values[5994] = Some(
+                                    TermAction::Shift(ShiftTarget::new(9, false)),
+                                );
+                                values[5995] = Some(
+                                    TermAction::Shift(ShiftTarget::new(188, false)),
+                                );
+                                values[5998] = Some(
+                                    TermAction::Shift(ShiftTarget::new(189, true)),
+                                );
+                                values[6000] = Some(
+                                    TermAction::Shift(ShiftTarget::new(192, true)),
+                                );
+                                values[6006] = Some(
+                                    TermAction::Shift(ShiftTarget::new(17, false)),
+                                );
+                                values[6032] = Some(
+                                    TermAction::Shift(ShiftTarget::new(195, true)),
+                                );
+                                values[6033] = Some(TermAction::Reduce(61));
+                                values[6034] = Some(TermAction::Reduce(62));
+                                values[6035] = Some(TermAction::Reduce(63));
+                                values[6061] = Some(
+                                    TermAction::Shift(ShiftTarget::new(190, false)),
+                                );
+                                values[6062] = Some(
+                                    TermAction::Shift(ShiftTarget::new(191, true)),
+                                );
+                                values[6063] = Some(TermAction::Reduce(66));
+                                values[6064] = Some(TermAction::Reduce(64));
+                                values[6090] = Some(
+                                    TermAction::Shift(ShiftTarget::new(193, false)),
+                                );
+                                values[6091] = Some(
+                                    TermAction::Shift(ShiftTarget::new(194, true)),
+                                );
+                                values[6092] = Some(TermAction::Reduce(65));
+                                values[6093] = Some(TermAction::Reduce(99));
+                                values[6097] = Some(TermAction::Reduce(99));
+                                values[6139] = Some(TermAction::Reduce(99));
+                                values[6140] = Some(TermAction::Reduce(67));
+                                values[6141] = Some(TermAction::Reduce(98));
+                                values[6145] = Some(TermAction::Reduce(98));
+                                values[6187] = Some(TermAction::Reduce(98));
+                                values[6188] = Some(TermAction::Reduce(97));
+                                values[6192] = Some(TermAction::Reduce(97));
+                                values[6234] = Some(TermAction::Reduce(97));
+                                values[6235] = Some(
+                                    TermAction::Shift(ShiftTarget::new(202, false)),
+                                );
+                                values[6236] = Some(TermAction::Reduce(100));
+                                values[6240] = Some(TermAction::Reduce(100));
+                                values[6282] = Some(TermAction::Reduce(100));
+                                values[6283] = Some(
+                                    TermAction::Shift(ShiftTarget::new(204, true)),
+                                );
+                                values[6328] = Some(
+                                    TermAction::Shift(ShiftTarget::new(206, true)),
+                                );
+                                values[6329] = Some(
+                                    TermAction::Shift(ShiftTarget::new(205, false)),
+                                );
+                                values[6330] = Some(TermAction::Reduce(95));
+                                values[6334] = Some(TermAction::Reduce(95));
+                                values[6376] = Some(TermAction::Reduce(95));
+                                values[6377] = Some(
+                                    TermAction::Shift(ShiftTarget::new(207, false)),
+                                );
+                                values[6378] = Some(TermAction::Reduce(96));
+                                values[6382] = Some(TermAction::Reduce(96));
+                                values[6424] = Some(TermAction::Reduce(96));
+                                values[6425] = Some(
+                                    TermAction::Shift(ShiftTarget::new(209, false)),
+                                );
+                                values[6426] = Some(TermAction::Reduce(102));
+                                values[6430] = Some(TermAction::Reduce(102));
+                                values[6472] = Some(TermAction::Reduce(102));
+                                values[6473] = Some(TermAction::Reduce(103));
+                                values[6477] = Some(TermAction::Reduce(103));
+                                values[6519] = Some(TermAction::Reduce(103));
+                                values[6520] = Some(
+                                    TermAction::Shift(ShiftTarget::new(2, true)),
+                                );
+                                values[6524] = Some(
+                                    TermAction::Shift(ShiftTarget::new(113, false)),
+                                );
+                                values[6566] = Some(TermAction::Reduce(181));
+                                values[6567] = Some(TermAction::Reduce(182));
+                                values[6568] = Some(
+                                    TermAction::Shift(ShiftTarget::new(214, true)),
                                 );
                                 values
                             },
@@ -12473,469 +12501,475 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                 (1979, 18, 1),
                                 (1980, 0, 46),
                                 (2026, 9, 37),
-                                (2063, 18, 28),
-                                (2091, 18, 24),
-                                (2115, 18, 1),
-                                (2116, 18, 1),
-                                (2117, 0, 46),
-                                (2163, 18, 24),
-                                (2187, 18, 1),
-                                (2188, 0, 46),
-                                (2234, 18, 1),
-                                (2235, 0, 46),
-                                (2281, 18, 1),
-                                (2282, 0, 46),
-                                (2328, 18, 1),
-                                (2329, 0, 46),
-                                (2375, 0, 46),
-                                (2421, 0, 46),
-                                (2467, 3, 43),
-                                (2510, 0, 46),
-                                (2556, 3, 43),
-                                (2599, 0, 46),
-                                (2645, 0, 46),
-                                (2691, 0, 46),
-                                (2737, 0, 46),
-                                (2783, 3, 43),
-                                (2826, 31, 15),
-                                (2841, 0, 46),
-                                (2887, 0, 46),
-                                (2933, 0, 46),
-                                (2979, 0, 46),
-                                (3025, 3, 43),
-                                (3068, 3, 43),
-                                (3111, 10, 36),
-                                (3147, 3, 43),
-                                (3190, 3, 43),
-                                (3233, 3, 43),
-                                (3276, 3, 43),
-                                (3319, 3, 43),
-                                (3362, 3, 43),
-                                (3405, 3, 43),
-                                (3448, 3, 43),
-                                (3491, 3, 43),
-                                (3534, 3, 43),
-                                (3577, 0, 47),
-                                (3624, 38, 1),
-                                (3625, 0, 47),
-                                (3672, 3, 43),
-                                (3715, 0, 46),
-                                (3761, 38, 1),
-                                (3762, 0, 47),
-                                (3809, 0, 46),
-                                (3855, 38, 1),
-                                (3856, 0, 47),
-                                (3903, 0, 39),
-                                (3942, 0, 39),
-                                (3981, 0, 39),
-                                (4020, 38, 1),
-                                (4021, 0, 47),
-                                (4068, 0, 46),
-                                (4114, 38, 1),
-                                (4115, 0, 47),
-                                (4162, 38, 1),
-                                (4163, 0, 47),
-                                (4210, 0, 46),
-                                (4256, 0, 45),
-                                (4301, 0, 47),
-                                (4348, 0, 45),
-                                (4393, 0, 45),
-                                (4438, 0, 45),
-                                (4483, 38, 1),
-                                (4484, 0, 47),
-                                (4531, 38, 1),
-                                (4532, 0, 47),
-                                (4579, 0, 46),
-                                (4625, 16, 30),
-                                (4655, 38, 1),
-                                (4656, 0, 47),
-                                (4703, 38, 1),
-                                (4704, 0, 47),
-                                (4751, 0, 46),
-                                (4797, 38, 1),
-                                (4798, 0, 47),
-                                (4845, 38, 1),
-                                (4846, 0, 47),
-                                (4893, 0, 45),
-                                (4938, 0, 47),
-                                (4985, 38, 1),
-                                (4986, 0, 47),
-                                (5033, 0, 45),
-                                (5078, 0, 47),
-                                (5125, 38, 1),
-                                (5126, 0, 47),
-                                (5173, 0, 45),
-                                (5218, 0, 47),
-                                (5265, 38, 1),
-                                (5266, 0, 47),
-                                (5313, 0, 45),
-                                (5358, 0, 47),
-                                (5405, 38, 1),
-                                (5406, 0, 47),
-                                (5453, 38, 8),
-                                (5461, 0, 47),
-                                (5508, 38, 1),
-                                (5509, 0, 47),
-                                (5556, 0, 46),
-                                (5602, 38, 1),
-                                (5603, 0, 47),
-                                (5650, 38, 1),
-                                (5651, 0, 47),
-                                (5698, 0, 46),
-                                (5744, 38, 1),
-                                (5745, 0, 47),
-                                (5792, 38, 1),
-                                (5793, 0, 47),
-                                (5840, 0, 45),
-                                (5885, 0, 47),
-                                (5932, 38, 1),
-                                (5933, 0, 47),
-                                (5980, 0, 46),
-                                (6026, 17, 22),
-                                (6048, 0, 46),
-                                (6094, 18, 1),
-                                (6095, 18, 1),
-                                (6096, 18, 27),
-                                (6123, 11, 1),
-                                (6124, 18, 1),
-                                (6125, 18, 27),
-                                (6152, 13, 1),
-                                (6153, 18, 1),
-                                (6154, 0, 0),
-                                (6154, 0, 47),
-                                (6201, 18, 1),
-                                (6202, 0, 0),
-                                (6202, 0, 47),
-                                (6249, 0, 47),
-                                (6296, 38, 1),
-                                (6297, 0, 47),
-                                (6344, 0, 46),
-                                (6390, 38, 1),
-                                (6391, 0, 47),
-                                (6438, 38, 1),
-                                (6439, 0, 47),
-                                (6486, 38, 1),
-                                (6487, 0, 47),
-                                (6534, 0, 47),
-                                (6581, 0, 47),
-                                (6628, 46, 1),
-                                (6629, 46, 1),
-                                (6630, 0, 0),
+                                (2063, 0, 46),
+                                (2109, 18, 1),
+                                (2110, 9, 33),
+                                (2143, 9, 10),
+                                (2153, 9, 10),
+                                (2163, 9, 33),
+                                (2196, 9, 10),
+                                (2206, 18, 1),
+                                (2207, 9, 10),
+                                (2217, 0, 46),
+                                (2263, 18, 1),
+                                (2264, 18, 1),
+                                (2265, 18, 1),
+                                (2266, 18, 1),
+                                (2267, 0, 46),
+                                (2313, 18, 1),
+                                (2314, 0, 46),
+                                (2360, 0, 46),
+                                (2406, 3, 43),
+                                (2449, 0, 46),
+                                (2495, 3, 43),
+                                (2538, 0, 46),
+                                (2584, 0, 46),
+                                (2630, 0, 46),
+                                (2676, 0, 46),
+                                (2722, 3, 43),
+                                (2765, 31, 15),
+                                (2780, 0, 46),
+                                (2826, 0, 46),
+                                (2872, 0, 46),
+                                (2918, 0, 46),
+                                (2964, 3, 43),
+                                (3007, 3, 43),
+                                (3050, 10, 36),
+                                (3086, 3, 43),
+                                (3129, 3, 43),
+                                (3172, 3, 43),
+                                (3215, 3, 43),
+                                (3258, 3, 43),
+                                (3301, 3, 43),
+                                (3344, 3, 43),
+                                (3387, 3, 43),
+                                (3430, 3, 43),
+                                (3473, 3, 43),
+                                (3516, 0, 47),
+                                (3563, 38, 1),
+                                (3564, 0, 47),
+                                (3611, 3, 43),
+                                (3654, 0, 46),
+                                (3700, 38, 1),
+                                (3701, 0, 47),
+                                (3748, 0, 46),
+                                (3794, 38, 1),
+                                (3795, 0, 47),
+                                (3842, 0, 39),
+                                (3881, 0, 39),
+                                (3920, 0, 39),
+                                (3959, 38, 1),
+                                (3960, 0, 47),
+                                (4007, 0, 46),
+                                (4053, 38, 1),
+                                (4054, 0, 47),
+                                (4101, 38, 1),
+                                (4102, 0, 47),
+                                (4149, 0, 46),
+                                (4195, 0, 45),
+                                (4240, 0, 47),
+                                (4287, 0, 45),
+                                (4332, 0, 45),
+                                (4377, 0, 45),
+                                (4422, 38, 1),
+                                (4423, 0, 47),
+                                (4470, 38, 1),
+                                (4471, 0, 47),
+                                (4518, 0, 46),
+                                (4564, 16, 30),
+                                (4594, 38, 1),
+                                (4595, 0, 47),
+                                (4642, 38, 1),
+                                (4643, 0, 47),
+                                (4690, 0, 46),
+                                (4736, 38, 1),
+                                (4737, 0, 47),
+                                (4784, 38, 1),
+                                (4785, 0, 47),
+                                (4832, 0, 45),
+                                (4877, 0, 47),
+                                (4924, 38, 1),
+                                (4925, 0, 47),
+                                (4972, 0, 45),
+                                (5017, 0, 47),
+                                (5064, 38, 1),
+                                (5065, 0, 47),
+                                (5112, 0, 45),
+                                (5157, 0, 47),
+                                (5204, 38, 1),
+                                (5205, 0, 47),
+                                (5252, 0, 45),
+                                (5297, 0, 47),
+                                (5344, 38, 1),
+                                (5345, 0, 47),
+                                (5392, 38, 8),
+                                (5400, 0, 47),
+                                (5447, 38, 1),
+                                (5448, 0, 47),
+                                (5495, 0, 46),
+                                (5541, 38, 1),
+                                (5542, 0, 47),
+                                (5589, 38, 1),
+                                (5590, 0, 47),
+                                (5637, 0, 46),
+                                (5683, 38, 1),
+                                (5684, 0, 47),
+                                (5731, 38, 1),
+                                (5732, 0, 47),
+                                (5779, 0, 45),
+                                (5824, 0, 47),
+                                (5871, 38, 1),
+                                (5872, 0, 47),
+                                (5919, 0, 46),
+                                (5965, 17, 22),
+                                (5987, 0, 46),
+                                (6033, 18, 1),
+                                (6034, 18, 1),
+                                (6035, 18, 27),
+                                (6062, 11, 1),
+                                (6063, 18, 1),
+                                (6064, 18, 27),
+                                (6091, 13, 1),
+                                (6092, 18, 1),
+                                (6093, 0, 0),
+                                (6093, 0, 47),
+                                (6140, 18, 1),
+                                (6141, 0, 0),
+                                (6141, 0, 47),
+                                (6188, 0, 47),
+                                (6235, 38, 1),
+                                (6236, 0, 47),
+                                (6283, 0, 46),
+                                (6329, 38, 1),
+                                (6330, 0, 47),
+                                (6377, 38, 1),
+                                (6378, 0, 47),
+                                (6425, 38, 1),
+                                (6426, 0, 47),
+                                (6473, 0, 47),
+                                (6520, 0, 47),
+                                (6567, 46, 1),
+                                (6568, 46, 1),
+                                (6569, 0, 0),
                             ],
                             keys: &[],
                             ranks: None,
                         },
                         gotos: StaticRows {
                             values: &{
-                                let mut values = [const { None }; 282usize];
-                                values[0] = Some(ShiftTarget::new(208, true));
-                                values[12] = Some(ShiftTarget::new(209, false));
-                                values[13] = Some(ShiftTarget::new(209, true));
-                                values[14] = Some(ShiftTarget::new(211, true));
-                                values[33] = Some(ShiftTarget::new(211, false));
-                                values[34] = Some(ShiftTarget::new(4, true));
-                                values[35] = Some(ShiftTarget::new(81, true));
-                                values[36] = Some(ShiftTarget::new(110, true));
-                                values[38] = Some(ShiftTarget::new(84, true));
-                                values[40] = Some(ShiftTarget::new(39, true));
-                                values[41] = Some(ShiftTarget::new(85, true));
-                                values[48] = Some(ShiftTarget::new(86, true));
-                                values[49] = Some(ShiftTarget::new(88, true));
-                                values[50] = Some(ShiftTarget::new(39, true));
-                                values[51] = Some(ShiftTarget::new(80, true));
-                                values[52] = Some(ShiftTarget::new(39, true));
-                                values[53] = Some(ShiftTarget::new(40, true));
+                                let mut values = [const { None }; 320usize];
+                                values[0] = Some(ShiftTarget::new(210, true));
+                                values[14] = Some(ShiftTarget::new(211, false));
+                                values[15] = Some(ShiftTarget::new(211, true));
+                                values[16] = Some(ShiftTarget::new(213, true));
+                                values[35] = Some(ShiftTarget::new(213, false));
+                                values[36] = Some(ShiftTarget::new(4, true));
+                                values[37] = Some(ShiftTarget::new(83, true));
+                                values[38] = Some(ShiftTarget::new(112, true));
+                                values[40] = Some(ShiftTarget::new(86, true));
+                                values[42] = Some(ShiftTarget::new(39, true));
+                                values[43] = Some(ShiftTarget::new(87, true));
+                                values[52] = Some(ShiftTarget::new(88, true));
+                                values[53] = Some(ShiftTarget::new(90, true));
                                 values[54] = Some(ShiftTarget::new(39, true));
-                                values[55] = Some(ShiftTarget::new(44, true));
-                                values[69] = Some(ShiftTarget::new(56, true));
-                                values[70] = Some(ShiftTarget::new(58, true));
-                                values[71] = Some(ShiftTarget::new(59, true));
-                                values[72] = Some(ShiftTarget::new(62, true));
-                                values[73] = Some(ShiftTarget::new(19, true));
-                                values[74] = Some(ShiftTarget::new(34, true));
-                                values[88] = Some(ShiftTarget::new(35, true));
-                                values[89] = Some(ShiftTarget::new(37, true));
-                                values[90] = Some(ShiftTarget::new(36, true));
-                                values[91] = Some(ShiftTarget::new(39, true));
-                                values[92] = Some(ShiftTarget::new(64, true));
-                                values[93] = Some(ShiftTarget::new(39, true));
-                                values[94] = Some(ShiftTarget::new(55, true));
-                                values[95] = Some(ShiftTarget::new(39, true));
-                                values[96] = Some(ShiftTarget::new(57, true));
-                                values[97] = Some(ShiftTarget::new(39, true));
-                                values[98] = Some(ShiftTarget::new(44, true));
-                                values[112] = Some(ShiftTarget::new(56, true));
-                                values[113] = Some(ShiftTarget::new(61, true));
-                                values[114] = Some(ShiftTarget::new(77, true));
-                                values[115] = Some(ShiftTarget::new(68, true));
-                                values[116] = Some(ShiftTarget::new(71, true));
-                                values[117] = Some(ShiftTarget::new(83, true));
-                                values[119] = Some(ShiftTarget::new(84, true));
-                                values[121] = Some(ShiftTarget::new(39, true));
-                                values[122] = Some(ShiftTarget::new(85, true));
-                                values[129] = Some(ShiftTarget::new(86, true));
-                                values[130] = Some(ShiftTarget::new(88, true));
-                                values[131] = Some(ShiftTarget::new(87, true));
-                                values[133] = Some(ShiftTarget::new(39, true));
-                                values[134] = Some(ShiftTarget::new(85, true));
-                                values[135] = Some(ShiftTarget::new(100, true));
-                                values[148] = Some(ShiftTarget::new(101, true));
-                                values[149] = Some(ShiftTarget::new(103, true));
-                                values[150] = Some(ShiftTarget::new(95, true));
-                                values[151] = Some(ShiftTarget::new(102, true));
-                                values[152] = Some(ShiftTarget::new(106, true));
-                                values[153] = Some(ShiftTarget::new(117, true));
-                                values[174] = Some(ShiftTarget::new(118, true));
-                                values[175] = Some(ShiftTarget::new(120, true));
-                                values[176] = Some(ShiftTarget::new(119, true));
-                                values[177] = Some(ShiftTarget::new(117, true));
-                                values[198] = Some(ShiftTarget::new(118, true));
-                                values[199] = Some(ShiftTarget::new(125, true));
-                                values[200] = Some(ShiftTarget::new(130, true));
-                                values[201] = Some(ShiftTarget::new(131, true));
-                                values[202] = Some(ShiftTarget::new(133, true));
-                                values[203] = Some(ShiftTarget::new(132, true));
-                                values[204] = Some(ShiftTarget::new(139, true));
-                                values[205] = Some(ShiftTarget::new(130, true));
-                                values[206] = Some(ShiftTarget::new(131, true));
-                                values[207] = Some(ShiftTarget::new(150, true));
-                                values[208] = Some(ShiftTarget::new(130, true));
-                                values[209] = Some(ShiftTarget::new(131, true));
-                                values[210] = Some(ShiftTarget::new(154, true));
-                                values[211] = Some(ShiftTarget::new(130, true));
-                                values[212] = Some(ShiftTarget::new(131, true));
-                                values[213] = Some(ShiftTarget::new(158, true));
-                                values[214] = Some(ShiftTarget::new(130, true));
-                                values[215] = Some(ShiftTarget::new(131, true));
-                                values[216] = Some(ShiftTarget::new(162, true));
-                                values[217] = Some(ShiftTarget::new(117, true));
-                                values[238] = Some(ShiftTarget::new(118, true));
-                                values[239] = Some(ShiftTarget::new(171, true));
-                                values[240] = Some(ShiftTarget::new(130, true));
-                                values[241] = Some(ShiftTarget::new(131, true));
-                                values[242] = Some(ShiftTarget::new(180, true));
-                                values[243] = Some(ShiftTarget::new(195, true));
-                                values[247] = Some(ShiftTarget::new(196, true));
-                                values[248] = Some(ShiftTarget::new(208, true));
-                                values[260] = Some(ShiftTarget::new(209, false));
-                                values[261] = Some(ShiftTarget::new(209, true));
-                                values[281] = Some(ShiftTarget::new(210, true));
+                                values[55] = Some(ShiftTarget::new(82, true));
+                                values[56] = Some(ShiftTarget::new(39, true));
+                                values[57] = Some(ShiftTarget::new(40, true));
+                                values[58] = Some(ShiftTarget::new(39, true));
+                                values[59] = Some(ShiftTarget::new(44, true));
+                                values[75] = Some(ShiftTarget::new(56, true));
+                                values[76] = Some(ShiftTarget::new(58, true));
+                                values[77] = Some(ShiftTarget::new(59, true));
+                                values[78] = Some(ShiftTarget::new(62, true));
+                                values[79] = Some(ShiftTarget::new(19, true));
+                                values[80] = Some(ShiftTarget::new(34, true));
+                                values[96] = Some(ShiftTarget::new(35, true));
+                                values[97] = Some(ShiftTarget::new(37, true));
+                                values[98] = Some(ShiftTarget::new(36, true));
+                                values[99] = Some(ShiftTarget::new(39, true));
+                                values[100] = Some(ShiftTarget::new(64, true));
+                                values[101] = Some(ShiftTarget::new(39, true));
+                                values[102] = Some(ShiftTarget::new(55, true));
+                                values[103] = Some(ShiftTarget::new(39, true));
+                                values[104] = Some(ShiftTarget::new(57, true));
+                                values[105] = Some(ShiftTarget::new(39, true));
+                                values[106] = Some(ShiftTarget::new(44, true));
+                                values[122] = Some(ShiftTarget::new(56, true));
+                                values[123] = Some(ShiftTarget::new(61, true));
+                                values[124] = Some(ShiftTarget::new(78, true));
+                                values[143] = Some(ShiftTarget::new(80, true));
+                                values[144] = Some(ShiftTarget::new(73, true));
+                                values[145] = Some(ShiftTarget::new(69, true));
+                                values[146] = Some(ShiftTarget::new(71, true));
+                                values[147] = Some(ShiftTarget::new(85, true));
+                                values[149] = Some(ShiftTarget::new(86, true));
+                                values[151] = Some(ShiftTarget::new(39, true));
+                                values[152] = Some(ShiftTarget::new(87, true));
+                                values[161] = Some(ShiftTarget::new(88, true));
+                                values[162] = Some(ShiftTarget::new(90, true));
+                                values[163] = Some(ShiftTarget::new(89, true));
+                                values[165] = Some(ShiftTarget::new(39, true));
+                                values[166] = Some(ShiftTarget::new(87, true));
+                                values[167] = Some(ShiftTarget::new(102, true));
+                                values[182] = Some(ShiftTarget::new(103, true));
+                                values[183] = Some(ShiftTarget::new(105, true));
+                                values[184] = Some(ShiftTarget::new(97, true));
+                                values[185] = Some(ShiftTarget::new(104, true));
+                                values[186] = Some(ShiftTarget::new(108, true));
+                                values[187] = Some(ShiftTarget::new(119, true));
+                                values[208] = Some(ShiftTarget::new(120, true));
+                                values[209] = Some(ShiftTarget::new(122, true));
+                                values[210] = Some(ShiftTarget::new(121, true));
+                                values[211] = Some(ShiftTarget::new(119, true));
+                                values[232] = Some(ShiftTarget::new(120, true));
+                                values[233] = Some(ShiftTarget::new(127, true));
+                                values[234] = Some(ShiftTarget::new(132, true));
+                                values[235] = Some(ShiftTarget::new(133, true));
+                                values[236] = Some(ShiftTarget::new(135, true));
+                                values[237] = Some(ShiftTarget::new(134, true));
+                                values[238] = Some(ShiftTarget::new(141, true));
+                                values[239] = Some(ShiftTarget::new(132, true));
+                                values[240] = Some(ShiftTarget::new(133, true));
+                                values[241] = Some(ShiftTarget::new(152, true));
+                                values[242] = Some(ShiftTarget::new(132, true));
+                                values[243] = Some(ShiftTarget::new(133, true));
+                                values[244] = Some(ShiftTarget::new(156, true));
+                                values[245] = Some(ShiftTarget::new(132, true));
+                                values[246] = Some(ShiftTarget::new(133, true));
+                                values[247] = Some(ShiftTarget::new(160, true));
+                                values[248] = Some(ShiftTarget::new(132, true));
+                                values[249] = Some(ShiftTarget::new(133, true));
+                                values[250] = Some(ShiftTarget::new(164, true));
+                                values[251] = Some(ShiftTarget::new(119, true));
+                                values[272] = Some(ShiftTarget::new(120, true));
+                                values[273] = Some(ShiftTarget::new(173, true));
+                                values[274] = Some(ShiftTarget::new(132, true));
+                                values[275] = Some(ShiftTarget::new(133, true));
+                                values[276] = Some(ShiftTarget::new(182, true));
+                                values[277] = Some(ShiftTarget::new(197, true));
+                                values[283] = Some(ShiftTarget::new(198, true));
+                                values[284] = Some(ShiftTarget::new(210, true));
+                                values[298] = Some(ShiftTarget::new(211, false));
+                                values[299] = Some(ShiftTarget::new(211, true));
+                                values[319] = Some(ShiftTarget::new(212, true));
                                 values
                             },
                             spans: &[
                                 (0, 0, 0),
-                                (0, 0, 34),
-                                (34, 1, 1),
-                                (35, 0, 0),
-                                (35, 0, 0),
-                                (35, 2, 15),
-                                (50, 0, 0),
-                                (50, 7, 2),
-                                (52, 0, 0),
-                                (52, 0, 0),
-                                (52, 0, 0),
-                                (52, 7, 2),
+                                (0, 0, 36),
+                                (36, 1, 1),
+                                (37, 0, 0),
+                                (37, 0, 0),
+                                (37, 2, 17),
                                 (54, 0, 0),
-                                (54, 0, 0),
-                                (54, 0, 0),
-                                (54, 0, 0),
-                                (54, 7, 19),
-                                (73, 19, 1),
-                                (74, 0, 0),
-                                (74, 6, 16),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 0, 0),
-                                (90, 6, 1),
-                                (91, 0, 0),
-                                (91, 0, 0),
-                                (91, 0, 0),
-                                (91, 0, 0),
-                                (91, 0, 0),
-                                (91, 7, 2),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 0, 0),
-                                (93, 7, 2),
-                                (95, 0, 0),
-                                (95, 7, 2),
-                                (97, 0, 0),
-                                (97, 0, 0),
-                                (97, 0, 0),
-                                (97, 7, 17),
-                                (114, 0, 0),
-                                (114, 0, 0),
-                                (114, 0, 0),
-                                (114, 26, 1),
-                                (115, 0, 0),
-                                (115, 27, 1),
-                                (116, 0, 0),
-                                (116, 0, 0),
-                                (116, 0, 0),
-                                (116, 27, 1),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 0, 0),
-                                (117, 3, 14),
-                                (131, 0, 0),
-                                (131, 0, 0),
-                                (131, 0, 0),
-                                (131, 5, 4),
-                                (135, 0, 0),
-                                (135, 4, 15),
-                                (150, 0, 0),
-                                (150, 10, 1),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 0, 0),
-                                (151, 4, 1),
-                                (152, 0, 0),
-                                (152, 9, 1),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 0, 0),
-                                (153, 10, 23),
-                                (176, 0, 0),
-                                (176, 0, 0),
-                                (176, 0, 0),
-                                (176, 10, 1),
-                                (177, 0, 0),
-                                (177, 0, 0),
-                                (177, 0, 0),
-                                (177, 10, 23),
-                                (200, 0, 0),
-                                (200, 0, 0),
-                                (200, 0, 0),
-                                (200, 0, 0),
-                                (200, 0, 0),
-                                (200, 28, 3),
-                                (203, 0, 0),
-                                (203, 0, 0),
-                                (203, 28, 1),
-                                (204, 0, 0),
-                                (204, 0, 0),
-                                (204, 0, 0),
-                                (204, 0, 0),
-                                (204, 0, 0),
-                                (204, 0, 0),
-                                (204, 9, 1),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 0, 0),
-                                (205, 28, 3),
-                                (208, 0, 0),
-                                (208, 0, 0),
-                                (208, 0, 0),
-                                (208, 28, 3),
+                                (54, 7, 2),
+                                (56, 0, 0),
+                                (56, 0, 0),
+                                (56, 0, 0),
+                                (56, 7, 2),
+                                (58, 0, 0),
+                                (58, 0, 0),
+                                (58, 0, 0),
+                                (58, 0, 0),
+                                (58, 7, 21),
+                                (79, 21, 1),
+                                (80, 0, 0),
+                                (80, 6, 18),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 0, 0),
+                                (98, 6, 1),
+                                (99, 0, 0),
+                                (99, 0, 0),
+                                (99, 0, 0),
+                                (99, 0, 0),
+                                (99, 0, 0),
+                                (99, 7, 2),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 0, 0),
+                                (101, 7, 2),
+                                (103, 0, 0),
+                                (103, 7, 2),
+                                (105, 0, 0),
+                                (105, 0, 0),
+                                (105, 0, 0),
+                                (105, 7, 19),
+                                (124, 0, 0),
+                                (124, 0, 0),
+                                (124, 0, 0),
+                                (124, 9, 20),
+                                (144, 10, 1),
+                                (145, 0, 0),
+                                (145, 29, 1),
+                                (146, 0, 0),
+                                (146, 0, 0),
+                                (146, 29, 1),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 0, 0),
+                                (147, 3, 16),
+                                (163, 0, 0),
+                                (163, 0, 0),
+                                (163, 0, 0),
+                                (163, 5, 4),
+                                (167, 0, 0),
+                                (167, 4, 17),
+                                (184, 0, 0),
+                                (184, 12, 1),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 0, 0),
+                                (185, 4, 1),
+                                (186, 0, 0),
+                                (186, 11, 1),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 0, 0),
+                                (187, 12, 23),
+                                (210, 0, 0),
+                                (210, 0, 0),
+                                (210, 0, 0),
+                                (210, 12, 1),
                                 (211, 0, 0),
                                 (211, 0, 0),
                                 (211, 0, 0),
-                                (211, 28, 3),
-                                (214, 0, 0),
-                                (214, 0, 0),
-                                (214, 0, 0),
-                                (214, 28, 3),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 0, 0),
-                                (217, 10, 23),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 0, 0),
-                                (240, 28, 3),
-                                (243, 0, 0),
-                                (243, 0, 0),
-                                (243, 0, 0),
-                                (243, 0, 0),
-                                (243, 0, 0),
-                                (243, 7, 5),
+                                (211, 12, 23),
+                                (234, 0, 0),
+                                (234, 0, 0),
+                                (234, 0, 0),
+                                (234, 0, 0),
+                                (234, 0, 0),
+                                (234, 30, 3),
+                                (237, 0, 0),
+                                (237, 0, 0),
+                                (237, 30, 1),
+                                (238, 0, 0),
+                                (238, 0, 0),
+                                (238, 0, 0),
+                                (238, 0, 0),
+                                (238, 0, 0),
+                                (238, 0, 0),
+                                (238, 11, 1),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 0, 0),
+                                (239, 30, 3),
+                                (242, 0, 0),
+                                (242, 0, 0),
+                                (242, 0, 0),
+                                (242, 30, 3),
+                                (245, 0, 0),
+                                (245, 0, 0),
+                                (245, 0, 0),
+                                (245, 30, 3),
                                 (248, 0, 0),
                                 (248, 0, 0),
                                 (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 0),
-                                (248, 0, 34),
-                                (282, 0, 0),
-                                (282, 0, 0),
-                                (282, 0, 0),
+                                (248, 30, 3),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 0, 0),
+                                (251, 12, 23),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 0, 0),
+                                (274, 30, 3),
+                                (277, 0, 0),
+                                (277, 0, 0),
+                                (277, 0, 0),
+                                (277, 0, 0),
+                                (277, 0, 0),
+                                (277, 7, 7),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 0),
+                                (284, 0, 36),
+                                (320, 0, 0),
+                                (320, 0, 0),
+                                (320, 0, 0),
                             ],
                             keys: &[],
                             ranks: None,

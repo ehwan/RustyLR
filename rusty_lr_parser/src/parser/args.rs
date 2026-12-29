@@ -411,6 +411,8 @@ pub enum PatternArgs {
         at_least_one: bool,
         /// if true, lazy (`+?` or `*?`, reduce-first in DFS GLR); otherwise greedy (`+` or `*`, shift-first in DFS GLR)
         lazy: bool,
+        /// Location of the contextual `trailing` option, when present.
+        trailing: Option<Location>,
         /// location of the whole $sep(...)
         location: Location,
     },
@@ -475,13 +477,15 @@ impl std::fmt::Display for PatternArgs {
                 delimiter,
                 at_least_one,
                 lazy,
+                trailing,
                 ..
             } => {
                 write!(
                     f,
-                    "$sep({base}, {delimiter}, {}{})",
+                    "$sep({base}, {delimiter}, {}{}{})",
                     if *at_least_one { '+' } else { '*' },
-                    if *lazy { "?" } else { "" }
+                    if *lazy { "?" } else { "" },
+                    if trailing.is_some() { ", trailing" } else { "" }
                 )
             }
         }
@@ -700,17 +704,19 @@ impl PatternArgs {
                 delimiter,
                 at_least_one,
                 lazy,
+                trailing,
                 ..
             } => {
                 let base = base.into_pattern(grammar, put_exclamation)?;
                 let delimiter = delimiter.into_pattern(grammar, false)?;
                 let pattern = Pattern {
-                    internal: PatternInternal::Sep(
-                        Box::new(base),
-                        Box::new(delimiter),
+                    internal: PatternInternal::Sep {
+                        base: Box::new(base),
+                        delimiter: Box::new(delimiter),
                         at_least_one,
                         lazy,
-                    ),
+                        trailing: trailing.is_some(),
+                    },
                     pretty_name: pretty_name.clone(),
                 };
                 Ok(pattern)

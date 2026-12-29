@@ -50,7 +50,7 @@ impl Grammar {
     }
 
     // Count unresolved occurrences, including repeated occurrences of the same symbol.
-    fn derivable(&self, allow_terminals: bool) -> Vec<bool> {
+    pub(super) fn derivable(&self, allow_terminals: bool) -> Vec<bool> {
         let mut result = vec![false; self.nonterminals.len()];
         let mut uses = vec![Vec::new(); result.len()];
         let mut remaining = Vec::new();

@@ -77,6 +77,18 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
     let whitespace_trigger = previous_char(content, offset).is_some_and(char::is_whitespace);
     let replace_range = replacement_range(source, offset, mode);
 
+    let mut builder = CompletionBuilder::new(replace_range);
+    if matches!(mode, CompletionMode::Symbol | CompletionMode::None)
+        && sep_option_at(content, offset)
+    {
+        builder.keyword(
+            "trailing",
+            "optional final separator",
+            keyword_documentation("$sep"),
+        );
+        return CompletionResponse::Array(builder.finish());
+    }
+
     let parsed = parse_args(content).ok();
     let names = parsed
         .as_ref()
@@ -86,8 +98,6 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         .as_ref()
         .map(|args| variables_for_offset(args, content, offset))
         .unwrap_or_default();
-
-    let mut builder = CompletionBuilder::new(replace_range);
 
     if let Some((args, name)) = parsed
         .as_ref()
@@ -521,6 +531,43 @@ fn add_positional_value_items(builder: &mut CompletionBuilder, line_variables: &
         };
         builder.variable(&format!("${index}"), &detail, documentation);
     }
+}
+
+// Probe the grammar at the cursor. Counting commas in text would also
+// count literal commas, bounds and arguments of nested patterns.
+fn sep_option_at(content: &str, offset: usize) -> bool {
+    let start = current_prefix_start(content, offset, false);
+    let prefix = &content[..start];
+    if !prefix.trim_end().ends_with(',') || !prefix.contains('$') {
+        return false;
+    }
+    let mut probe = format!("{prefix}trailing");
+    probe.push_str(content[offset..].trim_start_matches(is_ident_continue));
+    let Ok(args) = parse_args(&probe).or_else(|_| parse_args(&format!("{prefix}trailing);")))
+    else {
+        return false;
+    };
+    let mut patterns: Vec<_> = args
+        .rules
+        .iter()
+        .flat_map(|r| &r.rule_lines)
+        .flat_map(|line| line.tokens.iter().map(|(_, p)| p))
+        .collect();
+    while let Some(pattern) = patterns.pop() {
+        if let PatternArgs::Sep {
+            trailing: Some(loc),
+            ..
+        } = pattern
+            && args
+                .span_manager
+                .get_byterange(loc)
+                .is_some_and(|r| r.start == start)
+        {
+            return true;
+        }
+        patterns.extend(hover::pattern_children(pattern));
+    }
+    false
 }
 
 fn completion_mode(content: &str, offset: usize) -> CompletionMode {
@@ -1501,7 +1548,7 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Reserved terminal used for panic-mode error recovery.\n\nExample:\n\n```rustylr\nBlock : lbrace error rbrace {{ recover() }};\n```\n\n[Panic-mode error recovery]({SYNTAX_URL}#panic-mode-error-recovery)"
         ),
         "$sep" => format!(
-            "Pattern helper for separated repetition (`*`, `+`, `*?`, `+?`).\n\nExample:\n\n```rustylr\nList : $sep(Item, comma, +) {{ Item }};\n```\n\n[Patterns]({SYNTAX_URL}#patterns)"
+            "Pattern helper for separated repetition (`*`, `+`, `*?`, `+?`). Add `trailing` to allow one final separator after a nonempty list. Both patterns must consume input.\n\n```rustylr\nList : $sep(Item, comma, +, trailing);\n```\n\n[Repetition and lists]({SYNTAX_URL}#repetition-and-lists)"
         ),
         "data" => format!(
             "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"

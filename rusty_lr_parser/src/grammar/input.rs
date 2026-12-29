@@ -29,6 +29,7 @@ use crate::parser::location::Location;
 use crate::parser::location::SpanManager;
 use crate::parser::parser_expanded::GrammarContext;
 use crate::pattern::Pattern;
+use crate::pattern::PatternInternal;
 use crate::pattern::PatternToToken;
 use crate::rangeresolver::RangeResolver;
 use crate::symbol::MappedSymbol;
@@ -1391,6 +1392,41 @@ impl Grammar {
 
             // production rules set here
             grammar.nonterminals[rule_idx].rules = rule_lines;
+        }
+        // Forward references are now known. A nullable item would permit a
+        // lone separator, and a nullable separator would duplicate every
+        // nonempty result. Check only lists that opt in to the new syntax.
+        let mut nullable = None;
+        let mut trailing_lists = pattern_map
+            .iter()
+            .filter_map(|(pattern, token)| {
+                let PatternInternal::Sep {
+                    base,
+                    delimiter,
+                    trailing: true,
+                    ..
+                } = &pattern.internal
+                else {
+                    return None;
+                };
+                let Symbol::NonTerminal(index) = token.symbol else {
+                    unreachable!()
+                };
+                Some((index, base, delimiter))
+            })
+            .collect::<Vec<_>>();
+        trailing_lists.sort_unstable_by_key(|&(index, ..)| index);
+        for (index, base, delimiter) in trailing_lists {
+            for (operand, kind) in [(base, "item"), (delimiter, "separator")] {
+                if let Symbol::NonTerminal(n) = pattern_map[operand.as_ref()].symbol
+                    && nullable.get_or_insert_with(|| grammar.derivable(false))[n]
+                {
+                    return Err(ParseError::NullableSepOperand {
+                        location: grammar.nonterminals[index].name.location(),
+                        kind,
+                    });
+                }
+            }
         }
         drop(pattern_map);
 

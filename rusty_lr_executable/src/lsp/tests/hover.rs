@@ -381,3 +381,21 @@ fn counted_hover_reports_order_and_result() {
         "{markup}"
     );
 }
+
+#[test]
+fn sep_options_explain_which_list_accepts_a_separator() {
+    let grammar = "%%\n%tokentype char; %start S;\nS: $sep('a', ',', +?, trailing) $sep('b', ';');";
+    let text = hover_markup(grammar, grammar.find("trailing").unwrap());
+    for expected in [
+        "one or more",
+        "lazy / reduce-first",
+        "may end with one separator",
+        "Vec<char, A>",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert!(
+        hover_markup(grammar, grammar.rfind("$sep").unwrap())
+            .contains("trailing separator is not allowed")
+    );
+}

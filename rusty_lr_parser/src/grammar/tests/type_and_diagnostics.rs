@@ -619,3 +619,31 @@ fn merge_only_value_in_optional_repetition_survives_normalization() {
     assert!(g.merges["A"].local_only);
     assert!(g.nonterminals[g.nonterminals_index["A"]].ruletype.is_some());
 }
+
+#[test]
+fn trailing_separator_conflicts_only_when_the_boundary_overlaps() {
+    for flags in [quote! {}, quote! {%lalr;}] {
+        let build = |suffix| {
+            build_full(quote! {
+                %tokentype char; %start S; %deny conflicts; #flags
+                S: '(' $sep('a', ',', *, trailing) #suffix ')';
+            })
+        };
+        assert!(build(quote! {}).render_conflict_errors().is_empty());
+        for (suffix, terminal) in [(quote! { ','? }, "','"), (quote! { 'a'? }, "'a'")] {
+            let g = build(suffix);
+            let reports = g.render_conflict_errors();
+            assert!(
+                reports
+                    .iter()
+                    .any(|r| r.format_build_conflict(" ").contains(terminal))
+            );
+            assert!(
+                g.infos
+                    .iter()
+                    .any(|i| i.is_glr_conflict()
+                        && i.suggestion(&g).contains("shift_reduce_conflict"))
+            );
+        }
+    }
+}

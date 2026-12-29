@@ -482,7 +482,14 @@ impl Lists {
         // lazy and optional uses can share the same underlying repetition.
         let mut uses = vec![Vec::new(); g.nonterminals.len()];
         for (lhs, nt) in g.nonterminals.iter().enumerate() {
-            for (local, rule) in nt.rules.iter().enumerate().filter(|(_, r)| r.is_used) {
+            // A bypassed identity has no remaining reduce state, but its
+            // parent still receives the list payload directly. For example,
+            // one start can return the Vec while another asks for its length.
+            for (local, rule) in nt.rules.iter().enumerate().filter(|(_, r)| {
+                r.is_used
+                    || (r.tokens.len() == 1
+                        && g.reduce_only_state_bypass_push(lhs, r) == Some(true))
+            }) {
                 for (pos, t) in rule.tokens.iter().enumerate() {
                     if let Symbol::NonTerminal(n) = t.symbol {
                         uses[n].push((lhs, local, pos));
