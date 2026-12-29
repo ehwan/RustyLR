@@ -178,6 +178,56 @@ mod same_position_shift {
     }
 }
 
+mod dangling_else {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %allow shift_reduce_conflict('e');
+        %allow reduce_reduce_conflict('e');
+        %allow reduce_reduce_conflict($);
+        %merge S { lhs + rhs };
+        S(usize): 'i' a=S { a } | 'i' a=S 'e' b=S { a * b } | 'x' { 1 }
+            | 'j' a=S { a } | 'j' b=Wrapped { 10 * b };
+        Wrapped(usize): S { S };
+    }
+
+    #[test]
+    fn a_reduction_after_skipped_shifts_still_joins_the_merge() {
+        // Two inner ifs leave shifts pending before the choice at 'j'.
+        // Each of the three else attachments has both weights, 1 and 10.
+        let mut ctx = SContext::new(());
+        ctx.feed_many("ijiix").unwrap();
+        ctx.feed('e').unwrap();
+        ctx.debug_check();
+        assert_eq!(ctx.clone().parse("x").unwrap().0, 33);
+        let results: Vec<_> = ctx.parse_all("x").unwrap().map(Result::unwrap).collect();
+        assert_eq!(results, [(33, ())]);
+    }
+
+    #[test]
+    fn skipped_shifts_remain_available_for_later_else_tokens() {
+        // Each else binds to one of the remaining ifs in nesting order.
+        // The number of attachments for k else tokens is C(6, k).
+        let mut ctx = SContext::new(());
+        ctx.feed_many("iiiiiix").unwrap();
+        for (k, expected) in [1, 6, 15, 20, 15, 6, 1].into_iter().enumerate() {
+            if k != 0 {
+                ctx.feed_many("ex").unwrap();
+            }
+            ctx.debug_check();
+            let mut copy = ctx.clone();
+            assert_eq!(copy.accept().unwrap().0, expected);
+            let results: Vec<_> = ctx
+                .clone()
+                .accept_all()
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(results, [(expected, ())]);
+        }
+    }
+}
+
 mod same_position_recovery {
     rusty_lr::lr1! {
         %optimize none;

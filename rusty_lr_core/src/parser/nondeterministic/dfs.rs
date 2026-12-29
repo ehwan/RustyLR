@@ -1746,6 +1746,8 @@ impl<
         Data::UserData: Clone,
         P::Term: Clone,
     {
+        // The verified prefix is valid only for this lookahead position.
+        let mut shift_only_prefix = 0;
         loop {
             match entry {
                 StepEntry::Fresh | StepEntry::Planned(_) => {
@@ -1872,6 +1874,7 @@ impl<
                                         userdata,
                                         lhs,
                                         input_index,
+                                        &mut shift_only_prefix,
                                         class,
                                         &lookahead,
                                         error_location,

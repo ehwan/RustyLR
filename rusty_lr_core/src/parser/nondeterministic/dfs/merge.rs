@@ -564,6 +564,7 @@ where
         userdata: Data::UserData,
         symbol: P::NonTerm,
         end: usize,
+        shift_only_prefix: &mut usize,
         class: P::TermClass,
         lookahead: &Lookahead<Data::Term>,
         error: Option<&Data::Location>,
@@ -572,12 +573,19 @@ where
             Data::Allocator,
         >,
     ) -> AllocResult<Data::UserData> {
-        // Avoid allocating the first frame if the predecessor is local
-        // to this exclusive node and no checkpoint can share it.
-        if self.checkpoints.is_empty()
+        // Before replay, reductions on this lookahead only append checkpoints.
+        // Nested dangling else adds one shift per reduction. Check just that
+        // new entry and leave larger or mixed batches to the normal scan.
+        if error.is_none()
+            && let [cp] = &self.checkpoints[*shift_only_prefix..]
+            && cp.shifts_past(end)
+        {
+            *shift_only_prefix += 1;
+        }
+        // No candidate can join if all checkpoints shift past the boundary
+        // or the predecessor is local to the exclusive leader.
+        if *shift_only_prefix == self.checkpoints.len()
             || (self.pool.node(node).len() > 1 && self.pool.node(node).is_exclusive())
-            || (error.is_none()
-                && matches!(self.checkpoints.as_slice(), [only] if only.shifts_past(end)))
         {
             Data::finish_merge(
                 symbol,
@@ -585,6 +593,8 @@ where
             );
             return Ok(userdata);
         }
+        // Replay can insert and remove checkpoints anywhere in DFS order.
+        *shift_only_prefix = 0;
         let mut plans = FeedPlanContainer::new_in(self.allocator);
         let leader = Replay {
             branch: ActiveBranch { node, userdata },
