@@ -1,6 +1,6 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::{Spacing, TokenStream, TokenTree};
-use rusty_lr_parser::error::ParseError;
+use rusty_lr_parser::error::{Info, ParseError};
 use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar};
 use serde_json::json;
 use std::str::FromStr;
@@ -207,10 +207,12 @@ pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
         }
     };
 
-    // 7. Report conflicts using the unified consumer-friendly renderer
+    // 7. Report conflicts and merge costs using the shared renderer.
     grammar.build_grammar();
     for info in &grammar.infos {
-        if !info.is_glr_conflict() || grammar.is_info_allowed(info) {
+        if !(info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
+            || grammar.is_info_allowed(info)
+        {
             continue;
         }
         let rendered = grammar.render_info(info);

@@ -364,6 +364,28 @@ If a branch consumes the current token normally, the parser discards failures fo
 
 With the `tree` feature, `Tree::Packed` contains every participating derivation even if the action chooses a single value.
 
+### Recursive merge costs
+
+Consider a grammar that counts the ways to group a sum.
+
+```rust
+%tokentype char;
+%start Expr;
+%allow shift_reduce_conflict('+');
+%merge Expr { lhs + rhs };
+
+Expr(usize)
+    : left=Expr '+' right=Expr { left * right }
+    | 'n' { 1 }
+    ;
+```
+
+On `n+n+n`, the two groupings `(n+n)+n` and `n+(n+n)` contribute one each, so `parse()` returns a count of two. On longer sums, even the first result can require exponentially many reduce actions. If you only need the first successful grouping, omit `%merge Expr` and let depth-first search backtrack on failure. Use [precedence](#operator-precedence) to choose a fixed grouping.
+
+RustyLR emits one `recursive_merge` note per merge target when a rule of the form `Expr: Expr op Expr` can both shift its operator token and reduce that same rule in one parser state. The note flags a potential cost. It does not establish how much work a particular input requires or cover all forms of recursion.
+
+Use `%allow recursive_merge(Expr);` to suppress the note for this target, or `%allow recursive_merge;` for all targets. Suppression of [conflict reports](example/diagnostics/README.md) is independent. The note never triggers `%deny conflicts;` or `%deny ambiguity;`.
+
 ## Variable substitution
 
 RustyLR expands `$name` in Rust fragments inside the grammar, including directive arguments, token patterns, nonterminal types and actions. For example, `Expr` in an action is a matched value, while `$Expr` expands to the declared Rust type.
@@ -572,6 +594,7 @@ Unknown names are generation errors.
 | `terminals_merged` | The generator combined terminals into a class. |
 | `redundant_rule_removed` | Terminal merging made a production redundant. |
 | `unit_production_eliminated` | The generator replaced a production that forwards a single nonterminal. |
+| `recursive_merge` | A [recursive merge](#recursive-merge-costs) may explore many groupings before the first result. |
 | `optional_expanded` | The generator expanded an optional pattern to avoid a reduction cycle. |
 | `shift_reduce_conflict_resolved` | Precedence settled a shift/reduce conflict. |
 | `reduce_reduce_conflict_resolved` | Priority settled a reduce/reduce conflict. |

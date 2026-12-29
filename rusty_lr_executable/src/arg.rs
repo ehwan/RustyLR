@@ -46,7 +46,7 @@ pub struct GenerateArgs {
     #[arg(long, default_value = "false")]
     pub no_format: bool,
 
-    /// Hide conflict reports. Conflicts rejected by a deny directive still fail generation.
+    /// Hide conflict reports and recursive merge cost notes. Deny policies still apply.
     #[arg(short = 'c', long, default_value = "false")]
     pub no_conflict: bool,
 

@@ -47,7 +47,7 @@ pub struct Builder {
     /// input_file to read
     input_file: Option<String>,
 
-    /// Report conflicts. Denied conflicts always fail generation.
+    /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
     cargo_conflict_warnings: Option<bool>,
 
@@ -124,14 +124,15 @@ impl Builder {
         self
     }
 
-    /// Report conflicts. Denied conflicts always fail generation.
+    /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     pub fn note_conflicts(&mut self, val: bool) -> &mut Self {
         self.note_conflicts = val;
         self
     }
 
-    /// By default Cargo receives one summary per grammar. Set true to forward
-    /// every visible group, or false to use ordinary build script output only.
+    /// By default Cargo receives one conflict summary per grammar and separate
+    /// recursive merge cost notes. Set true to forward every visible conflict
+    /// group, or false to use ordinary build script output only.
     /// Respects `note_conflicts` and grammar suppressions.
     pub fn cargo_conflict_warnings(&mut self, enabled: bool) -> &mut Self {
         self.cargo_conflict_warnings = Some(enabled);
@@ -1021,30 +1022,34 @@ impl Builder {
             })
             .collect();
 
-        if !self.is_executable && self.note_conflicts {
+        let build_line = |report: &rusty_lr_parser::grammar::RenderedDiagnostic| {
             use rusty_lr_parser::grammar::DiagnosticLevel;
+            let diag = self.rendered_to_codespan(report, file_id, &grammar);
+            let location = diag
+                .labels
+                .iter()
+                .find(|l| !l.range.is_empty() && l.style == LabelStyle::Primary)
+                .and_then(|l| files.location(file_id, l.range.start).ok())
+                .map(|loc| format!(":{}:{}", loc.line_number, loc.column_number))
+                .unwrap_or_default();
+            let level = match report.level {
+                DiagnosticLevel::Warning => "warning",
+                DiagnosticLevel::Note => "note",
+                DiagnosticLevel::Help => "hint",
+                DiagnosticLevel::Error => unreachable!(),
+            };
+            format!(
+                "{input_file}{location}: [{level}] {}",
+                report.format_build_conflict(" | ")
+            )
+        };
+
+        if !self.is_executable && self.note_conflicts {
             let per_group = self.cargo_conflict_warnings.is_some();
             let reports = grammar.render_build_conflicts(per_group);
             let hint = format!("rustylr --analyze {input_file:?}");
             for report in &reports {
-                let diag = self.rendered_to_codespan(report, file_id, &grammar);
-                let location = diag
-                    .labels
-                    .iter()
-                    .find(|l| !l.range.is_empty() && l.style == LabelStyle::Primary)
-                    .and_then(|l| files.location(file_id, l.range.start).ok())
-                    .map(|loc| format!(":{}:{}", loc.line_number, loc.column_number))
-                    .unwrap_or_default();
-                let level = match report.level {
-                    DiagnosticLevel::Warning => "warning",
-                    DiagnosticLevel::Note => "note",
-                    DiagnosticLevel::Help => "hint",
-                    DiagnosticLevel::Error => unreachable!(),
-                };
-                let mut line = format!(
-                    "{input_file}{location}: [{level}] {}",
-                    report.format_build_conflict(" | ")
-                );
+                let mut line = build_line(report);
                 if !per_group {
                     line.push_str(&format!(" | {hint}"));
                 }
@@ -1061,12 +1066,17 @@ impl Builder {
                 Info::ShiftReduceConflictGLR { .. } | Info::ReduceReduceConflictGLR { .. } => {
                     self.is_executable && self.note_conflicts
                 }
+                Info::RecursiveMerge { .. } => self.note_conflicts,
                 Info::ReduceReduceConflictResolved { .. }
                 | Info::ShiftReduceConflictResolvedShift { .. }
                 | Info::ShiftReduceConflictResolvedReduce { .. } => self.note_conflicts_resolving,
                 _ => true,
             };
             if !show || grammar.is_info_allowed(info) || grammar.denies_conflict(info) {
+                continue;
+            }
+            if !self.is_executable && matches!(info, Info::RecursiveMerge { .. }) {
+                self.print_build_summary(&build_line(&grammar.render_build_info(info)));
                 continue;
             }
             let rendered = grammar.render_info(info);

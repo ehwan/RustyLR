@@ -82,6 +82,42 @@ fn unknown_reports_the_prefix_limit_and_respects_suppression() {
 }
 
 #[test]
+fn recursive_merge_note_respects_visibility_and_conflict_policy() {
+    let input = std::env::temp_dir().join(format!("rustylr-merge-{}.rustylr", std::process::id()));
+    for (allow, hide, success, visible) in [
+        ("%allow shift_reduce_conflict('+');", false, true, true),
+        ("%allow shift_reduce_conflict('+');", true, true, false),
+        (
+            "%allow shift_reduce_conflict('+'); %allow recursive_merge(E);",
+            false,
+            true,
+            false,
+        ),
+        ("%allow recursive_merge(E);", false, false, false),
+    ] {
+        fs::write(
+            &input,
+            format!("%%\n%tokentype char; %start E; %deny ambiguity; {allow}\n%merge E; E: E '+' E | 'n';"),
+        )
+        .unwrap();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustylr"));
+        cmd.arg("--analyze").arg(&input);
+        if hide {
+            cmd.arg("--no-conflict");
+        }
+        let result = cmd.output().unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.success(), success, "{text}");
+        assert_eq!(text.contains("note[recursive_merge]"), visible, "{text}");
+        if !success {
+            assert!(text.contains("because of `%deny ambiguity;`"), "{text}");
+        }
+    }
+    fs::remove_file(input).unwrap();
+}
+
+#[test]
 fn conflict_policy_is_independent_of_note_visibility() {
     let input = std::env::temp_dir().join(format!("rustylr-deny-{}.rustylr", std::process::id()));
     let bounded = "S: A 'b' 'x' | B 'b' 'y'; A:'p' 'q'; B:'p' 'q';";

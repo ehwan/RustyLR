@@ -1003,6 +1003,7 @@ impl Grammar {
             grammar.merges.insert(
                 name.clone(),
                 super::Merge {
+                    location: target.location(),
                     action,
                     local_only: false,
                 },

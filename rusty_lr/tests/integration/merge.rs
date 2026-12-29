@@ -413,6 +413,23 @@ mod recursive {
     }
 }
 
+mod recursive_infix {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Expr;
+        %allow shift_reduce_conflict('+');
+        %allow recursive_merge(Expr);
+        %merge Expr { lhs + rhs };
+        Expr(usize): left=Expr '+' right=Expr { left * right } | 'n' { 1 };
+    }
+
+    #[test]
+    fn first_result_counts_both_groupings_in_the_syntax_example() {
+        let mut ctx = ExprContext::new(());
+        assert_eq!(ctx.parse("n+n+n").unwrap().0, 2);
+    }
+}
+
 mod identifiers {
     rusty_lr::lr1! {
         %tokentype char;
