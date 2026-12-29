@@ -245,7 +245,7 @@ Sum(i32)
     ;
 ```
 
-With `SumContext::new(0)?`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
+With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
 
 Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
 
@@ -273,11 +273,11 @@ Name(MyName<$allocator>) : chars=['a'-'z']+ {
 ```
 
 ```rust
-let mut ordinary = NameContext::new(())?;
+let mut ordinary = NameContext::new(());
 let (first, _) = ordinary.parse("abc")?;
 let _: &Vec<char> = &first.chars;
 
-let mut local = NameContext::new_in((), &arena)?;
+let mut local = NameContext::new_in((), &arena);
 let (second, _) = local.parse("abc")?;
 drop(local);
 assert!(core::ptr::eq(second.handle, &arena));
@@ -287,7 +287,7 @@ Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capac
 
 When returning a repetition list directly, declare `Vec<T, $allocator>` even if all current callers use `Global`. The rule must type-check for every supported allocator. A user-written `Vec<T>` always means `Vec<T, Global>`.
 
-The generated `ParseError<A>` is `rusty_lr::parser::Failure<SyntaxError<A>>`. [Error handling](#locations-and-errors) is the same for all allocators. Check both the return value and each item when [enumerating results](README.md#one-result-or-many).
+Use the [`try_` variant of a constructor](README.md#allocators-and-allocation-failures) to handle allocation failures during construction. The generated `ParseError<A>` is `rusty_lr::parser::Failure<SyntaxError<A>>`. [Error handling](#locations-and-errors) during parsing is the same for all constructors and allocators. Check both the return value and each item when [enumerating results](README.md#one-result-or-many).
 
 Rust code in actions controls its own allocations. For example, `Vec::new()` still uses `Global`. Use `Vec::new_in(allocator)` to create a new vector with the context handle. A user-defined semantic type can implement `rusty_lr::parser::allocation::TryBranchClone` for fallible copies on shared GLR branches. Ordinary `Clone` implementations, input iterators, formatting, user data, locations and `Shared<T>` may allocate independently. The parser cannot recover from an allocator that aborts or panics.
 
@@ -405,7 +405,7 @@ Here `$number` expands to `Token::Number(n)`. The plain `number` on the right ho
 | Reject one interpretation from Rust | `%error` and `return Err(...)` |
 | Continue parsing after unexpected input | The reserved terminal `error` |
 
-After a parse error, start a new parse with `context.reset(userdata)?`. Batch methods may read past the failing token. For `Failure::Syntax(error)`, use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure. `Failure::Allocation` ends the search without constructing branch diagnostics.
+After a parse error, start a new parse with `context.reset(userdata)`. Use [`context.try_reset(userdata)?`](README.md#allocators-and-allocation-failures) to propagate allocation failures. Batch methods may read past the failing token. For `Failure::Syntax(error)`, use `error.input_index` (zero-based, with EOF at the token count), `error.location` and `error.branch_errors` to diagnose the failure. `Failure::Allocation` ends the search without constructing branch diagnostics.
 
 ### Location tracking
 

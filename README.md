@@ -26,8 +26,10 @@ Letter(char) : ['a'-'z'];
 
 The generated `CallContext` accepts the whole string in one call. With the default allocator, `Vec<String, $allocator>` becomes an ordinary `Vec<String>`.
 
+> The examples in this README use the unreleased [allocation API](#allocators-and-allocation-failures). In `rusty_lr` 5.1, constructors and `reset` return `Result`. Use the unprefixed names with `?` in that version.
+
 ```rust
-let mut context = parser::CallContext::with_default_userdata()?;
+let mut context = parser::CallContext::new(());
 let ((name, args), _) = context.parse("add(x,y);")?;
 assert_eq!(name, "add");
 assert_eq!(args, ["x", "y"]);
@@ -97,7 +99,7 @@ cargo install rustylr
 cargo add rusty_lr
 ```
 
-The CLI and runtime have [separate version numbers](#version-compatibility). To try unreleased changes, use both from the same checkout.
+The CLI and runtime have [separate version numbers](#version-compatibility). To try unreleased changes, use both from the same checkout. If you installed `rusty_lr` 5.1 from crates.io, add `?` after the constructor call in step 4.
 
 ### 2. Write the grammar
 
@@ -137,7 +139,7 @@ Expect a **shift/reduce conflict** on `'.'`. At a dot, the parser can keep exten
 mod parser;
 
 fn main() -> Result<(), parser::ParseError> {
-    let mut context = parser::NameContext::with_default_userdata()?;
+    let mut context = parser::NameContext::new(());
     let ((stem, extension), _) = context.parse("archive.tar.gz")?;
     println!("{stem} -> {extension}");
     Ok(())
@@ -175,7 +177,21 @@ If input arrives in chunks or you need to inspect the parser between tokens, use
 
 ## Allocators and allocation failures
 
-Every context uses `Global` by default. Even with `Global`, a request for more storage can fail or exceed a collection's capacity limit. Construction and `reset()` return `AllocationError` directly. During parsing, the generated `ParseError` distinguishes allocation failures from syntax errors.
+Every context constructor returns the context directly unless its name starts with `try_`. Use a `try_` constructor to handle an `AllocationError` yourself. See the [upgrade guide](rusty_lr_executable/README.md#upgrading-an-existing-parser) for changes since 5.1.
+
+| Initial state | Returns the context | Returns `Result` |
+| --- | --- | --- |
+| User data and `Global` | `new(data)` | `try_new(data)` |
+| Default user data and `Global` | `with_default_userdata()` | `try_with_default_userdata()` |
+| User data and an explicit allocator | `new_in(data, alloc)` | `try_new_in(data, alloc)` |
+| Stack capacity and `Global` | `with_stack_capacity(data, n)` | `try_with_stack_capacity(data, n)` |
+| Stack capacity and an explicit allocator | `with_stack_capacity_in(data, n, alloc)` | `try_with_stack_capacity_in(data, n, alloc)` |
+
+Constructors that return a context directly and `reset` use Rust's standard allocation error handler, which normally aborts the process with `std`. Capacity overflow causes a panic. The `try_` variants report both failures, even with `Global`.
+
+Use `context.reset(data)` to start over, or `context.try_reset(data)?` to handle a failure to allocate fresh stacks. Queries follow the same naming convention. For example, `context.can_accept()` returns a boolean and `context.try_can_accept()?` propagates allocation failures. Queries, debugging methods and `discard_branch()` panic on allocation failure unless you use their `try_` variants.
+
+During parsing, the generated `ParseError` always distinguishes allocation failures from syntax errors.
 
 For example, the filename parser can report invalid input to the user and let its caller handle allocation failures.
 
@@ -183,7 +199,7 @@ For example, the filename parser can report invalid input to the user and let it
 use rusty_lr::parser::{AllocationError, Failure};
 
 fn print_name(input: &str) -> Result<(), AllocationError> {
-    let mut context = parser::NameContext::new(())?;
+    let mut context = parser::NameContext::try_new(())?;
     match context.parse(input) {
         Ok(((stem, extension), _)) => println!("{stem} -> {extension}"),
         Err(Failure::Syntax(error)) => eprintln!("Invalid filename at token {}", error.input_index),
@@ -193,15 +209,15 @@ fn print_name(input: &str) -> Result<(), AllocationError> {
 }
 ```
 
-An allocation failure stops the entire search, including pending alternatives. To reuse the context, first call `context.reset(())?` successfully. A [`parse_all()` iterator](#one-result-or-many) can also report an allocation failure after yielding earlier results.
+An allocation failure during parsing stops the entire search, including pending alternatives. Call `context.reset(())` before parsing again. If you use `try_reset` and it fails, retry with fresh user data or drop the context. A [`parse_all()` iterator](#one-result-or-many) can also report an allocation failure after yielding earlier results.
 
-Choose an allocator per context with `new_in(userdata, allocator)`. For example, the [call grammar](#expressive-grammar-syntax) uses `$allocator` so the returned argument vector keeps the allocator you chose.
+The [call grammar](#expressive-grammar-syntax) uses `$allocator` so the returned argument vector keeps the allocator you chose. Here `?` converts a construction error into `Failure::Allocation`.
 
 ```rust
 use std::alloc::System;
 
 fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<System>> {
-    let mut context = parser::CallContext::new_in((), System)?;
+    let mut context = parser::CallContext::try_new_in((), System)?;
     let ((_, args), _) = context.parse(input)?;
     Ok(args)
 }
@@ -255,7 +271,7 @@ RustyLR enables `std` by default. To run a generated parser on a target with `al
 rusty_lr = { version = "5", default-features = false }
 ```
 
-The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)?` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
+The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
 
 Regenerate any checked-in parsers with a [compatible generator](#version-compatibility). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
 

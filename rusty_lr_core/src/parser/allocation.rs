@@ -19,9 +19,14 @@ use core::fmt;
 ///
 /// # Where this error appears
 ///
-/// * Construction, `reset`, queries such as `expected_token` and fallible
-///   snapshots (`try_clone`) return this error directly. A failed query or
-///   snapshot leaves the original search usable.
+/// * Context constructors and `reset` use the
+///   [standard allocation error handler](alloc::alloc::handle_alloc_error)
+///   and panic on capacity overflow. Their `try_` variants report either
+///   failure as this error. If `try_reset` fails, retry with fresh user data.
+/// * Queries, `debug_check`, `to_tree_list` and `discard_branch` panic on
+///   allocation failure. Their `try_` variants and `try_clone` return this error.
+///   A failed query or snapshot leaves the original search usable. A failed
+///   `try_discard_branch` stops the search and requires a reset.
 /// * `parse`, `feed` and `accept` return [`Failure::Allocation`]. This stops
 ///   the entire search, including unexplored branches. Grammar recovery with
 ///   `error` does not handle an allocation failure. Call
@@ -75,7 +80,7 @@ impl From<alloc::collections::TryReserveError> for AllocationError {
 ///
 /// The generated `ParseError<A>` alias supplies the grammar's own
 /// `SyntaxError<A>` as `E`. Match both variants even when `A` is `Global`.
-/// Constructors and queries return [`AllocationError`] directly. Its `From`
+/// Fallible `try_` methods return [`AllocationError`] directly. Its `From`
 /// conversion lets `?` propagate it from functions returning `ParseError<A>`.
 /// See [`AllocationError`] for when the context needs a reset.
 #[derive(Clone, Debug)]

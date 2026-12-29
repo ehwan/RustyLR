@@ -1,4 +1,5 @@
-use crate::parser::allocation::{AllocResult, CheckedVec};
+use crate::parser::allocation::{AllocResult, AllocationError, CheckedVec};
+use alloc::alloc::Allocator;
 #[cfg(test)]
 use alloc::vec;
 use alloc::vec::Vec;
@@ -6,6 +7,65 @@ use core::num::NonZeroUsize;
 
 use crate::parser::semantic_value::SemanticValue;
 use crate::parser::table::{FoldAction, Index};
+
+// Choose the Vec operations before allocating. Once a TryReserveError has
+// become an AllocationError we no longer have the layout for the OOM handler.
+// Construction and reset choose a policy. Parsing always uses TryReserve.
+pub(super) trait StackAllocation {
+    type Error;
+    fn reserve<T, A: Allocator>(v: &mut Vec<T, A>, additional: usize) -> Result<(), Self::Error>;
+    fn reserve_exact<T, A: Allocator>(
+        v: &mut Vec<T, A>,
+        additional: usize,
+    ) -> Result<(), Self::Error>;
+    fn push<T, A: Allocator>(v: &mut Vec<T, A>, item: T) -> Result<(), Self::Error>;
+}
+
+pub(super) struct Reserve;
+impl StackAllocation for Reserve {
+    type Error = core::convert::Infallible;
+
+    #[inline]
+    fn reserve<T, A: Allocator>(v: &mut Vec<T, A>, additional: usize) -> Result<(), Self::Error> {
+        v.reserve(additional);
+        Ok(())
+    }
+
+    #[inline]
+    fn reserve_exact<T, A: Allocator>(
+        v: &mut Vec<T, A>,
+        additional: usize,
+    ) -> Result<(), Self::Error> {
+        v.reserve_exact(additional);
+        Ok(())
+    }
+
+    #[inline]
+    fn push<T, A: Allocator>(v: &mut Vec<T, A>, item: T) -> Result<(), Self::Error> {
+        v.push(item);
+        Ok(())
+    }
+}
+
+pub(super) struct TryReserve;
+impl StackAllocation for TryReserve {
+    type Error = AllocationError;
+
+    #[inline]
+    fn reserve<T, A: Allocator>(v: &mut Vec<T, A>, additional: usize) -> AllocResult<()> {
+        v.try_reserve(additional).map_err(Into::into)
+    }
+
+    #[inline]
+    fn reserve_exact<T, A: Allocator>(v: &mut Vec<T, A>, additional: usize) -> AllocResult<()> {
+        v.try_reserve_exact(additional).map_err(Into::into)
+    }
+
+    #[inline]
+    fn push<T, A: Allocator>(v: &mut Vec<T, A>, item: T) -> AllocResult<()> {
+        v.push_checked(item)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct NodeId(NonZeroUsize);
@@ -255,7 +315,28 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         &self.tree_stack
     }
 
-    pub fn with_capacity_in(capacity: usize, alloc: Data::Allocator) -> AllocResult<Self> {
+    /// Create a segment with room for `capacity` stack entries.
+    /// Uses the standard allocation error handler if allocation fails.
+    /// See [`Self::try_with_capacity_in`] to handle reservation failures.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a stack would exceed its size limit.
+    pub fn with_capacity_in(capacity: usize, alloc: Data::Allocator) -> Self {
+        let Ok(node) = Self::allocate::<Reserve>(capacity, alloc);
+        node
+    }
+
+    /// Like [`Self::with_capacity_in`], returning an [`AllocationError`] on
+    /// capacity overflow or allocation failure.
+    pub fn try_with_capacity_in(capacity: usize, alloc: Data::Allocator) -> AllocResult<Self> {
+        Self::allocate::<TryReserve>(capacity, alloc)
+    }
+
+    fn allocate<R: StackAllocation>(
+        capacity: usize,
+        alloc: Data::Allocator,
+    ) -> Result<Self, R::Error> {
         let mut node = Node {
             parent: None,
             first_child: None,
@@ -271,19 +352,36 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             #[cfg(feature = "tree")]
             tree_stack: Vec::new_in(alloc),
         };
-        node.reserve(capacity)?;
+        node.reserve_stacks::<R>(capacity)?;
         Ok(node)
     }
+    /// Reserve space for `additional` entries in each stack.
+    /// Uses the standard allocation error handler if allocation fails.
+    /// See [`Self::try_reserve`] to handle reservation failures.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a stack would exceed its size limit.
+    pub fn reserve(&mut self, additional: usize) {
+        let Ok(()) = self.reserve_stacks::<Reserve>(additional);
+    }
+
+    /// Like [`Self::reserve`], returning an [`AllocationError`] on capacity
+    /// overflow or allocation failure. Earlier stacks may already have grown.
+    pub fn try_reserve(&mut self, additional: usize) -> AllocResult<()> {
+        self.reserve_stacks::<TryReserve>(additional)
+    }
+
     #[cold]
     #[inline(never)]
-    pub fn reserve(&mut self, additional: usize) -> AllocResult<()> {
-        self.state_stack.try_reserve(additional)?;
-        self.data_stack.try_reserve(additional)?;
+    fn reserve_stacks<R: StackAllocation>(&mut self, additional: usize) -> Result<(), R::Error> {
+        R::reserve(&mut self.state_stack, additional)?;
+        R::reserve(&mut self.data_stack, additional)?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
-            self.location_stack.try_reserve(additional)?;
+            R::reserve(&mut self.location_stack, additional)?;
         }
         #[cfg(feature = "tree")]
-        self.tree_stack.try_reserve(additional)?;
+        R::reserve(&mut self.tree_stack, additional)?;
         Ok(())
     }
 }
@@ -387,12 +485,13 @@ pub(super) const fn reuse_root<Data: SemanticValue>() -> bool {
 }
 
 #[inline(always)]
-pub(super) fn new_root<P: crate::parser::Parser, Data: SemanticValue>(
+pub(super) fn new_root<P: crate::parser::Parser, Data: SemanticValue, R: StackAllocation>(
     pool: &mut NodePool<Data, P::StateIndex>,
     capacity: usize,
     exchange: Option<fn(&mut SpareStack<Data, P::StateIndex>)>,
-) -> AllocResult<NodeId> {
+) -> Result<NodeId, R::Error> {
     debug_assert!(pool.nodes.is_empty());
+    debug_assert!(pool.free_head.is_none());
     if capacity == 32
         && let Some(exchange) = exchange
     {
@@ -406,9 +505,10 @@ pub(super) fn new_root<P: crate::parser::Parser, Data: SemanticValue>(
         }
     }
     if P::HAS_CONFLICTS {
-        pool.nodes.try_reserve_exact(4)?;
+        // Avoid speculative growth beyond the pool size accepted by store_spare.
+        R::reserve_exact(&mut pool.nodes, 4)?;
     }
-    pool.new_node_with_capacity(capacity)
+    pool.append_node::<R>(capacity)
 }
 
 #[inline(always)]
@@ -544,7 +644,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
 
     #[cold]
     #[inline(never)]
-    fn append_node(&mut self, capacity: usize) -> AllocResult<NodeId> {
+    fn append_node<R: StackAllocation>(&mut self, capacity: usize) -> Result<NodeId, R::Error> {
         let idx = NodeId::new(self.nodes.len());
         // The first shift or reduction in a new branch is typically
         // followed by another push before we recycle the segment.
@@ -555,9 +655,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         } else {
             capacity
         };
-        let mut node = Node::with_capacity_in(capacity, *self.nodes.allocator())?;
+        let mut node = Node::allocate::<R>(capacity, *self.nodes.allocator())?;
         node.alive = true;
-        self.nodes.push_checked(node)?;
+        R::push(&mut self.nodes, node)?;
         Ok(idx)
     }
     #[inline(always)]
@@ -572,15 +672,19 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 || (!Data::ELIDE_NOOP_LOCATION_STACK && node.location_stack.capacity() < capacity)
                 || cfg!(feature = "tree")
             {
-                node.reserve(capacity)?;
+                node.try_reserve(capacity)?;
             }
             idx
         } else {
-            self.append_node(capacity)?
+            self.append_node::<TryReserve>(capacity)?
         })
     }
 
     pub(super) fn new_node(&mut self) -> AllocResult<NodeId> {
+        self.new_node_with::<TryReserve>()
+    }
+
+    pub(super) fn new_node_with<R: StackAllocation>(&mut self) -> Result<NodeId, R::Error> {
         Ok(if let Some(idx) = self.free_head {
             let node = &mut self.nodes[idx.index()];
             debug_assert!(!node.alive);
@@ -589,9 +693,9 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             idx
         } else {
             let idx = NodeId::new(self.nodes.len());
-            let mut node = Node::with_capacity_in(0, *self.nodes.allocator())?;
+            let mut node = Node::allocate::<R>(0, *self.nodes.allocator())?;
             node.alive = true;
-            self.nodes.push_checked(node)?;
+            R::push(&mut self.nodes, node)?;
             idx
         })
     }
@@ -1280,6 +1384,19 @@ mod tests {
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn node_capacity_and_reserve_have_fallible_variants() {
+        use alloc::alloc::Global;
+        type Segment = super::Node<DummyData, u16>;
+        let mut node = Segment::with_capacity_in(2, Global);
+        node.reserve(8);
+        assert!(node.state_stack.capacity() >= 8);
+        node.try_reserve(16).unwrap();
+        assert!(node.state_stack.capacity() >= 16);
+        assert!(node.try_reserve(usize::MAX).is_err());
+        assert!(Segment::try_with_capacity_in(usize::MAX, Global).is_err());
     }
 
     fn push_entry(pool: &mut NodePool<DummyData, u16>, node: NodeId, state: u16, val: usize) {

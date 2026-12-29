@@ -111,7 +111,7 @@
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Json` with `Global` by default. Use `JsonContext::new(data)?` or `JsonContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`JsonDfsContext`].
+///Parse `Json` with `JsonContext::new(data)` for `Global` or `JsonContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`JsonDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type JsonContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = JsonDfsContext<
     __RustyLRAllocator,

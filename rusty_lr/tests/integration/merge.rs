@@ -29,16 +29,16 @@ mod interleaved {
 
     #[test]
     fn only_matching_alternatives_run_before_the_parent() {
-        let mut ctx = SContext::new(vec![]).unwrap();
+        let mut ctx = SContext::new(vec![]);
         ctx.feed_location('x', 10..11).unwrap();
-        assert!(ctx.can_feed(&';').unwrap());
+        assert!(ctx.can_feed(&';'));
         assert!(ctx.userdata().is_empty());
         ctx.feed_location(';', 11..12).unwrap();
-        ctx.debug_check().unwrap();
+        ctx.debug_check();
         assert_eq!(ctx.userdata(), &[1, 2, 4]);
         #[cfg(feature = "tree")]
         {
-            let trees = ctx.to_tree_list().unwrap();
+            let trees = ctx.to_tree_list();
             assert!(trees.to_string().contains("Packed"));
             assert!(
                 trees
@@ -53,8 +53,8 @@ mod interleaved {
             .map(Result::unwrap)
             .collect::<Vec<_>>();
         assert_eq!(all, [(7, vec![1, 2, 4]), (8, vec![8]), (16, vec![16])]);
-        assert_eq!(ctx.discard_branch().unwrap(), Some(vec![1, 2, 4]));
-        ctx.debug_check().unwrap();
+        assert_eq!(ctx.discard_branch(), Some(vec![1, 2, 4]));
+        ctx.debug_check();
         assert_eq!(ctx.accept().unwrap(), all[1]);
     }
 }
@@ -76,7 +76,7 @@ mod nested {
 
     #[test]
     fn same_span_different_symbols_finish_inside_out() {
-        let mut ctx = SContext::new(()).unwrap();
+        let mut ctx = SContext::new(());
         ctx.feed('x').unwrap();
         assert_eq!(
             ctx.accept_all()
@@ -104,17 +104,17 @@ mod merge_only {
     }
     #[test]
     fn singleton_skips_the_action() {
-        let mut ctx = SContext::new(42).unwrap();
+        let mut ctx = SContext::new(42);
         ctx.feed('y').unwrap();
         assert_eq!(ctx.accept().unwrap(), ((), 42));
     }
 
     #[test]
     fn unused_values_still_participate_in_user_data_folds() {
-        let mut ctx = SContext::new(0).unwrap();
+        let mut ctx = SContext::new(0);
         for _ in 0..12 {
             ctx.feed('x').unwrap();
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
         }
         assert_eq!(
             ctx.accept_all()
@@ -141,10 +141,10 @@ mod recovery {
     #[test]
     fn recovery_is_considered_only_after_all_normal_paths_fail() {
         for (input, values) in [("abc", vec![2]), ("ab!;", vec![1, 2])] {
-            let mut ctx = SContext::new(vec![]).unwrap();
+            let mut ctx = SContext::new(vec![]);
             for c in input.chars() {
                 ctx.feed(c).unwrap();
-                ctx.debug_check().unwrap();
+                ctx.debug_check();
             }
             assert_eq!(
                 ctx.accept_all()
@@ -172,7 +172,7 @@ mod rejected {
     }
     #[test]
     fn rejected_candidates_report_once_and_the_parent_cannot_retry() {
-        let mut ctx = SContext::new(()).unwrap();
+        let mut ctx = SContext::new(());
         ctx.feed('x').unwrap();
         let err = ctx.accept().unwrap_err().into_syntax().unwrap();
         assert!(ctx.is_invalid());
@@ -200,7 +200,6 @@ mod empty {
     fn structural_merge_includes_zero_width_eof() {
         assert_eq!(
             SContext::new(())
-                .unwrap()
                 .accept_all()
                 .unwrap()
                 .map(Result::unwrap)
@@ -287,10 +286,9 @@ mod checkpoint_order {
                         reject,
                         reject_parent,
                         seen: seen.clone(),
-                    })
-                    .unwrap();
+                    });
                     let live = "abcd!".chars().all(|c| ctx.feed(c).is_ok());
-                    ctx.debug_check().unwrap();
+                    ctx.debug_check();
                     let results: Vec<_> = if live {
                         ctx.accept_all()
                             .map(|iter| iter.map(Result::unwrap))
@@ -332,7 +330,7 @@ mod separate_prefixes {
     }
     #[test]
     fn identical_suffixes_with_distinct_prefixes_stay_separate() {
-        let mut ctx = SContext::new(()).unwrap();
+        let mut ctx = SContext::new(());
         ctx.feed('x').unwrap();
         ctx.feed(';').unwrap();
         assert_eq!(
@@ -356,10 +354,10 @@ mod recursive {
 
     #[test]
     fn recursive_spans_count_each_binary_tree_once() {
-        let mut ctx = EContext::new(()).unwrap();
+        let mut ctx = EContext::new(());
         for expected in [1, 1, 2, 5, 14, 42, 132, 429, 1430] {
             ctx.feed('x').unwrap();
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
             assert_eq!(
                 ctx.clone()
                     .accept_all()
@@ -391,7 +389,7 @@ mod identifiers {
 
     #[test]
     fn syntax_example_keeps_both_interpretations() {
-        let mut ctx = StatementContext::new(()).unwrap();
+        let mut ctx = StatementContext::new(());
         ctx.feed('x').unwrap();
         ctx.feed(';').unwrap();
         let (mut names, ()) = ctx.accept().unwrap();
@@ -422,7 +420,7 @@ mod forwarded_action {
 
     #[test]
     fn action_from_macro_invocation_sees_the_generated_bindings() {
-        let mut ctx = SContext::new(1).unwrap();
+        let mut ctx = SContext::new(1);
         ctx.feed('x').unwrap();
         assert_eq!(ctx.accept().unwrap(), (3, 2));
     }
@@ -485,7 +483,7 @@ mod singleton_release {
         #[test]
         fn eof_releases_singleton_before_the_parent_action() {
             let dropped = Rc::new(Cell::new(0));
-            let mut ctx = SContext::new((dropped.clone(), 0)).unwrap();
+            let mut ctx = SContext::new((dropped.clone(), 0));
             ctx.feed('n').unwrap();
             assert_eq!(dropped.get(), 0);
             let results = ctx
@@ -501,12 +499,12 @@ mod singleton_release {
     #[test]
     fn singleton_releases_each_value_before_parent() {
         let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0)).unwrap();
+        let mut ctx = SContext::new((dropped.clone(), 0));
         for n in 0..32 {
             ctx.feed('n').unwrap();
             assert_eq!(ctx.checkpoint_count(), 0);
             assert_eq!(dropped.get(), n);
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
         }
         ctx.accept().unwrap();
         assert_eq!(dropped.get(), 32);
@@ -515,10 +513,10 @@ mod singleton_release {
     #[test]
     fn unrelated_checkpoint_does_not_delay_singleton_release() {
         let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0)).unwrap();
+        let mut ctx = SContext::new((dropped.clone(), 0));
         for c in "pnn;".chars() {
             ctx.feed(c).unwrap();
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
             if c != 'p' {
                 assert_eq!(ctx.checkpoint_count(), 1, "after {c}");
             }
@@ -530,7 +528,7 @@ mod singleton_release {
     #[test]
     fn rejected_forced_reduction_consumes_the_branch() {
         let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0)).unwrap();
+        let mut ctx = SContext::new((dropped.clone(), 0));
         ctx.feed('n').unwrap();
         ctx.feed('e').unwrap();
         let err = ctx.feed('n').unwrap_err().into_syntax().unwrap();
@@ -564,16 +562,16 @@ mod forced_suffix {
     fn shared_prefix_replays_long_forced_suffix_exactly_once() {
         for n in [0, 1, 16, 256, 1024] {
             let reductions = Rc::new(Cell::new(0));
-            let mut ctx = SContext::new(reductions.clone()).unwrap();
+            let mut ctx = SContext::new(reductions.clone());
             ctx.feed('a').unwrap();
             for _ in 0..n {
                 ctx.feed('u').unwrap();
             }
             ctx.feed('x').unwrap();
             assert_eq!(ctx.checkpoint_count(), 1);
-            assert!(ctx.can_feed(&';').unwrap());
+            assert!(ctx.can_feed(&';'));
             ctx.feed(';').unwrap();
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
             assert_eq!(ctx.checkpoint_count(), 0);
             assert_eq!(
                 ctx.accept_all()
@@ -613,18 +611,18 @@ mod live_merge_only {
     #[test]
     fn preserve_merge_only_value_after_several_forced_steps() {
         for retry in [false, true] {
-            let mut ctx = SContext::new(vec![]).unwrap();
+            let mut ctx = SContext::new(vec![]);
             ctx.feed('a').unwrap();
             ctx.feed('x').unwrap();
             assert_eq!(ctx.checkpoint_count(), 1);
-            assert!(ctx.can_feed(&';').unwrap());
+            assert!(ctx.can_feed(&';'));
             assert_eq!(ctx.userdata(), &[1]);
             if retry {
                 assert!(ctx.clone().feed('!').is_err());
-                ctx.debug_check().unwrap();
+                ctx.debug_check();
             }
             ctx.feed(';').unwrap();
-            ctx.debug_check().unwrap();
+            ctx.debug_check();
             assert_eq!(
                 ctx.accept_all()
                     .unwrap()

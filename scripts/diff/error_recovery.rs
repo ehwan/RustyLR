@@ -30,7 +30,7 @@ use crate::tokens::ErrToken;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Program` with `Global` by default. Use `ProgramContext::new(data)?` or `ProgramContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`ProgramDfsContext`].
+///Parse `Program` with `ProgramContext::new(data)` for `Global` or `ProgramContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`ProgramDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ProgramContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ProgramDfsContext<
     __RustyLRAllocator,

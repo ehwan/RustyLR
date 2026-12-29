@@ -2398,22 +2398,14 @@ mod tests {
 
         macro_rules! check_parser {
             ($P:ty) => {{
-                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(()).unwrap();
+                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(());
 
                 dfs.feed('a').unwrap();
 
                 // At chain offset 0: expects 'b'.
-                assert!(
-                    dfs.can_feed(&'b').unwrap()
-                        && !dfs.can_feed(&'c').unwrap()
-                        && !dfs.can_accept().unwrap()
-                );
+                assert!(dfs.can_feed(&'b') && !dfs.can_feed(&'c') && !dfs.can_accept());
                 assert_eq!(
-                    dfs.expected_token()
-                        .unwrap()
-                        .0
-                        .into_iter()
-                        .collect::<Vec<_>>(),
+                    dfs.expected_token().0.into_iter().collect::<Vec<_>>(),
                     vec![T::B]
                 );
 
@@ -2423,17 +2415,13 @@ mod tests {
                 dfs.feed('b').unwrap();
 
                 // At chain offset 1: expects 'c'.
-                assert!(
-                    dfs.can_feed(&'c').unwrap()
-                        && !dfs.can_feed(&'b').unwrap()
-                        && !dfs.can_accept().unwrap()
-                );
+                assert!(dfs.can_feed(&'c') && !dfs.can_feed(&'b') && !dfs.can_accept());
 
                 let mut dfs_c = dfs.clone();
 
                 for f in [&mut dfs, &mut dfs_c] {
                     f.feed('c').unwrap();
-                    assert!(f.can_accept().unwrap());
+                    assert!(f.can_accept());
                     assert_eq!(f.accept().unwrap().0, "a_c");
                 }
             }};

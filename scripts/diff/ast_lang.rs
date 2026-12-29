@@ -86,7 +86,7 @@ use crate::tokens::{AstExpr, AstItem, AstStmt, AstToken};
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Module` with `Global` by default. Use `ModuleContext::new(data)?` or `ModuleContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`ModuleDfsContext`].
+///Parse `Module` with `ModuleContext::new(data)` for `Global` or `ModuleContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`ModuleDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type ModuleContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ModuleDfsContext<
     __RustyLRAllocator,

@@ -30,7 +30,7 @@
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `E` with `Global` by default. Use `EContext::new(data)?` or `EContext::new_in(data, allocator)?`. Both report allocation failures. See [`ParseError`] and [`EDfsContext`].
+///Parse `E` with `EContext::new(data)` for `Global` or `EContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`EDfsContext`].
 #[allow(non_camel_case_types, dead_code)]
 pub type EContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = EDfsContext<
     __RustyLRAllocator,
