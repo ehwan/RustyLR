@@ -437,6 +437,7 @@ RustyLR expands `$name` in Rust fragments inside the grammar, including directiv
 | `$allocator` | [Context allocator type](#allocator-type-optional) | `Global` |
 | `$location` | Location type | `rusty_lr::DefaultLocation` |
 | `$error` or `$errortype` | Reduce action error type | `rusty_lr::DefaultReduceActionError` |
+| `$moduleprefix` | Runtime crate path | `::rusty_lr` |
 | `$Expr` | Declared type of nonterminal `Expr` | |
 | `$number` | Match pattern of terminal `number` | |
 
@@ -456,6 +457,12 @@ Value(i32) : number {
 Here `$number` expands to `Token::Number(n)`. The plain `number` on the right holds the token that matched.
 
 ### Substitution errors
+
+RustyLR leaves unknown `$name` references unchanged. For example, if you write `let $nubmer = number` in the action above, the `substitution_typo` warning points to `$nubmer` and suggests `$number`. Correct the spelling in the grammar. Suppressing the warning does not make invalid Rust compile.
+
+The warning requires at least three characters after `$` and exactly one matching substitution within one insertion, deletion, replacement or swap of adjacent characters. It skips `$crate`, macro definitions and invocations, repetition groups and attributes because those tokens may have their own meaning. Known substitutions still expand inside macros. Choose macro metavariable names that do not match a RustyLR substitution.
+
+Use `%allow substitution_typo(nubmer);` to suppress that spelling throughout the grammar, or `%allow substitution_typo;` to suppress all such warnings.
 
 `CircularDependency` means one definition depends on itself, possibly through other definitions. Break the cycle by writing a concrete type or pattern. `MaxSubstitutionDepthExceeded` means the chain exceeded 100 levels. Shorten the chain by expanding intermediate definitions directly.
 
@@ -630,6 +637,7 @@ Unknown names are generation errors.
 | `nonterm_unreachable` | No start symbol can reach this nonterminal. |
 | `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
 | `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
+| `substitution_typo` | An unresolved [substitution](#substitution-errors) has one close match. Target the unknown name without `$`. |
 | `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
 | `unused_terminals` | A declared terminal goes unused. |
 | `terminals_merged` | The generator combined terminals into a class. |

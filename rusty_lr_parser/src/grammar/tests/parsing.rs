@@ -2,6 +2,7 @@ use super::*;
 use crate::error::{ArgError, ParseError};
 use crate::nonterminal_info::ReduceAction;
 use crate::parser::args::{PatternArgs, TableLayout};
+use std::collections::BTreeMap;
 
 #[test]
 fn grammar_allocation_error_has_no_input_span() {
@@ -454,6 +455,110 @@ fn trailing_requires_consuming_operands_even_through_forward_references() {
         }
         build_grammar_only(
             quote! { %tokentype char; %start S; #config S: $sep('a'?, ',', +) $sep('a', ','?, *); },
+        );
+    }
+}
+
+#[test]
+fn substitution_typos_use_original_spans_and_preserve_tokens() {
+    let source = r#"
+        %tokentype Token;
+        %userdata Option<$tokentpe>;
+        %token number Token::Number(_);
+        %token other $nubmer;
+        %start Expr;
+        Expr(($userdatta, $userdatta)) : number {
+            let _: Option<$Exrp> = None;
+            let _: $userdata = None;
+            let _: $errot = None;
+            let _: $模块名 = None;
+        };
+        模块型 : other;
+        %merge Expr { let _: $locaton = (); left };
+    "#;
+    let grammar = build_grammar_only(source.parse().unwrap());
+    let mut found = BTreeMap::new();
+    for warning in &grammar.warnings {
+        if let Warning::SubstitutionTypo { name, candidate } = warning {
+            let rendered = grammar.render_warning(warning);
+            let range = grammar
+                .span_manager
+                .get_byterange(&rendered.primary_locations()[0])
+                .unwrap();
+            assert_eq!(range.start, source[..range.end].rfind('$').unwrap());
+            assert_eq!(&source[range.clone()], format!("${name}"));
+            assert!(rendered.title.contains(&format!("`${candidate}`")));
+            assert!(found.insert(range.start, candidate.as_str()).is_none());
+        }
+    }
+    assert_eq!(
+        found.into_values().collect::<Vec<_>>(),
+        [
+            "tokentype",
+            "number",
+            "userdata",
+            "userdata",
+            "Expr",
+            "error",
+            "模块型",
+            "location"
+        ]
+    );
+    let nt = &grammar.nonterminals[grammar.nonterminals_index["Expr"]];
+    let Some(ReduceAction::Custom(action)) = &nt.rules[0].reduce_action else {
+        panic!()
+    };
+    assert!(action.body.to_string().contains("$ Exrp"));
+}
+
+#[test]
+fn substitution_typos_require_a_unique_match_outside_macro_tokens() {
+    let grammar = build_grammar_only(quote! {
+        %tokentype Token<$allocatr>; %start Expr;
+        %userdata $userdtaa;
+        %token card Token::Card;
+        %token cart Token::Cart;
+        %token cr Token::Cr;
+        %token crates Token::Crates;
+        Expr: card {
+            macro_rules! m { ($tokentpye:ty $(, $Exrp:expr)*) => { $( $Exrp )* }; }
+            m!($Exrp, ($tokentpye));
+            m![$Exrp];
+            m! { $Exrp }
+            #[attr($Exrp)]
+            let _ = "$Exrp";
+            let _ = ($crate, $cap, $ca, $car, $unknown_var, $1, @$);
+            let _: $Expr = $card;
+        };
+    });
+    assert!(
+        !grammar
+            .warnings
+            .iter()
+            .any(|w| matches!(w, Warning::SubstitutionTypo { .. }))
+    );
+}
+
+#[test]
+fn substitution_typo_suppression_targets_the_unresolved_spelling() {
+    for (allow, expected) in [
+        ("", 2),
+        ("%allow substitution_typo;", 0),
+        ("%allow substitution_typo(Exrp);", 1),
+        ("%allow substitution_typo(Expr);", 2),
+    ] {
+        let source =
+            format!("%tokentype char; %start Expr; {allow} Expr: 'a' {{ $Exrp; $tokentpye }};");
+        let args = Grammar::parse_args(source.parse().unwrap()).unwrap();
+        let spans = args.span_manager.clone();
+        let grammar = Grammar::from_grammar_args(args).unwrap();
+        assert_eq!(
+            grammar
+                .warnings
+                .iter()
+                .filter(|w| !w.to_compile_warning(&grammar, &spans).is_empty())
+                .count(),
+            expected
         );
     }
 }

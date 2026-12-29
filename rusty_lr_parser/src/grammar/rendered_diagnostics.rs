@@ -824,6 +824,20 @@ impl Grammar {
         let allow_suggestion = Some(warning.suggestion(self));
 
         match warning {
+            Warning::SubstitutionTypo { name, .. } => RenderedDiagnostic {
+                level: DiagnosticLevel::Warning,
+                code,
+                title: warning.short_message(self),
+                labels: vec![DiagnosticLabel {
+                    location: name.location(),
+                    is_primary: true,
+                    message: "left unchanged in the generated Rust".into(),
+                }],
+                notes: Vec::new(),
+                helps: Vec::new(),
+                allow_suggestion,
+                backtrace_notes: Vec::new(),
+            },
             Warning::AmbiguousRepetition {
                 location, count, ..
             } => RenderedDiagnostic {

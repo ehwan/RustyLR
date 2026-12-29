@@ -41,6 +41,7 @@ pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
     "$allocator",
     "$error",
     "$errortype",
+    "$moduleprefix",
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
@@ -438,6 +439,10 @@ fn add_allow_target_items(
     names: &CompletionNames,
     diagnostic: &str,
 ) {
+    // A typo target is the unresolved spelling, never a declared symbol.
+    if diagnostic == "substitution_typo" {
+        return;
+    }
     let target_kind = allow_target_kind(diagnostic);
     if target_kind.includes_nonterminals() {
         for (name, documentation) in &names.nonterminals {
@@ -1578,6 +1583,7 @@ pub(crate) fn substitution_documentation(label: &str) -> Option<String> {
         }
         "$userdata" => "`$userdata` substitutes to the type defined by `%userdata`.",
         "$error" => "`$error` substitutes to the configured reduce-action error type.",
+        "$moduleprefix" => "`$moduleprefix` expands to the runtime path set by `%moduleprefix`.",
         "$errortype" => "`$errortype` is an alias for the configured reduce-action error type.",
         _ => return None,
     };
@@ -1593,6 +1599,11 @@ pub(crate) fn location_documentation(label: &str) -> Option<String> {
 }
 
 pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
+    if name == "substitution_typo" {
+        return Some(format!(
+            "Suppress a possible typo in a `$name` substitution. Target the unresolved name without `$`, as in `%allow substitution_typo(tokentpye);`.\n\n[Substitution errors]({SYNTAX_URL}#substitution-errors)"
+        ));
+    }
     if name == "recursive_merge" {
         return Some(format!(
             "Suppress the cost note for merging recursive expressions.\n\n```rustylr\n%allow recursive_merge(Expr);\n```\n\n[Recursive merge costs]({SYNTAX_URL}#recursive-merge-costs)"

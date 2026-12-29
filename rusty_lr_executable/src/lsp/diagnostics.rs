@@ -250,6 +250,8 @@ pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic>
         }
     }
 
+    // Substitution spans are registered during grammar construction.
+    let span_manager = &grammar.span_manager;
     // 8. Collect Warnings
     for warning in &grammar.warnings {
         if grammar.is_warning_allowed(warning) {

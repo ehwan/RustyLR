@@ -182,13 +182,14 @@ impl Builder {
         }
     }
 
-    fn print_build_summary(&self, message: &str) {
+    fn print_conflict_summary(&self, message: &str) {
+        self.print_summary(message, self.cargo_conflict_warnings);
+    }
+
+    fn print_summary(&self, message: &str, cargo: Option<bool>) {
         // Do not allow a newline in a path or grammar to start a Cargo instruction.
         let line = message.replace(['\r', '\n'], " ");
-        if self
-            .cargo_conflict_warnings
-            .unwrap_or_else(|| std::env::var_os("OUT_DIR").is_some())
-        {
+        if cargo.unwrap_or_else(|| std::env::var_os("OUT_DIR").is_some()) {
             println!("cargo:warning={line}");
         } else if self.stderr {
             eprintln!("{line}");
@@ -1073,10 +1074,10 @@ impl Builder {
                 if !per_group {
                     line.push_str(&format!(" | {hint}"));
                 }
-                self.print_build_summary(&line);
+                self.print_conflict_summary(&line);
             }
             if per_group && !reports.is_empty() {
-                self.print_build_summary(&format!("Conflict details: {hint}"));
+                self.print_conflict_summary(&format!("Conflict details: {hint}"));
             }
         }
 
@@ -1096,7 +1097,7 @@ impl Builder {
                 continue;
             }
             if !self.is_executable && matches!(info, Info::RecursiveMerge { .. }) {
-                self.print_build_summary(&build_line(&grammar.render_build_info(info)));
+                self.print_conflict_summary(&build_line(&grammar.render_build_info(info)));
                 continue;
             }
             let rendered = grammar.render_info(info);
@@ -1113,6 +1114,17 @@ impl Builder {
         // print warnings
         for (diag, warning) in &warnings {
             if grammar.is_warning_allowed(warning) {
+                continue;
+            }
+            // Cargo hides build script output on successful generation,
+            // even when the unexpanded spelling will fail to compile later.
+            if !self.is_executable
+                && matches!(
+                    warning,
+                    rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+                )
+            {
+                self.print_summary(&build_line(&grammar.render_warning(warning)), None);
                 continue;
             }
             let diag = Self::with_extra_note(

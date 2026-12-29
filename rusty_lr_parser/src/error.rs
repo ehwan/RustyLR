@@ -445,6 +445,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "ambiguous_repetition",
+    "substitution_typo",
     "unused_terminals",
     "terminals_merged",
     "redundant_rule_removed",
@@ -461,6 +462,11 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
+    /// An unresolved substitution has one close match. Its tokens are preserved.
+    SubstitutionTypo {
+        name: Located<String>,
+        candidate: String,
+    },
     AmbiguousRepetition {
         nonterm_name: Located<String>,
         count: usize,
@@ -483,6 +489,7 @@ pub enum Warning {
 impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
+            Warning::SubstitutionTypo { .. } => "substitution_typo",
             Warning::AmbiguousRepetition { .. } => "ambiguous_repetition",
             Warning::NonTermUnreachable { .. } => "nonterm_unreachable",
             Warning::UnusedNonTermData { .. } => "unused_nonterm_data",
@@ -493,6 +500,7 @@ impl Warning {
 
     pub fn suggestion(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
+            Warning::SubstitutionTypo { name, .. } => format!("%allow substitution_typo({name});"),
             Warning::AmbiguousRepetition { nonterm_name, .. }
             | Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
@@ -526,8 +534,19 @@ impl Warning {
             self.suggestion(grammar)
         );
         let locs = self.locations();
-        if locs.is_empty() {
-            let span = Span::call_site();
+        // Both tokens in `$name` are registered after parsing. Anchor the
+        // warning at the dollar sign so it is emitted only once.
+        let spans = match self {
+            Warning::SubstitutionTypo { name, .. } => {
+                vec![grammar.span_manager.get_span_in_location(&name.location())]
+            }
+            _ if locs.is_empty() => vec![Span::call_site()],
+            _ => locs
+                .iter()
+                .flat_map(|loc| span_manager.get_spans_in_location(loc))
+                .collect(),
+        };
+        for span in spans {
             output.extend(quote_spanned! {
                 span=>
                 const _: () = {
@@ -536,19 +555,6 @@ impl Warning {
                     let _ = Warning;
                 };
             });
-        } else {
-            for loc in locs {
-                for span in span_manager.get_spans_in_location(&loc) {
-                    output.extend(quote_spanned! {
-                        span=>
-                        const _: () = {
-                            #[deprecated(since = "0.0.0", note = #message)]
-                            struct Warning;
-                            let _ = Warning;
-                        };
-                    });
-                }
-            }
         }
         output
     }
@@ -556,6 +562,7 @@ impl Warning {
     /// Retrieves all source code locations associated with this warning.
     pub fn locations(&self) -> Vec<Location> {
         match self {
+            Warning::SubstitutionTypo { name, .. } => vec![name.location()],
             Warning::AmbiguousRepetition { location, .. } => vec![*location],
             Warning::NonTermUnreachable { nonterm_name } => vec![nonterm_name.location()],
             Warning::UnusedNonTermData { nonterm_name } => vec![nonterm_name.location()],
@@ -567,6 +574,9 @@ impl Warning {
     /// Formats a short diagnostic message describing the warning.
     pub fn short_message(&self, grammar: &crate::grammar::Grammar) -> String {
         match self {
+            Warning::SubstitutionTypo { name, candidate } => {
+                format!("Unknown substitution `${name}`. Did you mean `${candidate}`?")
+            }
             Warning::AmbiguousRepetition { count, .. } => numeric_action_hint(*count),
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();

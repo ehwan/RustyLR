@@ -26,6 +26,7 @@ mod normalize;
 mod optimize;
 pub mod rendered_diagnostics;
 mod safety;
+mod substitution;
 #[cfg(test)]
 mod tests;
 mod type_inference;
