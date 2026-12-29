@@ -131,8 +131,10 @@ impl Documents {
         NextAnalysis::Start(doc.source.clone())
     }
 
-    pub fn finish(&mut self, mut diagnostics: Vec<Diagnostic>) -> Option<Notification> {
+    pub fn finish(&mut self, result: Option<Vec<Diagnostic>>) -> Option<Notification> {
         let (uri, revision) = self.running.take()?;
+        let mut diagnostics = result?;
+        // An edit can still arrive after the worker's last check.
         let doc = self.open.get_mut(&uri)?;
         if doc.revision != revision {
             return None;
@@ -215,7 +217,7 @@ mod tests {
         assert!(!edited.is_indexed());
         assert_eq!(edited.line(1), Some(5..6));
         assert_eq!(job.line(1), Some(3..7));
-        assert!(docs.finish(Vec::new()).is_none());
+        assert!(docs.finish(Some(Vec::new())).is_none());
         docs.save(&uri, now);
         let current = start_job(&mut docs, now);
         assert!(current.is_indexed());
@@ -224,7 +226,7 @@ mod tests {
         docs.close(uri.clone()).unwrap();
         docs.open(item(&uri, job.text()), now);
         assert!(!docs.source(&uri).unwrap().is_indexed());
-        assert!(docs.finish(Vec::new()).is_none());
+        assert!(docs.finish(Some(Vec::new())).is_none());
         drop(current);
         assert!(weak.upgrade().is_none());
     }
@@ -252,15 +254,38 @@ mod tests {
         let now = start + DEBOUNCE;
         assert!(matches!(docs.next_analysis(later), WaitUntil(due) if due == now));
         assert_eq!(start_job(&mut docs, now).text(), "edited");
-        docs.finish(Vec::new()).unwrap();
+        docs.finish(Some(Vec::new())).unwrap();
         assert!(matches!(docs.next_analysis(now), WaitUntil(due) if due == later + DEBOUNCE));
         docs.save(&a, now);
         assert_eq!(start_job(&mut docs, now).text(), "latest");
         docs.save(&a, now);
-        docs.finish(Vec::new()).unwrap();
+        docs.finish(Some(Vec::new())).unwrap();
         assert!(matches!(docs.next_analysis(now), Idle));
         docs.save(&a, now);
         assert!(matches!(docs.next_analysis(now), Idle));
+    }
+
+    #[test]
+    fn cancelled_check_releases_the_worker_without_bypassing_debounce() {
+        let mut docs = Documents::default();
+        let a: Uri = "file:///a.rustylr".parse().unwrap();
+        let b: Uri = "file:///b.rustylr".parse().unwrap();
+        let now = Instant::now();
+        docs.open(item(&a, "old"), now);
+        let running = start_job(&mut docs, now);
+        docs.open(item(&b, "other"), now);
+        docs.change(
+            VersionedTextDocumentIdentifier::new(a, 2),
+            "edited".into(),
+            now,
+        );
+        assert_eq!(Arc::strong_count(&running), 1);
+        assert!(matches!(docs.next_analysis(now), Idle));
+        assert!(docs.finish(None).is_none());
+        assert_eq!(start_job(&mut docs, now).text(), "other");
+        docs.finish(Some(Vec::new())).unwrap();
+        assert!(matches!(docs.next_analysis(now), WaitUntil(due) if due == now + DEBOUNCE));
+        assert_eq!(start_job(&mut docs, now + DEBOUNCE).text(), "edited");
     }
 
     #[test]
@@ -270,7 +295,7 @@ mod tests {
         let start = Instant::now();
         docs.open(item(&uri, "open"), start);
         assert_eq!(start_job(&mut docs, start).text(), "open");
-        docs.finish(Vec::new()).unwrap();
+        docs.finish(Some(Vec::new())).unwrap();
         let mut now = start;
         let mut version = 1;
         while now < start + MAX_DELAY {
@@ -284,7 +309,7 @@ mod tests {
         }
         assert_eq!(start_job(&mut docs, start + MAX_DELAY).text(), "edit");
         docs.close(uri.clone()).unwrap();
-        assert!(docs.finish(Vec::new()).is_none());
+        assert!(docs.finish(Some(Vec::new())).is_none());
         docs.open(item(&uri, "new"), now);
         docs.close(uri).unwrap();
         assert!(matches!(docs.next_analysis(now), Idle));

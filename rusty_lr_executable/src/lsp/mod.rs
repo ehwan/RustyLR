@@ -520,10 +520,10 @@ fn publish_diagnostics(
     Ok(())
 }
 
-fn compile_diagnostics(source: &Source) -> Vec<Diagnostic> {
-    match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics_in(source)) {
+fn compile_diagnostics(source: &Source, current: impl Fn() -> bool) -> Option<Vec<Diagnostic>> {
+    match catch_lsp_panic(|| diagnostics::compile_if_current(source, current)) {
         Ok(diags) => diags,
-        Err(message) => vec![Diagnostic {
+        Err(message) => Some(vec![Diagnostic {
             range: Range::default(),
             severity: Some(DiagnosticSeverity::ERROR),
             code: None,
@@ -533,7 +533,7 @@ fn compile_diagnostics(source: &Source) -> Vec<Diagnostic> {
             related_information: None,
             tags: None,
             data: None,
-        }],
+        }]),
     }
 }
 
