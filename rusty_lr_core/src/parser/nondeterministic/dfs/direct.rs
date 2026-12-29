@@ -48,6 +48,7 @@ impl<
                 Data::Location,
                 Data::ReduceActionError,
                 Data::UserData,
+                P::TermClass,
                 Data::Allocator,
             >,
         >,

@@ -70,6 +70,7 @@ pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rus
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
     i32,
+    TerminalClasses,
     __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes

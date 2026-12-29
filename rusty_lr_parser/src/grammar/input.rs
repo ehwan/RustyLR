@@ -877,9 +877,7 @@ impl Grammar {
             }
 
             // add TerminalInfo based on ranges
-            for range in grammar.range_resolver.iter() {
-                let start = unsafe { char::from_u32_unchecked(range.0) };
-                let last = unsafe { char::from_u32_unchecked(range.1) };
+            for (start, last) in grammar.range_resolver.scalar_ranges() {
                 let name = TerminalName::CharRange(start, last);
                 let terminal_info = TerminalInfo {
                     name: name.clone(),

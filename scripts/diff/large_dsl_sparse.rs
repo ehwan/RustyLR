@@ -256,6 +256,7 @@ pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rus
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
     (),
+    TerminalClasses,
     __RustyLRAllocator,
 >;
 /// A enum that represents terminal classes
@@ -455,7 +456,7 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
             TerminalClasses::slash => "slash",
             TerminalClasses::percent => "percent",
             TerminalClasses::pipe => "pipe",
-            TerminalClasses::__rustylr_other_terminals => "__rustylr_other_terminals",
+            TerminalClasses::__rustylr_other_terminals => "<Others>",
             TerminalClasses::error => "error",
             TerminalClasses::eof => "eof",
             TerminalClasses::VirtualStart0 => "virtual_start",

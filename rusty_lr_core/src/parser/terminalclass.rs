@@ -4,6 +4,11 @@ pub trait TerminalClass: Copy {
     const ERROR: Self;
     const EOF: Self;
 
+    /// The fallback class if no input can map to it. Generated literal
+    /// parsers can prove this when explicit ranges cover every input.
+    #[doc(hidden)]
+    const EMPTY_FALLBACK: Option<Self> = None;
+
     /// Gets the pretty name of this terminal class.
     fn as_str(&self) -> &'static str;
 

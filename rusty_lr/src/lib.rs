@@ -127,6 +127,12 @@
 //!     Err(Failure::Allocation(e)) => eprintln!("{e}"),
 //! }
 //!
+//! let mut context = parser::WordContext::new(());
+//! let error = context.parse("abc!")
+//!     .unwrap_err().into_syntax().unwrap();
+//! assert_eq!(error.input_index, 3);
+//! assert!(error.expected_token_str().unwrap().any(|name| name == "eof"));
+//!
 //! let arena = System;
 //! let mut context = parser::WordContext::new_in((), &arena);
 //! let (word, _) = context.parse("abc").unwrap();
@@ -134,6 +140,10 @@
 //! let _: &Vec<char, &System> = &word;
 //! assert!(std::ptr::eq(*word.allocator(), &arena));
 //! ```
+//!
+//! On syntax failure, [`expected_tokens()`](parser::nondeterministic::ParseError::expected_tokens)
+//! borrows the terminal classes computed from the failing branches.
+//! Use `expected_token_str()` for their names.
 //!
 //! The allocator must outlive values that retain it. Ordinary Rust allocations
 //! inside user code, such as `vec![]` and `String::new()` followed by `push`,
