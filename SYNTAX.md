@@ -83,7 +83,7 @@ Here an action can still read `number.span` if `WrappedToken` carries a span. Yo
 %start Stmt;
 ```
 
-Use `ExprContext` to parse an expression or `StmtContext` to parse a statement. Each returns its own start value together with the user data. See [finishing a parse](README.md#one-result-or-many).
+Use `ExprContext` to parse an expression or `StmtContext` to parse a statement. Each returns its own start value together with the user data. Hover over the generated context in your Rust editor or open its Rustdoc to see the accepted input, the resolved result and user data types, and the location type. See [finishing a parse](README.md#one-result-or-many).
 
 ## Production rules
 

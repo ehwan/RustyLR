@@ -1966,3 +1966,63 @@ fn discarded_entry_requires_a_stack_neutral_loop_without_recovery() {
         quote!(S(usize): item+! done! {{1}} | error done! {{2}};)
     ));
 }
+
+#[test]
+fn generated_alias_docs_describe_each_resolved_start() {
+    let grammar = build_full(quote! {
+        %tokentype char;
+        %start Pair;
+        %start Maybe;
+        %start Empty;
+        %userdata usize;
+        %location core::ops::Range<usize>;
+        %error Mark<'`'>;
+        Pair(_): 'a' 'b';
+        Maybe(_): xs=Pair+ { ::core::option::Option::Some(xs) }
+            | { ::core::option::Option::None };
+        Empty: ;
+    });
+    let file = syn::parse2::<syn::File>(grammar.emit_compiletime()).unwrap();
+    let docs = |name: &str| {
+        let alias = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+                syn::Item::Type(ty) if ty.ident == name => Some(ty),
+                _ => None,
+            })
+            .unwrap();
+        alias
+            .attrs
+            .iter()
+            .filter_map(|attr| {
+                if attr.path().is_ident("doc")
+                    && let syn::Expr::Lit(value) = &attr.meta.require_name_value().unwrap().value
+                    && let syn::Lit::Str(text) = &value.lit
+                {
+                    Some(text.value())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    let pair = docs("PairContext");
+    assert!(pair.contains("PairContext::new(data).parse(input)"));
+    assert!(pair.contains("`char` tokens or a `&str`"));
+    assert!(pair.contains("**Value** `(char, char,)`"));
+    assert!(pair.contains("**User data** `usize`"));
+    assert!(pair.contains("**Location** `core::ops::Range<usize>`"));
+    let maybe = docs("MaybeContext");
+    assert!(
+        maybe.contains("`::core::option::Option<Vec<(char, char,), $allocator>>`"),
+        "{maybe}"
+    );
+    assert!(!maybe.contains("__"));
+    assert!(docs("EmptyContext").contains("**Value** `()`"));
+    assert!(docs("PairDfsContext").contains("[`PairContext`]"));
+    assert!(docs("ParseError").contains("[`SyntaxError`]"));
+    assert!(docs("SyntaxError").contains("``Mark<'`'>``"));
+}
