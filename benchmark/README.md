@@ -1,7 +1,9 @@
 # RustyLR Parser Benchmark Suite (`rusty_lr_bench`)
 
-For cross-generator results, see the [RustyLR and Bison comparison](bison/README.md). The suite below compares RustyLR revisions.
-
+Use this suite to compare RustyLR revisions on synthetic inputs.
+The opt-in [C and Lua benchmarks](real/README.md) use pinned upstream lexers,
+grammars and AST actions in a separate workspace. For cross-generator results,
+see the [RustyLR and Bison comparison](bison/README.md).
 
 Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across twelve grammars.
 

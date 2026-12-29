@@ -1,0 +1,22 @@
+[package]
+name = "rustylr-real-languages"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[workspace]
+exclude = ["sources/lua/tokenizer"]
+
+[dependencies]
+rusty_lr = { path = "../../rusty_lr" }
+lua_tokenizer = { path = "sources/lua/tokenizer" }
+rusty_lr_parser = { path = "../../rusty_lr_parser" }
+proc-macro2 = "1"
+
+[build-dependencies]
+rusty_lr = { path = "../../rusty_lr", features = ["build"] }
+
+[[bin]]
+name = "languages"
+path = "main.rs"
