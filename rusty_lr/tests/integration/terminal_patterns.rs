@@ -84,3 +84,27 @@ mod named {
         );
     }
 }
+
+mod unused_pattern {
+    use rusty_lr::lr1;
+
+    #[derive(Clone, Debug)]
+    pub enum Token {
+        Num(u8),
+    }
+
+    lr1! {
+        %tokentype Token;
+        %token zero Token::Num(0);
+        %token number Token::Num(_);
+        %allow unused_terminals(zero);
+        %start Number;
+        Number: number;
+    }
+
+    #[test]
+    fn unused_pattern_still_shadows_later_patterns() {
+        assert!(NumberContext::new(()).parse([Token::Num(0)]).is_err());
+        assert!(NumberContext::new(()).parse([Token::Num(1)]).is_ok());
+    }
+}

@@ -31,6 +31,10 @@ For the 63 bare words, including the empty string, the test also checks the resu
 
 The incremental check queries expected terminals before and after each successful feed. The test expands terminal classes to concrete characters, including a fallback representative (`!`). It uses `$` for EOF and `#` for the recovery symbol. State numbers and class indices can change across builds.
 
+## Overlapping token patterns
+
+Run `cargo test --manifest-path scripts/grammar-diff/Cargo.toml --test token_order` to compare a [fixed enum grammar](tests/token_order.rustylr) across the same eight configurations. The [reference match](tests/token_order.rs) follows [declaration order](../../SYNTAX.md#token-definition-must-defined). The test checks values, actions, rejection positions, wildcards and negated sets. Bootstrap runs it once, independently of the random seeds.
+
 ## Reproducing a failure
 
 The runner prints each seed before starting Cargo, so a build failure also identifies its seed. It continues through the batch, then exits unsuccessfully if any comparison failed. The final log lists the tested GitHub commit and one command per failed seed. Check out that revision and run the printed command, for example

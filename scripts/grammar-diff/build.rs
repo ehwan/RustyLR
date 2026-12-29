@@ -83,6 +83,7 @@ fn main() {
     fs::write(&input, &source).unwrap();
     eprintln!("GRAMMAR_SEED={seed}\n{source}");
 
+    println!("cargo::rerun-if-changed=tests/token_order.rustylr");
     let mut matrix = String::from("[\n");
     for level in [
         Optimization::None,
@@ -93,12 +94,17 @@ fn main() {
         for layout in [TableLayout::Sparse, TableLayout::Dense] {
             let name = format!("{level:?}_{layout:?}").to_lowercase();
             eprintln!("Generating {name}");
-            Builder::new()
-                .file(input.to_str().unwrap())
-                .note_conflicts(false)
-                .optimization(level)
-                .layout(layout)
-                .build(out.join(format!("{name}.rs")).to_str().unwrap());
+            for (file, prefix) in [
+                (input.to_str().unwrap(), ""),
+                ("tests/token_order.rustylr", "tokens_"),
+            ] {
+                Builder::new()
+                    .file(file)
+                    .note_conflicts(false)
+                    .optimization(level)
+                    .layout(layout)
+                    .build(out.join(format!("{prefix}{name}.rs")).to_str().unwrap());
+            }
             writeln!(matrix, "parser!({name}),").unwrap();
         }
     }
