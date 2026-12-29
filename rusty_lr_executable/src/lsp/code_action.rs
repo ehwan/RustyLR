@@ -1,5 +1,6 @@
 use lsp_types::{
-    CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, Position, Range, TextEdit, Uri,
+    CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, DocumentChanges, OneOf,
+    OptionalVersionedTextDocumentIdentifier, Position, Range, TextDocumentEdit, TextEdit, Uri,
     WorkspaceEdit,
 };
 use std::collections::{HashMap, HashSet};
@@ -7,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 pub fn code_actions(
     content: &str,
     uri: Uri,
+    version: Option<i32>,
     diagnostics: Vec<Diagnostic>,
 ) -> Vec<CodeActionOrCommand> {
     let insert_position = allow_insert_position(content);
@@ -21,24 +23,31 @@ pub fn code_actions(
             continue;
         }
 
-        let mut changes = HashMap::new();
-        changes.insert(
-            uri.clone(),
-            vec![TextEdit {
-                range: Range::new(insert_position, insert_position),
-                new_text: format!("{allow}\n"),
-            }],
+        let edit = TextEdit::new(
+            Range::new(insert_position, insert_position),
+            format!("{allow}\n"),
         );
+        // A document can change between offering and applying the action.
+        let workspace_edit = if let Some(version) = version {
+            WorkspaceEdit {
+                document_changes: Some(DocumentChanges::Edits(vec![TextDocumentEdit {
+                    text_document: OptionalVersionedTextDocumentIdentifier::new(
+                        uri.clone(),
+                        version,
+                    ),
+                    edits: vec![OneOf::Left(edit)],
+                }])),
+                ..Default::default()
+            }
+        } else {
+            WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![edit])]))
+        };
 
         actions.push(CodeActionOrCommand::CodeAction(CodeAction {
             title: format!("Insert `{allow}`"),
             kind: Some(CodeActionKind::QUICKFIX),
             diagnostics: Some(vec![diagnostic]),
-            edit: Some(WorkspaceEdit {
-                changes: Some(changes),
-                document_changes: None,
-                change_annotations: None,
-            }),
+            edit: Some(workspace_edit),
             command: None,
             is_preferred: Some(true),
             disabled: None,

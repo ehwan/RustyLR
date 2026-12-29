@@ -148,3 +148,61 @@ fn invalid_handshake_does_not_wait_for_more_input() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("RustyLR language server error"));
 }
+
+#[test]
+fn close_clears_diagnostics_before_shutdown_flushes_the_last_reply() {
+    let uri = "file:///close.rustylr";
+    let [initialize, initialized, shutdown, exit] = session();
+    let open = Notification::new(
+        "textDocument/didOpen".into(),
+        json!({
+            "textDocument": {"uri":uri, "version":1, "languageId":"rustylr", "text":"missing separator"}
+        }),
+    );
+    let close = Notification::new(
+        "textDocument/didClose".into(),
+        json!({
+            "textDocument": {"uri":uri}
+        }),
+    );
+    let messages = [
+        initialize,
+        initialized,
+        open.into(),
+        close.into(),
+        shutdown,
+        exit,
+    ];
+    for args in COMMANDS {
+        let output = run(args, &messages, false);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let mut stdout = output.stdout.as_slice();
+        let mut replies = Vec::new();
+        let mut cleared = false;
+        while let Some(message) = Message::read(&mut stdout).unwrap() {
+            match message {
+                Message::Response(response) => {
+                    assert!(response.error.is_none());
+                    if response.id == 2.into() {
+                        assert!(cleared, "shutdown before clearing diagnostics");
+                    }
+                    replies.push(response.id);
+                }
+                Message::Notification(notification) => {
+                    // The open analysis might finish before close is received.
+                    assert!(!cleared, "diagnostics after close");
+                    assert_eq!(notification.method, "textDocument/publishDiagnostics");
+                    assert_eq!(notification.params["uri"], uri);
+                    if notification.params.get("version").is_none() {
+                        assert_eq!(notification.params["diagnostics"], json!([]));
+                        cleared = true;
+                    } else {
+                        assert_eq!(notification.params["version"], 1);
+                    }
+                }
+                Message::Request(req) => panic!("unexpected request {req:?}"),
+            }
+        }
+        assert_eq!(replies, [1.into(), 2.into()]);
+    }
+}

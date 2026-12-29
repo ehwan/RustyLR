@@ -12,6 +12,7 @@ categories = ["parsing"]
 
 [dependencies]
 clap = { version = "4.5.7", features = ["derive"] }
+crossbeam-channel = "0.5"
 rusty_lr_buildscript = { version = "0.76.0", path = "../rusty_lr_buildscript" }
 rusty_lr_core = { version = "5.1.0", path = "../rusty_lr_core", features = [
     "builder",

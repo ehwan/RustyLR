@@ -75,6 +75,10 @@ Run `rustylr --help` for command syntax or `rustylr --version` to check the inst
 
 Configure your editor to launch `rustylr lsp` over standard input and output. Clients that append `--stdio` can use `rustylr lsp --stdio`. The server supports diagnostics, quick fixes, completion, formatting and navigation.
 
+The server uses full document synchronization. Navigation and completion use the latest text while a background worker checks grammars one at a time. Opening a file queues a check immediately. After an edit, the server waits for 120 ms of inactivity in that file, with a one-second limit on postponing the check. Saving brings a pending check forward without repeating a running or completed check.
+
+Editing clears outdated diagnostics and their quick fixes. Closing a document clears its diagnostics and releases the server's copy of the text. Results from an older edit or a previous open of the same file are discarded. Clients should preserve diagnostic `data` when requesting quick fixes. Clients that support versioned workspace edits can also check the document version before applying a fix.
+
 Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.

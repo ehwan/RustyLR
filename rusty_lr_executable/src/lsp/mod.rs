@@ -2,19 +2,19 @@ use lsp_server::{Connection, Message, Notification, Request, RequestId, Response
 use lsp_types::{
     CodeActionKind, CodeActionOptions, CompletionOptions, Diagnostic, DiagnosticSeverity,
     GotoDefinitionResponse, Hover, HoverProviderCapability, InlayHint, InlayHintOptions,
-    InlayHintServerCapabilities, Location, OneOf, PublishDiagnosticsParams, Range,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
+    InlayHintServerCapabilities, Location, OneOf, Range, ServerCapabilities,
+    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
     notification::{
-        DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit, PublishDiagnostics,
+        DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit,
     },
     request::{
         CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, InlayHintRequest,
         SemanticTokensFullRequest,
     },
 };
-use std::collections::HashMap;
 use std::error::Error;
-use std::panic::{AssertUnwindSafe, catch_unwind, set_hook, take_hook};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Instant;
 
 // Import the traits providing `METHOD` constant:
 use lsp_types::notification::Notification as LspNotification;
@@ -23,6 +23,7 @@ use lsp_types::request::Request as LspRequest;
 mod code_action;
 mod completion;
 mod diagnostics;
+mod documents;
 mod formatter;
 mod goto_definition;
 mod grammar;
@@ -31,8 +32,13 @@ mod inlay_hint;
 mod position;
 mod references;
 mod semantic_tokens;
+mod worker;
 
-pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
+use documents::Documents;
+use worker::Worker;
+type ServerError = Box<dyn Error + Send + Sync>;
+
+pub fn run() -> Result<(), ServerError> {
     eprintln!("Starting RustyLR LSP server...");
 
     let (connection, io_threads) = Connection::stdio();
@@ -63,10 +69,17 @@ pub fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     Ok(())
 }
 
-fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
+fn serve(connection: &Connection) -> Result<(), ServerError> {
     // Advertise full document sync and definition provider capabilities
     let server_capabilities = serde_json::to_value(&ServerCapabilities {
-        text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+        text_document_sync: Some(TextDocumentSyncCapability::Options(
+            TextDocumentSyncOptions {
+                open_close: Some(true),
+                change: Some(TextDocumentSyncKind::FULL),
+                save: Some(true.into()),
+                ..Default::default()
+            },
+        )),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
         document_formatting_provider: Some(OneOf::Left(true)),
@@ -113,21 +126,34 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
         ..Default::default()
     })?;
 
-    if let Err(error) = connection.initialize(server_capabilities) {
-        if error.channel_is_disconnected() {
+    let init = match connection.initialize(server_capabilities) {
+        Ok(params) => params,
+        Err(error) if error.channel_is_disconnected() => {
             return Err("client disconnected before initialization completed".into());
         }
-        return Err(error.into());
-    }
+        Err(error) => return Err(error.into()),
+    };
+    let versioned_edits = init
+        .pointer("/capabilities/workspace/workspaceEdit/documentChanges")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    drop(init);
 
     eprintln!("RustyLR LSP server initialized successfully.");
 
-    // Store open document contents
-    let mut documents: HashMap<Uri, String> = HashMap::new();
+    event_loop(connection, Worker::spawn()?, versioned_edits)
+}
+
+fn event_loop(
+    connection: &Connection,
+    worker: Worker,
+    versioned_edits: bool,
+) -> Result<(), ServerError> {
+    let mut documents = Documents::default();
     let mut semantic_tokens_enabled = true;
 
     let mut disconnect_reason = "client disconnected before shutdown";
-    for msg in &connection.receiver {
+    while let Some(msg) = worker.next_message(connection, &mut documents)? {
         match msg {
             Message::Request(req) => {
                 if connection
@@ -150,7 +176,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                     let position = params.text_document_position_params.position;
 
                     let mut response = Response::new_ok(id.clone(), serde_json::Value::Null);
-                    if let Some(content) = documents.get(&uri) {
+                    if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| {
                             goto_definition::find_definition(content, position)
                         }) {
@@ -179,7 +205,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                     let position = params.text_document_position.position;
 
                     let mut response = Response::new_ok(id.clone(), serde_json::Value::Null);
-                    if let Some(content) = documents.get(&uri) {
+                    if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| references::find_references(content, position)) {
                             Ok(Some(locations)) => {
                                 let mapped_locations = locations
@@ -208,7 +234,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
 
                     let uri = params.text_document_position.text_document.uri;
                     let position = params.text_document_position.position;
-                    let response = if let Some(content) = documents.get(&uri) {
+                    let response = if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| completion::completions(content, position)) {
                             Ok(completions) => Response::new_ok(id, completions),
                             Err(message) => {
@@ -234,7 +260,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
 
                     let uri = params.text_document_position_params.text_document.uri;
                     let position = params.text_document_position_params.position;
-                    let response = if let Some(content) = documents.get(&uri) {
+                    let response = if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| hover::hover(content, position)) {
                             Ok(hover) => Response::new_ok(id, hover),
                             Err(message) => {
@@ -257,7 +283,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
 
                     let uri = params.text_document.uri;
                     let range = params.range;
-                    let response = if let Some(content) = documents.get(&uri) {
+                    let response = if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| inlay_hint::inlay_hints(content, range)) {
                             Ok(hints) => Response::new_ok(id, Some(hints)),
                             Err(message) => {
@@ -279,9 +305,15 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                     };
 
                     let uri = params.text_document.uri;
-                    let response = if let Some(content) = documents.get(&uri) {
+                    let response = if let Some(doc) = documents.get(&uri) {
                         match catch_lsp_panic(|| {
-                            code_action::code_actions(content, uri, params.context.diagnostics)
+                            let current = doc.current_diagnostics(params.context.diagnostics);
+                            code_action::code_actions(
+                                &doc.text,
+                                uri,
+                                versioned_edits.then_some(doc.version),
+                                current,
+                            )
                         }) {
                             Ok(actions) => Response::new_ok(id, Some(actions)),
                             Err(message) => {
@@ -303,7 +335,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                     };
 
                     let uri = params.text_document.uri;
-                    let response = if let Some(content) = documents.get(&uri) {
+                    let response = if let Some(content) = documents.text(&uri) {
                         match catch_lsp_panic(|| formatter::formatting(content)) {
                             Ok(edits) => Response::new_ok(id, Some(edits)),
                             Err(message) => {
@@ -326,7 +358,7 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
 
                     let uri = params.text_document.uri;
                     let response = if semantic_tokens_enabled {
-                        if let Some(content) = documents.get(&uri) {
+                        if let Some(content) = documents.text(&uri) {
                             match catch_lsp_panic(|| semantic_tokens::semantic_tokens(content)) {
                                 Ok(Some(tokens)) => Response::new_ok(
                                     id,
@@ -368,11 +400,8 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                             continue;
                         }
                     };
-                    let uri = params.text_document.uri;
-                    let text = params.text_document.text;
-
-                    documents.insert(uri.clone(), text.clone());
-                    publish_diagnostics(connection, uri, &text);
+                    let clear = documents.open(params.text_document, Instant::now());
+                    publish_diagnostics(connection, clear)?;
                 } else if not.method == DidChangeTextDocument::METHOD {
                     let params = match cast_notification::<DidChangeTextDocument>(not) {
                         Ok(res) => res,
@@ -381,12 +410,20 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                             continue;
                         }
                     };
-                    let uri = params.text_document.uri;
-
-                    if let Some(change) = params.content_changes.into_iter().next() {
-                        documents.insert(uri.clone(), change.text.clone());
-                        publish_diagnostics(connection, uri, &change.text);
+                    // Each FULL change replaces the whole document. An
+                    // incremental patch cannot be used as a snapshot.
+                    let Some(change) = params.content_changes.into_iter().next_back() else {
+                        continue;
+                    };
+                    if change.range.is_some() {
+                        eprintln!(
+                            "Ignoring a ranged change under full document sync for {}",
+                            params.text_document.uri.as_str()
+                        );
+                        continue;
                     }
+                    let clear = documents.change(params.text_document, change.text, Instant::now());
+                    publish_diagnostics(connection, clear)?;
                 } else if not.method == DidSaveTextDocument::METHOD {
                     let params = match cast_notification::<DidSaveTextDocument>(not) {
                         Ok(res) => res,
@@ -395,10 +432,16 @@ fn serve(connection: &Connection) -> Result<(), Box<dyn Error + Send + Sync>> {
                             continue;
                         }
                     };
-                    let uri = params.text_document.uri;
-                    if let Some(text) = documents.get(&uri) {
-                        publish_diagnostics(connection, uri, text);
-                    }
+                    documents.save(&params.text_document.uri, Instant::now());
+                } else if not.method == DidCloseTextDocument::METHOD {
+                    let params = match cast_notification::<DidCloseTextDocument>(not) {
+                        Ok(res) => res,
+                        Err(e) => {
+                            eprintln!("Error extracting didClose notification: {:?}", e);
+                            continue;
+                        }
+                    };
+                    publish_diagnostics(connection, documents.close(params.text_document.uri))?;
                 } else if not.method == lsp_types::notification::DidChangeConfiguration::METHOD {
                     let params = match cast_notification::<
                         lsp_types::notification::DidChangeConfiguration,
@@ -451,8 +494,21 @@ pub(super) fn completion_trigger_characters() -> Vec<String> {
 #[cfg(test)]
 mod tests;
 
-fn publish_diagnostics(connection: &Connection, uri: Uri, content: &str) {
-    let diags = match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics(content)) {
+fn publish_diagnostics(
+    connection: &Connection,
+    notification: Option<Notification>,
+) -> Result<(), ServerError> {
+    if let Some(notification) = notification {
+        connection
+            .sender
+            .send(notification.into())
+            .map_err(|_| "client disconnected while publishing diagnostics")?;
+    }
+    Ok(())
+}
+
+fn compile_diagnostics(content: &str) -> Vec<Diagnostic> {
+    match catch_lsp_panic(|| diagnostics::compile_and_get_diagnostics(content)) {
         Ok(diags) => diags,
         Err(message) => vec![Diagnostic {
             range: Range::default(),
@@ -465,21 +521,16 @@ fn publish_diagnostics(connection: &Connection, uri: Uri, content: &str) {
             tags: None,
             data: None,
         }],
-    };
-    let params = PublishDiagnosticsParams {
-        uri,
-        diagnostics: diags,
-        version: None,
-    };
-    let notification = Notification::new(PublishDiagnostics::METHOD.to_string(), params);
-    let _ = connection.sender.send(Message::Notification(notification));
+    }
 }
 
-fn catch_lsp_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
-    let hook = take_hook();
-    set_hook(Box::new(|_| {}));
+fn catch_lsp_panic<T: Send>(f: impl FnOnce() -> T) -> Result<T, String> {
+    // The panic hook is process-wide. Leave it alone while requests and
+    // diagnostics run concurrently. The default hook writes to stderr.
     let result = catch_unwind(AssertUnwindSafe(f)).map_err(panic_message);
-    set_hook(hook);
+    // Span locations retain every source in thread-local storage. Neither
+    // the owned LSP result nor the document cache contains live spans.
+    proc_macro2::extra::invalidate_current_thread_spans();
     result
 }
 
