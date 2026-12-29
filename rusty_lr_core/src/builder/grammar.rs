@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::vec::Vec;
@@ -18,10 +19,10 @@ use crate::hash::HashMap;
 use crate::production::*;
 use crate::symbol::Symbol;
 
-/// struct that holding pre-calculated information for `expand()` function.
+/// Lookaheads for one nonterminal in the closure of an origin nonterminal.
+/// A nullable path also carries the origin's state-specific lookaheads.
 #[derive(Debug, Clone)]
 struct ExpandCache<Term> {
-    rule: usize,
     lookaheads: BTreeSet<Term>,
     include_origin_lookaheads: bool,
 }
@@ -62,14 +63,14 @@ pub struct Grammar<Term, NonTerm> {
     /// set of production rules
     pub rules: Vec<Rule<Term, NonTerm>>,
 
-    /// first terminal tokens for each nonterminals
-    /// true if it can be empty
+    /// FIRST terminals and nullability for each nonterminal with productions,
+    /// including those unreachable from the augmented start.
     pub firsts: HashMap<NonTerm, (BTreeSet<Term>, bool)>,
 
     /// rules for each nonterminals
     pub(crate) rules_map: HashMap<NonTerm, Vec<usize>>,
 
-    expand_cache: HashMap<NonTerm, Vec<ExpandCache<Term>>>,
+    expand_cache: HashMap<NonTerm, Vec<(NonTerm, ExpandCache<Term>)>>,
 
     /// precedence level for each terminal symbol
     pub precedence_levels: HashMap<Term, usize>,
@@ -201,184 +202,160 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         }
     }
 
-    /// calculate first terminals for each nonterminals
+    /// Compute FIRST and nullability for every production, including unreachable ones.
     fn calculate_first(&mut self)
     where
         Term: Copy + Ord,
         NonTerm: Hash + Eq + Copy,
     {
-        loop {
-            let mut changed = false;
-            for rule in self.rules.iter() {
-                let rule = &rule.rule;
-                let (mut firsts, mut canbe_empty) = self
-                    .firsts
-                    .entry(rule.lhs)
-                    .or_insert_with(|| {
-                        changed = true;
-                        (BTreeSet::new(), false)
-                    })
-                    .clone();
+        // Only the prefix before the first terminal can contribute nonterminals.
+        // Register potential dependencies even when nullability is still unknown.
+        let mut users: HashMap<NonTerm, Vec<usize>> = HashMap::default();
+        for (idx, rule) in self.rules.iter().enumerate() {
+            for symbol in &rule.rule.rhs {
+                let Symbol::NonTerminal(child) = symbol else {
+                    break;
+                };
+                users.entry(*child).or_default().push(idx);
+            }
+        }
 
-                let mut this_nonterm_changed = false;
-                let mut this_rule_canbe_empty = true;
-                for token in rule.rhs.iter() {
-                    match token {
-                        Symbol::Terminal(term) => {
-                            let insert_result = firsts.insert(*term);
-                            if insert_result {
-                                this_nonterm_changed = true;
-                            }
-                            this_rule_canbe_empty = false;
-                            break;
-                        }
-                        Symbol::NonTerminal(nonterm) => {
-                            if let Some((child_firsts, child_canbe_empty)) =
-                                self.firsts.get(nonterm)
-                            {
-                                let old_len = firsts.len();
-                                firsts.extend(child_firsts.iter().copied());
-                                if old_len != firsts.len() {
-                                    this_nonterm_changed = true;
-                                }
-                                if !child_canbe_empty {
-                                    this_rule_canbe_empty = false;
-                                    break;
-                                }
-                            } else {
-                                this_rule_canbe_empty = false;
-                                break;
-                            }
-                        }
+        let mut pending: VecDeque<_> = (0..self.rules.len()).collect();
+        let mut queued = vec![true; self.rules.len()];
+        while let Some(idx) = pending.pop_front() {
+            queued[idx] = false;
+            let rule = &self.rules[idx].rule;
+            // Keep nullability visible to left recursion. Reading an empty
+            // set for the LHS is safe because its union with itself adds nothing.
+            let (terms, empty) = self.firsts.entry(rule.lhs).or_default();
+            let mut first = std::mem::take(terms);
+            let old_len = first.len();
+            let was_nullable = *empty;
+            // A referenced nonterminal may not have been visited yet. Stop
+            // there until it contributes a terminal or becomes nullable.
+            let nullable = self.extend_first(&rule.rhs, &mut first).unwrap_or(false);
+            let changed = first.len() != old_len || (nullable && !was_nullable);
+            self.firsts
+                .insert(rule.lhs, (first, nullable || was_nullable));
+            if changed && let Some(dependents) = users.get(&rule.lhs) {
+                for &id in dependents {
+                    if !queued[id] {
+                        queued[id] = true;
+                        pending.push_back(id);
                     }
                 }
-                if this_rule_canbe_empty && !canbe_empty {
-                    canbe_empty = true;
-                    this_nonterm_changed = true;
-                }
-                if this_nonterm_changed {
-                    changed = true;
-                    self.firsts.insert(rule.lhs, (firsts, canbe_empty));
-                }
-            }
-            if !changed {
-                break;
             }
         }
     }
 
-    /// pre calculate the information for `expand()` function.
+    /// For each origin, propagate FIRST of the suffix after the leading
+    /// nonterminal. All productions of the same nonterminal share these sets.
     fn calculate_expand_cache(&mut self) -> Result<(), BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Ord + Copy,
         NonTerm: Hash + Eq + Copy,
     {
-        let mut pong: Vec<ExpandCache<TerminalSymbol<Term>>> = Vec::new();
-        for (nonterm, nonterm_rules) in self.rules_map.iter() {
-            let mut rules: BTreeMap<usize, ExpandCache<TerminalSymbol<Term>>> = nonterm_rules
-                .iter()
-                .map(|rule| {
-                    (
-                        *rule,
-                        ExpandCache {
-                            rule: *rule,
-                            lookaheads: BTreeSet::new(),
-                            include_origin_lookaheads: true,
-                        },
-                    )
-                })
-                .collect();
-            pong.clear();
-
-            loop {
-                pong.clear();
-                for (_, cur) in rules.iter() {
-                    let rule = &self.rules[cur.rule].rule;
-                    if let Some(Symbol::NonTerminal(nonterm_name)) = rule.rhs.first() {
-                        // calculate lookaheads
-                        let (lookaheads, canbe_empty) =
-                            self.lookahead(&rule.rhs[1..], &cur.lookaheads)?;
-
-                        for searched_rule in self.search_rules(*nonterm_name)?.iter() {
-                            pong.push(ExpandCache {
-                                rule: *searched_rule,
-                                lookaheads: lookaheads.clone(),
-                                include_origin_lookaheads: canbe_empty
-                                    && cur.include_origin_lookaheads,
-                            });
+        for (&origin, productions) in &self.rules_map {
+            let mut closure = HashMap::default();
+            closure.insert(
+                origin,
+                ExpandCache {
+                    lookaheads: BTreeSet::new(),
+                    include_origin_lookaheads: true,
+                },
+            );
+            let mut pending: BTreeSet<_> = productions.iter().copied().collect();
+            while !pending.is_empty() {
+                for id in std::mem::take(&mut pending) {
+                    let rule = &self.rules[id].rule;
+                    let Some(Symbol::NonTerminal(child)) = rule.rhs.first() else {
+                        continue;
+                    };
+                    let current = &closure[&rule.lhs];
+                    let (lookaheads, nullable) =
+                        self.lookahead(&rule.rhs[1..], &current.lookaheads)?;
+                    let inherit = nullable && current.include_origin_lookaheads;
+                    if let Some(target) = closure.get_mut(child) {
+                        let before = target.lookaheads.len();
+                        target.lookaheads.extend(lookaheads);
+                        if before == target.lookaheads.len()
+                            && (!inherit || target.include_origin_lookaheads)
+                        {
+                            continue;
                         }
+                        target.include_origin_lookaheads |= inherit;
+                    } else {
+                        // Even an empty set needs a first visit for its own suffixes.
+                        closure.insert(
+                            *child,
+                            ExpandCache {
+                                lookaheads,
+                                include_origin_lookaheads: inherit,
+                            },
+                        );
                     }
-                }
-
-                let mut changed = false;
-                for mut p in pong.drain(..) {
-                    let cur = rules.entry(p.rule).or_insert_with(|| {
-                        changed = true;
-                        ExpandCache {
-                            rule: p.rule,
-                            lookaheads: Default::default(),
-                            include_origin_lookaheads: false,
-                        }
-                    });
-                    if p.include_origin_lookaheads && !cur.include_origin_lookaheads {
-                        cur.include_origin_lookaheads = true;
-                        changed = true;
-                    }
-                    let len0 = cur.lookaheads.len();
-                    cur.lookaheads.append(&mut p.lookaheads);
-                    if len0 != cur.lookaheads.len() {
-                        changed = true;
-                    }
-                }
-                if !changed {
-                    break;
+                    pending.extend(self.search_rules(*child)?);
                 }
             }
-
             self.expand_cache
-                .insert(*nonterm, rules.into_values().collect());
+                .insert(origin, closure.into_iter().collect());
         }
         Ok(())
     }
 
-    /// calculate lookahead tokens for given follow tokens.
-    /// this is equivalent to FIRST( follow_tokens, lookahead ).
-    /// 1st `bool` of returned tuple is true if follow_tokens can be empty.
+    /// Add FIRST of a sequence to the destination and return its nullability.
+    fn extend_first(
+        &self,
+        symbols: &[Symbol<TerminalSymbol<Term>, NonTerm>],
+        terms: &mut BTreeSet<TerminalSymbol<Term>>,
+    ) -> Result<bool, BuildError<TerminalSymbol<Term>, NonTerm>>
+    where
+        Term: Ord + Copy,
+        NonTerm: Copy + Hash + Eq,
+    {
+        for symbol in symbols {
+            match symbol {
+                Symbol::Terminal(term) => {
+                    terms.insert(*term);
+                    return Ok(false);
+                }
+                Symbol::NonTerminal(child) => {
+                    let (first, nullable) = self
+                        .firsts
+                        .get(child)
+                        .ok_or(BuildError::RuleNotFound(*child))?;
+                    terms.extend(first);
+                    if !nullable {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Compute FIRST of a suffix followed by the incoming lookaheads.
     fn lookahead(
         &self,
-        follow_tokens: &[Symbol<TerminalSymbol<Term>, NonTerm>],
-        lookaheads: &BTreeSet<TerminalSymbol<Term>>,
+        suffix: &[Symbol<TerminalSymbol<Term>, NonTerm>],
+        incoming: &BTreeSet<TerminalSymbol<Term>>,
     ) -> Result<(BTreeSet<TerminalSymbol<Term>>, bool), BuildError<TerminalSymbol<Term>, NonTerm>>
     where
         Term: Ord + Copy,
         NonTerm: Copy + Hash + Eq,
     {
-        let mut ret = BTreeSet::new();
-        for token in follow_tokens.iter() {
-            match token {
-                Symbol::Terminal(term) => {
-                    ret.insert(*term);
-                    return Ok((ret, false));
-                }
-                Symbol::NonTerminal(nonterm) => {
-                    let (firsts, canbe_empty) = if let Some(nonterm) = self.firsts.get(nonterm) {
-                        nonterm
-                    } else {
-                        return Err(BuildError::RuleNotFound(*nonterm));
-                    };
-                    ret.append(&mut firsts.clone());
-                    if !canbe_empty {
-                        return Ok((ret, false));
-                    }
-                }
+        let mut terms = BTreeSet::new();
+        let nullable = self.extend_first(suffix, &mut terms)?;
+        if nullable {
+            if terms.is_empty() {
+                return Ok((incoming.clone(), true));
             }
+            terms.extend(incoming);
         }
-        ret.append(&mut lookaheads.clone());
-        Ok((ret, true))
+        Ok((terms, nullable))
     }
 
-    /// for given set of production rules,
-    /// if the first token of each rule is nonterminal, attach its production rules
+    /// Expand a kernel to its LR(1) closure.
     fn expand(
         &self,
         rules: &mut ItemSet<TerminalSymbol<Term>>,
@@ -387,29 +364,35 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         Term: Copy + Ord,
         NonTerm: Copy + Hash + Eq,
     {
-        let mut new_rules = Vec::new();
-        for (rule_ref, lookaheads) in rules.items.iter() {
-            let rule = &self.rules[rule_ref.production_idx].rule;
-            if let Some(Symbol::NonTerminal(nonterm_name)) = rule.rhs.get(rule_ref.dot) {
-                let lookaheads = self.lookahead(&rule.rhs[rule_ref.dot + 1..], lookaheads)?.0;
-                for c in self.expand_cache.get(nonterm_name).unwrap().iter() {
-                    let lookaheads = if c.include_origin_lookaheads {
-                        lookaheads.union(&c.lookaheads).copied().collect()
+        // FIRST(β L) distributes over unions of incoming lookaheads L.
+        // Combine paths before copying the result to the dot-zero items.
+        let mut predictions: HashMap<NonTerm, BTreeSet<_>> = HashMap::default();
+        for (item, incoming) in &rules.items {
+            let rule = &self.rules[item.production_idx].rule;
+            if let Some(Symbol::NonTerminal(origin)) = rule.rhs.get(item.dot) {
+                let (lookaheads, _) = self.lookahead(&rule.rhs[item.dot + 1..], incoming)?;
+                for (child, cache) in &self.expand_cache[origin] {
+                    // Building from sorted unions keeps large sets compact when
+                    // they are cloned for every production and stored in states.
+                    let mut terms = if cache.include_origin_lookaheads {
+                        lookaheads.union(&cache.lookaheads).copied().collect()
                     } else {
-                        c.lookaheads.clone()
+                        cache.lookaheads.clone()
                     };
-                    new_rules.push((
-                        LR0ItemRef {
-                            production_idx: c.rule,
-                            dot: 0,
-                        },
-                        lookaheads,
-                    ));
+                    predictions.entry(*child).or_default().append(&mut terms);
                 }
             }
         }
-        for (new_rule, lookaheads) in new_rules.into_iter() {
-            rules.add(new_rule, lookaheads);
+        for (child, lookaheads) in predictions {
+            for &production_idx in &self.rules_map[&child] {
+                rules.add(
+                    LR0ItemRef {
+                        production_idx,
+                        dot: 0,
+                    },
+                    lookaheads.clone(),
+                );
+            }
         }
         Ok(())
     }
@@ -1542,6 +1525,92 @@ mod tests {
             production_idx,
             dot,
         }
+    }
+
+    #[test]
+    fn first_propagates_nullable_prefixes_and_recursive_dependencies() {
+        use Symbol::{NonTerminal as N, Terminal as T};
+        use TerminalSymbol::{Error, Terminal as Token, VirtualStart};
+
+        let mut grammar = Grammar::new();
+        for (lhs, rhs) in [
+            ('S', vec![T(VirtualStart(0)), N('A')]),
+            ('S', vec![T(VirtualStart(1)), N('B')]),
+            ('A', vec![N('B'), N('B'), T(Error)]),
+            ('B', vec![N('B'), T(Token('b'))]),
+            ('B', vec![N('C')]),
+            ('C', vec![N('B'), T(Token('c'))]),
+            ('C', vec![]),
+            ('U', vec![N('V')]),
+            ('V', vec![]),
+            ('D', vec![N('D')]),
+        ] {
+            grammar.add_rule(lhs, rhs, Precedence::None, 0);
+        }
+        grammar.calculate_first();
+        let expected = HashMap::from_iter([
+            (
+                'S',
+                (BTreeSet::from([VirtualStart(0), VirtualStart(1)]), false),
+            ),
+            (
+                'A',
+                (BTreeSet::from([Token('b'), Token('c'), Error]), false),
+            ),
+            ('B', (BTreeSet::from([Token('b'), Token('c')]), true)),
+            ('C', (BTreeSet::from([Token('b'), Token('c')]), true)),
+            ('U', (BTreeSet::new(), true)),
+            ('V', (BTreeSet::new(), true)),
+            ('D', (BTreeSet::new(), false)),
+        ]);
+        assert_eq!(grammar.firsts, expected);
+
+        // A subsequent build may add a terminal without changing nullability.
+        grammar.add_rule('C', vec![T(Token('d'))], Precedence::None, 0);
+        grammar.calculate_first();
+        assert!(grammar.firsts[&'A'].0.contains(&Token('d')));
+    }
+
+    #[test]
+    fn expansion_combines_inherited_and_fixed_lookaheads_for_all_alternatives() {
+        use Symbol::{NonTerminal as N, Terminal as T};
+        use TerminalSymbol::{Eof, Error, Terminal as Token};
+
+        let mut grammar = Grammar::new();
+        let mut add = |lhs, rhs| grammar.add_rule(lhs, rhs, Precedence::None, 0);
+        let s = add('S', vec![N('A')]);
+        let t = add('T', vec![N('B'), T(Error)]);
+        add('A', vec![N('B'), T(Token('x'))]);
+        add('A', vec![N('C')]);
+        add('C', vec![N('B'), N('Z')]);
+        add('Z', vec![]);
+        add('Z', vec![T(Token('z'))]);
+        let b = add('B', vec![N('B'), T(Token('b'))]);
+        let empty = add('B', vec![]);
+        grammar.calculate_first();
+        grammar.calculate_expand_cache().unwrap();
+
+        let mut items = ItemSet::new();
+        items.add(item(s, 0), BTreeSet::from([Eof]));
+        items.add(item(t, 0), BTreeSet::from([Token('t')]));
+        grammar.expand(&mut items).unwrap();
+        let expected = BTreeSet::from([Token('b'), Token('x'), Token('z'), Error, Eof]);
+        for id in [b, empty] {
+            assert_eq!(items.items[&item(id, 0)], expected);
+        }
+    }
+
+    #[test]
+    fn missing_nonterminal_is_not_a_nullable_production() {
+        let mut grammar = Grammar::<TerminalSymbol<char>, char>::new();
+        grammar.add_rule('S', vec![Symbol::NonTerminal('X')], Precedence::None, 0);
+        grammar.calculate_first();
+        assert_eq!(grammar.firsts[&'S'], (BTreeSet::new(), false));
+        assert!(!grammar.firsts.contains_key(&'X'));
+        assert_eq!(
+            grammar.calculate_expand_cache(),
+            Err(BuildError::RuleNotFound('X'))
+        );
     }
 
     #[test]
