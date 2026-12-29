@@ -756,3 +756,125 @@ fn counted_diagnostics_and_formatting() {
             .any(|d| d.message.contains("lower repetition bound"))
     );
 }
+
+#[test]
+fn repetition_fixes_preserve_trivia_and_parse_as_the_selected_interpretation() {
+    use super::super::grammar::parse_args;
+    use lsp_types::{CodeActionKind, CodeActionOrCommand, Uri};
+    use rusty_lr_parser::PatternArgs;
+
+    let uri: Uri = "file:///counted.rustylr".parse().unwrap();
+    for (group, explicit, count) in [
+        ("{ 8 }", "{ 8,8 }", 8),
+        ("{0}", "{0,0}", 0),
+        ("{256}", "{256,256}", 256),
+        (
+            "{ /* 2 /* 99 */ 😀 */ 0_8 // 42 }\r\n  }",
+            "{ /* 2 /* 99 */ 😀 */ 0_8,0_8 // 42 }\r\n  }",
+            8,
+        ),
+    ] {
+        let src = format!(
+            "%%\r\n%tokentype char; %start A; %start Digit;\r\nDigit: '0';\r\nA: Digit /* 한😀 */ {group};"
+        );
+        let diagnostics = compile_and_get_diagnostics(&src);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        let actions = super::code_actions(&src, uri.clone(), None, diagnostics.clone());
+        assert_eq!(actions.len(), 3, "{actions:?}");
+        for action in actions {
+            let CodeActionOrCommand::CodeAction(action) = action else {
+                panic!()
+            };
+            assert_eq!(action.kind, Some(CodeActionKind::QUICKFIX));
+            assert_eq!(action.diagnostics.as_ref(), Some(&diagnostics));
+            assert_eq!(
+                action.is_preferred,
+                Some(action.title.starts_with("Insert"))
+            );
+            let edits = action.edit.unwrap().changes.unwrap().remove(&uri).unwrap();
+            let fixed = apply_edits(&src, edits);
+            let remaining = compile_and_get_diagnostics(&fixed);
+            assert!(remaining.is_empty(), "{fixed}: {remaining:?}");
+            let args = parse_args(&fixed).unwrap();
+            let rule = &args.rules[1].rule_lines[0];
+            if action.title.contains("numeric reduce action") {
+                assert_eq!(fixed, src.replace(group, &format!("{{{group}}}")));
+                assert!(matches!(rule.tokens[0].1, PatternArgs::Ident(_)));
+                assert!(rule.reduce_action.is_some());
+            } else {
+                let PatternArgs::Counted { bounds, .. } = rule.tokens[0].1 else {
+                    panic!()
+                };
+                assert_eq!(bounds.inclusive(), (count, count));
+                assert!(rule.reduce_action.is_none());
+                if action.title.contains("fixed repetition") {
+                    assert_eq!(fixed, src.replace(group, explicit));
+                    assert!(!bounds.is_single_literal());
+                } else {
+                    assert_eq!(
+                        fixed,
+                        src.replace("%%", "%%\r\n%allow ambiguous_repetition(A);")
+                    );
+                    assert!(bounds.is_single_literal());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn repetition_fixes_are_per_occurrence_and_allow_is_per_nonterminal() {
+    use lsp_types::{CodeActionOrCommand, Uri};
+    let uri: Uri = "file:///counted.rustylr".parse().unwrap();
+    let src = "%%\n%tokentype char; %start S;\nS: 'a'{8} | 'b'{8} | 'c'{8,8} | 'd' {{8}};";
+    let mut warnings = compile_and_get_diagnostics(src);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    warnings.push(warnings[0].clone());
+    let actions = super::code_actions(src, uri.clone(), None, warnings);
+    assert_eq!(actions.len(), 5);
+    let mut results = Vec::new();
+    let mut titles = std::collections::HashSet::new();
+    for action in actions {
+        let CodeActionOrCommand::CodeAction(action) = action else {
+            panic!()
+        };
+        assert!(titles.insert(action.title.clone()));
+        let edits = action.edit.unwrap().changes.unwrap().remove(&uri).unwrap();
+        let fixed = apply_edits(src, edits);
+        if action.title.starts_with("Insert") {
+            assert!(compile_and_get_diagnostics(&fixed).is_empty());
+        } else {
+            assert_eq!(compile_and_get_diagnostics(&fixed).len(), 1, "{fixed}");
+            results.push(fixed);
+        }
+    }
+    for symbol in ["'a'", "'b'"] {
+        for replacement in ["{{8}}", "{8,8}"] {
+            assert!(results.contains(
+                &src.replace(&format!("{symbol}{{8}}"), &format!("{symbol}{replacement}"))
+            ));
+        }
+    }
+}
+
+#[test]
+fn invalid_bounds_and_other_numeric_blocks_have_no_repetition_fixes() {
+    let uri: lsp_types::Uri = "file:///counted.rustylr".parse().unwrap();
+    for alternative in [
+        "'a'{257}",
+        "'a'{9,3}",
+        "'a'{1,}",
+        "'a'{8,8}",
+        "'a'{8}?",
+        "'a'{8} 'b'",
+        "'a' {{8}}",
+        "'a' {8u8}",
+        "'a' {8 + 1}",
+        "{8}",
+    ] {
+        let src = format!("%%\n%tokentype char; %start A;\nA: {alternative};");
+        let diagnostics = compile_and_get_diagnostics(&src);
+        let actions = super::code_actions(&src, uri.clone(), None, diagnostics);
+        assert!(actions.is_empty(), "{src}: {actions:?}");
+    }
+}
