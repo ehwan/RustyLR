@@ -307,6 +307,8 @@ CI [tests both generators against both runtimes](scripts/compatibility/README.md
 
 Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests. The script also runs a [seeded grammar comparison](scripts/grammar-diff/README.md) across optimization levels and table layouts.
 
+The [chunk tests](rusty_lr/tests/chunks.rs) compare complete and incremental parses across every partition of short inputs and 16 seeded partitions per long input. To replay a mismatch, run `CHUNK_SEED=42 cargo test -p rusty_lr --features derive --test chunks` with the reported seed (default 42). Cuts are UTF-8 byte offsets. Repeated offsets mark empty chunks.
+
 CI runs the bootstrap tests on the latest stable Rust and checks the minimum supported Rust version (MSRV) separately. To run the same MSRV tests used before [publishing](scripts/release.py), install the toolchain with `rustup toolchain install 1.101.0 --profile minimal` and run `python3 scripts/release.py msrv`. CI also compiles the [Bison comparison](benchmark/bison/README.md#reproduce) on the MSRV.
 
 ## License
