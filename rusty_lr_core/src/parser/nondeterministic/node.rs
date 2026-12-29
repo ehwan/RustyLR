@@ -604,6 +604,23 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
             free_head: self.free_head,
         })
     }
+    pub(super) fn oversized(&self) -> bool {
+        use super::storage::oversized;
+        debug_assert!(self.nodes.len() <= 1);
+        if let Some(root) = self.nodes.first() {
+            #[cfg(feature = "tree")]
+            if oversized(&root.tree_stack) {
+                return true;
+            }
+            oversized(&self.nodes)
+                || oversized(&root.data_stack)
+                || oversized(&root.state_stack)
+                || oversized(&root.location_stack)
+        } else {
+            false
+        }
+    }
+
     pub(super) fn clear(&mut self) {
         // Retain just one empty stack for the next parse. No parent,
         // checkpoint or semantic value may survive a reset.

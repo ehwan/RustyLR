@@ -4,6 +4,19 @@ use alloc::alloc::Allocator;
 use alloc::vec::Vec;
 use core::ops::Index;
 
+pub(super) fn oversized<T, A: Allocator>(v: &Vec<T, A>) -> bool {
+    v.capacity().saturating_mul(core::mem::size_of::<T>()) >= 1024 * 1024
+}
+
+pub(super) fn release_oversized<T, A: Allocator + Copy>(v: &mut Vec<T, A>) -> bool {
+    if oversized(v) {
+        *v = Vec::new_in(*v.allocator());
+        true
+    } else {
+        false
+    }
+}
+
 /// Storage for the live interval of input between the oldest checkpoint
 /// and the current lookahead. Popping the front must drop the token at once.
 /// Compact only when at least half the buffer has become unused, keeping
@@ -25,6 +38,14 @@ impl<T, A: Allocator> ReplayBuffer<T, A> {
     pub(super) fn clear(&mut self) {
         self.slots.clear();
         self.head = 0;
+    }
+
+    pub(super) fn release_oversized(&mut self) -> bool
+    where
+        A: Copy,
+    {
+        debug_assert!(self.is_empty());
+        release_oversized(&mut self.slots)
     }
 
     pub(super) fn is_empty(&self) -> bool {

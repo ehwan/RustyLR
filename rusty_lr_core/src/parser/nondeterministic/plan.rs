@@ -192,6 +192,17 @@ impl<NonTerm, StateIndex, A: alloc::alloc::Allocator + Copy>
             extra_state_stacks: Vec::new_in(alloc),
         }
     }
+    pub(super) fn release_oversized(&mut self) -> bool {
+        use super::storage::release_oversized;
+        let mut trimmed = release_oversized(&mut self.plans);
+        trimmed |= release_oversized(&mut self.reductions);
+        trimmed |= release_oversized(&mut self.extra_state_stacks);
+        for stack in &mut self.extra_state_stacks {
+            trimmed |= release_oversized(stack);
+        }
+        trimmed
+    }
+
     pub(super) fn clear_plans(&mut self) {
         self.plans.clear();
         self.reductions.clear();

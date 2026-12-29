@@ -44,6 +44,34 @@ use crate::parser::table::TermActionRef;
 use crate::parser::terminalclass::TerminalClass;
 use crate::production::ShiftReduceOrder;
 
+// A zero delay disables trimming for explicit allocators and reservations.
+// Count resets here so shifts and reductions need no allocation tracking.
+#[derive(Clone, Copy, Default)]
+struct TrimPolicy {
+    delay: u16,
+    remaining: u16,
+}
+
+impl TrimPolicy {
+    fn due(&mut self, tokens: usize) -> bool {
+        if tokens > 1024 {
+            self.remaining = self.delay;
+            false
+        } else if self.remaining != 0 {
+            self.remaining -= 1;
+            self.remaining == 0
+        } else {
+            false
+        }
+    }
+
+    fn back_off(&mut self) {
+        // Periodic large inputs would repeatedly pay for stack growth.
+        // Extend the grace period only when we actually released storage.
+        self.delay = (self.delay * 8).min(4096);
+    }
+}
+
 #[derive(Clone)]
 struct ActiveBranch<UserData> {
     node: NodeId,
@@ -361,6 +389,8 @@ pub struct Context<
     /// Reusable state stack for lookahead queries on the active branch.
     query_scratch: RefCell<Vec<StateIndex, Data::Allocator>>,
 
+    trim: TrimPolicy,
+
     // Only Global constructors install this hook. A context created with
     // new_in may borrow a local allocator and must never escape into TLS.
     return_root: Option<fn(&mut NodePool<Data, StateIndex>)>,
@@ -568,7 +598,7 @@ impl<
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
-        if super::node::reuse_root::<Data>() {
+        let mut context = if super::node::reuse_root::<Data>() {
             let mut context = Self::allocate::<R>(
                 userdata,
                 capacity,
@@ -576,10 +606,14 @@ impl<
                 Some(Data::exchange_spare),
             )?;
             context.return_root = Some(super::node::store_spare::<P, Data>);
-            Ok(context)
+            context
         } else {
-            Self::allocate::<R>(userdata, capacity, alloc::alloc::Global, None)
+            Self::allocate::<R>(userdata, capacity, alloc::alloc::Global, None)?
+        };
+        if capacity == 0 {
+            context.trim.delay = 8;
         }
+        Ok(context)
     }
 
     #[inline(always)]
@@ -595,17 +629,10 @@ impl<
         }
         P::__assert_rusty_lr_parser_version_compatible();
         let mut context = Self::empty(P::get_tables(), allocator);
-        // Even a short input starts with the virtual symbol. Give the
-        // initial prefix room for a pair of operands before a first split,
-        // without making the same reservation for each branch segment.
-        let capacity = if capacity != 0 {
-            capacity
-        } else if core::mem::size_of::<Data>() > 64 || core::mem::size_of::<Data::Location>() > 32 {
-            1
-        } else if P::HAS_CONFLICTS {
-            8
+        let capacity = if capacity == 0 {
+            Self::initial_capacity()
         } else {
-            32
+            capacity
         };
         let root_node = super::node::new_root::<P, Data, R>(&mut context.pool, capacity, exchange)?;
         context.init_start_branch::<R>(root_node, Start::BRANCH_INDEX)?;
@@ -616,9 +643,27 @@ impl<
         Ok(context)
     }
 
+    fn initial_capacity() -> usize {
+        // Leave room for a pair of operands before a first split, without
+        // making the same reservation for each branch segment.
+        if core::mem::size_of::<Data>() > 64 || core::mem::size_of::<Data::Location>() > 32 {
+            1
+        } else if P::HAS_CONFLICTS {
+            8
+        } else {
+            32
+        }
+    }
+
     /// Begin a new parse at token zero, discarding any pending branches.
     /// Reuses available stack storage. Iterators from [Self::parse_all] and
     /// [Self::accept_all] own their search buffers and remain usable independently.
+    ///
+    /// A context created with [Self::new] or [Self::try_new] may release
+    /// unusually large buffers after several short inputs. A nonzero
+    /// [stack capacity](Self::with_stack_capacity) or an explicit allocator
+    /// (including [Self::new_in] with Global) disables this trimming.
+    /// Returning memory to the allocator need not reduce process RSS.
     ///
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
     /// if fresh storage is needed and allocation fails. Use [`Self::try_reset`]
@@ -653,6 +698,9 @@ impl<
         self.checkpoints.clear();
         self.input_buffer.clear();
         self.pool.clear();
+        if self.trim.due(self.next_input_index) && self.trim_buffers() {
+            self.trim.back_off();
+        }
         self.buffer_start_index = 0;
         self.next_input_index = 0;
         self.linear.clear();
@@ -664,6 +712,36 @@ impl<
         self.init_start_branch::<R>(node, Start::BRANCH_INDEX)?;
         self.active = Some(ActiveBranch { node, userdata });
         Ok(())
+    }
+
+    #[cold]
+    fn trim_buffers(&mut self) -> bool {
+        use super::storage::release_oversized;
+
+        let mut trimmed = false;
+        if self.pool.oversized() {
+            // The existing root still works if the allocator refuses to
+            // replace it. Trimming must never make reset fail.
+            let mut pool = NodePool::new_in(self.allocator);
+            if super::node::new_root::<P, Data, TryReserve>(
+                &mut pool,
+                Self::initial_capacity(),
+                None,
+            )
+            .is_ok()
+            {
+                pool.clear();
+                self.pool = pool;
+                trimmed = true;
+            }
+        }
+        trimmed |= release_oversized(&mut self.checkpoints);
+        trimmed |= self.input_buffer.release_oversized();
+        trimmed |= release_oversized(&mut self.linear);
+        trimmed |= release_oversized(&mut self.simulated);
+        trimmed |= release_oversized(self.query_scratch.get_mut());
+        trimmed |= self.feed_plan_container.release_oversized();
+        trimmed
     }
 
     // An unsuccessful growth can leave partially moved stacks. Never try
@@ -687,6 +765,7 @@ impl<
         Self {
             allocator,
             columns: Store::default(),
+            trim: TrimPolicy::default(),
             return_root: None,
             pool: NodePool::new_in(allocator),
             active: None,
@@ -820,6 +899,7 @@ impl<
         P::Term: Clone,
     {
         let mut copy = Self::empty(self.tables, self.allocator);
+        copy.trim = self.trim;
         copy.return_root = self.return_root;
         copy.pool = self.pool.try_copy()?;
         if let (Some(columns), Some(active)) = (self.columns.columns(), &self.active) {
@@ -5574,6 +5654,7 @@ impl<
             None
         } else {
             let mut empty = Self::empty(self.tables, self.allocator);
+            empty.trim = self.trim;
             empty.next_input_index = self.next_input_index;
             empty.buffer_start_index = self.next_input_index;
             Some(crate::parser::allocation::try_box_in(
@@ -5787,6 +5868,7 @@ where
         Context {
             allocator: self.allocator,
             columns: self.columns.clone(),
+            trim: self.trim,
             return_root: self.return_root,
             pool: self.pool.clone(),
             active: self.active.clone(),

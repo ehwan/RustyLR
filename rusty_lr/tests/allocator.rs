@@ -165,6 +165,7 @@ struct Monitor;
 #[global_allocator]
 static GLOBAL: Monitor = Monitor;
 thread_local! {
+    static RELEASED:Cell<usize>=const{Cell::new(0)};
     static DIRECT:Cell<usize>=const{Cell::new(0)};
     static REFUSE_GLOBAL:Cell<usize>=const{Cell::new(0)};
     static TRACK:Cell<bool>=const{Cell::new(false)};
@@ -180,6 +181,9 @@ unsafe impl GlobalAlloc for Monitor {
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        if layout.size() >= 1024 * 1024 {
+            RELEASED.set(RELEASED.get() + layout.size());
+        }
         unsafe { System.dealloc(p, layout) }
     }
 }
@@ -1237,4 +1241,110 @@ fn symbol_named_allocator_only_shadows_the_action_handle() {
         let mut ctx = allocator_binding::SContext::new_in((), &System);
         assert_eq!(ctx.parse(input).unwrap().0, expected);
     }
+}
+
+mod reset_storage {
+    use super::*;
+
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %location std::ops::Range<usize>;
+        %start S;
+        S: b'(' S b')' | b'x';
+    }
+
+    // Grow a 16-byte location stack past one MiB. Reset the unfinished
+    // prefix directly, so even tree builds have no deep tree to drop.
+    fn grow(ctx: &mut SContext) {
+        for _ in 0..65536 {
+            ctx.feed(b'(').unwrap();
+        }
+        ctx.reset(());
+    }
+
+    fn short(ctx: &mut SContext, count: usize) {
+        for _ in 0..count {
+            ctx.parse(&b"x"[..]).unwrap();
+            ctx.try_reset(()).unwrap();
+        }
+    }
+
+    #[test]
+    fn trim_after_short_inputs_and_reuse_after_regrowth() {
+        let mut ctx = SContext::new(());
+        grow(&mut ctx);
+        RELEASED.set(0);
+        short(&mut ctx, 1);
+        assert_eq!(RELEASED.get(), 0);
+        short(&mut ctx, 15);
+        assert!(RELEASED.get() >= 1024 * 1024);
+
+        grow(&mut ctx);
+        RELEASED.set(0);
+        short(&mut ctx, 16);
+        assert_eq!(RELEASED.get(), 0);
+        short(&mut ctx, 1024);
+        assert!(RELEASED.get() >= 1024 * 1024);
+    }
+
+    #[test]
+    fn keep_reserved_stacks_and_explicit_allocators() {
+        for mut ctx in [
+            SContext::with_stack_capacity((), 65538),
+            SContext::new_in((), std::alloc::Global),
+        ] {
+            grow(&mut ctx);
+            RELEASED.set(0);
+            short(&mut ctx, 2048);
+            assert_eq!(RELEASED.get(), 0);
+        }
+    }
+
+    #[test]
+    fn failure_to_trim_leaves_root_usable() {
+        let mut ctx = SContext::try_new(()).unwrap();
+        grow(&mut ctx);
+        short(&mut ctx, 7);
+        ctx.parse(&b"x"[..]).unwrap();
+        DIRECT.set(0);
+        REFUSE_GLOBAL.set(1);
+        RELEASED.set(0);
+        TRACK.set(true);
+        let result = ctx.try_reset(());
+        TRACK.set(false);
+        REFUSE_GLOBAL.set(0);
+        assert!(DIRECT.get() > 0);
+        assert_eq!(RELEASED.get(), 0);
+        result.unwrap();
+        ctx.parse(&b"(x)"[..]).unwrap();
+    }
+}
+
+#[test]
+#[cfg(not(feature = "tree"))]
+fn release_large_replay_buffer_after_short_inputs() {
+    rusty_lr::lr1! {
+        %tokentype u8;
+        %start S;
+        %allow shift_reduce_conflict(b'x');
+        S: b'x'+! b'x' Body;
+        Body: Body b'y' | b'y';
+    }
+    let mut ctx = SContext::new(());
+    // Keep a checkpoint alive throughout the long suffix.
+    for token in b"xxxx"
+        .iter()
+        .copied()
+        .chain(std::iter::repeat_n(b'y', 131072))
+    {
+        ctx.feed(token).unwrap();
+    }
+    assert!(ctx.checkpoint_count() > 0);
+    ctx.accept().unwrap();
+    RELEASED.set(0);
+    for _ in 0..16 {
+        ctx.reset(());
+        ctx.parse(&b"xxy"[..]).unwrap();
+    }
+    assert!(RELEASED.get() >= 1024 * 1024);
 }
