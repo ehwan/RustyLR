@@ -1970,45 +1970,34 @@ impl Grammar {
                     let mut location_maptos = Vec::with_capacity(rule.tokens.len());
                     let mut data_maptos = Vec::with_capacity(rule.tokens.len());
 
+                    // Prefer the positional binding when both forms occur. The
+                    // named alias is introduced after extracting the location.
+                    let parent_location = |idx: usize| {
+                        let indexed = format!("__rustylr_location_{idx}");
+                        if rule.reduce_action_contains_ident(&indexed) {
+                            return Some(indexed);
+                        }
+                        let binding = rule.tokens[idx].mapto.as_ref()?;
+                        let named = utils::location_variable_name(binding.value());
+                        rule.reduce_action_contains_ident(&named).then_some(named)
+                    };
+
                     for (token_idx, token) in rule.tokens.iter().enumerate().rev() {
                         let variant_name = token_to_variant_name(token.symbol);
 
-                        // Determine location_mapto
+                        // After unit production elimination the enclosing action
+                        // may need the location even when no inlined action reads it.
+                        let parent = parent_location(token_idx);
                         let location_mapto = if token.reduce_action_chains.is_empty() {
-                            let location_index_varname_str =
-                                format!("__rustylr_location_{}", token_idx);
-                            let index_var_used =
-                                rule.reduce_action_contains_ident(&location_index_varname_str);
-
-                            if let Some(mapto) = &token.mapto {
-                                let location_varname_str =
-                                    utils::location_variable_name(mapto.value());
-                                let mapto_used =
-                                    rule.reduce_action_contains_ident(&location_varname_str);
-
-                                if index_var_used {
-                                    Some(format_ident!("__rustylr_location_{}", token_idx))
-                                } else if mapto_used {
-                                    Some(format_ident!("{}", location_varname_str))
-                                } else {
-                                    None
-                                }
-                            } else {
-                                if index_var_used {
-                                    Some(format_ident!("__rustylr_location_{}", token_idx))
-                                } else {
-                                    None
-                                }
-                            }
+                            parent.map(|name| format_ident!("{}", name))
+                        } else if parent.is_some()
+                            || token.reduce_action_chains.iter().any(|&idx| {
+                                self.custom_reduce_actions[idx].input_location.is_some()
+                            })
+                        {
+                            Some(format_ident!("__rustylr_location_{}", token_idx))
                         } else {
-                            if token.reduce_action_chains.iter().any(|&idx| {
-                                let action = &self.custom_reduce_actions[idx];
-                                action.input_location.is_some()
-                            }) {
-                                Some(format_ident!("__rustylr_location_{}", token_idx))
-                            } else {
-                                None
-                            }
+                            None
                         };
                         location_maptos.push(location_mapto);
 
@@ -2305,12 +2294,7 @@ impl Grammar {
                         }
                         let data_varname = format_ident!("__rustylr_data_{}", token_idx);
                         let location_varname = format_ident!("__rustylr_location_{}", token_idx);
-                        let location_used_in_this_action = if let Some(mapto) = &token.mapto {
-                            let location_mapto_str = utils::location_variable_name(mapto.value());
-                            rule.reduce_action_contains_ident(&location_mapto_str)
-                        } else {
-                            false
-                        };
+                        let location_used_in_this_action = parent_location(token_idx).is_some();
 
                         for (idx, &chain_idx) in token.reduce_action_chains.iter().enumerate() {
                             let action = &self.custom_reduce_actions[chain_idx];

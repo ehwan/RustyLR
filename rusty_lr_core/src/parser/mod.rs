@@ -1,7 +1,11 @@
 pub mod allocation;
 mod report;
+#[cfg(feature = "source")]
+mod source;
 pub use allocation::{AllocationError, Failure};
-pub use report::{ErrorKind, Report};
+pub use report::{ErrorKind, Report, SpannedError};
+#[cfg(feature = "source")]
+pub use source::SourceReport;
 /// Depth-first parsing contexts and branch errors.
 pub mod nondeterministic;
 

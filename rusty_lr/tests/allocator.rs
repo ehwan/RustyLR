@@ -1159,6 +1159,11 @@ fn writing_a_syntax_error_needs_no_temporary_global_vector() {
     TRACK.set(true);
     let requests = COUNT.get();
     let result = write!(text, "{err} {err:#} {err:?} {0} {0:#}", Report(&err));
+    #[cfg(feature = "source")]
+    let result = result.and_then(|_| {
+        let problem = rusty_lr::parser::SpannedError::new(3..4, Report(&err));
+        write!(text, "{}", problem.with_source("file", "가!"))
+    });
     TRACK.set(false);
     result.unwrap();
     assert_eq!(DIRECT.get(), 0);
