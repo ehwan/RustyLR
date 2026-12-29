@@ -125,3 +125,153 @@ fn argument_and_grammar_errors_precede_state_lookup() {
     assert!(!text.contains("State 999999"));
     assert!(!fixture.dir.join("out.tab.rs").exists());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn partial_write_keeps_the_old_parser_and_cleans_up() {
+    let fixture = Fixture::new("partial-write");
+    let output = fixture.dir.join("parser.rs");
+    let normal = fixture.run(&["input.rustylr", "parser.rs"]);
+    assert!(normal.status.success(), "{normal:?}");
+    assert!(fs::metadata(&output).unwrap().len() > 1024);
+    fs::remove_file(&output).unwrap();
+
+    for existing in [false, true] {
+        if existing {
+            fs::write(&output, b"original").unwrap();
+        }
+        // Limit only the CLI process. Ignoring SIGXFSZ turns the short write into
+        // an I/O error so the normal cleanup path runs.
+        let result = Command::new("sh")
+            .current_dir(&fixture.dir)
+            .args(["-c", r#"trap '' XFSZ && ulimit -f 1 && exec "$@""#, "sh"])
+            .args([env!("CARGO_BIN_EXE_rustylr"), "input.rustylr", "parser.rs"])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("Error writing output file"));
+        if existing {
+            assert_eq!(fs::read(&output).unwrap(), b"original");
+        } else {
+            assert!(!output.exists());
+        }
+        assert_eq!(
+            fs::read_dir(&fixture.dir).unwrap().count(),
+            1 + usize::from(existing)
+        );
+    }
+}
+
+#[test]
+fn replacement_preserves_the_old_contents_at_other_hard_links() {
+    let fixture = Fixture::new("replace");
+    let output = fixture.dir.join("out.tab.rs");
+    let alias = fixture.dir.join("previous.rs");
+    fs::write(&output, "original").unwrap();
+    fs::hard_link(&output, &alias).unwrap();
+    let result = fixture.run(&["input.rustylr"]);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(fs::read(alias).unwrap(), b"original");
+    assert!(
+        fs::read_to_string(output)
+            .unwrap()
+            .contains("Generated Codes Begin")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn output_permissions_follow_creation_mode_and_preserve_existing_access() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new("permissions");
+    let output = fixture.dir.join("parser.rs");
+    let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    let result = fixture.run(&["input.rustylr", "parser.rs"]);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(mode(&output), mode(&fixture.dir.join("input.rustylr")));
+
+    fs::set_permissions(&output, fs::Permissions::from_mode(0o4750)).unwrap();
+    let result = fixture.run(&["input.rustylr", "parser.rs"]);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(mode(&output), 0o750);
+
+    fs::set_permissions(&output, fs::Permissions::from_mode(0o444)).unwrap();
+    let before = fs::read(&output).unwrap();
+    let result = fixture.run(&["input.rustylr", "parser.rs", "--no-format"]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert_eq!(fs::read(&output).unwrap(), before);
+    assert_eq!(mode(&output), 0o444);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_keep_pointing_to_the_replaced_or_new_parser() {
+    use std::os::unix::fs::symlink;
+    let fixture = Fixture::new("symlinks");
+    let subdir = fixture.dir.join("generated");
+    fs::create_dir(&subdir).unwrap();
+    let link = fixture.dir.join("parser.rs");
+    let next = subdir.join("current");
+    let target = subdir.join("actual.rs");
+    symlink(&next, &link).unwrap();
+    symlink("actual.rs", &next).unwrap();
+
+    for existing in [false, true] {
+        if existing {
+            fs::write(&target, "old").unwrap();
+        }
+        let result = fixture.run(&["input.rustylr", "parser.rs"]);
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(fs::read_link(&link).unwrap(), next);
+        assert_eq!(fs::read_link(&next).unwrap(), PathBuf::from("actual.rs"));
+        assert!(
+            fs::read_to_string(&target)
+                .unwrap()
+                .contains("Generated Codes Begin")
+        );
+    }
+
+    fs::remove_file(&target).unwrap();
+    symlink("current", &target).unwrap();
+    let result = fixture.run(&["input.rustylr", "parser.rs"]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert_eq!(fs::read_link(&target).unwrap(), PathBuf::from("current"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn pipe_output_is_written_directly() {
+    let fixture = Fixture::new("pipe");
+    // The captured stdout is a pipe behind a procfs symlink.
+    let result = fixture.run(&["input.rustylr", "/proc/self/fd/1"]);
+    assert!(result.status.success(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Generated Codes Begin"));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_null_device_accepts_output() {
+    let fixture = Fixture::new("nul");
+    let result = fixture.run(&["input.rustylr", "NUL"]);
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn failed_replacement_keeps_the_locked_parser_and_cleans_up() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let fixture = Fixture::new("locked");
+    let output = fixture.dir.join("parser.rs");
+    fs::write(&output, "original").unwrap();
+    // Share reads and writes but deny deletion, so only the final rename fails.
+    let _lock = fs::File::options()
+        .read(true)
+        .share_mode(0x01 | 0x02)
+        .open(&output)
+        .unwrap();
+    let result = fixture.run(&["input.rustylr", "parser.rs"]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Error writing output file"));
+    assert_eq!(fs::read(output).unwrap(), b"original");
+    assert_eq!(fs::read_dir(&fixture.dir).unwrap().count(), 2);
+}
