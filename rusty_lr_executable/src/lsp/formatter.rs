@@ -1,9 +1,13 @@
 use lsp_types::TextEdit;
-use proc_macro2::{TokenStream, TokenTree};
-use rusty_lr_parser::{GrammarArgs, PatternArgs};
+use proc_macro2::TokenTree;
+use rusty_lr_parser::grammar::Grammar;
+use rusty_lr_parser::{GrammarArgs, PatternArgs, RuleDefArgs, RuleLineArgs};
 use std::ops::Range;
 
 use super::position::Source;
+
+#[cfg(test)]
+mod tests;
 
 const RULE_INDENT: &str = "    ";
 const ACTION_INNER_INDENT: &str = "        ";
@@ -14,278 +18,208 @@ pub(super) fn formatting(content: &str) -> Vec<TextEdit> {
 }
 
 pub(super) fn formatting_in(source: &Source) -> Vec<TextEdit> {
-    let content = source.text();
-    let Ok((separator, args)) = super::grammar::parse_with_separator(content) else {
+    let Ok(input) = source.text().parse() else {
         return Vec::new();
     };
-
+    let Ok((_, grammar)) = super::grammar::split_stream(input) else {
+        return Vec::new();
+    };
+    let Ok(args) = Grammar::parse_args(grammar.clone()) else {
+        return Vec::new();
+    };
+    let mut rules = args.rules.iter();
     let mut edits = Vec::new();
-    edits.extend(directive_edits_in(source, separator.end));
-    edits.extend(rule_edits(&args, source));
+    let mut spans = Vec::new();
+    for token in grammar {
+        // Only top-level semicolons end declarations. A percent sign in
+        // a string, a comment, an action or a rule modifier cannot start one.
+        let terminator = matches!(&token, TokenTree::Punct(p) if p.as_char() == ';');
+        collect_spans(token, &mut spans);
+        if terminator {
+            let rule = if &source.text()[spans[0].clone()] == "%" {
+                None
+            } else if let Some(rule) = rules.next() {
+                Some(rule)
+            } else {
+                return Vec::new();
+            };
+            if let Some(edit) = statement_edit(source, &args, rule, &spans) {
+                edits.push(edit);
+            }
+            spans.clear();
+        }
+    }
     edits
 }
 
 #[cfg(test)]
 pub(super) fn directive_edits(content: &str) -> Vec<TextEdit> {
-    let (separator, _) = super::grammar::split_stream(content.parse().unwrap()).unwrap();
-    directive_edits_in(&Source::new(content), separator.end)
+    formatting(content)
 }
 
-fn directive_edits_in(source: &Source, grammar_start: usize) -> Vec<TextEdit> {
-    let content = source.text();
-
-    let comments = comment_ranges(content);
-    let mut edits = Vec::new();
-    let mut number = source.line_number(grammar_start) + 1;
-    while let Some(line) = source.line(number) {
-        number += 1;
-        let prefix = &content[line.clone()];
-        let directive = prefix.trim_start();
-        if !directive.starts_with('%') {
-            continue;
+// Keep delimiters separate so we can also inspect whitespace inside groups.
+// Literal spellings come directly from the source, never TokenStream::to_string.
+fn collect_spans(token: TokenTree, spans: &mut Vec<Range<usize>>) {
+    if let TokenTree::Group(group) = token {
+        spans.push(group.span_open().byte_range());
+        for inner in group.stream() {
+            collect_spans(inner, spans);
         }
-        let start = line.end - directive.len();
-        if let Some((end, new_text)) = format_directive_block(source, line.start, start, &comments)
-        {
-            edits.push(TextEdit {
-                range: source.range(line.start..end),
-                new_text,
-            });
-            number = source.line_number(end) + 1;
-        }
+        spans.push(group.span_close().byte_range());
+    } else {
+        spans.push(token.span().byte_range());
     }
-    edits
 }
 
-fn format_directive_block(
+fn statement_edit(
     source: &Source,
-    line_start: usize,
-    start: usize,
-    comments: &[Range<usize>],
-) -> Option<(usize, String)> {
+    args: &GrammarArgs,
+    rule: Option<&RuleDefArgs>,
+    spans: &[Range<usize>],
+) -> Option<TextEdit> {
     let content = source.text();
-    let semicolon = find_directive_semicolon(content, start)?;
-    if range_has_comment(comments, start..semicolon) {
+    let first = spans.first()?.start;
+    let semi = spans.last()?;
+    let start = source.line(source.line_number(first))?.start;
+    if !content.get(start..first)?.trim().is_empty() {
         return None;
     }
 
-    let range_end = source.line(source.line_number(semicolon))?.end;
-    let directive = &content[start..semicolon];
-    let trailing = content[semicolon + 1..range_end].trim_end();
-    let mut formatted = normalize_directive_spacing(directive);
-    formatted.push(';');
-    if !trailing.is_empty() {
-        formatted.push_str(trailing);
+    let mut comments = Vec::new();
+    for pair in spans.windows(2) {
+        // Comments, including nested blocks, occupy gaps between tokens.
+        // Skip overlapping spans such as desugared documentation comments.
+        let gap = pair[0].end..pair[1].start;
+        if !content.get(gap.clone())?.trim().is_empty() {
+            comments.push(gap);
+        }
     }
 
-    (formatted != content[line_start..range_end]).then_some((range_end, formatted))
-}
-
-fn normalize_directive_spacing(directive: &str) -> String {
-    let mut result = String::new();
-    let mut pending_space = false;
-    let trimmed = directive.trim();
-    let mut chars = trimmed.char_indices();
-    let mut quote = None;
-    let mut escaped = false;
-
-    while let Some((idx, ch)) = chars.next() {
-        if let Some(quote_ch) = quote {
-            result.push(ch);
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == quote_ch {
-                quote = None;
-            }
-            continue;
+    let end = source.line(source.line_number(semi.end))?.end;
+    let (end, new_text) = if let Some(rule) = rule {
+        let name = args.span_manager.get_byterange(&rule.name.location())?;
+        if name.start != first || !content.get(semi.end..end)?.trim().is_empty() {
+            return None;
         }
-
-        if ch == '"' || (ch == '\'' && is_single_quote_literal_start(trimmed, idx)) {
-            if pending_space && !result.is_empty() {
-                result.push(' ');
-                pending_space = false;
-            }
-            result.push(ch);
-            quote = Some(ch);
-        } else if ch.is_whitespace() {
-            pending_space = true;
+        (
+            end,
+            format_rule(source, args, rule, first..semi.start, spans, &comments)?,
+        )
+    } else {
+        if !comments.is_empty() {
+            return None;
+        }
+        // Never include a trailing comment or the next declaration in the edit.
+        let end = if content[semi.end..end].trim().is_empty() {
+            end
         } else {
-            if pending_space && !result.is_empty() {
-                result.push(' ');
-                pending_space = false;
+            semi.end
+        };
+        let mut text = String::new();
+        let mut previous = first;
+        for span in spans {
+            if span.start > previous && span != semi {
+                text.push(' ');
             }
-            result.push(ch);
+            text.push_str(content.get(span.clone())?);
+            previous = span.end;
         }
-    }
-
-    result
+        (end, text)
+    };
+    (new_text != content[start..end]).then(|| TextEdit {
+        range: source.range(start..end),
+        new_text,
+    })
 }
 
-fn find_directive_semicolon(content: &str, start: usize) -> Option<usize> {
-    let mut quote = None;
-    let mut escaped = false;
-    let mut paren_depth = 0usize;
-    let mut bracket_depth = 0usize;
-    let mut brace_depth = 0usize;
-
-    let remaining = &content[start..];
-    let mut iter = remaining.char_indices().peekable();
-    while let Some((relative_idx, ch)) = iter.next() {
-        if let Some(quote_ch) = quote {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == quote_ch {
-                quote = None;
-            }
-            continue;
-        }
-
-        match ch {
-            '"' => quote = Some(ch),
-            '\'' if is_single_quote_literal_start(remaining, relative_idx) => quote = Some(ch),
-            '/' => match iter.peek().copied() {
-                Some((_, '/')) => {
-                    iter.next();
-                    while let Some((_, next_ch)) = iter.peek() {
-                        if *next_ch == '\n' {
-                            break;
-                        }
-                        iter.next();
-                    }
-                }
-                Some((_, '*')) => {
-                    iter.next();
-                    while let Some((_, next_ch)) = iter.next() {
-                        if next_ch == '*' {
-                            if let Some((_, '/')) = iter.peek() {
-                                iter.next();
-                                break;
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            },
-            '(' => paren_depth += 1,
-            ')' => paren_depth = paren_depth.saturating_sub(1),
-            '[' => bracket_depth += 1,
-            ']' => bracket_depth = bracket_depth.saturating_sub(1),
-            '{' => brace_depth += 1,
-            '}' => brace_depth = brace_depth.saturating_sub(1),
-            ';' if paren_depth == 0 && bracket_depth == 0 && brace_depth == 0 => {
-                return Some(start + relative_idx);
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn is_single_quote_literal_start(text: &str, quote_idx: usize) -> bool {
-    let mut escaped = false;
-    for (relative_idx, ch) in text[quote_idx + 1..].char_indices() {
-        if ch == '\n' || ch == '\r' {
-            return false;
-        }
-
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        if ch == '\\' {
-            escaped = true;
-            continue;
-        }
-        if ch == '\'' {
-            let close_end = quote_idx + 1 + relative_idx + ch.len_utf8();
-            return match text[close_end..].chars().next() {
-                Some(next) => !matches!(next, '_' | 'a'..='z' | 'A'..='Z' | '0'..='9'),
-                None => true,
-            };
-        }
-    }
-
-    false
-}
-
-fn rule_edits(args: &GrammarArgs, source: &Source) -> Vec<TextEdit> {
+fn format_rule(
+    source: &Source,
+    args: &GrammarArgs,
+    rule: &RuleDefArgs,
+    body: Range<usize>,
+    spans: &[Range<usize>],
+    comments: &[Range<usize>],
+) -> Option<String> {
     let content = source.text();
     let newline = source.line_ending();
-    let comments = comment_ranges(content);
-    args.rules
-        .iter()
-        .filter_map(|rule| {
-            let rule_start = args
-                .span_manager
-                .get_byterange(&rule.name.location())?
-                .start;
-            let start = source.line(source.line_number(rule_start))?.start;
-            // Each edit replaces complete lines. Skip a rule if either
-            // boundary would also replace another rule or directive.
-            if !content[start..rule_start].trim().is_empty() {
-                return None;
+    // Recovery can omit tokens that a reconstructed rule would overwrite.
+    // Directives only change whitespace between original tokens.
+    for error in &args.error_recovered {
+        let range = args.span_manager.get_byterange(&error.location)?;
+        if range.start <= body.end && range.end >= body.start {
+            return None;
+        }
+    }
+    let mut comments = comments.iter().peekable();
+    let first_separator = args
+        .span_manager
+        .get_byterange(&rule.rule_lines.first()?.separator_location)?
+        .start;
+    let mut formatted = content.get(body.start..first_separator)?.trim().to_string();
+    for (line_idx, line) in rule.rule_lines.iter().enumerate() {
+        let action = if let Some(stream) = &line.reduce_action {
+            // A reduce action is a single brace-delimited group.
+            let mut trees = stream.clone().into_iter();
+            match (trees.next(), trees.next()) {
+                (Some(TokenTree::Group(group)), None) => Some(group.span().byte_range()),
+                _ => return None,
             }
-            let end = rule_block_end(args, source, rule)?;
-            let first_separator = rule.rule_lines.first().and_then(|line| {
-                args.span_manager
-                    .get_byterange(&line.separator_location)
-                    .map(|range| range.start)
-            })?;
-            let header = content[start..first_separator.min(content.len())].trim();
+        } else {
+            None
+        };
+        let end = if let Some(range) = &action {
+            range.start
+        } else if let Some(next) = rule.rule_lines.get(line_idx + 1) {
+            args.span_manager
+                .get_byterange(&next.separator_location)?
+                .start
+        } else {
+            body.end
+        };
 
-            let mut formatted = String::new();
-            formatted.push_str(header);
-            for (line_idx, line) in rule.rule_lines.iter().enumerate() {
-                let tokens = line_tokens_text(args, content, line);
-                let modifiers = line_modifiers_text(args, content, rule, line_idx);
-                let action = line
-                    .reduce_action
-                    .as_ref()
-                    .and_then(|action| token_stream_text(content, action));
-
-                formatted.push_str(newline);
-                formatted.push_str(RULE_INDENT);
-                formatted.push(if line_idx == 0 { ':' } else { '|' });
-                if !tokens.is_empty() {
-                    formatted.push(' ');
-                    formatted.push_str(&tokens);
+        formatted.push_str(newline);
+        formatted.push_str(RULE_INDENT);
+        formatted.push(if line_idx == 0 { ':' } else { '|' });
+        append_patterns_and_modifiers(&mut formatted, args, content, line, end)?;
+        if let Some(range) = action {
+            formatted.push(' ');
+            let mut verbatim = false;
+            while let Some(gap) = comments.next_if(|gap| gap.start < range.end) {
+                if gap.start < range.start || gap.end > range.end {
+                    return None;
                 }
-                if !modifiers.is_empty() {
-                    formatted.push(' ');
-                    formatted.push_str(&modifiers);
-                }
-                if let Some(action) = action {
-                    formatted.push(' ');
-                    formatted.push_str(&format_reduce_action(&action, newline));
-                }
+                // A bare CR is a line break in LSP but does not end a Rust
+                // line comment. Normalizing it could expose commented code.
+                let text = &content[gap.clone()];
+                verbatim |= newline == "\r"
+                    || text.lines().any(|line| line.contains('\r'))
+                    || text.trim().contains(['\n', '\r']);
             }
-            formatted.push_str(newline);
-            formatted.push_str(RULE_INDENT);
-            formatted.push(';');
-
-            let action_ranges = rule
-                .rule_lines
+            // Reindent only if no line break is part of a token or comment.
+            let start = spans.partition_point(|span| span.start < range.start);
+            let multiline = spans[start..]
                 .iter()
-                .filter_map(|line| line.reduce_action.as_ref().and_then(token_stream_range))
-                .collect::<Vec<_>>();
-            if formatted == content[start..end]
-                || has_comment_outside_ranges(&comments, start..end, &action_ranges)
-            {
-                return None;
+                .take_while(|span| span.start < range.end)
+                .any(|span| content[span.clone()].contains(['\r', '\n']));
+            let action = content.get(range)?;
+            if verbatim || multiline {
+                formatted.push_str(action);
+            } else {
+                formatted.push_str(&format_reduce_action(action, newline));
             }
-
-            Some(TextEdit {
-                range: source.range(start..end),
-                new_text: formatted,
-            })
-        })
-        .collect()
+        }
+    }
+    // Rebuilding a rule from its AST would discard comments outside actions.
+    if comments.next().is_some() {
+        return None;
+    }
+    formatted.push_str(newline);
+    formatted.push_str(RULE_INDENT);
+    formatted.push(';');
+    Some(formatted)
 }
 
+// The caller has checked that all line breaks are safe to normalize.
 pub(super) fn format_reduce_action(action: &str, newline: &str) -> String {
     let trimmed = action.trim();
     if !trimmed.contains(['\r', '\n']) {
@@ -308,7 +242,7 @@ pub(super) fn format_reduce_action(action: &str, newline: &str) -> String {
         .enumerate()
         .map(|(idx, line)| {
             if idx == 0 {
-                line.trim_end().to_string()
+                line.to_string()
             } else if line.trim().is_empty() {
                 String::new()
             } else if Some(idx) == last_non_empty && line.trim_start().starts_with('}') {
@@ -335,190 +269,37 @@ fn strip_indent(line: &str, indent: usize) -> &str {
     }
 }
 
-fn comment_ranges(content: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
-    let mut iter = content.char_indices().peekable();
-    let mut quote = None;
-    let mut escaped = false;
-
-    while let Some((idx, ch)) = iter.next() {
-        if let Some(quote_ch) = quote {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == quote_ch {
-                quote = None;
-            }
-            continue;
-        }
-
-        match ch {
-            '"' => quote = Some(ch),
-            '\'' if is_single_quote_literal_start(content, idx) => quote = Some(ch),
-            '/' => match iter.peek().copied() {
-                Some((next_idx, '/')) => {
-                    iter.next();
-                    // Rust line comments end at LF, even though LSP also
-                    // counts a bare CR as a line break for positions.
-                    let end = content[next_idx + 1..]
-                        .find('\n')
-                        .map_or(content.len(), |line_end| next_idx + 1 + line_end);
-                    ranges.push(idx..end);
-                    while let Some((comment_idx, _)) = iter.peek().copied() {
-                        if comment_idx >= end {
-                            break;
-                        }
-                        iter.next();
-                    }
-                }
-                Some((_, '*')) => {
-                    iter.next();
-                    let end = content[idx + 2..]
-                        .find("*/")
-                        .map_or(content.len(), |comment_end| idx + 2 + comment_end + 2);
-                    ranges.push(idx..end);
-                    while let Some((comment_idx, _)) = iter.peek().copied() {
-                        if comment_idx >= end {
-                            break;
-                        }
-                        iter.next();
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-
-    ranges
-}
-
-fn range_has_comment(comments: &[Range<usize>], range: Range<usize>) -> bool {
-    comments
-        .iter()
-        .any(|comment| ranges_overlap(comment, &range))
-}
-
-fn has_comment_outside_ranges(
-    comments: &[Range<usize>],
-    outer: Range<usize>,
-    allowed: &[Range<usize>],
-) -> bool {
-    comments
-        .iter()
-        .filter(|comment| ranges_overlap(comment, &outer))
-        .any(|comment| {
-            !allowed
-                .iter()
-                .any(|allowed_range| range_contains(allowed_range, comment))
-        })
-}
-
-fn ranges_overlap(left: &Range<usize>, right: &Range<usize>) -> bool {
-    left.start < right.end && right.start < left.end
-}
-
-fn range_contains(outer: &Range<usize>, inner: &Range<usize>) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
-}
-
-fn line_tokens_text(
+fn append_patterns_and_modifiers(
+    formatted: &mut String,
     args: &GrammarArgs,
     content: &str,
-    line: &rusty_lr_parser::RuleLineArgs,
-) -> String {
-    line.tokens
-        .iter()
-        .map(|(mapped_name, pattern)| {
-            let start = mapped_name
-                .as_ref()
-                .and_then(|name| {
-                    args.span_manager
-                        .get_byterange(&name.location())
-                        .map(|range| range.start)
-                })
-                .unwrap_or_else(|| pattern_start(args, pattern));
-            let end = pattern_end(args, pattern);
-            content[start.min(content.len())..end.min(content.len())]
-                .trim()
-                .to_string()
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn line_modifiers_text(
-    args: &GrammarArgs,
-    content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
-    line_idx: usize,
-) -> String {
-    let line = &rule.rule_lines[line_idx];
-    let start = line
-        .tokens
-        .iter()
-        .map(|(_, pattern)| pattern_end(args, pattern))
-        .max()
-        .unwrap_or_else(|| {
-            args.span_manager
-                .get_byterange(&line.separator_location)
-                .map_or(0, |range| range.end)
-        });
-    let end = line
-        .reduce_action
-        .as_ref()
-        .and_then(|action| token_stream_range(action).map(|range| range.start))
-        .unwrap_or_else(|| rule_line_end(args, content, rule, line_idx));
-
-    content[start.min(content.len())..end.min(content.len())]
-        .trim()
-        .to_string()
-}
-
-fn rule_block_end(
-    args: &GrammarArgs,
-    source: &Source,
-    rule: &rusty_lr_parser::RuleDefArgs,
-) -> Option<usize> {
-    let content = source.text();
-    let last_line_idx = rule.rule_lines.len().checked_sub(1)?;
-    let end_hint = rule_line_end(args, content, rule, last_line_idx);
-    let semicolon = content[end_hint.min(content.len())..].find(';')?;
-    let after = end_hint + semicolon + 1;
-    let end = source.line(source.line_number(after))?.end;
-    content[after..end].trim().is_empty().then_some(end)
-}
-
-fn rule_line_end(
-    args: &GrammarArgs,
-    content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
-    line_idx: usize,
-) -> usize {
-    if let Some(next_line) = rule.rule_lines.get(line_idx + 1) {
-        return args
-            .span_manager
-            .get_byterange(&next_line.separator_location)
-            .map_or(content.len(), |range| range.start);
-    }
-
-    let mut end = args
+    line: &RuleLineArgs,
+    end: usize,
+) -> Option<()> {
+    let mut cursor = args
         .span_manager
-        .get_byterange(&rule.name.location())
-        .map_or(0, |range| range.end);
-    for (_, pattern) in &rule.rule_lines[line_idx].tokens {
-        end = end.max(pattern_end(args, pattern));
-    }
-    if let Some(action) = &rule.rule_lines[line_idx].reduce_action {
-        if let Some(range) = token_stream_range(action) {
-            end = end.max(range.end);
+        .get_byterange(&line.separator_location)?
+        .end;
+    for (mapped_name, pattern) in &line.tokens {
+        let start = if let Some(name) = mapped_name {
+            args.span_manager.get_byterange(&name.location())?.start
+        } else {
+            pattern_start(args, pattern)
+        };
+        // Never drop unaccounted source between two patterns.
+        if !content.get(cursor..start)?.trim().is_empty() {
+            return None;
         }
+        cursor = pattern_end(args, pattern);
+        formatted.push(' ');
+        formatted.push_str(content.get(start..cursor)?.trim());
     }
-
-    content[end.min(content.len())..]
-        .find(';')
-        .map_or(content.len(), |semi| end + semi)
+    let modifiers = content.get(cursor..end)?.trim();
+    if !modifiers.is_empty() {
+        formatted.push(' ');
+        formatted.push_str(modifiers);
+    }
+    Some(())
 }
 
 fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
@@ -637,51 +418,5 @@ fn pattern_start(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
             .span_manager
             .get_byterange(location)
             .map_or(0, |range| range.start),
-    }
-}
-
-fn token_stream_text(content: &str, stream: &TokenStream) -> Option<String> {
-    let range = token_stream_range(stream)?;
-    content
-        .get(range.start.min(content.len())..range.end.min(content.len()))
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
-}
-
-fn token_stream_range(stream: &TokenStream) -> Option<std::ops::Range<usize>> {
-    let mut start = usize::MAX;
-    let mut end = 0;
-    for token in stream.clone() {
-        let range = token_tree_range(token);
-        start = start.min(range.start);
-        end = end.max(range.end);
-    }
-    if start == usize::MAX {
-        None
-    } else {
-        Some(start..end)
-    }
-}
-
-fn token_tree_range(token: TokenTree) -> std::ops::Range<usize> {
-    match token {
-        TokenTree::Group(group) => {
-            let open = group.span_open().byte_range();
-            let close = group.span_close().byte_range();
-            let inner = token_stream_range(&group.stream());
-            let start = inner
-                .as_ref()
-                .map_or(open.start, |range| range.start)
-                .min(open.start);
-            let end = inner
-                .as_ref()
-                .map_or(close.end, |range| range.end)
-                .max(close.end);
-            start..end
-        }
-        TokenTree::Ident(ident) => ident.span().byte_range(),
-        TokenTree::Punct(punct) => punct.span().byte_range(),
-        TokenTree::Literal(lit) => lit.span().byte_range(),
     }
 }

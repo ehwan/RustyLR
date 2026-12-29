@@ -93,6 +93,8 @@ Run `rustylr --help` for command syntax or `rustylr --version` to check the inst
 
 Configure your editor to launch `rustylr lsp` over standard input and output. Clients that append `--stdio` can use `rustylr lsp --stdio`. The server supports diagnostics, quick fixes, completion, formatting and navigation.
 
+Formatting preserves the spelling of literals, including spaces and line endings inside strings. The server leaves a reduce action unchanged when it contains a multiline literal or block comment. It skips directives and rules when formatting would discard a comment or overwrite a neighboring declaration.
+
 The server uses full document synchronization. Navigation and completion use the latest text while a background worker checks grammars one at a time. Opening a file queues a check immediately. After an edit, the server waits for 120 ms of inactivity in that file, with a one-second limit on postponing the check. Saving brings a pending check forward without repeating a running or completed check.
 
 Go to Definition, Find References, Rename Symbol and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
