@@ -157,6 +157,49 @@ mod recovery {
     }
 }
 
+mod same_position_shift {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %merge M { lhs + rhs };
+        %allow reduce_reduce_conflict(';');
+        %allow shift_reduce_conflict(';');
+        S(usize): M ';' { M } | 'x' ';' { 4 };
+        M(usize): A { 1 } | B { 2 };
+        A: 'x';
+        B: 'x';
+    }
+
+    #[test]
+    fn pending_reduction_joins_the_merge_and_the_shift_keeps_its_dfs_slot() {
+        let mut ctx = SContext::new(());
+        let results: Vec<_> = ctx.parse_all("x;").unwrap().map(Result::unwrap).collect();
+        assert_eq!(results, [(3, ()), (4, ())]);
+    }
+}
+
+mod same_position_recovery {
+    rusty_lr::lr1! {
+        %optimize none;
+        %tokentype char;
+        %userdata Vec<u8>;
+        %start S;
+        %merge M { let mut d=lhs_data; d.extend(rhs_data); d };
+        %allow reduce_reduce_conflict('b');
+        S: M ';' | B 'b' 'c';
+        M: A 'b' error | B 'b' error;
+        A: 'a' {data.push(1);};
+        B: 'a' {data.push(2);};
+    }
+
+    #[test]
+    fn both_synthetic_shifts_reach_the_merge_before_retrying_the_semicolon() {
+        let mut ctx = SContext::new(vec![]);
+        let results: Vec<_> = ctx.parse_all("ab;").unwrap().map(Result::unwrap).collect();
+        assert_eq!(results, [((), vec![1, 2])]);
+    }
+}
+
 mod rejected {
     rusty_lr::lr1! {
         %tokentype char;

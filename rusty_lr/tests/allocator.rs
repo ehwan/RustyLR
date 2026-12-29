@@ -211,6 +211,35 @@ fn recovery_and_merge() {
         Ok(())
     });
 }
+
+mod recursive_merge {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start E;
+        %merge E { lhs + rhs };
+        %allow shift_reduce_conflict('+');
+        E(usize): left=E '+' right=E { left * right } | 'x' { 1 };
+    }
+}
+
+#[test]
+fn nested_merge_checkpoint_storage_is_fallible() {
+    inject(|| {
+        let mut ctx = recursive_merge::EContext::try_new_in((), Budget(47))?;
+        match ctx.parse("x+x+x+x+x") {
+            Ok((count, ())) => assert_eq!(count, 14),
+            Err(err) => {
+                let error = failure(err);
+                assert!(ctx.is_invalid());
+                ctx.try_reset(())?;
+                assert_eq!(ctx.parse("x").unwrap().0, 1);
+                return Err(error);
+            }
+        }
+        Ok(())
+    });
+}
+
 #[test]
 fn expected_does_not_change_search() {
     inject(|| {
