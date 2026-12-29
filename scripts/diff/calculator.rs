@@ -752,6 +752,33 @@ impl<
                                     return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
+                                let dest = if cell == 32772usize && matches!(class, 4usize)
+                                {
+                                    let cell = (if base == 3usize {
+                                        32778usize
+                                    } else {
+                                        32780usize
+                                    });
+                                    let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                        ::core::iter::empty(),
+                                        0,
+                                    );
+                                    if let Err(e) = Self::reduce_action(
+                                        values,
+                                        loc,
+                                        cell & 0x8000 != 0,
+                                        6usize,
+                                        &term,
+                                        user,
+                                        &mut reduced,
+                                    ) {
+                                        *look = Some((term, l, class));
+                                        return Err(e.at(base));
+                                    }
+                                    cell & 0x7fff
+                                } else {
+                                    dest
+                                };
                                 states[depth] = I::from_usize_unchecked(dest);
                                 states.truncate(depth + 1);
                                 dest
@@ -798,6 +825,33 @@ impl<
                                     return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
+                                let dest = if cell == 32772usize && matches!(class, 4usize)
+                                {
+                                    let cell = (if base == 3usize {
+                                        32778usize
+                                    } else {
+                                        32780usize
+                                    });
+                                    let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                        ::core::iter::empty(),
+                                        0,
+                                    );
+                                    if let Err(e) = Self::reduce_action(
+                                        values,
+                                        loc,
+                                        cell & 0x8000 != 0,
+                                        6usize,
+                                        &term,
+                                        user,
+                                        &mut reduced,
+                                    ) {
+                                        *look = Some((term, l, class));
+                                        return Err(e.at(base));
+                                    }
+                                    cell & 0x7fff
+                                } else {
+                                    dest
+                                };
                                 states[depth] = I::from_usize_unchecked(dest);
                                 states.truncate(depth + 1);
                                 dest
@@ -862,6 +916,34 @@ impl<
                                     return Err(e.at(base));
                                 }
                                 let dest = cell & 0x7fff;
+                                let dest = if cell == 32775usize
+                                    && matches!(class, 1usize | 4usize)
+                                {
+                                    let cell = (if base == 5usize {
+                                        32774usize
+                                    } else {
+                                        32772usize
+                                    });
+                                    let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                        ::core::iter::empty(),
+                                        0,
+                                    );
+                                    if let Err(e) = Self::reduce_action(
+                                        values,
+                                        loc,
+                                        cell & 0x8000 != 0,
+                                        1usize,
+                                        &term,
+                                        user,
+                                        &mut reduced,
+                                    ) {
+                                        *look = Some((term, l, class));
+                                        return Err(e.at(base));
+                                    }
+                                    cell & 0x7fff
+                                } else {
+                                    dest
+                                };
                                 states[depth] = I::from_usize_unchecked(dest);
                                 states.truncate(depth + 1);
                                 dest

@@ -7,18 +7,28 @@ use rusty_lr_bench::parsers::json::{Data, JsonContext};
 fn batches_match_incremental_json_at_every_boundary() {
     assert!(Data::HAS_BYTE_RUNS);
     let ws = " \t\r\n".repeat(17);
+    let text = "a한🦀".repeat(12);
+    let digits = "7".repeat(40);
     let input = format!(
         r#"{}[true,{}false,null,"{}\n\u0001",1{}e-3]{}"#,
-        ws,
-        ws,
-        "a한🦀".repeat(12),
-        "7".repeat(40),
-        ws
+        ws, ws, text, digits, ws
     );
     let bytes = input.as_bytes();
     let mut fast = JsonContext::with_default_userdata();
     let mut slow = JsonContext::with_default_userdata();
-    let expected = slow.parse(bytes.iter().copied()).unwrap();
+    // Count UTF-8 bytes and the two escapes according to the grammar.
+    let chars = text.len() as u64 + 2;
+    let number = digits.len() as u64 + 2; // Leading digit and exponent digit.
+    let expected = (
+        (11 + 13 + 17 + (chars * 7 + 5) + (number * 11 + 7)) * 5 + 3,
+        (),
+    );
+    assert_eq!(slow.parse(bytes.iter().copied()).unwrap(), expected);
+    slow.reset(());
+    for &b in bytes {
+        slow.feed(b).unwrap();
+    }
+    assert_eq!(slow.accept().unwrap(), expected);
     assert_eq!(
         fast.parse_all(bytes)
             .unwrap()

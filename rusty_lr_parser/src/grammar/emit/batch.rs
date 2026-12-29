@@ -53,6 +53,33 @@ impl Grammar {
         rule
     }
 
+    // In a precedence ladder, one goto can shift the next operator or
+    // reduce a unit production on a subset of the original lookaheads.
+    // Keep one such continuation. Duplicating the action on every entry
+    // to a list or optional rule can inflate the whole dispatch loop.
+    fn unit_continuation(
+        &self,
+        nt: usize,
+        state: usize,
+        keys: &[usize],
+    ) -> Option<(usize, Vec<usize>)> {
+        let mut unit = None;
+        let mut on = Vec::new();
+        for &key in keys {
+            let Some(rule) = self.reduction_on_keys(state, &[key]) else {
+                continue;
+            };
+            let rhs = &self.builder.rules[rule].rule.rhs;
+            if matches!(rhs.as_slice(), [rusty_lr_core::Symbol::NonTerminal(n)] if *n == nt)
+                && *unit.get_or_insert(rule) == rule
+            {
+                on.push(key);
+            }
+        }
+        let unit = unit?;
+        (on.len() < keys.len()).then_some((unit, on))
+    }
+
     // After N -> empty, GOTO(s, N) may immediately require N -> t N.
     // Such a pair removes one terminal and reuses the same lookahead.
     // Mark only states where every incoming edge supplies that ignored
@@ -474,6 +501,39 @@ impl Grammar {
         dest
     }
 
+    // Enter the pair loop immediately after initializing the list if
+    // the next two shifts append the same terminal class and return
+    // here. Keep the separator state to resume a split between them.
+    fn paired_append(&self, list: usize, keys: &[usize]) -> Option<(usize, u16)> {
+        use rusty_lr_core::{TerminalSymbol::Terminal, parser::table::FoldAction};
+        let [(Terminal(_), sep)] = self.states[list].shift_goto_map_term.as_slice() else {
+            return None;
+        };
+        let [(t @ Terminal(_), item)] = self.states[sep.state].shift_goto_map_term.as_slice()
+        else {
+            return None;
+        };
+        if keys == [self.terminal_index(*t)]
+            && !sep.push
+            && sep.fold == FoldAction::None
+            && item.push
+            && item.state == list
+            && let FoldAction::AppendLoop { rule, pop_extra: 1 } = item.fold
+        {
+            Some((sep.state, rule))
+        } else {
+            None
+        }
+    }
+
+    fn run_iter(&self) -> TokenStream {
+        if self.is_u8 {
+            quote!(__bytes.iter().copied())
+        } else {
+            quote!(::core::str::from_utf8(__bytes).unwrap().chars())
+        }
+    }
+
     pub(super) fn emit_compiled_batch(
         &self,
         appends: &std::collections::BTreeMap<usize, TokenStream>,
@@ -573,6 +633,9 @@ impl Grammar {
                 }
             }
         });
+        // One fast entry for an incremental right-recursive run. Bound
+        // the entry check independently of the size of the grammar.
+        let mut repeated_shift = None;
         // In a token loop the next dispatch depends on the state. Commit
         // it before moving the payload. Either failed growth invalidates
         // the entire branch. No action runs between these two writes.
@@ -644,6 +707,55 @@ impl Grammar {
                 }
             }
             quote!(tables.gotos[base*tables.goto_width+#lhs]as usize)
+        };
+        // Leave shifts with a literal or right-recursive prefix probe
+        // on their usual path so they can consume a borrowed run.
+        let plain_delimiter = |target, keys: &[usize]| {
+            self.delimiter_shift(target, keys)
+                .filter(|to| self.states[*to].chain.is_none() && !right.contains_key(to))
+        };
+        // A short run can end on the first probe. Complete a verified
+        // unit reduction and its delimiter shift without redispatching
+        // that lookahead. A split still leaves the list state intact.
+        let mut dispatch_label = None;
+        let mut run_exit = |state: usize, token: TokenStream| {
+            let row = &self.states[state];
+            if !scan || compact || row.chain.is_some() {
+                return None;
+            }
+            let [(t @ Terminal(_), rules)] = row.reduce_map.as_slice() else {
+                return None;
+            };
+            let &[rule] = rules.as_slice() else {
+                return None;
+            };
+            let production = &self.builder.rules[rule].rule;
+            if production.rhs.len() != 1 {
+                return None;
+            }
+            // targets includes the payload bit and is constant across
+            // all origins. On rejection report the actual predecessor.
+            let key = self.terminal_index(*t);
+            let cell = targets[production.lhs]?;
+            let dest = cell & 0x7fff;
+            let to = plain_delimiter(Some(cell), &[key])?;
+            let shift = shift_pair(&quote!(Self::new_empty()), to);
+            dispatch_label = Some(quote!('dispatch:));
+            Some(quote! {
+                if class==#key {
+                    let term=#m::TerminalSymbol::Terminal(#token);
+                    let depth=states.len()-1;
+                    let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
+                    if let Err(e)=Self::reduce_action(values,loc,#cell&0x8000!=0,#rule,&term,user,&mut reduced){
+                        *look=Some((term,l,class));
+                        return Err(e.at(states[depth-1].into_usize()));
+                    }
+                    states[depth]=I::from_usize_unchecked(#dest);
+                    #shift
+                    state=#to;
+                    break 'dispatch;
+                }
+            })
         };
         // Recovery must be able to unwind the original stack. Start
         // from cells with an action and remove reductions whose goto
@@ -820,9 +932,86 @@ impl Grammar {
                         }
                     }
                 };
+                // Consecutive feed calls each start at the top of the
+                // dispatch. A valued self-shift also keeps the same state,
+                // but must still push both the token and the state.
+                if !scan
+                    && !self.error_used
+                    && id == dest
+                    && push
+                    && FoldAction::from_packed(fold) == FoldAction::None
+                    && s.shift_goto_map_term.len() == 1
+                    && repeated_shift.is_none()
+                {
+                    repeated_shift = Some(quote! {
+                        if state==#id && matches!(&current,Some((#m::TerminalSymbol::Terminal(_),_,#(#keys)|*))) {
+                            let Some((#m::TerminalSymbol::Terminal(t),_,_))=current else {unreachable!()};
+                            #commit
+                            *consumed+=1;
+                            let Some((t,l,c))=input.next() else {return Ok(())};
+                            current=Some((#m::TerminalSymbol::Terminal(t),l,c));
+                        }
+                    });
+                }
+                // A borrowed source can skip a run in bulk. An iterator
+                // returns zero from skip_ignored, so keep consuming the
+                // verified, stack-neutral shifts here until the first
+                // different class. Limit duplication to small scanners
+                // with at most two entries to this repetition.
+                if scan
+                    && !compact
+                    && more.is_some()
+                    && matches!(FoldAction::from_packed(fold), FoldAction::InitEmpty { .. })
+                    && self.states[dest].chain.is_none()
+                {
+                    let repeats = self.states[dest]
+                        .shift_goto_map_term
+                        .iter()
+                        .filter_map(|&(sym, g)| {
+                            (matches!(sym, Terminal(_))
+                                && g.state == dest
+                                && !g.push
+                                && matches!(
+                                    g.fold,
+                                    FoldAction::AppendEmptyLoop { pop_extra: 0, .. }
+                                ))
+                            .then(|| self.terminal_index(sym))
+                        })
+                        .collect::<Vec<_>>();
+                    if !repeats.is_empty() {
+                        let exit = run_exit(dest, quote!(t));
+                        loop_label = Some(quote!('tokens:));
+                        cases.extend(quote! {
+                            #(#keys)|* => {
+                                let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
+                                #commit
+                                #more
+                                state=#dest;
+                                loop {
+                                    *consumed+=1;
+                                    let Some((t,l,class))=input.next() else {return Ok(())};
+                                    if !matches!(class,#(#repeats)|*) {
+                                        #exit
+                                        current=Some((#m::TerminalSymbol::Terminal(t),l,class));
+                                        continue 'tokens;
+                                    }
+                                }
+                            }
+                        });
+                        continue;
+                    }
+                }
                 // Once an iterator has entered a self-loop, it can consume
                 // each matching token without dispatching on the state again.
-                if !scan
+                // Small scanners first try their borrowed-input append_run.
+                // Only the iterator fallback needs the per-item loop.
+                if (!scan
+                    || byte_runs
+                        && !compact
+                        && matches!(
+                            FoldAction::from_packed(fold),
+                            FoldAction::AppendLoop { pop_extra: 0, .. }
+                        ))
                     && id == dest
                     && matches!(
                         FoldAction::from_packed(fold),
@@ -857,6 +1046,7 @@ impl Grammar {
                         #(#keys)|* => {
                             let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
                             { #commit }
+                            #more
                             loop { #(#steps)* }
                         }
                     });
@@ -865,10 +1055,13 @@ impl Grammar {
                 // A separated terminal list returns to its list state after
                 // each element. Keep a matching ignored separator off both
                 // stacks unless the chunk ends or the next element is absent.
-                if !scan && push {
-                    if let FoldAction::AppendLoop { rule, pop_extra: 1 } =
-                        FoldAction::from_packed(fold)
-                    {
+                if (!scan || byte_runs && !compact) && push {
+                    let pair = match FoldAction::from_packed(fold) {
+                        FoldAction::AppendLoop { rule, pop_extra: 1 } => Some((id, rule)),
+                        FoldAction::Init { .. } if byte_runs => self.paired_append(dest, &keys),
+                        _ => None,
+                    };
+                    if let Some((id, rule)) = pair {
                         let separators = self.states[dest]
                             .shift_goto_map_term
                             .iter()
@@ -884,16 +1077,25 @@ impl Grammar {
                             .get(&(rule as usize))
                             .filter(|_| !separators.is_empty())
                         {
+                            // Probe after a complete pair so a singleton
+                            // never pays for a bulk scan. An append entry
+                            // already probes the remaining run in #more.
+                            let after_pair = (byte_runs && more.is_none()).then(|| quote! {
+                                *consumed += Self::append_run(#dest,#rule as usize,values,input)?;
+                            });
+                            let exit = run_exit(dest, quote!(sep));
                             loop_label = Some(quote!('tokens:));
                             cases.extend(quote! {
                                 #(#keys)|* => {
                                     let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
                                     { #commit }
+                                    #more
                                     state=#dest;
                                     loop {
                                         *consumed+=1;
                                         let Some((sep,l,class))=input.next() else { return Ok(()) };
                                         if !matches!(class,#(#separators)|*) {
+                                            #exit
                                             current=Some((#m::TerminalSymbol::Terminal(sep),l,class));
                                             continue 'tokens;
                                         }
@@ -908,6 +1110,7 @@ impl Grammar {
                                         }
                                         let (t,_,_)=next.unwrap();
                                         #apply
+                                        #after_pair
                                     }
                                 }
                             });
@@ -940,11 +1143,7 @@ impl Grammar {
                             && targets[lhs] == Some(id | 0x8000)
                         {
                             if let Some(ranges) = self.run_ranges(&lut, &keys, true) {
-                                let iter = if self.is_u8 {
-                                    quote!(__bytes.iter().copied())
-                                } else {
-                                    quote!(::core::str::from_utf8(__bytes).unwrap().chars())
-                                };
+                                let iter = self.run_iter();
 
                                 // A private scalar length accumulator does not observe
                                 // the element. Each matched lookahead commits its
@@ -1158,10 +1357,76 @@ impl Grammar {
                     }
                 }
                 if compact {
+                    // counts only contains L -> L item without element
+                    // actions or boxing. Reducing it leaves the same list
+                    // state below the pending item. As for the other fast
+                    // paths, the caller has elided the location stack.
+                    if prefix.is_empty()
+                        && let Some(count) = counts.get(&rule)
+                        && let Some(dest) = target
+                        && dest & 0x8000 != 0
+                    {
+                        let list = dest & 0x7fff;
+                        // The same state pair may span two batches. Reuse
+                        // the pending slot when the next shift returns here.
+                        let on = self.states[list]
+                            .shift_goto_map_term
+                            .iter()
+                            .filter_map(|&(t, g)| {
+                                if !matches!(t, Terminal(_))
+                                    || !g.push
+                                    || g.fold != FoldAction::None
+                                    || g.state != id
+                                {
+                                    return None;
+                                }
+                                let key = self.terminal_index(t);
+                                keys.contains(&key).then_some(key)
+                            })
+                            .collect::<Vec<_>>();
+                        let repeat = self.run_ranges(&lut, &on, true).map(|ranges| {
+                            let iter = self.run_iter();
+                            quote! {
+                                if matches!(class,#(#on)|*) {
+                                    let #m::TerminalSymbol::Terminal(t)=term else{unreachable!()};
+                                    let (__bytes,__n)=input.take_run(#ranges,None);
+                                    let t=#iter.next_back().unwrap_or(t);
+                                    *consumed+=__n;
+                                    // Commit the old pending token as well.
+                                    let __n=__n+1;
+                                    let alloc=*values.allocator();
+                                    let (pending,values)=values.split_last_mut().unwrap();
+                                    #count
+                                    *pending=Self::new_terminal(t,alloc)?;
+                                    break;
+                                }
+                            }
+                        });
+                        cases.extend(quote! {
+                            #(#keys)|* => {
+                                #repeat
+                                values.pop();
+                                let __n=1;
+                                #count
+                                states.pop();
+                                #list
+                            }
+                        });
+                        continue;
+                    }
+                    let finish = if let Some(to) = plain_delimiter(target, &keys) {
+                        quote! {
+                            __reduce!(#rule,#len,base,#goto);
+                            __shift!(#to,t,Self::new_empty());
+                            break;
+                        }
+                    } else {
+                        quote!(__reduce!(#rule,#len,base,#goto))
+                    };
                     cases.extend(quote! {
                         #(#keys)|* => {
                             #prefix
-                            __reduce!(#rule,#len,base,#goto)
+                            #finish
                         }
                     });
                     continue;
@@ -1205,6 +1470,61 @@ impl Grammar {
                         .unwrap_or_else(|| quote!(dest));
                     (update, finish)
                 };
+                // A nonempty RHS and its following unit reduction use
+                // the same predecessor. Execute both actions before writing
+                // the final goto. A rejection still belongs to that base.
+                // Keep recovery and constant-goto fusion on their own paths.
+                let mut next_unit = None;
+                let mut operator = None;
+                // An empty production can already have fused with a
+                // nonempty rule. Its goto then belongs to a different LHS.
+                if !scan
+                    && !self.error_used
+                    && len > 0
+                    && prefix.is_empty()
+                    && delimiter.is_none()
+                    && columns[nt].len() == 2
+                {
+                    for &cell in columns[nt].keys() {
+                        let Some((id, on)) = self.unit_continuation(nt, cell & 0x7fff, &keys)
+                        else {
+                            continue;
+                        };
+                        let lhs = self.builder.rules[id].rule.lhs;
+                        // The other lookaheads may all shift the same
+                        // ignored operator from both possible goto states.
+                        // Materialize the reduction first, as at a delimiter.
+                        let rest: Vec<_> =
+                            keys.iter().copied().filter(|k| !on.contains(k)).collect();
+                        let mut shifts = columns[nt]
+                            .keys()
+                            .map(|&v| self.delimiter_shift(Some(v), &rest));
+                        if let Some(Some(to)) = shifts.next()
+                            && shifts.all(|shift| shift == Some(to))
+                        {
+                            let shift = shift_pair(&quote!(Self::new_empty()), to);
+                            operator = Some(quote! {
+                                if matches!(class,#(#rest)|*) {
+                                    #shift
+                                    state=#to;
+                                    break;
+                                }
+                            });
+                        }
+                        let next = emit_goto(lhs, targets[lhs]);
+                        next_unit = Some(quote! {
+                            let dest=if cell==#cell && matches!(class,#(#on)|*) {
+                                let cell=#next;
+                                let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
+                                if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#id,&term,user,&mut reduced){
+                                    *look=Some((term,l,class));return Err(e.at(base));
+                                }
+                                cell&0x7fff
+                            }else{dest};
+                        });
+                        break;
+                    }
+                }
                 cases.extend(quote!{
                     #(#keys)|* =>{
                         #prefix
@@ -1217,7 +1537,9 @@ impl Grammar {
                             *look=Some((term,l,class));return Err(e.at(base));
                         }
                         let dest=cell&0x7fff;
+                        #next_unit
                         #update
+                        #operator
                         #finish
                     }
                 });
@@ -1335,8 +1657,9 @@ impl Grammar {
                 // On a miss the ordinary driver must see the same lookahead.
                 let mut current=look.take();
                 #entry
+                #repeated_shift
                 #loop_label while let Some((term,l,class))=current { #common
-                    loop{
+                    #dispatch_label loop{
                         state=match state{#rows _=>{#miss}};
                     }
                     *consumed+=1;

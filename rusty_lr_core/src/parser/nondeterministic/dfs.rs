@@ -3537,7 +3537,9 @@ impl<
         }
         result
     }
-    #[inline(always)]
+    // Let the optimizer share large batch loops between parse and
+    // parse_all. Single-token feeds still inline into the caller.
+    #[inline]
     fn feed_many_inner<K, I: FeedInput<P::Term, K>>(
         &mut self,
         input: I,
@@ -3623,7 +3625,9 @@ impl<
         }
         result
     }
-    #[inline(always)]
+    // Let the optimizer share large batch loops between parse and
+    // parse_all. Single-token feeds still inline into the caller.
+    #[inline]
     fn feed_many_with_locations_inner(
         &mut self,
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,

@@ -249,6 +249,9 @@ fn scan_input(bytes: &[u8], ranges: &[(u8, u8)], sep: Option<u8>) -> usize {
     // Never consume a trailing separator. The normal parser must see it
     // when reporting an error or continuing across a chunk boundary.
     if let Some(sep) = sep {
+        if let &[range] = ranges {
+            return scan(bytes, [range], Some(sep));
+        }
         let mut n = 0;
         while let [s, d, ..] = &bytes[n..] {
             if *s != sep || !ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(d)) {
@@ -292,16 +295,27 @@ fn text_prefix(text: &str, ranges: &[(u8, u8)]) -> (usize, usize) {
 #[inline(always)]
 fn prefix(bytes: &[u8], ranges: &[(u8, u8)]) -> usize {
     match ranges {
-        &[a] => scan(bytes, [a]),
-        &[a, b] => scan(bytes, [a, b]),
-        &[a, b, c] => scan(bytes, [a, b, c]),
-        &[a, b, c, d] => scan(bytes, [a, b, c, d]),
+        &[a] => scan(bytes, [a], None),
+        &[a, b] => scan(bytes, [a, b], None),
+        &[a, b, c] => scan(bytes, [a, b, c], None),
+        &[a, b, c, d] => scan(bytes, [a, b, c, d], None),
         _ => 0,
     }
 }
 
 #[inline(always)]
-fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N]) -> usize {
+fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N], sep: Option<u8>) -> usize {
+    let step = if sep.is_some() { 2 } else { 1 };
+    let matches = |i: usize| {
+        let mut i = i;
+        if let Some(sep) = sep {
+            if bytes.get(i) != Some(&sep) {
+                return false;
+            }
+            i += 1;
+        }
+        i < bytes.len() && ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(&bytes[i]))
+    };
     let mut i = 0;
     #[cfg(target_arch = "x86_64")]
     {
@@ -309,10 +323,10 @@ fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N]) -> usize {
         // Most separators are short. Finish them before setting up a
         // vector comparison or introducing a dependency on its mask.
         while i < 6 {
-            if i == bytes.len() || !ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(&bytes[i])) {
+            if !matches(i) {
                 return i;
             }
-            i += 1;
+            i += step;
         }
         while bytes.len() - i >= 16 {
             // SAFETY: SSE2 is baseline on x86-64. The unaligned load is
@@ -327,16 +341,26 @@ fn scan<const N: usize>(bytes: &[u8], ranges: [(u8, u8); N]) -> usize {
                     let inside = _mm_cmpeq_epi8(_mm_min_epu8(d, max), d);
                     matches = _mm_or_si128(matches, inside);
                 }
-                _mm_movemask_epi8(matches) as u32
+                let mask = _mm_movemask_epi8(matches) as u32;
+                // Pair scans enter each block at a separator. Even
+                // lanes test the separator and odd lanes the element.
+                if let Some(sep) = sep {
+                    let delimiters =
+                        _mm_movemask_epi8(_mm_cmpeq_epi8(x, _mm_set1_epi8(sep as i8))) as u32;
+                    (delimiters & 0x5555) | (mask & 0xaaaa)
+                } else {
+                    mask
+                }
             };
             if mask != 0xffff {
-                return i + mask.trailing_ones() as usize;
+                // Round down to a complete pair on an element miss.
+                return i + (mask.trailing_ones() as usize & !(step - 1));
             }
             i += 16;
         }
     }
-    while i < bytes.len() && ranges.iter().any(|&(lo, hi)| (lo..=hi).contains(&bytes[i])) {
-        i += 1;
+    while matches(i) {
+        i += step;
     }
     i
 }
@@ -370,6 +394,28 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn separated_runs_consume_only_complete_pairs() {
+        for (sep, lo, hi) in [(b',', b'0', b'9'), (255, 128, 255), (0, 0, 0)] {
+            let ranges = &[(lo, hi)];
+            for cut in 0..=65 {
+                let mut bytes = [sep, lo].repeat(48);
+                assert_eq!(scan_input(&bytes[..cut], ranges, Some(sep)), cut & !1);
+                for byte in 0..=255 {
+                    bytes[cut] = byte;
+                    let valid = if cut % 2 == 0 {
+                        byte == sep
+                    } else {
+                        (lo..=hi).contains(&byte)
+                    };
+                    let end = if valid { bytes.len() } else { cut & !1 };
+                    assert_eq!(scan_input(&bytes, ranges, Some(sep)), end);
+                }
+            }
+        }
+    }
+
     #[test]
     fn utf8_boundaries() {
         for n in 0..=128 {
