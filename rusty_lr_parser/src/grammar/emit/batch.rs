@@ -620,10 +620,15 @@ impl Grammar {
             }
         }
         let entry = (!ignored_runs.is_empty()).then(|| {
-            let tests = ignored_runs
-                .iter()
-                .map(|(key, ids)| quote!((matches!(state,#(#ids)|*) && *class==#key)));
+            // Keep the short circuit for a single state. For a shared class,
+            // both tests are pure, so evaluating them together lets LLVM
+            // combine the states without a separate branch for each one.
+            let tests = ignored_runs.iter().map(|(key, ids)| match ids.as_slice() {
+                [id] => quote!((state==#id && *class==#key)),
+                _ => quote!((matches!(state,#(#ids)|*) & (*class==#key))),
+            });
             quote! {
+                #[allow(clippy::needless_bitwise_bool)]
                 if !::core::mem::needs_drop::<Self::Term>() && matches!(
                     current.as_ref(),Some((#m::TerminalSymbol::Terminal(_),_,class))
                     if #(#tests)||*) {

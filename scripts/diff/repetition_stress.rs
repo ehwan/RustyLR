@@ -1490,10 +1490,11 @@ impl<
         } = cursor;
         let mut state = states.last().unwrap().into_usize();
         let mut current = look.take();
+        #[allow(clippy::needless_bitwise_bool)]
         if !::core::mem::needs_drop::<Self::Term>()
             && matches!(
                 current.as_ref(), Some((::rusty_lr::TerminalSymbol::Terminal(_), _,
-                class)) if (matches!(state, 6usize | 8usize) && * class == 12usize)
+                class)) if (matches!(state, 6usize | 8usize) & (* class == 12usize))
             )
         {
             *consumed += 1;

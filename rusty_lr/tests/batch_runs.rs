@@ -422,3 +422,53 @@ mod empty_suffix {
         }
     }
 }
+
+mod ignored_items {
+    #[derive(Clone, Copy, Debug)]
+    pub enum Token {
+        Plus,
+        Star,
+        Item,
+        End,
+    }
+
+    rusty_lr::lr1! {
+        %tokentype Token;
+        %token plus Token::Plus;
+        %token star Token::Star;
+        %token item Token::Item;
+        %token end Token::End;
+        %start Sequence;
+        Sequence(u8): plus item+! end { 1 } | star item*! end { 2 };
+    }
+
+    #[test]
+    fn shared_item_class_preserves_each_loop_and_its_exit() {
+        use Token::*;
+        #[cfg(not(feature = "tree"))]
+        {
+            use rusty_lr::parser::semantic_value::SemanticValue;
+            const { assert!(Data::COMPILED_BATCH) };
+        }
+        for (tag, expected) in [(Plus, 1), (Star, 2)] {
+            for count in [0, 1, 2, 127] {
+                let mut fast = SequenceContext::new(());
+                let mut reference = super::Reference::<Parser, Data, SequenceExtracter>::new(());
+                for token in core::iter::once(tag).chain(core::iter::repeat_n(Item, count)) {
+                    fast.feed(token).unwrap();
+                    reference.feed(token).unwrap();
+                    assert!(fast.state_stack().eq(reference.state_stack()));
+                }
+                let error = fast.clone().feed(Plus).unwrap_err().into_syntax().unwrap();
+                assert_eq!(error.input_index, count + 1);
+                if count == 0 && matches!(tag, Plus) {
+                    assert!(fast.feed(End).is_err());
+                } else {
+                    fast.feed(End).unwrap();
+                    assert_eq!(fast.accept().unwrap(), (expected, ()));
+                    assert_eq!(reference.parse([End]).unwrap(), (expected, ()));
+                }
+            }
+        }
+    }
+}
