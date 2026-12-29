@@ -116,6 +116,7 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
                             lsp_types::SemanticTokenType::PARAMETER,   // binding
                             lsp_types::SemanticTokenType::VARIABLE,    // $var
                             lsp_types::SemanticTokenType::PROPERTY,    // @loc
+                            lsp_types::SemanticTokenType::NUMBER,      // repetition bounds
                         ],
                         token_modifiers: vec![],
                     },

@@ -44,9 +44,7 @@ Stmt(u64)
     | lbrace! stmts=Stmt* rbrace! {
         stmts.into_iter().fold(7u64, |acc, v| acc.wrapping_mul(13).wrapping_add(v))
     }
-    | error semi! {
-        999
-    }
+    | error semi! {{ 999 }}
     ;
 
 Expr(u64)

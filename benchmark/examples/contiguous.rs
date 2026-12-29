@@ -10,7 +10,7 @@ mod bytes {
         %tokentype u8;
         %start Rows;
         Rows(usize): rows=Row+ { rows.len() };
-        Row(usize): [b' ' b'\t' b'\n' b'\r']*! b'x' { 1 };
+        Row(usize): [b' ' b'\t' b'\n' b'\r']*! b'x' {{ 1 }};
     }
 }
 
@@ -19,7 +19,7 @@ mod text {
         %tokentype char;
         %start Rows;
         Rows(usize): rows=Row+ { rows.len() };
-        Row(usize): [' ' '\t' '\n' '\r']*! 'x' { 1 };
+        Row(usize): [' ' '\t' '\n' '\r']*! 'x' {{ 1 }};
     }
 }
 
@@ -46,7 +46,7 @@ mod quoted {
         %tokentype char;
         %start Rows;
         Rows(usize): rows=Row+ { rows.len() };
-        Row(usize): '"' [^'"' '\\']*! '"' { 1 };
+        Row(usize): '"' [^'"' '\\']*! '"' {{ 1 }};
     }
 }
 
@@ -55,7 +55,7 @@ mod lines {
         %tokentype char;
         %start Rows;
         Rows(usize): rows=Row+ { rows.len() };
-        Row(usize): [^'\n']*! '\n' { 1 };
+        Row(usize): [^'\n']*! '\n' {{ 1 }};
     }
 }
 

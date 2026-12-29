@@ -14,7 +14,7 @@ fn shift_reduce_order_and_codegen_validity() {
 
     let g_simple = build_grammar_only(quote! {
         %tokentype Token; %start Expr; %token a Token::A(_);
-        Expr(i32) : a { 1 };
+        Expr(i32) : a {{ 1 }};
     });
     let code = g_simple.emit_compiletime();
     assert!(syn::parse2::<syn::File>(code.clone()).is_ok());
@@ -441,7 +441,7 @@ fn pattern_reduce_folding_and_safety_guards() {
             : '1' xs='a'+ ';' { xs.len() }
             | '2' xs=$sep('a', ',', +) ';' { xs.len() }
             | '3' x='a'? ';' { usize::from(x.is_some()) }
-            | '4' 'b'+ ';' { 0 }
+            | '4' 'b'+ ';' {{ 0 }}
             ;
     });
     let noopt = build_full(quote! {
@@ -450,7 +450,7 @@ fn pattern_reduce_folding_and_safety_guards() {
             : '1' xs='a'+ ';' { xs.len() }
             | '2' xs=$sep('a', ',', +) ';' { xs.len() }
             | '3' x='a'? ';' { usize::from(x.is_some()) }
-            | '4' 'b'+ ';' { 0 }
+            | '4' 'b'+ ';' {{ 0 }}
             ;
     });
     let folds = collect_folds(&opt);
@@ -487,7 +487,7 @@ fn pattern_reduce_folding_and_safety_guards() {
     // Lookahead mismatch & error-intermediate state guards
     let mut g = build_grammar_only(quote! {
         %tokentype char; %start Root;
-        Root(usize) : xs=$sep('a', ',', +) ';' { xs.len() } | 'x' { 0 };
+        Root(usize) : xs=$sep('a', ',', +) ';' { xs.len() } | 'x' {{ 0 }};
     });
     g.optimize(100);
     g.builder = g.create_builder().unwrap();
@@ -629,11 +629,11 @@ fn linear_shift_chain_protects_folded_shifts_and_coexists() {
         LitChain(char): "key" c='w' { c };
         Abc: "abc";
         Root(usize)
-            : "run" 'r'!+ ';' { 0 }
+            : "run" 'r'!+ ';' {{ 0 }}
             | "begin" xs=$sep('x', "->", +) "end" { xs.len() }
             | "sep3" xs=$sep('y', "==>", +) "done" { xs.len() }
             | "kw" xs=LitChain+ ';' { xs.len() }
-            | "loop" Abc+ ';' { 0 }
+            | "loop" Abc+ ';' {{ 0 }}
             ;
     });
     assert!(opt.states.iter().any(|s| s.chain.is_some()));
@@ -838,10 +838,10 @@ fn per_transition_push_and_noop_reduce_deduplication() {
     };
 
     let opt = build_full(
-        quote! { %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
+        quote! { %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' {{ 0 }}; },
     );
     let noopt = build_full(
-        quote! { %optimize none; %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' { 0 }; },
+        quote! { %optimize none; %tokentype u8; %start Root; Root(u8) : b'k' x=b'a' { x } | b'd' b'a' {{ 0 }}; },
     );
     let opt_p = collect_a_pushes(&opt);
     assert!(opt_p.contains(&true) && opt_p.contains(&false));
@@ -857,7 +857,7 @@ fn per_transition_push_and_noop_reduce_deduplication() {
         let g = build_full(quote! {
             #dir %tokentype u8; %start Root;
             Root(usize) : b'v' xs=b'a'+ { xs.len() } | b'o' opt=b'a'? { usize::from(opt.is_some()) }
-                        | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize } | b'd' b'a' { 0 };
+                        | b't' pair=(b'a' b'c') { (pair.0 + pair.1) as usize } | b'd' b'a' {{ 0 }};
         });
         let p = collect_a_pushes(&g);
         assert!(p.contains(&true) && p.contains(&false));
@@ -1231,7 +1231,7 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
     // (c) Dead custom_reduce_actions pruning when a %dprec-shadowed rule is marked unused.
     let g_dead_action = build_full(quote! {
         %tokentype char; %start Root;
-        Root(usize) : A { 1 } | B { 2 };
+        Root(usize) : A {{ 1 }} | B {{ 2 }};
         A(usize) : 'a' 'b' %dprec 2 { 1 };
         B(usize) : 'a' u=Unit %dprec 1 { u };
         Unit(usize) : ch='b' { ch as usize };
@@ -1255,7 +1255,7 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
     //     without duplicating UnusedNonTermData warnings across pre- and post-loop passes.
     let g_refresh = build_full(quote! {
         %tokentype char; %start Root;
-        Root(usize) : Helper 'x' AlwaysUnused 'y' { 0 };
+        Root(usize) : Helper 'x' AlwaysUnused 'y' {{ 0 }};
         Dead(usize) : h=Helper 'z' { h };
         Helper(usize) : 'a' ch='b' { ch as usize };
         AlwaysUnused(usize) : 'c' ch='d' { ch as usize };
@@ -1557,7 +1557,7 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
             quote! {%deny conflicts; Item: '(' ')'; S: Item+ 'x' | Item '(' 'y';},
             // The separator guarantees progress but Item can still be empty.
             quote! {Item: | '(' ')'; S: $sep(Item, ',', +) ';';},
-            quote! {Item(usize): '(' ')' { 1 }; S(usize): Item!+ ';' { 0 } | 'x' v=Item { v };},
+            quote! {Item(usize): '(' ')' {{ 1 }}; S(usize): Item!+ ';' {{ 0 }} | 'x' v=Item { v };},
         ] {
             let g = build(body.clone());
             assert!(
@@ -1579,12 +1579,12 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
             (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
             (
-                quote! {Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs};},
+                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs};},
                 true,
                 0,
             ),
             (
-                quote! {Item(usize): '(' ')' {1}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs};},
+                quote! {Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs};},
                 true,
                 1,
             ),
@@ -1616,9 +1616,9 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
         for body in [
             quote! { S: 'a'!+ ';'; },
             quote! { S: Item ';'; Item: '(' ')'; },
-            quote! { %optimize none; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
-            quote! { %location custom::Span; Item(usize): '(' ')' {1}; S(Vec<usize>): xs=Item+ ';' {xs}; },
-            quote! { Item(usize): {0} | '(' ')' {1}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
+            quote! { %optimize none; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { %location custom::Span; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { Item(usize): {0} | '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
             // Unit elimination transfers the custom action to the list rule.
             quote! { %userdata usize; Item(usize): Inner { *data+=1; *data }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
         ] {
@@ -1783,8 +1783,8 @@ fn private_list_accumulators_require_agreement_and_total_steps() {
         quote! { Root(u8): xs=b'a'+ { let n=xs.len(); let h=xs.into_iter().fold(0u8,|a,b|a.wrapping_add(b)); h+n as u8 }; },
         quote! { Root(usize): xs=b'a'+ { let n=xs.len(); let x=r#xs.capacity(); n+x }; },
         quote! { Root(usize): xs=b'a'+ { let n=xs.len(); println!("{xs:?}"); n }; },
-        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_mul(b)) }; Seed(u8): b'!' {7}; },
-        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_add(b.wrapping_mul(2))) }; Seed(u8): b'!' {7}; },
+        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_mul(b)) }; Seed(u8): b'!' {{7}}; },
+        quote! { Root(u8): base=Seed xs=b'a'+ { xs.into_iter().fold(base,|a,b|a.wrapping_add(b.wrapping_mul(2))) }; Seed(u8): b'!' {{7}}; },
     ] {
         let code = emit(body.clone());
         assert!(
@@ -1813,7 +1813,7 @@ fn scalar_consumers_compose_and_preserve_their_seeds() {
         }; },
         quote! { Root(u8): base=Seed xs=b'a'* {
             xs.into_iter().fold(base, |a,b|a.wrapping_add(b))
-        }; Seed(u8): b'!' {7}; },
+        }; Seed(u8): b'!' {{7}}; },
     ] {
         let g = build_full(quote! { %tokentype u8; %start Root; #body });
         let code = g.emit_compiletime();
@@ -1836,7 +1836,7 @@ fn optional_fold_seed_requires_an_unmodified_optional_and_literal_fallback() {
         let g = build_full(quote! {
             %tokentype u8; %start Root;
             Root(u8): base=Seed? xs=Item+ b';' {xs.into_iter().fold(#seed,|a,b|a.wrapping_add(b))};
-            Seed(u8): b'+' b':' {42};
+            Seed(u8): b'+' b':' {{42}};
             Item(u8): x=b'0' {x};
         });
         let code = g.emit_compiletime().to_string();
@@ -1948,11 +1948,11 @@ fn discarded_entry_requires_a_stack_neutral_loop_without_recovery() {
             .to_string()
             .contains("needs_drop :: < Self :: Term >")
     };
-    assert!(has_entry(quote!(S(usize): item+! done! {1};)));
+    assert!(has_entry(quote!(S(usize): item+! done! {{1}};)));
     assert!(!has_entry(
         quote!(S(usize): items=item+ done! {items.len()};)
     ));
     assert!(!has_entry(
-        quote!(S(usize): item+! done! {1} | error done! {2};)
+        quote!(S(usize): item+! done! {{1}} | error done! {{2}};)
     ));
 }

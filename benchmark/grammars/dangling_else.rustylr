@@ -11,5 +11,5 @@
 Statement(u64)
     : b'i' body=Statement { body }
     | b'i' yes=Statement b'e' no=Statement { yes * no }
-    | b'x' { 1 }
+    | b'x' {{ 1 }}
     ;

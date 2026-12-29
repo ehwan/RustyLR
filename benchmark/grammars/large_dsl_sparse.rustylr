@@ -143,7 +143,7 @@ SelectStmt(u64)
     ;
 
 ProjItem(u64)
-    : star! { 1 }
+    : star! {{ 1 }}
     | e=Expr alias=(kw_as! ident)? {
         let a = match alias { Some(DslToken::Ident(id)) => id as u64, _ => 0 };
         e.wrapping_add(a)
@@ -175,12 +175,12 @@ JoinClause(u64)
     ;
 
 JoinKind(u64)
-    : kw_join! { 1 }
-    | kw_inner! kw_join! { 2 }
-    | kw_left! kw_join! { 3 }
-    | kw_left! kw_outer! kw_join! { 4 }
-    | kw_right! kw_join! { 5 }
-    | kw_right! kw_outer! kw_join! { 6 }
+    : kw_join! {{ 1 }}
+    | kw_inner! kw_join! {{ 2 }}
+    | kw_left! kw_join! {{ 3 }}
+    | kw_left! kw_outer! kw_join! {{ 4 }}
+    | kw_right! kw_join! {{ 5 }}
+    | kw_right! kw_outer! kw_join! {{ 6 }}
     ;
 
 WhereClause(u64)
@@ -208,8 +208,8 @@ OrderItem(u64)
     ;
 
 OrderDir(u64)
-    : kw_asc! { 1 }
-    | kw_desc! { 2 }
+    : kw_asc! {{ 1 }}
+    | kw_desc! {{ 2 }}
     ;
 
 LimitClause(u64)
@@ -274,9 +274,9 @@ ColDef(u64)
     ;
 
 ColConstraint(u64)
-    : kw_primary! kw_key! { 1 }
-    | kw_not! kw_null! { 2 }
-    | kw_unique! { 3 }
+    : kw_primary! kw_key! {{ 1 }}
+    | kw_not! kw_null! {{ 2 }}
+    | kw_unique! {{ 3 }}
     | kw_default! e=Expr { e.wrapping_add(4) }
     ;
 
@@ -451,9 +451,9 @@ Atom(u64)
         let DslToken::Str(v) = s else { unreachable!() };
         v as u64
     }
-    | kw_true! { 1 }
-    | kw_false! { 0 }
-    | kw_null! { 2 }
+    | kw_true! {{ 1 }}
+    | kw_false! {{ 0 }}
+    | kw_null! {{ 2 }}
     | lparen! e=Expr rparen! { e }
     | lbracket! elems=$sep(Expr, comma, *) rbracket! {
         elems.into_iter().fold(5u64, |a, b| a.wrapping_add(b))

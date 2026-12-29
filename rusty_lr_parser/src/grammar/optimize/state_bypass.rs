@@ -72,6 +72,8 @@ impl Grammar {
                 ReduceAction::Custom(_)
                 | ReduceAction::VecInit(_)
                 | ReduceAction::VecPush { .. }
+                | ReduceAction::VecConcat
+                | ReduceAction::VecCollect
                 | ReduceAction::VecEmpty
                 | ReduceAction::OptionSome(_)
                 | ReduceAction::OptionNone

@@ -147,7 +147,8 @@ impl Grammar {
                 match opt_target {
                     None => return true,
                     Some(target) => match warning {
-                        Warning::NonTermUnreachable { nonterm_name }
+                        Warning::AmbiguousRepetition { nonterm_name, .. }
+                        | Warning::NonTermUnreachable { nonterm_name }
                         | Warning::UnusedNonTermData { nonterm_name }
                         | Warning::NonTermUnproductive { nonterm_name } => {
                             if let ResolvedAllowTarget::Name(name) = target {

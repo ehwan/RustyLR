@@ -280,6 +280,31 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
             LocationType::ProductionLine => {
                 add_symbol_items(&mut builder, &names);
                 add_pattern_keyword_items(&mut builder, parsed.as_ref());
+                if parsed.as_ref().is_some_and(|args| {
+                    args.rules
+                        .iter()
+                        .flat_map(|r| &r.rule_lines)
+                        .flat_map(|l| &l.tokens)
+                        .any(|(_, pattern)| {
+                            let end = pattern_end(args, pattern);
+                            end > 0
+                                && content
+                                    .get(end..offset)
+                                    .is_some_and(|gap| gap.trim().is_empty())
+                        })
+                }) {
+                    // Insert the suffix without replacing the symbol to its left.
+                    builder.range = Range::new(position, position);
+                    for (label, detail) in [
+                        ("{8}", "exactly eight occurrences"),
+                        ("{2,4}", "two to four occurrences, greedy"),
+                        ("{2,4}?", "two to four occurrences, lazy"),
+                    ] {
+                        builder.keyword(label, detail, Some(format!(
+                            "Collect valued matches into a vector. Use a nested block for a numeric reduce action.\n\n[Counted repetition]({SYNTAX_URL}#counted-repetition)"
+                        )));
+                    }
+                }
             }
             LocationType::NonTerminalDefinition => {}
             LocationType::Outside => {
@@ -459,6 +484,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
     match diagnostic {
         "nonterm_unreachable"
         | "nonterm_unproductive"
+        | "ambiguous_repetition"
         | "unused_nonterm_data"
         | "optional_expanded"
         | "recursive_merge"
@@ -1122,6 +1148,9 @@ fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
         PatternArgs::Plus {
             base, op_location, ..
         }
+        | PatternArgs::Counted {
+            base, op_location, ..
+        }
         | PatternArgs::Star {
             base, op_location, ..
         }
@@ -1193,6 +1222,7 @@ fn pattern_start(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
             .get_byterange(&ident.location())
             .map_or(0, |range| range.start),
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. }
         | PatternArgs::Exclamation { base, .. } => pattern_start(args, base),
@@ -1297,6 +1327,13 @@ fn collect_default_binding_types(
                 hover::pattern_final_type(args, grammar, pattern),
             );
         }
+        PatternArgs::Counted { base, .. } => {
+            let mut names = BTreeSet::new();
+            collect_default_bindings(base, &mut names);
+            for name in names {
+                bindings.insert(name, hover::pattern_final_type(args, grammar, pattern));
+            }
+        }
         PatternArgs::Plus { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. } => {
@@ -1329,6 +1366,7 @@ fn collect_default_binding_references(
             bindings.insert(ident.value().clone(), reference.clone());
         }
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. } => {
             collect_default_binding_references(base, reference, bindings);
@@ -1356,6 +1394,7 @@ fn collect_default_bindings(pattern: &PatternArgs, names: &mut BTreeSet<String>)
             names.insert(ident.value().clone());
         }
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. }
         | PatternArgs::Exclamation { base, .. } => {

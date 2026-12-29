@@ -80,10 +80,8 @@ impl Grammar {
 
             for i in can_removes {
                 let nonterm = &mut self.nonterminals[i];
-                if nonterm.ruletype.is_some() {
-                    changed = true;
-                    nonterm.ruletype = None;
-                }
+                let discarded_type = nonterm.ruletype.take();
+                changed |= discarded_type.is_some();
                 if nonterm.is_auto_generated() {
                     for rule in &mut nonterm.rules {
                         if rule.reduce_action.is_some() {
@@ -93,16 +91,19 @@ impl Grammar {
                     }
                 } else {
                     for rule in &mut nonterm.rules {
-                        if let Some(reduce_action) = &rule.reduce_action {
+                        if let Some(reduce_action) = &mut rule.reduce_action {
                             match reduce_action {
-                                ReduceAction::Custom(_) => {
-                                    // cannot remove custom reduce action;
-                                    // add to diag
+                                ReduceAction::Custom(action) => {
+                                    // The unit production pass may still emit a typed
+                                    // helper even when no stack entry holds its result.
+                                    action.discarded_type = discarded_type.clone();
                                     add_to_diags.insert(i);
                                 }
                                 ReduceAction::Identity(_)
                                 | ReduceAction::VecInit(_)
                                 | ReduceAction::VecPush { .. }
+                                | ReduceAction::VecConcat
+                                | ReduceAction::VecCollect
                                 | ReduceAction::VecEmpty
                                 | ReduceAction::OptionSome(_)
                                 | ReduceAction::OptionNone

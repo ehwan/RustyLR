@@ -113,7 +113,10 @@ impl Grammar {
                     {
                         continue;
                     }
-                    let output_type = nonterm.ruletype.clone();
+                    let output_type = nonterm
+                        .ruletype
+                        .clone()
+                        .or_else(|| body.discarded_type.clone());
                     let mapto = &rule.tokens[0].mapto;
                     let uses_pos_data = rule.reduce_action_contains_ident("__rustylr_data_0");
                     let uses_pos_loc = rule.reduce_action_contains_ident("__rustylr_location_0");
@@ -166,6 +169,8 @@ impl Grammar {
                 Some(
                     ReduceAction::VecInit(_)
                     | ReduceAction::VecPush { .. }
+                    | ReduceAction::VecConcat
+                    | ReduceAction::VecCollect
                     | ReduceAction::VecEmpty
                     | ReduceAction::OptionSome(_)
                     | ReduceAction::OptionNone

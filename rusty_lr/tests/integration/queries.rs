@@ -175,7 +175,7 @@ mod deep {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        S(usize): 'x' tail=S { tail + 1 } | 'x' { 1 };
+        S(usize): 'x' tail=S { tail + 1 } | 'x' {{ 1 }};
     }
 
     #[test]

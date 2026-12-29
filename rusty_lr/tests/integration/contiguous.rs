@@ -262,7 +262,7 @@ mod literal_chain {
     rusty_lr::lr1! {
         %tokentype u8;
         %start Keyword;
-        Keyword(usize): b"transaction" { 1 } | b"transformation" { 2 };
+        Keyword(usize): b"transaction" {{ 1 }} | b"transformation" {{ 2 }};
     }
 
     #[test]
@@ -342,7 +342,7 @@ mod delimiters {
         %tokentype char;
         %start Rows;
         Rows(usize): rows=Row+ { rows.len() };
-        Row(usize): [^'\n' ';']*! ['\n' ';'] { 1 };
+        Row(usize): [^'\n' ';']*! ['\n' ';'] {{ 1 }};
     }
 
     #[test]

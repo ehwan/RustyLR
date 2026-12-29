@@ -160,9 +160,9 @@ mod static_conflicts_and_recovery {
         %tokentype char;
         %start Root;
         %allow reduce_reduce_conflict('b');
-        Root(u8): a=A 'b' error ';' { a } | b=B 'b' error ';' { b } | 'z' { 3 };
-        A(u8): 'a' { 1 } | 'x' { 4 };
-        B(u8): 'a' { 2 } | 'y' { 5 };
+        Root(u8): a=A 'b' error ';' { a } | b=B 'b' error ';' { b } | 'z' {{ 3 }};
+        A(u8): 'a' {{ 1 }} | 'x' {{ 4 }};
+        B(u8): 'a' {{ 2 }} | 'y' {{ 5 }};
     }
 
     #[test]
@@ -1516,7 +1516,7 @@ mod valueless_left_recursion {
             Root(usize)
                 : 'g' Item+ Item+ ';' { @2.end }
                 | 'l' Item+? Item+ ';' { @2.end }
-                | 'r' Pair+ ';' { 0 }
+                | 'r' Pair+ ';' {{ 0 }}
                 | 'r' Pair error ';' { @error.start }
                 ;
             Item: '(' ')';
@@ -1544,7 +1544,7 @@ mod valueless_left_recursion {
             %start Root;
             %userdata Weak<u8>;
             %error &'static str;
-            Root(u8): Item!+ ';' { 0 } | 'x' v=Item { *v };
+            Root(u8): Item!+ ';' {{ 0 }} | 'x' v=Item { *v };
             Item(Rc<u8>): '(' ')' {
                 if data.upgrade().is_some() {
                     return Err("previous item still alive");
@@ -1830,9 +1830,9 @@ mod state_minimization_equivalence {
             %tokentype char;
             %start Root;
             Root(usize)
-                : 'a' Mid { 1 }
-                | 'b' Mid { 2 }
-                | 'a' 'x' 'z' { 10 }
+                : 'a' Mid {{ 1 }}
+                | 'b' Mid {{ 2 }}
+                | 'a' 'x' 'z' {{ 10 }}
                 ;
             Mid : 'x' 'z' | 'x' 'w';
         }
@@ -1846,9 +1846,9 @@ mod state_minimization_equivalence {
             %tokentype char;
             %start Root;
             Root(usize)
-                : 'a' Mid { 1 }
-                | 'b' Mid { 2 }
-                | 'a' 'x' 'z' { 10 }
+                : 'a' Mid {{ 1 }}
+                | 'b' Mid {{ 2 }}
+                | 'a' 'x' 'z' {{ 10 }}
                 ;
             Mid : 'x' 'z' | 'x' 'w';
         }
@@ -1906,9 +1906,9 @@ mod glr_terminal_repetitions {
     lr1! {
         %tokentype char;
         %start Root;
-        Prefix(usize): 'p' { 42 };
+        Prefix(usize): 'p' {{ 42 }};
         Root(usize): Prefix 'a'!+ ';' { Prefix }
-                   | 's' 'a'!* ';' { 0 };
+                   | 's' 'a'!* ';' {{ 0 }};
     }
 
     #[test]
@@ -1956,8 +1956,8 @@ mod glr_valueless_overlap {
                    | Right 'y' { Right };
         Left(usize): First 'b'!+ { First };
         Right(usize): Second 'b'!+ { Second };
-        First(usize): 'p' 'q' { 1 };
-        Second(usize): 'p' 'q' { 2 };
+        First(usize): 'p' 'q' {{ 1 }};
+        Second(usize): 'p' 'q' {{ 2 }};
     }
 
     #[test]
@@ -2072,8 +2072,8 @@ mod glr_list_folds {
                       | Second xs=$sep(['a'-'c'], ',', +) 'y' { (Second, xs, @2.clone()) }
                       | 's' $sep('a'!, ',', *) ';' { (3, Vec::new_in(allocator), @2.clone()) }
                       | 'v' xs=['a'-'c']+ tail='!'? ';' { (usize::from(tail.is_some()),xs,@2.clone()) };
-                    First(usize): 'p' 'q' { 1 };
-                    Second(usize): 'p' 'q' { 2 };
+                    First(usize): 'p' 'q' {{ 1 }};
+                    Second(usize): 'p' 'q' {{ 2 }};
                 }
             }
         }
@@ -2227,7 +2227,7 @@ mod planned_list_folds {
                     $($flags)*
                     Root(Vec<usize, $allocator>): xs=Item+ ';' { xs };
                     Item(usize): v=E ',' { v };
-                    E(usize): a=E '+' b=E { a * 10 + b } | '(' 'x' { 1 };
+                    E(usize): a=E '+' b=E { a * 10 + b } | '(' 'x' {{ 1 }};
                 }
             }
         };
@@ -2275,7 +2275,7 @@ mod planned_list_folds {
                 | 'u' Ignored+ ';' { (Vec::new_in(allocator), @2.clone()) };
             Item(usize): '(' v=Choice ')' { v };
             Ignored: '(' Choice ')';
-            Choice(usize): 'x' 'y' { 1 } | 'x' 'y' { 2 };
+            Choice(usize): 'x' 'y' {{ 1 }} | 'x' 'y' {{ 2 }};
         }
     }
 
@@ -2879,7 +2879,7 @@ mod shared_unit_tail {
         %tokentype char;
         %start Root;
         %allow reduce_reduce_conflict($);
-        Root(u8): X 'b' 'c' { 1 } | Y 'b' 'c' { 2 };
+        Root(u8): X 'b' 'c' {{ 1 }} | Y 'b' 'c' {{ 2 }};
         X: A;
         Y: A;
         A: 'a';
@@ -2946,7 +2946,7 @@ mod speed_chain_chunks {
         %optimize speed;
         %tokentype char;
         %start Word;
-        Word(u8): "abcdef" {1} | "az" {2};
+        Word(u8): "abcdef" {{1}} | "az" {{2}};
     }
     #[test]
     fn resume_each_literal_offset() {

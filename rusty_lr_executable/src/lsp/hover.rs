@@ -1086,6 +1086,14 @@ fn collect_pattern_syntax(
 
 fn pattern_syntax_label(pattern: &PatternArgs) -> Option<&'static str> {
     match pattern {
+        PatternArgs::Counted { bounds, lazy, .. } => {
+            Some(match (bounds.is_single_literal(), lazy) {
+                (true, false) => "A{n}",
+                (true, true) => "A{n}?",
+                (false, false) => "A{m,n}",
+                (false, true) => "A{m,n}?",
+            })
+        }
         PatternArgs::Plus { lazy: false, .. } => Some("A+"),
         PatternArgs::Plus { lazy: true, .. } => Some("A+?"),
         PatternArgs::Star { lazy: false, .. } => Some("A*"),
@@ -1105,9 +1113,10 @@ fn pattern_syntax_label(pattern: &PatternArgs) -> Option<&'static str> {
     }
 }
 
-fn pattern_children(pattern: &PatternArgs) -> Vec<&PatternArgs> {
+pub(super) fn pattern_children(pattern: &PatternArgs) -> Vec<&PatternArgs> {
     match pattern {
         PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. }
         | PatternArgs::Exclamation { base, .. } => vec![base.as_ref()],
@@ -1129,6 +1138,16 @@ fn pattern_syntax_documentation(pattern: &PatternArgs) -> String {
     match pattern {
         PatternArgs::Ident(_) => {
             "Identifier pattern. It references a terminal or non-terminal symbol.".to_string()
+        }
+        PatternArgs::Counted { bounds, lazy, .. } => {
+            let (min, max) = bounds.inclusive();
+            let count = if min == max {
+                format!("exactly {min}")
+            } else {
+                let order = if *lazy { "shortest first" } else { "longest first" };
+                format!("{min} to {max} ({order})")
+            };
+            format!("Matches {count} occurrences. Collects values into a `Vec` in input order.")
         }
         PatternArgs::Plus { lazy: false, .. } => {
             "`A+` matches one or more repetitions of `A` (greedy / shift-first) and collects valued matches into a `Vec`."
@@ -1258,7 +1277,9 @@ pub(crate) fn pattern_type(
             let (ty, boxed) = grammar.nonterminal_type(ident.value())?;
             rust_type(ty, boxed)
         }
-        PatternArgs::Plus { base, .. } | PatternArgs::Star { base, .. } => {
+        PatternArgs::Plus { base, .. }
+        | PatternArgs::Counted { base, .. }
+        | PatternArgs::Star { base, .. } => {
             let base_type = pattern_type(args, grammar, base)?;
             Some(HoverRustType {
                 name: format!("Vec<{}, A>", base_type.name),

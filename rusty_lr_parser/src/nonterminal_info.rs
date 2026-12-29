@@ -9,6 +9,8 @@ use proc_macro2::TokenStream;
 pub struct CustomReduceAction {
     pub body: TokenStream,
     idents_used: BTreeSet<String>,
+    /// A discarded result still determines the return type of an inlined action.
+    pub(crate) discarded_type: Option<TokenStream>,
 }
 
 impl CustomReduceAction {
@@ -28,7 +30,11 @@ impl CustomReduceAction {
     pub fn new(body: TokenStream) -> Self {
         let mut idents_used = BTreeSet::new();
         Self::fetch_idents(&mut idents_used, body.clone());
-        Self { body, idents_used }
+        Self {
+            body,
+            idents_used,
+            discarded_type: None,
+        }
     }
     pub(crate) fn contains_ident(&self, name: &str) -> bool {
         self.idents_used.contains(name)
@@ -43,6 +49,10 @@ pub enum ReduceAction {
     Identity(usize),
     /// Pattern-generated action constructing `vec![tokens[idx]]`.
     VecInit(usize),
+    /// Collect all RHS values in input order for a fixed repetition prefix.
+    VecCollect,
+    /// Join adjacent counted blocks without cloning semantic values.
+    VecConcat,
     /// Pattern-generated action appending to a Vec: `{ tokens[vec_idx].push(tokens[elem_idx]); tokens[vec_idx] }`.
     VecPush { vec_idx: usize, elem_idx: usize },
     /// Pattern-generated action constructing an empty `vec![]`.
@@ -124,6 +134,9 @@ impl Rule {
             Some(ReduceAction::VecPush { vec_idx, elem_idx }) => {
                 self.token_matches_ident(*vec_idx, name)
                     || self.token_matches_ident(*elem_idx, name)
+            }
+            Some(ReduceAction::VecCollect | ReduceAction::VecConcat) => {
+                (0..self.tokens.len()).any(|i| self.token_matches_ident(i, name))
             }
             Some(ReduceAction::Tuple(indices)) => indices
                 .iter()

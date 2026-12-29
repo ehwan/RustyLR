@@ -1082,6 +1082,32 @@ impl Grammar {
         for (rule_idx, rules) in grammar_args.rules.into_iter().enumerate() {
             let mut rule_lines = Vec::new();
             for mut rule in rules.rule_lines.into_iter() {
+                // The grammar formerly accepted a single integer block here as
+                // a reduce action. Only the final, unmodified suffix has both readings.
+                let ambiguous_count = if rule.reduce_action.is_none()
+                    && rule.precs.is_empty()
+                    && let Some((
+                        _,
+                        crate::parser::args::PatternArgs::Counted {
+                            bounds,
+                            lazy: false,
+                            op_location,
+                            ..
+                        },
+                    )) = rule.tokens.last()
+                    && bounds.exact
+                {
+                    grammar
+                        .warnings
+                        .push(crate::error::Warning::AmbiguousRepetition {
+                            nonterm_name: rules.name.clone(),
+                            count: bounds.min,
+                            location: *op_location,
+                        });
+                    Some(bounds.min)
+                } else {
+                    None
+                };
                 let mut tokens = Vec::with_capacity(rule.tokens.len());
                 let mut patterns = Vec::with_capacity(rule.tokens.len());
                 for (mapto, pattern) in std::mem::take(&mut rule.tokens) {
@@ -1217,7 +1243,7 @@ impl Grammar {
                 // if reduce_action is not defined, check if it can be auto-generated
                 let reduce_action = if let Some(reduce_action) = rule.reduce_action {
                     let new_reduce_action = rename_tokenstream_recursive(
-                        reduce_action,
+                        unescape_numeric_action(reduce_action),
                         Some(tokens.len()),
                         &mut grammar.span_manager,
                     )?;
@@ -1317,6 +1343,7 @@ impl Grammar {
                             return Err(ParseError::RuleTypeDefinedButActionNotDefined {
                                 nonterm: rules.name.location(),
                                 rule: loc,
+                                ambiguous_count,
                             });
                         }
                     } else {
@@ -1580,6 +1607,36 @@ pub(super) fn is_integer_range(ty: &TokenStream) -> bool {
                     | "i128"
             )
         })
+}
+
+/// Strip the extra delimiter of an escaped integer only after parsing.
+/// The editor still sees both pairs of braces. Migrated actions emit the
+/// same Rust as before, including on targets that deny unused braces.
+fn unescape_numeric_action(action: TokenStream) -> TokenStream {
+    use proc_macro2::{Delimiter, TokenTree};
+    let mut tokens = action.clone().into_iter();
+    if let Some(TokenTree::Group(outer)) = tokens.next()
+        && tokens.next().is_none()
+        && outer.delimiter() == Delimiter::Brace
+    {
+        let mut body = outer.stream().into_iter();
+        if let Some(TokenTree::Group(inner)) = body.next()
+            && body.next().is_none()
+            && inner.delimiter() == Delimiter::Brace
+        {
+            let mut value = inner.stream().into_iter();
+            if let Some(TokenTree::Literal(literal)) = value.next()
+                && value.next().is_none()
+                && literal
+                    .to_string()
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || c == b'_')
+            {
+                return outer.stream();
+            }
+        }
+    }
+    action
 }
 
 fn rename_tokenstream_recursive(

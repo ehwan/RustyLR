@@ -257,7 +257,7 @@ fn shift_reduce_order_stays_in_the_body_even_without_an_example() {
 fn reduction_examples_refer_to_the_whole_group_without_repeating_its_order() {
     let grammar = build_full(quote! {
         %optimize none; %tokentype char; %start S;
-        S(i32): 'p' {1} | 'p' {2} | 'p' {3};
+        S(i32): 'p' {{1}} | 'p' {{2}} | 'p' {{3}};
     });
     let conflict = grammar.infos.iter().find(|i| i.is_glr_conflict()).unwrap();
     let report = grammar.render_info(conflict);

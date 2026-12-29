@@ -23,7 +23,24 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
     let tokens: Vec<_> = section.clone().unwrap_or(stream).into_iter().collect();
     let (mut terminals, mut non_terminals) = collect_names(&tokens);
 
+    let mut counts = HashSet::new();
     if let Some(args) = section.and_then(|grammar| Grammar::parse_args(grammar).ok()) {
+        // Only grammar suffixes are numbers. An identical brace group
+        // inside Rust or following %prec is a reduce action.
+        let mut patterns: Vec<_> = args
+            .rules
+            .iter()
+            .flat_map(|r| &r.rule_lines)
+            .flat_map(|line| line.tokens.iter().map(|(_, p)| p))
+            .collect();
+        while let Some(pattern) = patterns.pop() {
+            if let rusty_lr_parser::PatternArgs::Counted { op_location, .. } = pattern
+                && let Some(range) = args.span_manager.get_byterange(op_location)
+            {
+                counts.insert(range.start);
+            }
+            patterns.extend(super::hover::pattern_children(pattern));
+        }
         for (term, _) in args.terminals {
             terminals.insert(term.value().clone());
         }
@@ -46,6 +63,7 @@ pub fn semantic_tokens(content: &str) -> Option<SemanticTokens> {
         false,
         &terminals,
         &non_terminals,
+        &counts,
         &mut raw_tokens,
     );
 
@@ -176,6 +194,7 @@ fn traverse_tokens(
     in_action: bool,
     terminals: &HashSet<String>,
     non_terminals: &HashSet<String>,
+    counts: &HashSet<usize>,
     raw_tokens: &mut Vec<RawSemanticToken>,
 ) {
     let mut merge_directive = false;
@@ -187,6 +206,19 @@ fn traverse_tokens(
         match token {
             TokenTree::Group(group) => {
                 let delimiter = group.delimiter();
+                if delimiter == Delimiter::Brace
+                    && counts.contains(&group.span().byte_range().start)
+                {
+                    for token in group.stream() {
+                        if let TokenTree::Literal(number) = token {
+                            raw_tokens.push(RawSemanticToken {
+                                range: number.span().byte_range(),
+                                token_type: 6,
+                            });
+                        }
+                    }
+                    continue;
+                }
                 let sub_in_action = in_action || delimiter == Delimiter::Brace;
                 let sub_tokens: Vec<TokenTree> = group.stream().into_iter().collect();
                 traverse_tokens(
@@ -195,6 +227,7 @@ fn traverse_tokens(
                     sub_in_action,
                     terminals,
                     non_terminals,
+                    counts,
                     raw_tokens,
                 );
             }

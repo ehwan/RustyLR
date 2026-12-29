@@ -798,11 +798,19 @@ impl Builder {
                             ])
                     }
 
-                    ParseError::RuleTypeDefinedButActionNotDefined { nonterm, rule } => {
+                    ParseError::RuleTypeDefinedButActionNotDefined {
+                        nonterm,
+                        rule,
+                        ambiguous_count,
+                    } => {
                         // `name` must not be generated rule,
                         // since it is programmically generated, it must have a proper reduce action
                         Diagnostic::error()
-                            .with_message("Reduce action not defined")
+                            .with_message(if ambiguous_count.is_some() {
+                                e.short_message()
+                            } else {
+                                "Reduce action not defined".to_string()
+                            })
                             .with_labels(vec![
                                 Label::secondary(
                                     file_id,

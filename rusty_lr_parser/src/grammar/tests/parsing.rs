@@ -312,3 +312,70 @@ fn token_type_is_independent_of_context_allocator() {
         S: x;
     });
 }
+
+#[test]
+fn counted_suffix_is_distinct_from_a_rust_action() {
+    use crate::error::Warning;
+    let grammar = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S: 'a'{8} | 'b' { 2 } | 'c'{3,3} | 'd'{1,2}? | 'e'{2} 'f'
+          | 'x'{4}! | ('y'{5}) | 'g' { 2 + 1 } | 'h' {{8}}
+          | 'i'{3} { let _ = 1; } | 'j' %dprec 2 { 4 } | { 7 };
+    });
+    let counts: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter_map(|w| {
+            if let Warning::AmbiguousRepetition { count, .. } = w {
+                assert!(
+                    w.short_message(&grammar)
+                        .contains(&format!("{{{{ {count} }}}}"))
+                );
+                Some(*count)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(counts, [8, 2]);
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start S; %allow ambiguous_repetition(S);
+        S: 'a'{8};
+    });
+    assert!(
+        g.warnings
+            .iter()
+            .any(|w| w.name() == "ambiguous_repetition" && g.is_warning_allowed(w))
+    );
+}
+
+#[test]
+fn invalid_counts_are_diagnosed_before_expansion() {
+    for bounds in [
+        "{,3}",
+        "{4,2}",
+        "{2,}",
+        "{2,3,4}",
+        "{257}",
+        "{999999999999999999999999999999999}",
+    ] {
+        let src = format!("%tokentype char; %start S; S: 'a'{bounds};");
+        let args = Grammar::parse_args(src.parse().unwrap()).unwrap();
+        assert_eq!(args.error_recovered.len(), 1, "{bounds}");
+        let range = args
+            .span_manager
+            .get_byterange(&args.error_recovered[0].location)
+            .unwrap();
+        assert_eq!(&src[range], bounds);
+    }
+}
+
+#[test]
+fn numeric_action_migration_help_survives_missing_action_errors() {
+    let args = Grammar::parse_args(quote! {
+        %tokentype char; %start S; S(usize): 'x'! {8};
+    })
+    .unwrap();
+    let err = Grammar::from_grammar_args(args).err().unwrap();
+    assert!(err.short_message().contains("{{ 8 }}"));
+}

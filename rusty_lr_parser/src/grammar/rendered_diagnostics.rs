@@ -824,6 +824,24 @@ impl Grammar {
         let allow_suggestion = Some(warning.suggestion(self));
 
         match warning {
+            Warning::AmbiguousRepetition {
+                location, count, ..
+            } => RenderedDiagnostic {
+                level: DiagnosticLevel::Warning,
+                code,
+                title: warning.short_message(self),
+                labels: vec![DiagnosticLabel {
+                    location: *location,
+                    is_primary: true,
+                    message: "repetition at the end of an alternative".into(),
+                }],
+                notes: Vec::new(),
+                helps: vec![format!(
+                    "Write '{{{count},{count}}}' to make the repetition explicit"
+                )],
+                allow_suggestion,
+                backtrace_notes: Vec::new(),
+            },
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();
                 RenderedDiagnostic {
@@ -1671,7 +1689,7 @@ mod tests {
 
             E(i32) : E '+' e2=E { E + e2 }
                    | E '*' e2=E { E * e2 }
-                   | '1' { 1 }
+                   | '1' {{ 1 }}
                    ;
         });
 

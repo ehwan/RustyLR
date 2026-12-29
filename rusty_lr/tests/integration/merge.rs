@@ -18,8 +18,8 @@ mod interleaved {
             values.extend(rhs_data);
             (lhs+rhs,values)
         };
-        S(u32): A ';' { A } | B ';' { 8 } | D ';' { 16 };
-        A(u32): X { 1 } | Y { 2 } | Z { 4 };
+        S(u32): A ';' { A } | B ';' {{ 8 }} | D ';' {{ 16 }};
+        A(u32): X {{ 1 }} | Y {{ 2 }} | Z {{ 4 }};
         X: 'x' {data.push(1);};
         B: 'x' {data.push(8);};
         Y: 'x' {data.push(2);};
@@ -66,9 +66,9 @@ mod nested {
         %allow reduce_reduce_conflict($);
         %merge S { lhs+rhs };
         %merge Inner { lhs*rhs };
-        S(u32): A { 1 } | Inner { Inner } | D { 8 };
+        S(u32): A {{ 1 }} | Inner { Inner } | D {{ 8 }};
         A: 'x';
-        Inner(u32): B { 2 } | C { 3 };
+        Inner(u32): B {{ 2 }} | C {{ 3 }};
         B: 'x';
         C: 'x';
         D: 'x';
@@ -98,7 +98,7 @@ mod merge_only {
         %allow reduce_reduce_conflict($);
         %allow reduce_reduce_conflict('y');
         S: A!+;
-        A(box usize): L { 1 } | R { 2 } | 'y' { 7 };
+        A(box usize): L {{ 1 }} | R {{ 2 }} | 'y' {{ 7 }};
         L: 'x';
         R: 'x';
     }
@@ -164,8 +164,8 @@ mod same_position_shift {
         %merge M { lhs + rhs };
         %allow reduce_reduce_conflict(';');
         %allow shift_reduce_conflict(';');
-        S(usize): M ';' { M } | 'x' ';' { 4 };
-        M(usize): A { 1 } | B { 2 };
+        S(usize): M ';' { M } | 'x' ';' {{ 4 }};
+        M(usize): A {{ 1 }} | B {{ 2 }};
         A: 'x';
         B: 'x';
     }
@@ -186,7 +186,7 @@ mod dangling_else {
         %allow reduce_reduce_conflict('e');
         %allow reduce_reduce_conflict($);
         %merge S { lhs + rhs };
-        S(usize): 'i' a=S { a } | 'i' a=S 'e' b=S { a * b } | 'x' { 1 }
+        S(usize): 'i' a=S { a } | 'i' a=S 'e' b=S { a * b } | 'x' {{ 1 }}
             | 'j' a=S { a } | 'j' b=Wrapped { 10 * b };
         Wrapped(usize): S { S };
     }
@@ -258,7 +258,7 @@ mod rejected {
         %merge A { lhs+rhs };
         %allow reduce_reduce_conflict($);
         S: A { assert_eq!(A,3); Err("parent")? };
-        A(u8): X {1} | Y {2} | Z {Err("child")?};
+        A(u8): X {{1}} | Y {{2}} | Z {Err("child")?};
         X:'x';
         Y:'x';
         Z:'x';
@@ -334,13 +334,13 @@ mod checkpoint_order {
         %merge Outer { (lhs|rhs,lhs_data) };
         %merge Inner { (lhs|rhs,lhs_data) };
         Root(u16): Outer '!' { if data.reject_parent {return Err(());} Outer }
-                  | P B2 'c' 'd' '!' {2}
-                  | Q 'b' 'c' 'd' '!' {8}
-                  | R C2 'c' 'd' '!' {32}
-                  | U 'b' 'c' 'd' '!' {128};
-        Outer(u16): P B1 'c' 'd' {1} | P B3 'c' 'd' {4}
-                   | Inner 'd' {Inner} | T 'b' 'c' 'd' {512};
-        Inner(box u16): R C1 'c' {16} | R C3 'c' {64} | Z 'b' 'c' {256};
+                  | P B2 'c' 'd' '!' {{2}}
+                  | Q 'b' 'c' 'd' '!' {{8}}
+                  | R C2 'c' 'd' '!' {{32}}
+                  | U 'b' 'c' 'd' '!' {{128}};
+        Outer(u16): P B1 'c' 'd' {{1}} | P B3 'c' 'd' {{4}}
+                   | Inner 'd' {Inner} | T 'b' 'c' 'd' {{512}};
+        Inner(box u16): R C1 'c' {{16}} | R C3 'c' {{64}} | Z 'b' 'c' {{256}};
         P:'a';
         Q:'a' {data.visit(8)?;};
         R:'a';
@@ -419,7 +419,7 @@ mod separate_prefixes {
         S(u8): P M ';' {M} | Q M ';' {M+10};
         P:;
         Q:;
-        M(u8): 'x' {1} | 'x' {2};
+        M(u8): 'x' {{1}} | 'x' {{2}};
     }
     #[test]
     fn identical_suffixes_with_distinct_prefixes_stay_separate() {
@@ -442,7 +442,7 @@ mod recursive {
         %start E;
         %merge E { lhs + rhs };
         %allow shift_reduce_conflict('x');
-        E(usize): left=E right=E { left * right } | 'x' { 1 };
+        E(usize): left=E right=E { left * right } | 'x' {{ 1 }};
     }
 
     #[test]
@@ -470,7 +470,7 @@ mod recursive_infix {
         %allow shift_reduce_conflict('+');
         %allow recursive_merge(Expr);
         %merge Expr { lhs + rhs };
-        Expr(usize): left=Expr '+' right=Expr { left * right } | 'n' { 1 };
+        Expr(usize): left=Expr '+' right=Expr { left * right } | 'n' {{ 1 }};
     }
 
     #[test]
@@ -517,7 +517,7 @@ mod forwarded_action {
                 %userdata u32;
                 %merge S $action;
                 %allow reduce_reduce_conflict($);
-                S(u32): 'x' {1} | 'x' {2};
+                S(u32): 'x' {{1}} | 'x' {{2}};
             }
         };
     }
@@ -714,7 +714,7 @@ mod live_merge_only {
         S: Choice! ';';
         Choice(u8): A Tail {Tail} | B Tail {2*Tail};
         Tail(u8): Leaf { Leaf+1 };
-        Leaf(u8): 'x' { 1 };
+        Leaf(u8): 'x' {{ 1 }};
         A:'a' {data.push(1);};
         B:'a' {data.push(2);};
     }
