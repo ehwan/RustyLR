@@ -75,4 +75,6 @@ Run `rustylr --help` for command syntax or `rustylr --version` to check the inst
 
 Configure your editor to launch `rustylr lsp` over standard input and output. Clients that append `--stdio` can use `rustylr lsp --stdio`. The server supports diagnostics, quick fixes, completion, formatting and navigation.
 
+Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
+
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.

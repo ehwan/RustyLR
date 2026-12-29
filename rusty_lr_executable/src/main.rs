@@ -10,18 +10,13 @@ mod output;
 fn main() -> ExitCode {
     let args = arg::Args::parse();
 
-    if let Some(command) = args.command {
-        match command {
-            arg::Command::Lsp(_) => {
-                if let Err(e) = lsp::run() {
-                    eprintln!("RustyLR language server error: {e}");
-                }
-            }
+    let result = match args.command {
+        Some(arg::Command::Lsp(_)) => {
+            lsp::run().map_err(|e| eprintln!("RustyLR language server error: {e}"))
         }
-        return ExitCode::SUCCESS;
-    }
-
-    match run(args.generate) {
+        None => run(args.generate),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(()) => ExitCode::FAILURE,
     }
