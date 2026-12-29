@@ -1,6 +1,16 @@
 # Grammar differential tests
 
-The [bootstrap script](../bootstrap_test.sh) runs seeds 42 and 17 locally and in CI. Run a single seed from the repository root with
+The [bootstrap script](../bootstrap_test.sh) and [nightly workflow](../../.github/workflows/grammar-diff-nightly.yml) use the same [batch runner](run_seeds.py).
+
+| Trigger | Seeds | Local command from the repository root |
+| --- | --- | --- |
+| Local bootstrap or push to `main` | 42 and 17 | `python3 scripts/grammar-diff/run_seeds.py fixed` |
+| Pull request to `main` | 42 and 17 plus 2 random seeds | `python3 scripts/grammar-diff/run_seeds.py pr` |
+| Daily at 00:00 UTC (09:00 KST) or manual workflow run | 32 random seeds | `python3 scripts/grammar-diff/run_seeds.py nightly` |
+
+Random seeds are unsigned 64-bit integers. Each batch excludes both fixed seeds from the random sample and avoids duplicates. Rerunning a job draws a fresh sample.
+
+Run a single seed from the repository root with
 
 ```sh
 cargo run --manifest-path scripts/grammar-diff/Cargo.toml
@@ -21,7 +31,7 @@ The incremental check queries expected terminals before and after each successfu
 
 ## Reproducing a failure
 
-Keep the revision, seed, generated grammar, failing input and configuration names from the log. Run the same seed at that revision, for example
+The runner prints each seed before starting Cargo, so a build failure also identifies its seed. It continues through the batch, then exits unsuccessfully if any comparison failed. The final log lists the tested GitHub commit and one command per failed seed. Check out that revision and run the printed command, for example
 
 ```sh
 GRAMMAR_SEED=17 cargo run --manifest-path scripts/grammar-diff/Cargo.toml

@@ -1,0 +1,21 @@
+name: Nightly grammar comparison
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grammar-diff:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update stable Rust
+        run: rustup update stable --no-self-update
+      - name: Compare random grammars
+        run: python3 -B scripts/grammar-diff/run_seeds.py nightly
