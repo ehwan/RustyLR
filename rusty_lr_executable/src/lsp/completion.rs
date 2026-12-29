@@ -500,6 +500,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "ambiguous_repetition"
+        | "list_allocator"
         | "unused_nonterm_data"
         | "optional_expanded"
         | "recursive_merge"
@@ -1599,6 +1600,11 @@ pub(crate) fn location_documentation(label: &str) -> Option<String> {
 }
 
 pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
+    if name == "list_allocator" {
+        return Some(format!(
+            "Suppress the allocator warning for a forwarded list with `%allow list_allocator(Word);`. Use `Word(_)` to infer the context allocator.\n\n[Repetition and lists]({SYNTAX_URL}#repetition-and-lists)"
+        ));
+    }
     if name == "substitution_typo" {
         return Some(format!(
             "Suppress a possible typo in a `$name` substitution. Target the unresolved name without `$`, as in `%allow substitution_typo(tokentpye);`.\n\n[Substitution errors]({SYNTAX_URL}#substitution-errors)"

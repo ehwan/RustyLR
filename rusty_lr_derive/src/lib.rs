@@ -83,13 +83,17 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
 
     let mut output = grammar.emit_compiletime();
     for warning in &grammar.warnings {
-        if let rusty_lr_parser::error::Warning::SubstitutionTypo { name, .. } = warning {
-            // Invalid Rust types can stop parsing before rustc runs deprecated
+        if matches!(
+            warning,
+            rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
+                | rusty_lr_parser::error::Warning::ListAllocator { .. }
+        ) {
+            // Invalid Rust types can stop compilation before rustc runs deprecated
             // lints. Report the suggestion during expansion in both macros.
             if !grammar.is_warning_allowed(warning) {
                 let span = grammar
                     .span_manager
-                    .get_span_in_location(&name.location())
+                    .get_span_in_location(&warning.locations()[0])
                     .unwrap();
                 eprintln!(
                     "warning[{}]: {}:{}:{}: {}",

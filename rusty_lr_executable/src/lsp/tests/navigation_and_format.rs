@@ -1024,3 +1024,46 @@ fn rename_keeps_local_precedence_and_rejects_rounded_positions() {
     assert!(edits(&source, interior, "replacement").is_err());
     assert_eq!(renamed(text, "𐐀 X", "word"), text.replace('𐐀', "word"));
 }
+
+#[test]
+fn list_fix_only_replaces_the_declared_type_on_standalone_starts() {
+    use lsp_types::{CodeActionOrCommand, Uri};
+    let uri: Uri = "file:///word.rustylr".parse().unwrap();
+    let src = "/* %% */\r\n%%\r\n%tokentype char; %start Word;\r\n/*한😀*/ Word( /* list */ Vec < char > /* end */ ): ['a'-'z']+;";
+    let diagnostics = compile_and_get_diagnostics(src);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let warning = &diagnostics[0];
+    assert!(warning.message.contains("Vec<char, $allocator>"));
+    let actions = super::code_actions(src, uri.clone(), None, diagnostics.clone());
+    assert_eq!(actions.len(), 2, "{actions:?}");
+    for action in actions {
+        let CodeActionOrCommand::CodeAction(action) = action else {
+            panic!()
+        };
+        let edits = action.edit.unwrap().changes.unwrap().remove(&uri).unwrap();
+        let fixed = apply_edits(src, edits);
+        assert!(compile_and_get_diagnostics(&fixed).is_empty(), "{fixed}");
+        if action.is_preferred == Some(true) {
+            assert_eq!(fixed, src.replace("Vec < char >", "_"));
+        } else {
+            assert!(fixed.contains("%allow list_allocator(Word);\r\n"));
+        }
+    }
+    for unsafe_src in [
+        src.replace("< char", "< /* keep */ char"),
+        src.replace("< char", "<\r\n char"),
+        format!("use custom::Vec;\r\n{src}"),
+        format!("{src}\r\nOther($Word): Word;"),
+        format!("{src}\r\nOther(usize): 'a' {{ std::mem::size_of::<$Word>() }};"),
+        format!("{src}\r\nIncomplete("),
+    ] {
+        let ds = compile_and_get_diagnostics(&unsafe_src);
+        let actions = super::code_actions(&unsafe_src, uri.clone(), None, ds);
+        assert!(
+            actions.iter().all(
+                |a| matches!(a, CodeActionOrCommand::CodeAction(c) if c.title.starts_with("Insert"))
+            ),
+            "{unsafe_src}: {actions:?}"
+        );
+    }
+}

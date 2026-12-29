@@ -838,6 +838,20 @@ impl Grammar {
                 allow_suggestion,
                 backtrace_notes: Vec::new(),
             },
+            Warning::ListAllocator { location, .. } => RenderedDiagnostic {
+                level: DiagnosticLevel::Warning,
+                code,
+                title: warning.short_message(self),
+                labels: vec![DiagnosticLabel {
+                    location: *location,
+                    is_primary: true,
+                    message: "the list uses the context allocator".into(),
+                }],
+                notes: Vec::new(),
+                helps: Vec::new(),
+                allow_suggestion,
+                backtrace_notes: Vec::new(),
+            },
             Warning::AmbiguousRepetition {
                 location, count, ..
             } => RenderedDiagnostic {

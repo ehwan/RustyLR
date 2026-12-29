@@ -111,7 +111,17 @@ Avoid repeating a pattern that can match empty input. A cycle of reductions that
 | `Digit(char): ['0'-'9'];` | Return the matched character. |
 | `Digit(_): ['0'-'9'];` | Infer the type from the forwarded character. |
 
-RustyLR can infer `_` from a production that forwards one value, including an identity action like `{ $1 }`. Give an explicit type when every action computes a new value or when inferred types depend on one another with no known starting type.
+A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type.
+
+When there is no such starting type, RustyLR can also infer the result from pattern bindings, positional values, parentheses and tuples. All alternatives must agree on the same type spelling. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
+
+```rust
+Pair(_): 'a' ','! 'b' | x='c' y='d' { (y, (x)) };
+MaybePair(_): Pair { ::core::option::Option::Some(Pair) }
+            |      { ::core::option::Option::None };
+```
+
+Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it. RustyLR cannot resolve imports or expand Rust macros. It also needs an explicit type for a cycle without a known starting type.
 
 <a name="reduceaction-optional"></a>
 
@@ -126,7 +136,7 @@ Expr(i32)
     ;
 ```
 
-The second alternative forwards `Term` automatically. You can omit the action on a typed alternative when exactly one pattern carries a value. Use [`!`](#discarding-values) to discard punctuation that would otherwise count.
+The second alternative forwards `Term` automatically. With an explicit result type, you can omit the action when exactly one pattern carries a value.
 
 ## Patterns
 
@@ -160,6 +170,10 @@ Each pattern matches part of the input. In the tables, `P` is a pattern with val
 ```rust
 Args(Vec<i32, $allocator>) : '('! items=$sep(Expr, ',') ')'! { items };
 ```
+
+For a [context allocator](#allocator-type-optional), `Word(_): ['a'-'z']+;` infers `Vec<char, $allocator>`. Standard `Vec<char>` fixes the allocator to `Global`, even though the generated parser must work with other allocators. The `list_allocator` warning checks a literal `Vec<T>` with a simple element name when every alternative directly forwards a matching list. If you need a global vector, convert it explicitly in an action, for example `{ $1.into_iter().collect() }`.
+
+The language server offers to replace `Vec<T>` with `_` for an independent start symbol in a grammar without a Rust prelude. It skips declarations referenced elsewhere and types containing comments or line breaks.
 
 Add `trailing` to allow one separator after the last item of a nonempty list. For example, when `Expr` matches a letter, this rule accepts `()`, `(a)`, `(a,b)`, `(a,)` and `(a,b,)`. It rejects `(,)`, `(a,,b)` and `(a,,)`.
 
@@ -636,6 +650,7 @@ Unknown names are generation errors.
 | --- | --- |
 | `nonterm_unreachable` | No start symbol can reach this nonterminal. |
 | `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
+| `list_allocator` | A [forwarded list](#repetition-and-lists) uses the context allocator. Target its declaration with `%allow list_allocator(Word);`. |
 | `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
 | `substitution_typo` | An unresolved [substitution](#substitution-errors) has one close match. Target the unknown name without `$`. |
 | `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
