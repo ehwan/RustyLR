@@ -16,9 +16,23 @@ For regular files, `rustylr` writes the parser to a temporary file in the destin
 
 `rustylr` follows symbolic links and keeps the links in place, even when it needs to create the target. Other hard links keep the previous contents. On Unix, new files respect the process umask and replacements preserve the existing read, write and execute bits. Special mode bits, ownership, ACLs and extended attributes may change. The CLI writes directly to Unix pipes and devices and to `NUL` on Windows.
 
+## Check a generated parser in CI
+
+**Unreleased.** Run the same generation command with `--check` before any step that regenerates the parser. For a project that uses sparse tables, run
+
+```sh
+rustylr --check --layout sparse src/grammar.rustylr src/parser.rs
+```
+
+Use the same CLI build and options locally and in CI. RustyLR generates the complete module in memory and compares bytes, including comments, formatting and line endings. The output defaults to `out.tab.rs`. It must be a readable regular file or a link to one. The check never creates, replaces or writes the output. If the file is missing or stale, rerun the command without `--check` and commit the result.
+
+A match exits with code `0`. A difference, a missing or unreadable file, or a generation error exits with code `1`. Omitting the grammar or combining `--check` with `--analyze` exits with code `2`. You can still inspect a state or suppress conflict reports with `-c`. Compile and test the parser against your runtime separately.
+
 ## Upgrading an existing parser
 
-**Unreleased breaking change.** Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../README.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
+**Unreleased breaking change.** Regenerate parsers when moving from `v5.1.0` to this checkout. An old parser can accept input but give a type error when you use its `ParseError` alias. The [compatibility tests](../scripts/compatibility/README.md) show which combinations work.
+
+Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../README.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
 
 **Upgrading to `rusty_lr` 5.1.** Use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Use `?` on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
 
@@ -54,12 +68,13 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 
 `rustylr` exits with code `0` on success and `1` if it cannot read the grammar, build the parser or write the output file. Invalid command-line values such as `--state abc` give exit code `2`.
 
-If the selected table has no state `N`, either state option reports the error on stderr and exits with code `1` in both analysis and generation modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error. Grammar errors, including denied conflicts, stop the command before state inspection. Passing both state options gives exit code `2`.
+If the selected table has no state `N`, either state option reports the error on stderr and exits with code `1` in analysis, generation and check modes. It leaves existing files unchanged and creates no output file. Generation may print parser statistics to stdout before the error. Grammar errors, including denied conflicts, stop the command before state inspection. Passing both state options gives exit code `2`.
 
 ## Options
 
 | Option | Effect |
 | --- | --- |
+| `--check` | [Compare the generated module](#check-a-generated-parser-in-ci) with the existing file without writing it. |
 | `--analyze` | Check the grammar and skip code generation. |
 | `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
 | `--state N` | Print state `N` in the final table after compression. |

@@ -259,6 +259,7 @@ Run `rustylr src/grammar.rustylr src/parser.rs` whenever you change the grammar.
 
 | Task | Command |
 | --- | --- |
+| [Check a committed parser in CI](rusty_lr_executable/README.md#check-a-generated-parser-in-ci) (unreleased) | `rustylr --check src/grammar.rustylr src/parser.rs` |
 | Check the grammar without writing code | `rustylr --analyze src/grammar.rustylr` |
 | Inspect a [state from a lookahead report](example/diagnostics/README.md#inspecting-a-conflict-state) | `rustylr --analyze src/grammar.rustylr --analysis-state N` |
 | Inspect the initial parser state | `rustylr --analyze src/grammar.rustylr --state 0` |
@@ -287,7 +288,7 @@ The [`no_std` example](example/no_std) uses both generation methods and tests er
 
 Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
 
-See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-parser) when updating an existing project.
+The development checkout still reports the same versions as `v5.1.0`. Its generated error types have changed. When switching between the release and this checkout, use the CLI and runtime from the same revision, regenerate checked-in parsers and follow the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-parser).
 
 ## Examples
 
@@ -298,6 +299,8 @@ See the [upgrade notes](rusty_lr_executable/README.md#upgrading-an-existing-pars
 - [Lua 5.4 parser](https://github.com/ehwan/lua_rust/blob/main/parser/src/parser.rs) and [C parser](https://github.com/ehwan/C-language-Parser-In-Rust/blob/3ba286acd37e8e540f74f3aca2857fe7e3bfcfe9/src/ast/parser.rustylr)
 
 ## Contributing
+
+CI [tests both generators against both runtimes](scripts/compatibility/README.md). Run `python3 scripts/check_compatibility.py` to reproduce the results locally with the `v5.1.0` tag available.
 
 Issues and pull requests are welcome. Run [`./scripts/bootstrap_test.sh`](scripts/bootstrap_test.sh) to check self-hosting, [diagnostic examples](example/diagnostics/README.md#maintaining-the-examples) and workspace tests.
 

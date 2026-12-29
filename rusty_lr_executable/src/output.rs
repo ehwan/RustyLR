@@ -1,8 +1,21 @@
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+
+/// Compare only regular files. Opening a pipe could block waiting for a writer.
+pub(super) fn matches(path: &Path, contents: &[u8]) -> io::Result<bool> {
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::other("expected a regular file"));
+    }
+    // One extra byte detects trailing data without reading an arbitrarily large file.
+    let mut existing = Vec::new();
+    File::open(path)?
+        .take(contents.len() as u64 + 1)
+        .read_to_end(&mut existing)?;
+    Ok(existing == contents)
+}
 
 /// Write a complete parser next to its destination before replacing it.
 pub(super) fn write(path: &Path, contents: &[u8]) -> io::Result<()> {

@@ -69,20 +69,19 @@ check_diff_sample() {
     local new_file="$rustylr_path/scripts/diff/${stem}_new.rs"
     local target_file="$rustylr_path/scripts/diff/${stem}.rs"
 
+    if [ "$is_from_github_actions" = "true" ]; then
+        if ! "$rustylr_bin" --check "$rustylr_path/$grammar_rel" "$target_file" > /dev/null; then
+            echo "Check failed for ${stem}.rs. Run scripts/bootstrap_test.sh locally to refresh snapshots."
+            exit 1
+        fi
+        return
+    fi
+
     "$rustylr_bin" "$rustylr_path/$grammar_rel" "$new_file" > /dev/null
     if [ $? -ne 0 ]; then
         echo "Error: failed to generate diff snapshot for '$grammar_rel'"
         rm -f "$new_file"
         exit 1
-    fi
-
-    if [ "$is_from_github_actions" = "true" ]; then
-        diff "$target_file" "$new_file" > /dev/null
-        if [ $? -ne 0 ]; then
-            echo "scripts/diff/ is not updated (${stem}.rs). Please run scripts/bootstrap_test.sh locally and commit the changes."
-            rm -f "$new_file"
-            exit 1
-        fi
     fi
 
     mv "$new_file" "$target_file"
@@ -158,6 +157,15 @@ run_tests --workspace
 
 echo "Checking diagnostic examples"
 python3 -B "$rustylr_path/example/diagnostics/sync.py" --check || exit 1
+
+if [ "$is_from_github_actions" = "true" ]; then
+    echo "Checking generated parsers against the previous release"
+    # The default Actions checkout has only the commit under test.
+    if ! git -C "$rustylr_path" show-ref --verify --quiet refs/tags/v5.1.0; then
+        git -C "$rustylr_path" fetch --depth=1 origin refs/tags/v5.1.0:refs/tags/v5.1.0 || exit 1
+    fi
+    python3 "$rustylr_path/scripts/check_compatibility.py" || exit 1
+fi
 
 echo "All tests passed."
 

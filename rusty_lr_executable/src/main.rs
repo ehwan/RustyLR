@@ -110,8 +110,24 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         generated_code,
         "Generated Codes End"
     );
-    output::write(Path::new(&args.output_file), output_string.as_bytes())
-        .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file))
+    let path = Path::new(&args.output_file);
+    if !args.check {
+        return output::write(path, output_string.as_bytes())
+            .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file));
+    }
+    match output::matches(path, output_string.as_bytes()) {
+        Ok(true) => return Ok(()),
+        Ok(false) => eprintln!(
+            "Output file is out of date: {}. Regenerate it without --check.",
+            path.display()
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => eprintln!(
+            "Output file is missing: {}. Generate it without --check.",
+            path.display()
+        ),
+        Err(e) => eprintln!("Error reading output file: {}: {e}", path.display()),
+    }
+    Err(())
 }
 
 fn print_state(grammar: &Grammar, args: &arg::GenerateArgs) -> Result<(), ()> {
