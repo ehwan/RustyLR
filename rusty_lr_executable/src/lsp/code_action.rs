@@ -1,4 +1,4 @@
-use super::position::{LineIndex, Source, line_ending};
+use super::position::Source;
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, Diagnostic, DocumentChanges, OneOf,
     OptionalVersionedTextDocumentIdentifier, Position, Range, TextDocumentEdit, TextEdit, Uri,
@@ -6,17 +6,21 @@ use lsp_types::{
 };
 use std::collections::{HashMap, HashSet};
 
-pub fn code_actions(
+#[cfg(test)]
+pub(super) fn code_actions(
     content: &str,
     uri: Uri,
     version: Option<i32>,
     diagnostics: Vec<Diagnostic>,
 ) -> Vec<CodeActionOrCommand> {
-    code_actions_in(LineIndex::default().source(content), uri, version, diagnostics)
+    let source = Source::new(content);
+    // Synthetic diagnostics still need the separator from the analysis pass.
+    super::diagnostics::compile_and_get_diagnostics_in(&source);
+    code_actions_in(&source, uri, version, diagnostics)
 }
 
 pub(super) fn code_actions_in(
-    source: Source<'_>,
+    source: &Source,
     uri: Uri,
     version: Option<i32>,
     diagnostics: Vec<Diagnostic>,
@@ -31,7 +35,7 @@ pub(super) fn code_actions_in(
     let Some((insert_position, needs_newline)) = allow_insert_position(source) else {
         return Vec::new();
     };
-    let newline = line_ending(source.text);
+    let newline = source.line_ending();
     let prefix = if needs_newline { newline } else { "" };
     let mut seen = HashSet::new();
     let mut actions = Vec::new();
@@ -86,16 +90,16 @@ fn allow_suggestion(diagnostic: &Diagnostic) -> Option<String> {
         .map(str::to_string)
 }
 
-fn allow_insert_position(source: Source<'_>) -> Option<(Position, bool)> {
-    let (separator, _) = super::grammar::split_stream(source.text.parse().ok()?).ok()?;
-    let number = source.line_number(separator.end);
+fn allow_insert_position(source: &Source) -> Option<(Position, bool)> {
+    let start = source.grammar_start()?;
+    let number = source.line_number(start);
     let line = source.line(number)?;
-    if source.text[separator.end..line.end].trim().is_empty()
+    if source.text()[start..line.end].trim().is_empty()
         && let Some(next) = source.line(number + 1)
     {
         return Some((source.position(next.start), false));
     }
     // A separator at EOF or followed by grammar on the same line needs
     // a new line before the directive. Never insert into the Rust prelude.
-    Some((source.position(separator.end), true))
+    Some((source.position(start), true))
 }

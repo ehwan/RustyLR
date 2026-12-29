@@ -1,4 +1,4 @@
-use super::super::position::LineIndex;
+use super::super::position::Source;
 use super::super::{
     code_action, completion, diagnostics, formatter, goto_definition, hover, inlay_hint,
     references, semantic_tokens,
@@ -15,8 +15,7 @@ fn range(line: u32, start: u32, end: u32) -> Range {
 
 #[test]
 fn line_index_clamps_within_the_requested_line() {
-    let index = LineIndex::default();
-    let src = index.source("한😀\r\n끝\ra\n\n");
+    let src = &Source::new("한😀\r\n끝\ra\n\n");
     for (byte, line, col) in [
         (0, 0, 0),
         (3, 0, 1),
@@ -41,16 +40,33 @@ fn line_index_clamps_within_the_requested_line() {
     assert_eq!(src.position(6), Position::new(0, 1));
     assert_eq!(src.position(8), Position::new(0, 3));
     assert_eq!(src.position(usize::MAX), Position::new(4, 0));
-    assert_eq!(
-        LineIndex::default().source("").position(1),
-        Position::default()
-    );
-    assert_eq!(
-        LineIndex::default()
-            .source("끝")
-            .offset(Position::new(0, 2)),
-        3
-    );
+    assert_eq!(Source::new("").position(1), Position::default());
+    assert_eq!(Source::new("끝").offset(Position::new(0, 2)), 3);
+}
+
+#[test]
+fn sequential_token_positions_match_the_index_across_line_endings() {
+    let text = "\u{feff}/*한😀*/%%\r\n%tokentype char;\r%start 식;\n식: /*😀*/ 'x' { $1 };\r";
+    let src = Source::new(text);
+    let tokens = semantic_tokens::semantic_tokens(text).unwrap();
+    let mut pos = Position::default();
+    let mut words = ["%tokentype", "%start", "식", "식", "$1"].into_iter();
+    let mut next = 0;
+    for token in tokens.data {
+        pos.line += token.delta_line;
+        if token.delta_line > 0 {
+            pos.character = 0;
+        }
+        pos.character += token.delta_start;
+        let word = words.next().unwrap();
+        let byte = next + text[next..].find(word).unwrap();
+        next = byte + word.len();
+        assert_eq!(pos, src.position(byte));
+        assert_eq!(pos.character + token.length, src.position(next).character);
+    }
+    assert!(words.next().is_none());
+    assert_eq!(src.position(text.len()), Position::new(4, 0));
+    assert_eq!(Source::new("한😀").offset(Position::new(0, 2)), 7);
 }
 
 // Decode against UTF-16 slices independently of the server's position helpers.
@@ -141,8 +157,7 @@ fn doc_comments_are_not_bindings() {
 #[test]
 fn reuse_index_across_navigation_hover_diagnostics_and_completion() {
     let text = "enum Token { Num } /*😀*/\r\n%%\r\n%tokentype Token;\r\n%start 식;\r\n%token 수 Token::Num;\r\n식: /*😀*/ 값=수 { let _ = 값; };";
-    let index = LineIndex::default();
-    let src = index.source(text);
+    let src = &Source::new(text);
     assert!(!decode(text).iter().any(|(word, _)| word == "Token"));
     let cursor = Position::new(5, 12);
     let decl = range(4, 7, 8);
@@ -204,8 +219,7 @@ fn completion_respects_line_ends_and_unicode_prefixes_even_while_typing() {
 #[test]
 fn inlay_hints_use_half_open_insertion_positions() {
     let text = "%%\n%tokentype char;\n%start S;\nS: 'a' 'b' { 0 };";
-    let index = LineIndex::default();
-    let src = index.source(text);
+    let src = &Source::new(text);
     let hints = |start, end| {
         inlay_hint::inlay_hints_in(src, range(3, start, end))
             .into_iter()
@@ -222,13 +236,13 @@ fn inlay_hints_use_half_open_insertion_positions() {
     assert!(inlay_hint::inlay_hints_in(src, range(0, 0, 99)).is_empty());
 }
 
-fn quick_fix(source: super::super::position::Source<'_>) -> lsp_types::TextEdit {
+fn quick_fix(content: &str) -> lsp_types::TextEdit {
     let diag = Diagnostic {
         data: Some(json!({"rustylr_allow":"%allow unused_terminals(x);"})),
         ..Default::default()
     };
     let uri: lsp_types::Uri = "file:///test.rustylr".parse().unwrap();
-    let actions = code_action::code_actions_in(source, uri.clone(), None, vec![diag]);
+    let actions = code_action::code_actions(content, uri.clone(), None, vec![diag]);
     let CodeActionOrCommand::CodeAction(action) = &actions[0] else {
         panic!()
     };
@@ -239,15 +253,14 @@ fn quick_fix(source: super::super::position::Source<'_>) -> lsp_types::TextEdit 
 fn formatting_and_quick_fixes_respect_line_endings() {
     for eol in ["\n", "\r\n", "\r"] {
         let text = ["%%", "%tokentype char;", "%start S;", "S: 'a';", ""].join(eol);
-        let index = LineIndex::default();
-        let src = index.source(&text);
+        let src = &Source::new(&text);
         let edits = formatter::formatting_in(src);
         assert_eq!(edits.len(), 1);
         assert_eq!(edits[0].range, range(3, 0, 7));
         assert_eq!(edits[0].new_text, ["S", "    : 'a'", "    ;"].join(eol));
         let formatted = text.replace("S: 'a';", &edits[0].new_text);
         assert!(formatter::formatting(&formatted).is_empty());
-        let edit = quick_fix(src);
+        let edit = quick_fix(&text);
         assert_eq!(edit.range.start, Position::new(1, 0));
         assert_eq!(edit.new_text, format!("%allow unused_terminals(x);{eol}"));
     }
@@ -270,6 +283,11 @@ fn quick_fixes_use_the_real_separator_even_at_eof() {
             Position::new(4, 0),
             "%allow unused_terminals(x);\n",
         ),
+        (
+            "\u{feff}%%",
+            Position::new(0, 3),
+            "\n%allow unused_terminals(x);\n",
+        ),
         ("%%", Position::new(0, 2), "\n%allow unused_terminals(x);\n"),
         ("%%\r", Position::new(1, 0), "%allow unused_terminals(x);\r"),
         (
@@ -278,7 +296,7 @@ fn quick_fixes_use_the_real_separator_even_at_eof() {
             "\n%allow unused_terminals(x);\n",
         ),
     ] {
-        let edit = quick_fix(LineIndex::default().source(text));
+        let edit = quick_fix(text);
         assert_eq!(edit.range, Range::new(at, at));
         assert_eq!(edit.new_text, expected);
     }

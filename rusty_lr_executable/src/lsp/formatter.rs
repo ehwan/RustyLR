@@ -3,17 +3,18 @@ use proc_macro2::{TokenStream, TokenTree};
 use rusty_lr_parser::{GrammarArgs, PatternArgs};
 use std::ops::Range;
 
-use super::position::{LineIndex, Source, line_ending};
+use super::position::Source;
 
 const RULE_INDENT: &str = "    ";
 const ACTION_INNER_INDENT: &str = "        ";
 
-pub fn formatting(content: &str) -> Vec<TextEdit> {
-    formatting_in(LineIndex::default().source(content))
+#[cfg(test)]
+pub(super) fn formatting(content: &str) -> Vec<TextEdit> {
+    formatting_in(&Source::new(content))
 }
 
-pub(super) fn formatting_in(source: Source<'_>) -> Vec<TextEdit> {
-    let content = source.text;
+pub(super) fn formatting_in(source: &Source) -> Vec<TextEdit> {
+    let content = source.text();
     let Ok((separator, args)) = super::grammar::parse_with_separator(content) else {
         return Vec::new();
     };
@@ -27,11 +28,11 @@ pub(super) fn formatting_in(source: Source<'_>) -> Vec<TextEdit> {
 #[cfg(test)]
 pub(super) fn directive_edits(content: &str) -> Vec<TextEdit> {
     let (separator, _) = super::grammar::split_stream(content.parse().unwrap()).unwrap();
-    directive_edits_in(LineIndex::default().source(content), separator.end)
+    directive_edits_in(&Source::new(content), separator.end)
 }
 
-fn directive_edits_in(source: Source<'_>, grammar_start: usize) -> Vec<TextEdit> {
-    let content = source.text;
+fn directive_edits_in(source: &Source, grammar_start: usize) -> Vec<TextEdit> {
+    let content = source.text();
 
     let comments = comment_ranges(content);
     let mut edits = Vec::new();
@@ -57,12 +58,12 @@ fn directive_edits_in(source: Source<'_>, grammar_start: usize) -> Vec<TextEdit>
 }
 
 fn format_directive_block(
-    source: Source<'_>,
+    source: &Source,
     line_start: usize,
     start: usize,
     comments: &[Range<usize>],
 ) -> Option<(usize, String)> {
-    let content = source.text;
+    let content = source.text();
     let semicolon = find_directive_semicolon(content, start)?;
     if range_has_comment(comments, start..semicolon) {
         return None;
@@ -211,9 +212,9 @@ fn is_single_quote_literal_start(text: &str, quote_idx: usize) -> bool {
     false
 }
 
-fn rule_edits(args: &GrammarArgs, source: Source<'_>) -> Vec<TextEdit> {
-    let content = source.text;
-    let newline = line_ending(content);
+fn rule_edits(args: &GrammarArgs, source: &Source) -> Vec<TextEdit> {
+    let content = source.text();
+    let newline = source.line_ending();
     let comments = comment_ranges(content);
     args.rules
         .iter()
@@ -477,10 +478,10 @@ fn line_modifiers_text(
 
 fn rule_block_end(
     args: &GrammarArgs,
-    source: Source<'_>,
+    source: &Source,
     rule: &rusty_lr_parser::RuleDefArgs,
 ) -> Option<usize> {
-    let content = source.text;
+    let content = source.text();
     let last_line_idx = rule.rule_lines.len().checked_sub(1)?;
     let end_hint = rule_line_end(args, content, rule, last_line_idx);
     let semicolon = content[end_hint.min(content.len())..].find(';')?;

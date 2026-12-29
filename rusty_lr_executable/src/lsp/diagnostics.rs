@@ -6,15 +6,16 @@ use serde_json::json;
 use std::str::FromStr;
 
 use super::grammar::split_stream;
-use super::position::{LineIndex, Source};
+use super::position::Source;
 
-/// Runs the compiler's parser/builder pipeline on the given file content and gathers all diagnostics.
-pub fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
-    compile_and_get_diagnostics_in(LineIndex::default().source(content))
+#[cfg(test)]
+pub(super) fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
+    compile_and_get_diagnostics_in(&Source::new(content))
 }
 
-pub(super) fn compile_and_get_diagnostics_in(source: Source<'_>) -> Vec<Diagnostic> {
-    let content = source.text;
+/// Runs the compiler's parser/builder pipeline on the given file content and gathers all diagnostics.
+pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic> {
+    let content = source.text();
     // 1. Parse TokenStream from content
     let token_stream = match TokenStream::from_str(content) {
         Ok(ts) => ts,
@@ -52,6 +53,8 @@ pub(super) fn compile_and_get_diagnostics_in(source: Source<'_>) -> Vec<Diagnost
             }];
         }
     };
+
+    source.record_grammar_start(separator.end);
 
     // 3. Parse grammar arguments
     let grammar_args = match Grammar::parse_args(macro_stream) {

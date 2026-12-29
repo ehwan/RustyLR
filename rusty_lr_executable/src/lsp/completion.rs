@@ -9,7 +9,7 @@ use rusty_lr_parser::{GrammarArgs, Location, PatternArgs};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::grammar::parse_args;
-use super::position::{LineIndex, Source};
+use super::position::Source;
 use crate::lsp::hover;
 
 pub(crate) const DIRECTIVES: &[&str] = &[
@@ -65,12 +65,13 @@ enum CompletionMode {
     Symbol,
 }
 
-pub fn completions(content: &str, position: Position) -> CompletionResponse {
-    completions_in(LineIndex::default().source(content), position)
+#[cfg(test)]
+pub(super) fn completions(content: &str, position: Position) -> CompletionResponse {
+    completions_in(&Source::new(content), position)
 }
 
-pub(super) fn completions_in(source: Source<'_>, position: Position) -> CompletionResponse {
-    let content = source.text;
+pub(super) fn completions_in(source: &Source, position: Position) -> CompletionResponse {
+    let content = source.text();
     let offset = source.offset(position);
     let mode = completion_mode(content, offset);
     let whitespace_trigger = previous_char(content, offset).is_some_and(char::is_whitespace);
@@ -574,7 +575,7 @@ fn previous_char(content: &str, offset: usize) -> Option<char> {
     content[..offset.min(content.len())].chars().next_back()
 }
 
-fn replacement_range(source: Source<'_>, offset: usize, mode: CompletionMode) -> Range {
+fn replacement_range(source: &Source, offset: usize, mode: CompletionMode) -> Range {
     let include_sigils = matches!(
         mode,
         CompletionMode::Directive
@@ -582,7 +583,7 @@ fn replacement_range(source: Source<'_>, offset: usize, mode: CompletionMode) ->
             | CompletionMode::Location
             | CompletionMode::AllowTarget
     );
-    let start = current_prefix_start(source.text, offset, include_sigils);
+    let start = current_prefix_start(source.text(), offset, include_sigils);
     source.range(start..offset)
 }
 

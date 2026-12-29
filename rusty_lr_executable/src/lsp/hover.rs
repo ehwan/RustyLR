@@ -7,18 +7,19 @@ use std::collections::BTreeSet;
 use std::ops::Range as ByteRange;
 use std::str::FromStr;
 
-use super::position::{LineIndex, Source};
+use super::position::Source;
 use crate::lsp::completion::{
     self, ALLOW_DIAGNOSTICS, DIRECTIVES, LocationType, PRODUCTION_DIRECTIVES,
     SUBSTITUTION_VARIABLES, SYNTAX_URL,
 };
 
-pub fn hover(content: &str, position: Position) -> Option<Hover> {
-    hover_in(LineIndex::default().source(content), position)
+#[cfg(test)]
+pub(super) fn hover(content: &str, position: Position) -> Option<Hover> {
+    hover_in(&Source::new(content), position)
 }
 
-pub(super) fn hover_in(source: Source<'_>, position: Position) -> Option<Hover> {
-    let content = source.text;
+pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
+    let content = source.text();
     let offset = source.offset(position);
     let parsed = super::grammar::parse_args(content).ok();
     let location_type = parsed
@@ -137,7 +138,7 @@ pub(super) fn hover_in(source: Source<'_>, position: Position) -> Option<Hover> 
     Some(markdown_hover(source, documentation, None))
 }
 
-fn markdown_hover(source: Source<'_>, value: String, range: Option<ByteRange<usize>>) -> Hover {
+fn markdown_hover(source: &Source, value: String, range: Option<ByteRange<usize>>) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,

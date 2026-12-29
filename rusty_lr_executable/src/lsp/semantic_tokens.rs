@@ -1,5 +1,5 @@
 use super::grammar::split_stream;
-use super::position::utf16_len;
+use super::position::{ends_line, utf16_len};
 use lsp_types::{SemanticToken, SemanticTokens};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use rusty_lr_parser::grammar::Grammar;
@@ -79,12 +79,9 @@ fn encode(content: &str, tokens: Vec<RawSemanticToken>) -> Vec<SemanticToken> {
         }
         let mut delta_line = 0;
         let mut delta_start = previous_length;
-        let mut gap = content[previous_end..start].chars().peekable();
-        while let Some(ch) = gap.next() {
-            if matches!(ch, '\r' | '\n') {
-                if ch == '\r' {
-                    gap.next_if_eq(&'\n');
-                }
+        let gap = &content[previous_end..start];
+        for (i, ch) in gap.char_indices() {
+            if ends_line(gap, i) {
                 delta_line += 1;
                 delta_start = 0;
             } else {

@@ -2,16 +2,17 @@ use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, Range};
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::{GrammarArgs, PatternArgs};
 
-use super::position::{LineIndex, Source};
+use super::position::Source;
 use crate::lsp::completion;
 use crate::lsp::hover;
 
-pub fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
-    inlay_hints_in(LineIndex::default().source(content), range)
+#[cfg(test)]
+pub(super) fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
+    inlay_hints_in(&Source::new(content), range)
 }
 
-pub(super) fn inlay_hints_in(source: Source<'_>, range: Range) -> Vec<InlayHint> {
-    let content = source.text;
+pub(super) fn inlay_hints_in(source: &Source, range: Range) -> Vec<InlayHint> {
+    let content = source.text();
     // Test the actual insertion point, not the span of the surrounding pattern.
     let visible = source.offset(range.start)..source.offset(range.end);
     if visible.is_empty() {
