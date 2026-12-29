@@ -62,6 +62,22 @@ by borrowed input time. This measures the whole batch path, including the
 scalar scan and any SIMD acceleration. The regular suite still measures
 incremental input.
 
+## Replay buffer trimming with `%merge`
+
+Run `cargo run --release -p rusty_lr_bench --example merge_buffer` to measure
+[an incremental parser](examples/merge_buffer.rs) with a long-lived set of
+checkpoints. Two reductions of the initial label merge into one value. The
+greedy pattern `b'x'+! b'x'` then leaves several possible splits. Feeding one
+token at a time keeps later input out of the parser's lookahead.
+
+The first `y` forces the parser to give back one `x`. Earlier splits remain
+available while the parser counts 8,192 `y` tokens. Each reduction gives the
+parser another chance to trim the replay buffer. The example checks the
+number of remaining checkpoints and the single merged result before timing.
+It reports the median of 30 complete runs after five warmups for both
+`accept()` and exhaustive `accept_all()`. To compare with an older revision,
+copy the example into its `benchmark/examples/` directory.
+
 ## Recursive reduce/reduce conflicts
 
 Run `cargo run --release -p rusty_lr_bench --example shared_reductions` to
