@@ -17,6 +17,28 @@ mod tests {
     }
 
     #[test]
+    fn dangling_else_cases_match_the_listing() {
+        let cfg =
+            parse_args(["--warmup", "0", "--iters", "1", "--filter", "dangling_else"]).unwrap();
+        let rows = crate::harness::run_benchmarks(&cfg);
+        let ids = rows
+            .iter()
+            .map(|row| format!("{}/{}/{}", row.grammar, row.input, row.mode))
+            .collect::<Vec<_>>();
+        assert_eq!(ids, list_cases(&cfg));
+        assert_eq!(rows.len(), 4);
+        for (pair, depth) in rows.chunks_exact(2).zip([64, 128]) {
+            assert_eq!(pair[0].mode, "glr-dfs");
+            assert_eq!(pair[1].mode, "glr-dfs-all");
+            for row in pair {
+                assert_eq!(row.input, format!("nested_{depth}"));
+                assert_eq!(row.tokens, depth + 3);
+                assert!(row.peak_stack.is_some_and(|peak| peak > 0));
+            }
+        }
+    }
+
+    #[test]
     fn tsv_roundtrip_and_compare_formatting() {
         let baseline = vec![
             BenchRecord {

@@ -1,4 +1,4 @@
-//! Deterministic benchmark input generators for all 11 grammars.
+//! Deterministic benchmark input generators for the benchmark grammars.
 
 use crate::tokens::{
     AstToken, CAmbigToken, ChainToken, DslToken, ErrToken, GlrToken, LangToken, RepToken,
@@ -20,6 +20,16 @@ impl<T> TokenInput<T> {
     pub fn full(name: &'static str, data: Vec<T>) -> Self {
         Self { name, data }
     }
+}
+
+/// One else after a chain of if statements gives one attachment per level.
+#[cfg(not(bison_comparison))]
+pub fn dangling_else_inputs() -> [(ByteInput, u64); 2] {
+    [("nested_64", 64), ("nested_128", 128)].map(|(name, depth)| {
+        let mut data = vec![b'i'; depth];
+        data.extend_from_slice(b"xex");
+        (ByteInput { name, data }, depth as u64)
+    })
 }
 
 /// Build all `json` benchmark inputs.

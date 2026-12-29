@@ -14,8 +14,8 @@ use rusty_lr::parser::table::ParserTables;
 
 use crate::inputs;
 use crate::parsers::{
-    ambiguous_glr, ast_lang, c_ambig_glr, calc_range_loc, calc_u8, deep_reduce_chain,
-    error_recovery, json, large_dsl_sparse, repetition_stress, token_lang,
+    ambiguous_glr, ast_lang, c_ambig_glr, calc_range_loc, calc_u8, dangling_else,
+    deep_reduce_chain, error_recovery, json, large_dsl_sparse, repetition_stress, token_lang,
 };
 use crate::storage::{BenchRecord, format_compare_table, format_results_table, load_tsv, save_tsv};
 use crate::tokens::{
@@ -466,6 +466,39 @@ fn verify_rep(input: &[RepToken]) -> (u64, usize) {
 }
 
 #[inline(never)]
+fn parse_dangling_else<const ALL: bool>(input: &[u8]) -> u64 {
+    let mut ctx = dangling_else::StatementContext::with_default_userdata();
+    for &token in input {
+        ctx.feed(token).unwrap();
+    }
+    if ALL {
+        ctx.accept_all()
+            .unwrap()
+            .map(Result::unwrap)
+            .last()
+            .unwrap()
+            .0
+    } else {
+        ctx.accept().unwrap().0
+    }
+}
+
+fn verify_dangling_else(input: &[u8], expected: u64) -> (u64, usize) {
+    let mut ctx = dangling_else::StatementContext::with_default_userdata();
+    let mut peak = ctx.state_stack().count();
+    for &token in input {
+        ctx.feed(token).unwrap();
+        peak = peak.max(ctx.state_stack().count());
+    }
+    // All attachments must contribute to a single result.
+    assert_eq!(parse_dangling_else::<false>(input), expected);
+    let mut results = ctx.accept_all().unwrap().map(Result::unwrap);
+    assert_eq!(results.next(), Some((expected, ())));
+    assert_eq!(results.next(), None);
+    (expected, peak)
+}
+
+#[inline(never)]
 fn parse_ambig<const ALL: bool>(input: &[GlrToken]) -> u64 {
     let mut ctx = ambiguous_glr::StartDfsContext::with_default_userdata();
     for &tok in input {
@@ -758,6 +791,10 @@ pub fn verify_all_grammars() {
             inp.name
         );
     }
+    for (inp, expected) in inputs::dangling_else_inputs() {
+        let (_, peak) = verify_dangling_else(&inp.data, expected);
+        assert!(peak >= expected as usize);
+    }
     for (inp, expected_trees) in inputs::ambiguous_glr_inputs() {
         let (_, count) = verify_ambig(&inp.data, expected_trees);
         assert_eq!(count, expected_trees);
@@ -834,6 +871,13 @@ pub fn list_cases(cfg: &CliConfig) -> Vec<String> {
         for mode in modes {
             if should_run(cfg, "repetition_stress", inp.name, mode) {
                 out.push(format!("repetition_stress/{}/{}", inp.name, mode.as_str()));
+            }
+        }
+    }
+    for (inp, _) in inputs::dangling_else_inputs() {
+        for mode in modes {
+            if should_run(cfg, "dangling_else", inp.name, mode) {
+                out.push(format!("dangling_else/{}/{}", inp.name, mode.as_str()));
             }
         }
     }
@@ -1010,6 +1054,21 @@ pub fn run_benchmarks(cfg: &CliConfig) -> Vec<BenchRecord> {
             verify_rep,
             parse_rep::<false>,
             parse_rep::<true>,
+            &mut records,
+        );
+    }
+
+    let dangling_else_meta = table_meta::<dangling_else::Parser>();
+    for (inp, expected) in inputs::dangling_else_inputs() {
+        run_group(
+            cfg,
+            "dangling_else",
+            inp.name,
+            &inp.data,
+            dangling_else_meta,
+            |input| verify_dangling_else(input, expected),
+            parse_dangling_else::<false>,
+            parse_dangling_else::<true>,
             &mut records,
         );
     }
