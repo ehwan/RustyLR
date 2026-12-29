@@ -1483,7 +1483,7 @@ mod independent_shift {
 
 #[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "invalid parser context")]
+#[should_panic(expected = "invalid parser context. Call reset(data)")]
 fn feeding_after_failure_is_a_programming_error() {
     rusty_lr::lr1! {
         %tokentype char;

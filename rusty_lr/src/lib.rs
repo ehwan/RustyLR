@@ -150,6 +150,43 @@
 //! follow that code's own allocator and failure policy. See
 //! [`AllocationError`](parser::AllocationError) for recovery after a failure.
 //!
+//! ## Reporting action errors
+//!
+//! The generated error implements [`core::error::Error`] when the token
+//! and action error implement `Debug`. A custom token needs no `Display`
+//! implementation to propagate failures with `?` to `Box<dyn std::error::Error>`.
+//! To print action messages via `Display`, wrap the failure in a
+//! [`Report`](parser::Report). You can also return a report from `main`.
+#![cfg_attr(feature = "derive", doc = "```rust")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! use rusty_lr::parser::{ErrorKind, Report};
+//!
+//! mod parser {
+//!     rusty_lr::lr1! {
+//!         %tokentype char;
+//!         %error &'static str;
+//!         %start Value;
+//!         Value(u8): digits=['0'-'9']+ {
+//!             digits.into_iter().collect::<String>().parse().map_err(|_| "out of range")?
+//!         };
+//!     }
+//! }
+//!
+//! fn read(input: &str) -> Result<u8, Report<parser::ParseError>> {
+//!     let mut context = parser::ValueContext::try_new(())?;
+//!     let (value, _) = context.parse(input)?;
+//!     Ok(value)
+//! }
+//!
+//! let report = read("256").unwrap_err();
+//! assert!(report.to_string().contains("out of range"));
+//! let error = report.0;
+//! assert_eq!(error.kind(), ErrorKind::Action);
+//! assert_eq!(error.input_index(), Some(3));
+//! assert!(error.term().unwrap().is_eof());
+//! assert!(error.action_errors().copied().eq(["out of range"]));
+//! ```
+//!
 //! ## Working with a partially parsed input
 //!
 //! When input arrives incrementally, call `feed()` for a token or `feed_many()`

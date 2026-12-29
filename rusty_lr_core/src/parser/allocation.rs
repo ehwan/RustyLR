@@ -83,6 +83,12 @@ impl From<alloc::collections::TryReserveError> for AllocationError {
 /// Fallible `try_` methods return [`AllocationError`] directly. Its `From`
 /// conversion lets `?` propagate it from functions returning `ParseError<A>`.
 /// See [`AllocationError`] for when the context needs a reset.
+///
+/// For a generated error, [`Self::kind`] classifies the failure and
+/// [`Self::action_errors`] borrows every rejection at that position.
+/// Use [`Self::as_syntax`] to inspect individual branches, including their
+/// user data. For a CLI, [`Report`](crate::parser::Report) formats action
+/// messages even when Rust calls `Debug` on the error returned by `main`.
 #[derive(Clone, Debug)]
 pub enum Failure<E> {
     /// The search failed to produce a result. The diagnostic can include

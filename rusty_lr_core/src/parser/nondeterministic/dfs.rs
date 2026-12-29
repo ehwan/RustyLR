@@ -300,6 +300,11 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 /// later token (or is explicitly discarded via [`Context::discard_branch`]), the context backtracks
 /// to the most recent checkpoint and replays buffered inputs from that point.
 ///
+/// Success at EOF or a parse failure consumes the context. Call
+/// [`Self::reset`] before supplying more input or accepting again. Reuse
+/// without a reset triggers a debug assertion or, with debug assertions
+/// disabled, returns [`InvalidContext`](crate::parser::ErrorKind::InvalidContext).
+///
 /// # Checkpoints and replay
 ///
 /// With no live checkpoints, the parser moves tokens, stack segments and user data
@@ -1045,7 +1050,7 @@ impl<
     > {
         debug_assert!(
             !self.is_invalid(),
-            "cannot feed or accept an invalid parser context"
+            "cannot feed or accept an invalid parser context. Call reset(data) before parsing again"
         );
         ParseError {
             term,
