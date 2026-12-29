@@ -1,4 +1,5 @@
 mod batch;
+mod docs;
 mod list;
 mod runs;
 mod tables;
@@ -58,19 +59,16 @@ impl Grammar {
             let start_extracter_typename = format_ident!("{}Extracter", start_rule_name.value());
 
             let dfs_ctx_name = format_ident!("{}DfsContext", start_rule_name.value());
-            let ctx_doc = format!(
-                "Parse `{start}` with `{ctx_name}::new(data)` for `Global` or \
-                 `{ctx_name}::new_in(data, allocator)` for an explicit allocator. \
-                 Use `try_new` or `try_new_in` to handle allocation failures during construction. \
-                 See [`ParseError`] and [`{dfs_ctx_name}`].",
-                start = start_rule_name.value()
+            let ctx_doc = self.context_doc(start_rule_name.value());
+            let dfs_doc = format!(
+                "Depth-first context for [`{ctx_name}`]. The allocator can be a borrowed handle."
             );
             context_structs.extend(quote! {
                     #[doc = #ctx_doc]
                     #[allow(non_camel_case_types, dead_code)]
                     pub type #ctx_name<__RustyLRAllocator=#global> = #dfs_ctx_name<__RustyLRAllocator>;
                     #[allow(non_camel_case_types, dead_code)]
-                    /// Depth-first parsing context. The allocator can be a borrowed handle.
+                    #[doc = #dfs_doc]
                     pub type #dfs_ctx_name<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::DfsContext<
                         #parser_struct_name, __Data<__RustyLRAllocator>, #start_extracter_typename,
                         #state_index_typename, #max_reduce_rules,
@@ -80,23 +78,25 @@ impl Grammar {
                 });
         }
         stream.extend(context_structs);
+        let syntax_error_doc = self.syntax_error_doc();
 
         stream.extend(quote! {
                 #[allow(non_camel_case_types,dead_code)]
                 pub type #rule_typename = #module_prefix::production::Production<#termclass_typename, #nonterm_typename>;
                 #[allow(non_camel_case_types,dead_code)]
-                /// Error returned by parsing, including when using the default `Global` allocator.
+                /// A parsing failure, either `Failure::Syntax` with [`SyntaxError`] diagnostics or `Failure::Allocation`.
                 ///
-                /// Match `Failure::Syntax(error)` for [`SyntaxError`] diagnostics and
-                /// `Failure::Allocation(_)` if the search ran out of storage. Reset
-                /// the context before starting another parse. After `parse_all`
-                /// returns an iterator, check each item for a late allocation failure.
+                /// Use `kind()` to classify the failure and `as_syntax()` to borrow the diagnostics.
+                /// `input_index()` gives the zero-based token index. For allocation failures and
+                /// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
+                ///
+                /// Check each `parse_all` item for a late allocation failure.
+                /// Call `reset(data)` before reusing the context.
                 pub type #parse_error_typename<__RustyLRAllocator=#global> = #module_prefix::parser::Failure<SyntaxError<__RustyLRAllocator>>;
                 #[allow(unused_imports)]
                 use #module_prefix::parser::allocation::PushValue as _;
                 #[allow(dead_code)]
-                /// Input position and branch diagnostics carried by `Failure::Syntax`.
-                /// Its branch storage uses the same allocator as the context.
+                #[doc = #syntax_error_doc]
                 pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename,#termclass_typename,__RustyLRAllocator>;
             });
     }

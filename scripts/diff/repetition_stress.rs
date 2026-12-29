@@ -68,13 +68,21 @@ use crate::tokens::RepToken;
 // =============================Generated Codes Begin==============================
 #[allow(unused_imports)]
 use ::rusty_lr::__prelude::*;
-///Parse `Start` with `StartContext::new(data)` for `Global` or `StartContext::new_in(data, allocator)` for an explicit allocator. Use `try_new` or `try_new_in` to handle allocation failures during construction. See [`ParseError`] and [`StartDfsContext`].
+/**Parse `Start` from an iterator of `RepToken` tokens.
+
+`StartContext::new(data).parse(input)` returns the first successful `(value, userdata)` pair or a [`ParseError`]. Use `parse_all` for all results.
+
+- **Value** `u64`
+- **User data** `u64`
+- **Location** `::rusty_lr::DefaultLocation`. Use `parse_with_locations` to supply `(token, location)` pairs.
+
+`new` uses `Global`. If the user data implements `Default`, `default()` also works. `new_in(data, allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
 #[allow(non_camel_case_types, dead_code)]
 pub type StartContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = StartDfsContext<
     __RustyLRAllocator,
 >;
 #[allow(non_camel_case_types, dead_code)]
-/// Depth-first parsing context. The allocator can be a borrowed handle.
+///Depth-first context for [`StartContext`]. The allocator can be a borrowed handle.
 pub type StartDfsContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::DfsContext<
     Parser,
     __Data<__RustyLRAllocator>,
@@ -89,20 +97,25 @@ pub type StartDfsContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = :
 #[allow(non_camel_case_types, dead_code)]
 pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals>;
 #[allow(non_camel_case_types, dead_code)]
-/// Error returned by parsing, including when using the default `Global` allocator.
+/// A parsing failure, either `Failure::Syntax` with [`SyntaxError`] diagnostics or `Failure::Allocation`.
 ///
-/// Match `Failure::Syntax(error)` for [`SyntaxError`] diagnostics and
-/// `Failure::Allocation(_)` if the search ran out of storage. Reset
-/// the context before starting another parse. After `parse_all`
-/// returns an iterator, check each item for a late allocation failure.
+/// Use `kind()` to classify the failure and `as_syntax()` to borrow the diagnostics.
+/// `input_index()` gives the zero-based token index. For allocation failures and
+/// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
+///
+/// Check each `parse_all` item for a late allocation failure.
+/// Call `reset(data)` before reusing the context.
 pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
     SyntaxError<__RustyLRAllocator>,
 >;
 #[allow(unused_imports)]
 use ::rusty_lr::parser::allocation::PushValue as _;
 #[allow(dead_code)]
-/// Input position and branch diagnostics carried by `Failure::Syntax`.
-/// Its branch storage uses the same allocator as the context.
+/**Diagnostics carried by `Failure::Syntax` in [`ParseError`].
+
+At a failing position, `term()` identifies the `RepToken` token or EOF. `location()` borrows the location of type `::rusty_lr::DefaultLocation`. `expected_token_str()` lists expected terminal classes when available.
+
+`action_errors()` borrows rejections of type `::rusty_lr::DefaultReduceActionError`. Each entry in `branch_errors` owns user data of type `u64`. Branch storage uses the context allocator.*/
 pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     RepToken,
     ::rusty_lr::DefaultLocation,
