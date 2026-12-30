@@ -438,7 +438,123 @@ dialog a { font-weight: 600; color: #a93813 }
   .path { flex-basis: 132px }
   #jump button { font-size: 12px }
 }
+#diagram {
+  position: absolute;
+  top: 11px;
+  right: 32px;
+  gap: 6px;
+  padding: 0 7px;
+  color: #a93813;
+  font-size: 13px;
+}
+#diagram svg { width: 17px }
+#railroad { width: min(720px, 96%); overflow-wrap: anywhere }
+#railroad h2 i { color: var(--accent) }
+#railroad .row { gap: 14px }
+#railroad .picker { flex: 1; min-width: 0 }
+#railRule { font: 600 15px var(--mono); text-overflow: ellipsis }
+#railIntro, #railHint { color: var(--muted); font-size: 14px }
+#railError { color: #aa2437 }
+#railSource { font: 14px/1.65 var(--mono); white-space: pre-wrap; color: #214781; margin-top: 16px }
+#railView {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 46dvh;
+  overflow: auto;
+  background: radial-gradient(#dfe3ea .95px, transparent 1px) center / 18px 18px #fcfdff;
+}
+.railDrawing {
+  --track: #627691;
+  width: max-content;
+  margin: auto;
+  padding: 25px 24px;
+  display: flex;
+  align-items: flex-start;
+}
+.railDrawing::before, .railDrawing::after {
+  content: "";
+  margin-top: 26px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--track);
+}
+.railDrawing::after { outline: 2px solid var(--track); outline-offset: 2px }
+.railDrawing > svg { stroke: var(--track); fill: none; stroke-width: 2 }
+.railDrawing path { vector-effect: non-scaling-stroke }
+.routes + svg { transform: scaleX(-1) }
+/* Start all paths at the same edge so one long name cannot push a
+   shorter alternative out of the scrollable viewport. */
+.railRow, .routes .return {
+  display: flex;
+  align-items: center;
+  gap: 27px;
+  position: relative;
+  height: 64px;
+  min-width: 90px;
+  padding-inline: 14px;
+}
+.railRow::before, .routes .return::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  border-top: 2px solid var(--track);
+}
+.railRow::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  border-left: 7px solid var(--track);
+  border-block: 5px solid transparent;
+}
+.railRow > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  height: 40px;
+  white-space: pre;
+  font: 600 16px var(--mono);
+  color: #9b3414;
+  border: 1px solid #d77651;
+  background: var(--peach);
+  border-radius: 8px;
+}
+.railRow .terminal { background: #e0f5f2; color: #086555; border-color: #419382; border-radius: 22px }
+.railRow .self { gap: 7px; border-style: dashed }
+.railRow .self svg { width: 16px }
+.railRow button { text-decoration: underline; text-underline-offset: 3px }
+.railRow button:hover:enabled { background: #304462; color: white; border-color: #304462 }
+.railRow .empty { border: 0; color: var(--muted); background: #fcfdff; font-size: 20px }
+.railDrawing .return { stroke: var(--accent) }
+.routes .return { justify-content: center; height: 24px; color: #a93813; font-size: 13px; font-weight: 600 }
+.routes .return::before { border-color: var(--accent) }
+.routes .return span { position: relative; background: #fcfdff; padding-inline: 8px }
+@media (max-width: 1320px) {
+  #source[open] summary span { display: none }
+}
+@media (max-width: 780px) {
+  #diagram { top: 2px }
+  #railroad { padding: 14px; max-width: 96% }
+  #railroad h2 { font-size: 19px }
+  .railDrawing { padding: 14px 7px }
+  .railDrawing > svg { max-width: 23px }
+  .railRow { gap: 10px; padding-inline: 6px; min-width: 0 }
+  .railRow .self { gap: 4px }
+  .railRow > * { padding-inline: 6px; font-size: 14px }
+}
+@media (max-width: 360px) {
+  .railRow .self svg { display: none }
+  #railView { margin-inline: -5px }
+}
 @media (forced-colors: active) {
+  #railroad { border: 1px solid CanvasText }
+  .railDrawing { --track: CanvasText }
+  .railDrawing::before, .railDrawing::after { border: 2px solid CanvasText }
+  .railDrawing > svg, .railDrawing .return { stroke: CanvasText }
+  .railRow button { color: LinkText }
+  .railRow::after { forced-color-adjust: none }
   #color { display: none }
   #grammar { color: CanvasText }
   .diagram path { stroke: CanvasText }

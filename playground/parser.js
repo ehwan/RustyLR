@@ -40,7 +40,7 @@ const Playground = (() => {
   const terminal = char => "'" + char + "'";
   const escapes = { n: "\n", t: "\t", r: "\r", "\\": "\\", "'": "'" };
 
-  function grammarRules(source) {
+  function grammarRules(source, definitions) {
     if (source.length > 4096) throw Error("Keep the grammar within 4096 characters.");
     const lexer = /\s+|\/\/[^\n]*|%%|%?[A-Za-z_]\w*|'(?:\\[nrt'\\]|[^'\\\n\r])'|[:;|[\]\-]/uy;
     let index = 0;
@@ -105,15 +105,21 @@ const Playground = (() => {
       if (names.has(token)) fail("Duplicate definition of “" + token + "”. Combine alternatives with |.");
       const lhs = name();
       names.add(lhs);
+      definitions?.set(lhs, []);
       take(":");
       for (;;) {
+        // Collect the written alternatives only for the diagram. Ranges
+        // expand into several LR productions but occupy one position here.
+        const alternative = definitions && [];
         let variants = [[]];
         while (token && token !== "|" && token !== ";") {
           if (variants[0].length >= 24) fail("Use at most 24 symbols per alternative.");
           if (token === "[") {
             take();
+            const lower = token;
             const lo = character().codePointAt(0);
             take("-");
+            alternative?.push("[" + lower + "-" + token + "]");
             const hi = character().codePointAt(0);
             take("]");
             if (hi < lo || hi - lo >= 64 || variants.length * (hi - lo + 1) > 128)
@@ -126,11 +132,13 @@ const Playground = (() => {
               fail("Precedence on range members is unsupported. Use explicit literals.");
             variants = variants.flatMap(rhs => range.map(s => rhs.concat(s)));
           } else {
+            alternative?.push(token);
             const symbol = token.startsWith("'") ? terminal(character()) : name();
             for (const rhs of variants) rhs.push(symbol);
           }
         }
         if (rules.length + variants.length > 129) fail("Use at most 128 expanded rules.");
+        definitions?.get(lhs).push(alternative);
         for (const rhs of variants) rules.push({ lhs, rhs });
         if (token !== "|") break;
         take();
@@ -285,6 +293,33 @@ const Playground = (() => {
     return states;
   }
 
+  function diagram(source) {
+    const definitions = new Map();
+    const { rules, precedence } = grammarRules(source, definitions);
+    // Use the same validation and resource limits, independent of the input.
+    buildTable(rules, precedence);
+    return { start: rules[0].rhs[0], definitions };
+  }
+
+  // A → A x | y reads y then zero or more x. A → x A | y reverses
+  // those parts. Keep any inner A (as in '(' List ')') as a nested call.
+  // Leave other forms, especially A → A op A, in source order.
+  function tracks(name, alternatives) {
+    if (alternatives.length === 2) {
+      for (const [i, rhs] of alternatives.entries()) {
+        const base = alternatives[1 - i];
+        const left = rhs[0] === name, right = rhs.at(-1) === name;
+        if (left === right || base.includes(name)) continue;
+        const repeat = left ? rhs.slice(1) : rhs.slice(0, -1);
+        const loop = { paths: [[], repeat], repeat: true };
+        const once = { paths: [base] };
+        if (!base.length) return [loop];
+        return left ? [once, loop] : [loop, once];
+      }
+    }
+    return [{ paths: alternatives }];
+  }
+
   function parse(source, input) {
     const chars = [...input];
     if (chars.length > 64) throw Error("Use at most 64 input characters.");
@@ -351,7 +386,7 @@ const Playground = (() => {
     return arithmetic.map(option => ({ ...option, trace: parse(option.grammar, input) }));
   }
 
-  return { parse, examples, compareArithmetic };
+  return { parse, examples, compareArithmetic, diagram, tracks };
 })();
 
 if (typeof module !== "undefined") module.exports = Playground;

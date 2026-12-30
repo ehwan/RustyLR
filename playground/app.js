@@ -15,6 +15,7 @@ const icons = {
   code: "m6 7-5 5 5 5M18 7l5 5-5 5M14 3l-4 18",
   input: "M9 3h6m-3 0v18m-3 0h6M5 6H2v12h3M19 6h3v12h-3",
   down: "m6 9 6 6 6-6",
+  rail: "M2 7h20M2 7c6 0 1 10 7 10h6c6 0 1-10 7-10M11 4l3 3-3 3",
   tree: "M9 2h6v5H9zM2 17h6v5H2zM16 17h6v5h-6zM12 7v5m-7 5v-5h14v5",
   fork: "M6 8v8m0-1c0-6 12-2 12-7M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   minus: "M5 12h14",
@@ -188,6 +189,108 @@ function drawTree() {
   view.scrollTo((scrollLeft + clientWidth / 2) * ratio - clientWidth / 2,
     (scrollTop + clientHeight / 2) * ratio - clientHeight / 2);
 }
+
+// Let the browser size each track to its labels. Only the two junctions
+// depend on the number of paths, so fonts and long names need no JS sizing.
+function junction(count, repeat) {
+  const end = 32 + (count - 1) * 64;
+  const height = end + (repeat ? 48 : 32);
+  const side = svg("svg", { "aria-hidden": true, width: count === 1 ? 16 : 36, height,
+    viewBox: "0 0 36 " + height, preserveAspectRatio: "none" });
+  let d = "M0 32H36";
+  if (count > 1) {
+    d += "M0 32q14 0 14 14V" + (end - 14) + "q0 14 14 14h8";
+    for (let y = 96; y < end; y += 64) d += "M14 " + (y - 14) + "q0 14 14 14h8";
+  }
+  side.append(svg("path", { d }));
+  if (repeat) {
+    side.append(svg("path", { class: "return", d: "M36 140h-8q-14 0-14-14v-16q0-14 14-14h8" }));
+  }
+  return side;
+}
+
+function drawTracks(name, definitions) {
+  const alternatives = definitions.get(name);
+  const view = $("railView"), picker = $("railRule");
+  const drawing = element("div", "railDrawing");
+  const tracks = Playground.tracks(name, alternatives);
+  const hints = [];
+  for (const { paths, repeat } of tracks) {
+    const routes = element("div", "routes");
+    paths.forEach((path, i) => {
+      const row = element("div", "railRow");
+      row.setAttribute("role", "group");
+      let label = "Alternative " + (i + 1) + " of " + paths.length;
+      if (repeat) label = i ? "Repeatable sequence" : "Skip repetition";
+      else if (tracks.length > 1) label = "Required once";
+      row.setAttribute("aria-label", label);
+      if (!path.length) row.append(element("span", "empty", "ε"));
+      for (const symbol of path) {
+        if (symbol === name) {
+          const self = element("span", "self", symbol);
+          self.setAttribute("role", "img");
+          self.setAttribute("aria-label", "Recursive reference to " + symbol);
+          self.prepend(icon("reset"));
+          row.append(self);
+        } else if (definitions.has(symbol)) {
+          const link = element("button", "", symbol);
+          link.setAttribute("aria-label", "Open rule " + symbol);
+          link.onclick = () => {
+            picker.value = symbol;
+            picker.focus();
+            drawTracks(symbol, definitions);
+          };
+          row.append(link);
+        } else {
+          row.append(element("span", "terminal", symbol));
+        }
+      }
+      routes.append(row);
+    });
+    if (repeat) {
+      const back = element("div", "return");
+      back.append(element("span", "", "← Repeat"));
+      back.setAttribute("aria-hidden", "true");
+      routes.append(back);
+      hints.push("The loop can repeat zero or more times.");
+    }
+    const side = junction(paths.length, repeat);
+    drawing.append(side, routes, side.cloneNode(true));
+  }
+  if (drawing.querySelector(".empty")) hints.push("ε consumes nothing.");
+  if (drawing.querySelector(".self")) hints.push("Dashed boxes call this rule again.");
+  if (drawing.querySelector("button")) hints.push("Select a rule to follow it.");
+  const hint = $("railHint");
+  hint.textContent = hints.join(" ");
+  hint.hidden = !hints.length;
+  $("railSource").textContent = name + "\n  : " + alternatives.map(rhs => rhs.join(" ")).join("\n  | ") + " ;";
+  view.replaceChildren(drawing);
+  view.scrollLeft = view.scrollTop = 0;
+}
+
+$("diagram").onclick = () => {
+  stop();
+  const picker = $("railRule"), error = $("railError"), dialog = $("railroad");
+  picker.replaceChildren();
+  picker.onchange = null;
+  $("railView").replaceChildren();
+  $("railSource").textContent = "";
+  error.textContent = "";
+  try {
+    const { start, definitions } = Playground.diagram(grammar.value);
+    for (const name of definitions.keys()) picker.add(new Option(name));
+    picker.value = start;
+    picker.onchange = () => drawTracks(picker.value, definitions);
+  } catch (err) {
+    error.textContent = err.message;
+  }
+  error.hidden = !error.textContent;
+  $("railContent").hidden = !error.hidden;
+  dialog.showModal();
+  // Reset scroll offsets once the viewport has a layout box.
+  picker.onchange?.();
+  dialog.scrollTop = 0;
+};
 
 function grouping(node, root = true) {
   if (!node.children) return visible(node.label);
@@ -461,7 +564,7 @@ grammar.onscroll = scrollEditor;
 $("run").onclick = run;
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !document.querySelector("dialog").open) {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     run();
   }
@@ -482,7 +585,7 @@ $("minus").onclick = () => { zoom = actualScale / 1.25; drawTree(); };
 new ResizeObserver(() => { if (trace) drawTree(); }).observe($("viewport"));
 $("help").onclick = $("subset").onclick = event => {
   stop();
-  const guide = document.querySelector("dialog");
+  const guide = $("guide");
   guide.showModal();
   guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
 };
