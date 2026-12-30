@@ -24,7 +24,7 @@ pub(super) struct Documents {
 pub(super) struct Document {
     pub source: Arc<Source>,
     pub version: i32,
-    revision: u64,
+    pub revision: u64,
     // Only pending work has a deadline. Save cannot restart a running or
     // completed analysis, and replacing the document cancels pending work.
     due: Option<Instant>,

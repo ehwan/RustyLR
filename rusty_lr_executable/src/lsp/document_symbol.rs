@@ -9,7 +9,7 @@ use std::ops::Range;
 
 pub(super) struct Declaration {
     kind: SymbolKind,
-    range: Range<usize>,
+    pub(super) range: Range<usize>,
     name: Range<usize>,
     alternatives: Vec<Alternative>,
 }

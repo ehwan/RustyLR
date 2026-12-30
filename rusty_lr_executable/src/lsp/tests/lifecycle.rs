@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use std::thread;
 use std::time::Duration;
 
+mod call_hierarchy;
+
 const TIMEOUT: Duration = Duration::from_secs(10);
 const URI: &str = "file:///lifecycle.rustylr";
 const VALID: &str = "%%\n%tokentype char;\n%start S;\nS: 'x';";

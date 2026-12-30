@@ -65,6 +65,8 @@ pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
 pub(super) struct SymbolIndex {
     definitions: Vec<Option<Range<usize>>>,
     occurrences: Vec<Occurrence>,
+    // Only an unambiguous nonterminal can be a call hierarchy item.
+    callable: Vec<bool>,
     pub terminals: HashSet<String>,
     pub nonterminals: HashSet<String>,
     pub patterns: PatternSpans,
@@ -90,9 +92,17 @@ pub(super) struct PatternSpans {
 struct Occurrence {
     range: Range<usize>,
     symbol: usize,
+    role: Role,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Rule,
+    Pattern,
+    Reference,
     // Local bindings and diagnostic names allow jumping to a namesake,
     // but are neither reference targets nor references.
-    lookup_only: bool,
+    LookupOnly,
 }
 
 impl SymbolIndex {
@@ -123,11 +133,24 @@ impl SymbolIndex {
         // For complete grammars the first IDs are exactly the providers
         // of $name substitutions. Precedence-only names have no Rust body.
         let providers = args.rules.len() + args.terminals.len();
-        for ident in rules.chain(terminals).chain(precedence.clone()) {
+        for (i, ident) in rules.chain(terminals).chain(precedence.clone()).enumerate() {
             let id = symbols.len();
-            symbols
-                .entry(ident.value().as_str())
-                .or_insert((id, Some(ident.location())));
+            let name = ident.value().as_str();
+            let symbol = symbols
+                .entry(name)
+                .or_insert((id, Some(ident.location())))
+                .0;
+            if symbol == id && i < args.rules.len() {
+                index
+                    .callable
+                    .push(!matches!(name, "error" | "eof" | "Augmented"));
+            } else if i < providers
+                && let Some(callable) = index.callable.get_mut(symbol)
+            {
+                // A second rule or a %token of the same name is ambiguous.
+                // Precedence labels, on the other hand, cannot match input.
+                *callable = false;
+            }
         }
         // Navigation can tolerate recovered input and ambiguous names.
         // Renaming needs an unambiguous declaration for every reference.
@@ -143,7 +166,7 @@ impl SymbolIndex {
         // Preserve AST traversal order in Find References, including across
         // multiple declarations and nested patterns.
         let mut missing_span = false;
-        let mut record = |ident: &Located<String>, lookup_only| {
+        let mut record = |ident: &Located<String>, role| {
             if let Some(&(symbol, definition)) = symbols.get(ident.value().as_str()) {
                 let Some(range) = args.span_manager.get_byterange(&ident.location()) else {
                     missing_span = true;
@@ -156,39 +179,39 @@ impl SymbolIndex {
                 index.occurrences.push(Occurrence {
                     range,
                     symbol,
-                    lookup_only,
+                    role,
                 });
-            } else if !lookup_only {
+            } else if role != Role::LookupOnly {
                 index.rename.unresolved.insert(ident.value().clone());
             }
         };
         for (target, _) in &args.merges {
-            record(target, false);
+            record(target, Role::Reference);
         }
         for start in &args.start_rule_name {
-            record(start, false);
+            record(start, Role::Reference);
         }
         for (terminal, _) in &args.terminals {
-            record(terminal, false);
+            record(terminal, Role::Reference);
         }
         for ident in precedence {
-            record(ident, false);
+            record(ident, Role::Reference);
         }
         for (name, target) in &args.allowed_diagnostics {
-            record(name, true);
+            record(name, Role::LookupOnly);
             match target {
-                Some(AllowTarget::Ident(ident)) => record(ident, false),
+                Some(AllowTarget::Ident(ident)) => record(ident, Role::Reference),
                 Some(AllowTarget::TerminalSet(set)) => record_set(set, &mut record),
                 _ => {}
             }
         }
         let mut stack = Vec::new();
         for rule in &args.rules {
-            record(&rule.name, false);
+            record(&rule.name, Role::Rule);
             for production in &rule.rule_lines {
                 for (binding, pattern) in &production.tokens {
                     if let Some(binding) = binding {
-                        record(binding, true);
+                        record(binding, Role::LookupOnly);
                     } else if production.reduce_action.is_some()
                         && let Some(implicit) = implicit_binding(pattern)
                     {
@@ -211,7 +234,7 @@ impl SymbolIndex {
                     if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec
                         && global_precedence(production, ident, &mut index.rename.prec_bindings)
                     {
-                        record(ident, false);
+                        record(ident, Role::Reference);
                     }
                 }
             }
@@ -228,7 +251,7 @@ impl SymbolIndex {
                 index.occurrences.push(Occurrence {
                     range,
                     symbol,
-                    lookup_only: false,
+                    role: Role::Reference,
                 });
             } else {
                 // The generator passes unknown $names through to Rust.
@@ -237,6 +260,48 @@ impl SymbolIndex {
         });
         index.occurrences.shrink_to_fit();
         index
+    }
+
+    pub fn rule_at(&self, offset: usize) -> Option<usize> {
+        let hit = self
+            .occurrences
+            .iter()
+            .find(|o| matches!(o.role, Role::Rule | Role::Pattern) && o.range.contains(&offset))?;
+        self.is_rule(hit.symbol).then_some(hit.symbol)
+    }
+
+    fn is_rule(&self, symbol: usize) -> bool {
+        self.callable.get(symbol) == Some(&true)
+    }
+
+    pub fn rule(&self, symbol: usize) -> Option<(Range<usize>, Range<usize>)> {
+        if !self.is_rule(symbol) {
+            return None;
+        }
+        let name = self.definitions[symbol].clone()?;
+        // The source-ordered outline already located the closing semicolon.
+        let i = self
+            .outline
+            .binary_search_by_key(&name.start, |d| d.range.start)
+            .ok()?;
+        Some((self.outline[i].range.clone(), name))
+    }
+
+    /// The index records each rule before its alternatives in source order.
+    /// Reset the caller at every declaration, including ambiguous ones,
+    /// so their patterns cannot become calls from the preceding rule.
+    pub fn calls(&self) -> impl Iterator<Item = (usize, usize, Range<usize>)> {
+        let mut caller = None;
+        self.occurrences.iter().filter_map(move |o| {
+            match o.role {
+                Role::Rule => caller = self.is_rule(o.symbol).then_some(o.symbol),
+                Role::Pattern if self.is_rule(o.symbol) => {
+                    return Some((caller?, o.symbol, o.range.clone()));
+                }
+                _ => {}
+            }
+            None
+        })
     }
 
     pub fn definition(&self, offset: usize) -> Option<Range<usize>> {
@@ -254,12 +319,12 @@ impl SymbolIndex {
         let clicked = self
             .occurrences
             .iter()
-            .find(|o| !o.lookup_only && o.range.contains(&offset))?;
+            .find(|o| o.role != Role::LookupOnly && o.range.contains(&offset))?;
         Some((
             clicked.range.clone(),
             self.occurrences
                 .iter()
-                .filter(move |o| !o.lookup_only && o.symbol == clicked.symbol)
+                .filter(move |o| o.role != Role::LookupOnly && o.symbol == clicked.symbol)
                 .map(|o| o.range.clone()),
         ))
     }
@@ -271,13 +336,17 @@ impl PatternSpans {
         &mut self,
         args: &GrammarArgs,
         pattern: &'a PatternArgs,
-        stack: &mut Vec<&'a PatternArgs>,
-        record: &mut impl FnMut(&Located<String>, bool),
+        stack: &mut Vec<(&'a PatternArgs, bool)>,
+        record: &mut impl FnMut(&Located<String>, Role),
     ) {
-        stack.push(pattern);
-        while let Some(pattern) = stack.pop() {
+        stack.push((pattern, false));
+        while let Some((pattern, in_set)) = stack.pop() {
+            // Both operands of set difference denote terminals, even when
+            // incomplete input contains a namesake of a nonterminal there.
+            let in_set = in_set || matches!(pattern, PatternArgs::Minus { .. });
             match pattern {
-                PatternArgs::Ident(ident) => record(ident, false),
+                PatternArgs::Ident(ident) if !in_set => record(ident, Role::Pattern),
+                PatternArgs::Ident(ident) => record(ident, Role::Reference),
                 PatternArgs::TerminalSet(set) => record_set(set, record),
                 PatternArgs::Counted { op_location, .. } => {
                     if let Some(range) = args.span_manager.get_byterange(op_location) {
@@ -294,18 +363,23 @@ impl PatternSpans {
                 }
                 _ => {}
             }
-            stack.extend(super::hover::pattern_children(pattern).into_iter().rev());
+            stack.extend(
+                super::hover::pattern_children(pattern)
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, in_set)),
+            );
         }
     }
 }
 
-fn record_set(set: &TerminalSet, record: &mut impl FnMut(&Located<String>, bool)) {
+fn record_set(set: &TerminalSet, record: &mut impl FnMut(&Located<String>, Role)) {
     for item in &set.items {
         match item {
-            TerminalSetItem::Terminal(ident) => record(ident, false),
+            TerminalSetItem::Terminal(ident) => record(ident, Role::Reference),
             TerminalSetItem::Range(first, last) => {
-                record(first, false);
-                record(last, false);
+                record(first, Role::Reference);
+                record(last, Role::Reference);
             }
             _ => {}
         }
