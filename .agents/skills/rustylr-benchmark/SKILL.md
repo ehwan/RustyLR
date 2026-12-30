@@ -11,7 +11,7 @@ See the [benchmark guide](../../../benchmark/README.md) for commands, cases and 
 
 ## Comparable measurements
 
-- Run `cargo test -p rusty_lr_bench` before reporting results. Measure release builds only. Use at least the default warmups and iterations for PR results.
+- Run `cargo test -p rusty_lr_bench` after harness changes or before reporting results. Measure release builds only. Use at least the default warmups and iterations for PR results.
 - Use each revision's own suite. Match inputs, token counts and result modes. Report missing baselines explicitly.
 - Report overall and per-mode geometric mean speedups, state-count changes and available peak stack depths. Identify regressions that the averages hide.
 
@@ -25,4 +25,4 @@ See the [benchmark guide](../../../benchmark/README.md) for commands, cases and 
 
 - Give both modes the same deterministic inputs, generated parser and tables. Verify first results and complete enumeration outside the timed loop.
 - Exclude setup, input preparation and instrumentation from timing. Keep verification fast enough for workspace tests.
-- Test comparison changes with `python3 -B -m unittest discover -s benchmark/scripts` and exercise both comparison modes. After harness changes, check `cargo fmt --all -- --check` and confirm the bootstrap workflow passes on the PR.
+- Test comparison changes with `python3 -B -m unittest discover -s benchmark/scripts` and exercise both comparison modes. Follow the [repository verification guidelines](../../../AGENTS.md#implementation-and-verification) and confirm the bootstrap workflow passes on the PR.

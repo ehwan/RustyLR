@@ -4,14 +4,18 @@ Issues and pull requests are welcome. For a parser bug, include a small grammar,
 
 ## Check a change
 
-Use stable Rust and Python 3. Run the bootstrap suite before submitting changes.
+Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files. [CI](.github/workflows/bootstrap-test.yml) runs the full bootstrap suite on pull requests and pushes to `main`.
+
+Run the full suite locally only when a narrower check cannot cover the change, for example to refresh generated files or reproduce a CI failure.
 
 ```sh
 ./scripts/bootstrap_test.sh
-cargo fmt --all -- --check
+git diff
 ```
 
-The script regenerates RustyLR's own parser under several table layouts and checks that generating it again produces identical code. It refreshes the [parser snapshots](scripts/diff), runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples. Review the generated changes with `git diff`.
+The script rewrites RustyLR's own parser and the [parser snapshots](scripts/diff) locally. Review the diff and include only relevant changes. CI checks the snapshots and compares the formatted parser with the committed file.
+
+Bootstrap regenerates the parser twice per table layout, checks that the outputs match and tests the resulting parser. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
 
 If a change affects a terminal image or the first parser tutorial, follow the [example maintenance instructions](example/diagnostics/README.md#maintaining-the-examples). The [animation scripts](scripts/lr_animation/README.md) generate the parsing animations separately.
 
