@@ -56,6 +56,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     if let Some(index) = args.analysis_state {
         builder.analysis_state(index);
     }
+    builder.value_sizes(args.value_sizes);
     builder.layout(args.layout.into());
     builder.dense_limit(args.dense_limit);
 

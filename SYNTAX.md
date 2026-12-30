@@ -852,11 +852,13 @@ Empty lists produce the seed. Item actions and location merges still run in thei
 
 ### Memory optimization with `box`
 
-The largest variant of the parser's semantic value enum affects the size of every slot. Use `box` to store a large token or nonterminal value on the heap.
+The ordinary semantic stack stores an enum. Every slot must accommodate its largest variant, even when the slot holds a smaller value or is empty. Use `box` to store a large token or nonterminal value on the heap.
 
 ```rust
 %tokentype box Token;
 Expr(box AstNode) : Atom;
 ```
 
-RustyLR handles boxing and unboxing. Pass an iterator of `Token` values to `parse()` and use `AstNode` directly in actions. The trade-off is an allocation for each boxed value.
+RustyLR handles boxing and unboxing. Pass an iterator of `Token` values to `parse()` and use `AstNode` directly in actions. Each new box for a nonzero-sized value allocates through the [context allocator](#allocator-type-optional). Copying a boxed value for a branch can allocate again and copy its contents. The modifier leaves allocations in your own Rust code under your control.
+
+[Measure the slot and its variants](rusty_lr_executable/README.md#measure-semantic-values) before and after adding `box`. Another large variant can keep the slot just as wide. Check representative inputs for the effect on memory use and parsing time.

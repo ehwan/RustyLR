@@ -59,6 +59,10 @@ pub struct GenerateArgs {
     #[arg(long, requires = "conflict_baseline")]
     pub track_ambiguity: bool,
 
+    /// Generate Parser::value_sizes() to inspect semantic stack slots on the target.
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub value_sizes: bool,
+
     /// Skip formatting the generated Rust
     #[arg(long, default_value = "false")]
     pub no_format: bool,
