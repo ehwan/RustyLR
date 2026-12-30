@@ -71,6 +71,10 @@ pub struct GenerateArgs {
     #[arg(long)]
     pub optimize: Option<rusty_lr_parser::Optimization>,
 
+    /// Explain table layout and repetition optimizations. Combine with --analyze to skip generation.
+    #[arg(long, requires = "input_file", conflicts_with = "no_optimization")]
+    pub explain_optimization: bool,
+
     /// Hide optimization reports.
     #[arg(short = 'o', long, default_value = "false")]
     pub no_optimization: bool,

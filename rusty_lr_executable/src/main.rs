@@ -61,7 +61,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     // The builder reports its own diagnostics before returning an error.
     if args.analyze || args.save_conflicts.is_some() || args.check_conflicts.is_some() {
         let grammar = builder.analyze().map_err(drop)?;
-        print_state(&grammar, &args)?;
+        print_reports(&grammar, &args)?;
         if let Some(path) = &args.save_conflicts {
             return conflicts::save(&grammar, Path::new(input_file), path)
                 .map_err(|e| eprintln!("Cannot save conflicts to {}: {e}", path.display()));
@@ -76,7 +76,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     }
 
     let out = builder.build_impl().map_err(drop)?;
-    print_state(&out.grammar, &args)?;
+    print_reports(&out.grammar, &args)?;
 
     // format the generated code
     let user_code = if args.no_format {
@@ -142,7 +142,10 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     Err(())
 }
 
-fn print_state(grammar: &Grammar, args: &arg::GenerateArgs) -> Result<(), ()> {
+fn print_reports(grammar: &Grammar, args: &arg::GenerateArgs) -> Result<(), ()> {
+    if args.explain_optimization {
+        print!("{}", grammar.explain_optimization());
+    }
     let runtime;
     let (label, index, details) = if let Some(index) = args.analysis_state {
         ("Analysis state", index, grammar.analysis_state.as_deref())
