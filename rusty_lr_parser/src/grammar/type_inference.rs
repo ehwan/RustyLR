@@ -22,56 +22,72 @@ impl Grammar {
     pub(super) fn resolve_placeholder_types(
         &mut self,
     ) -> Result<(), Box<super::RenderedDiagnostic>> {
-        let mut resolved = HashMap::default();
-        let mut unresolved = HashSet::default();
-        for nonterminal in &self.nonterminals {
-            if let Some(name) = get_placeholder_name(&nonterminal.ruletype) {
-                unresolved.insert(name);
-            }
-        }
-
-        // Exhaust identity seeds first, including recursive rules with
-        // arbitrary Rust actions. New inferences must not change their types.
-        let mut structural = false;
-        loop {
-            // Apply results together so all productions in a round see the same types.
-            let resolved_this_round: Vec<_> = unresolved
-                .iter()
-                .filter_map(|name| {
-                    let nonterminal_idx = self.placeholder_nonterminal(name)?;
-                    if structural {
-                        let ty = self.infer_result_type(nonterminal_idx, &resolved)?;
-                        return Some((name.clone(), Some(ty)));
-                    }
-                    // A tuple without an action is new syntax. Even if another
-                    // branch forwards one value, check every alternative.
-                    if self.nonterminals[nonterminal_idx]
-                        .rules
-                        .iter()
-                        .any(|r| matches!(r.reduce_action, Some(ReduceAction::Tuple(_))))
-                    {
-                        return None;
-                    }
-                    match self.infer_identity_type(nonterminal_idx, &resolved) {
-                        TypeInference::Pending => None,
-                        TypeInference::Resolved(typename) => Some((name.clone(), typename)),
-                    }
-                })
-                .collect();
-            if resolved_this_round.is_empty() {
-                if structural || unresolved.is_empty() {
-                    break;
+        // Helpers can mention a placeholder inside a larger type. Only the
+        // first exact match supplies its rules, even for aliases such as $A.
+        let mut owners = HashMap::default();
+        for (index, nt) in self.nonterminals.iter().enumerate() {
+            if let Some(name) = get_placeholder_name(&nt.ruletype) {
+                let exact = nt
+                    .ruletype
+                    .as_ref()
+                    .is_some_and(|ty| ty.to_string() == name);
+                let owner = owners.entry(name).or_insert(None);
+                if exact && owner.is_none() {
+                    *owner = Some(index);
                 }
-                structural = true;
-                continue;
-            }
-            for (name, typename) in resolved_this_round {
-                unresolved.remove(&name);
-                resolved.insert(name, typename);
             }
         }
 
-        if !unresolved.is_empty() {
+        let mut resolved = HashMap::default();
+        // Exhaust identity seeds before structural inference. A result from
+        // the second phase must never enable another identity shortcut.
+        for structural in [false, true] {
+            if resolved.len() == owners.len() {
+                break;
+            }
+            let mut waiting = HashMap::<String, HashSet<&String>>::default();
+            let mut work: HashSet<_> = owners
+                .keys()
+                .filter(|name| !resolved.contains_key(*name))
+                .collect();
+            while !work.is_empty() {
+                let mut updates = Vec::new();
+                for name in std::mem::take(&mut work) {
+                    let Some(index) = owners[name] else { continue };
+                    // Watch the first missing placeholder in each value we
+                    // actually read. Retrying can reveal another nested one.
+                    let wait = |dependency| {
+                        waiting.entry(dependency).or_default().insert(name);
+                    };
+                    if structural {
+                        if let Some(ty) = self.infer_result_type(index, &resolved, wait) {
+                            updates.push((name, Some(ty)));
+                        }
+                    } else if let TypeInference::Resolved(ty) =
+                        self.infer_identity_type(index, &resolved, wait)
+                    {
+                        updates.push((name, ty));
+                    }
+                }
+                // Commit the whole round before retrying dependents so the
+                // first available identity in production order still wins.
+                for (name, ty) in updates {
+                    resolved.insert(name.clone(), ty);
+                    if let Some(dependents) = waiting.remove(name) {
+                        work.extend(dependents);
+                    }
+                }
+                // An earlier, blocked alternative may have registered a
+                // dependency even when a later alternative supplied a seed.
+                work.retain(|name| !resolved.contains_key(*name));
+            }
+        }
+
+        if resolved.len() != owners.len() {
+            let unresolved = owners
+                .into_keys()
+                .filter(|name| !resolved.contains_key(name))
+                .collect();
             return Err(Box::new(self.inference_failure(&unresolved, &resolved)));
         }
 
@@ -85,21 +101,22 @@ impl Grammar {
         Ok(())
     }
 
-    fn placeholder_nonterminal(&self, name: &str) -> Option<usize> {
-        self.nonterminals.iter().position(|nonterminal| {
-            nonterminal
-                .ruletype
-                .as_ref()
-                .is_some_and(|typename| typename.to_string() == name)
-        })
-    }
-
     fn infer_identity_type(
         &self,
         nonterminal_idx: usize,
         resolved: &HashMap<String, Option<TokenStream>>,
+        mut wait: impl FnMut(String),
     ) -> TypeInference {
-        for production in &self.nonterminals[nonterminal_idx].rules {
+        // An implicit tuple requires checking every alternative, even if
+        // another production forwards a single value.
+        let rules = &self.nonterminals[nonterminal_idx].rules;
+        if rules
+            .iter()
+            .any(|rule| matches!(rule.reduce_action, Some(ReduceAction::Tuple(_))))
+        {
+            return TypeInference::Pending;
+        }
+        for production in rules {
             let Some(ReduceAction::Identity(symbol_idx)) = &production.reduce_action else {
                 continue;
             };
@@ -115,7 +132,9 @@ impl Grammar {
                         .ruletype
                         .as_ref()
                         .and_then(|typename| substitute_placeholders(typename.clone(), resolved));
-                    if get_placeholder_name(&substituted).is_none() {
+                    if let Some(name) = get_placeholder_name(&substituted) {
+                        wait(name);
+                    } else {
                         return TypeInference::Resolved(substituted);
                     }
                 }
@@ -181,6 +200,7 @@ impl Grammar {
         &self,
         index: usize,
         resolved: &HashMap<String, Option<TokenStream>>,
+        mut wait: impl FnMut(String),
     ) -> Option<TokenStream> {
         let mut result: Option<TokenStream> = None;
         let mut has_none = false;
@@ -188,9 +208,11 @@ impl Grammar {
         for rule in &self.nonterminals[index].rules {
             let ty = match production_type(rule, |i| {
                 let ty = self.value_type(rule, i, resolved)?;
-                get_placeholder_name(&Some(ty.clone()))
-                    .is_none()
-                    .then_some(ty)
+                if let Some(name) = get_placeholder_name(&Some(ty.clone())) {
+                    wait(name);
+                    return None;
+                }
+                Some(ty)
             })? {
                 ResultType::None => {
                     has_none = true;
@@ -237,7 +259,7 @@ enum ResultType {
 
 fn production_type(
     rule: &Rule,
-    value: impl Fn(usize) -> Option<TokenStream>,
+    mut value: impl FnMut(usize) -> Option<TokenStream>,
 ) -> Option<ResultType> {
     let ty = match rule.reduce_action.as_ref()? {
         ReduceAction::Identity(i) => value(*i)?,
@@ -257,7 +279,7 @@ fn production_type(
             }
             let some = matches!(expr, Expr::Call(call) if option_variant(&call.func, "Some"));
             return Some(ResultType::Value(
-                expression_type(expr, rule, &value)?,
+                expression_type(expr, rule, &mut value)?,
                 some,
             ));
         }
@@ -300,7 +322,7 @@ fn option_variant(expr: &Expr, variant: &str) -> bool {
 fn expression_type(
     expr: &Expr,
     rule: &Rule,
-    value: &impl Fn(usize) -> Option<TokenStream>,
+    value: &mut impl FnMut(usize) -> Option<TokenStream>,
 ) -> Option<TokenStream> {
     match unwrapped(expr) {
         Expr::Path(p) if p.attrs.is_empty() && p.qself.is_none() => {
@@ -468,12 +490,12 @@ mod tests {
         let atom = grammar.nonterminals_index["Atom"];
         grammar.nonterminals[atom].ruletype = Some(quote! { __rustylr_placeholder_Atom });
         assert!(matches!(
-            grammar.infer_identity_type(expr, &HashMap::default()),
+            grammar.infer_identity_type(expr, &HashMap::default(), |_| {}),
             TypeInference::Pending
         ));
         let resolved = HashMap::from_iter([("__rustylr_placeholder_Atom".to_owned(), None)]);
         assert!(matches!(
-            grammar.infer_identity_type(expr, &resolved),
+            grammar.infer_identity_type(expr, &resolved, |_| {}),
             TypeInference::Resolved(None)
         ));
     }
