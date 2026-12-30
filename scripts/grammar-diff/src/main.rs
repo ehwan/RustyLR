@@ -130,9 +130,32 @@ fn main() {
     let seed = env!("GRAMMAR_SEED");
     let source = include_str!(concat!(env!("OUT_DIR"), "/grammar.rustylr"));
     let args: Vec<_> = std::env::args().skip(1).collect();
+    let oracle = || oracle::Oracle::new(seed.parse().unwrap(), source);
+    let shared = |input: &str| {
+        let reference = parsers[0].1(input);
+        for (name, observe) in &parsers[1..] {
+            assert_eq!(
+                reference,
+                observe(input),
+                "GRAMMAR_SEED={seed} {input:?} {} vs {name}",
+                parsers[0].0
+            );
+        }
+        reference
+    };
     if let [flag, config, input] = args.as_slice()
         && flag == "--probe"
     {
+        if config == "oracle" {
+            let actual = shared(input);
+            let expected = oracle().predict(input);
+            let signature = probe::oracle_signature(&expected, &actual);
+            if signature != "match" {
+                eprintln!("oracle: {expected:?}\nall parsers: {actual:?}");
+            }
+            print!("{signature}\n{source}");
+            return;
+        }
         let (_, observe) = parsers[1..]
             .iter()
             .find(|(name, _)| name == config)
@@ -150,24 +173,20 @@ fn main() {
         "usage: grammar-diff [--probe CONFIG INPUT]"
     );
     println!("GRAMMAR_SEED={seed}\n{source}");
-    // A reducer-supplied grammar may have lost productions from the seed.
-    let derivations = option_env!("GRAMMAR_DIFF_FILE")
-        .is_none()
-        .then(|| oracle::derivations(seed.parse().unwrap()));
+    // Hand-edited files may not belong to the seed template. Only the
+    // explicit oracle probe requires such a file to be a valid subset.
+    let oracle = option_env!("GRAMMAR_DIFF_FILE").is_none().then(oracle);
     let (mut ambiguous, mut recoveries, mut rejected, mut syntax) = (0, 0, 0, 0);
     let mut count = 0;
     for input in inputs() {
-        let reference = parsers[0].1(&input);
-        for (name, observe) in &parsers[1..] {
-            assert_eq!(
-                reference,
-                observe(&input),
-                "GRAMMAR_SEED={seed} {input:?} {} vs {name}",
-                parsers[0].0
+        let reference = shared(&input);
+        if let Some(oracle) = &oracle {
+            let expected = oracle.predict(&input);
+            let signature = probe::oracle_signature(&expected, &reference);
+            assert!(
+                signature == "match",
+                "GRAMMAR_SEED={seed} {input:?} {signature}\noracle: {expected:?}\nall parsers: {reference:?}"
             );
-        }
-        if let Some(words) = &derivations {
-            oracle::check(words, &input, &reference);
         }
         match &reference.results {
             Ok(all) => {

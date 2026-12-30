@@ -27,15 +27,16 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Actions record their production and byte span in branch-local user data. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals, branch data and action errors.
 
-The [independent check](src/oracle.rs) expands the seeded productions from `N0` through `N4` without using LR tables or generated parsers. For each of the 63 words, including the empty string, it checks three inputs.
+## What the oracle checks
 
-- The bare word must produce one result per derivation. Each result must return the original word and record the child actions from left to right followed by the parent action. Spans count UTF-8 bytes. For example, at seed 42 the empty `N2` between the two characters of `ββ` spans `2..2`.
-- With an `x` prefix, the parser must finish every `Left` result before any `Right` result. Each branch has its own prefix action and the same derivations shifted by one byte.
-- A trailing `!` must fail. For every rejected input in these three groups, the test finds the first prefix that cannot extend to an `N4` word after stripping any `x`. It checks the offending token, logical index and byte span, including EOF for incomplete words.
+The [oracle](src/oracle.rs) expands the finite grammar from `N0` through `N4` without consulting LR tables or running generated parsers. It then applies the surviving `Root` alternatives. For each of the 63 words, including the empty string, the oracle checks all seven inputs.
 
-Within each branch, the independent check compares complete action sequences with multiplicity. The eight parsers also have to agree on enumeration order.
+- Each ordinary parse returns the original word. Child actions run from left to right before the parent action. Spans count UTF-8 bytes. At seed 42 the empty `N2` between the two characters of `ββ` spans `2..2`. The oracle compares complete traces with multiplicity. For `x` all `Left` results must precede all `Right` results.
+- The next characters of all possible continuations give the expected terminals after each successful feed. The check expands terminal classes to concrete characters, including a fallback representative (`!`). It uses `$` for EOF and `#` for the recovery symbol. On syntax failure it checks the first impossible token or EOF, logical index, byte span and expected terminals excluding `#`.
+- After `y`, a viable first token of `N4` (or EOF for a nullable `N4`) triggers `Reject`. The only failed branch must report `"rejected"`, the action at `0..1` and no expected terminals. Other lookaheads fail syntactically. The same rule applies to `x` if reduction removes both successful branches.
+- A valid parenthesized word includes the enclosing action. On an unexpected token inside parentheses, recovery discards the content up to the closing delimiter. Every recovered result must return an empty string and end with the `error` action spanning the discarded bytes. Missing delimiters fail at EOF.
 
-The incremental check queries expected terminals before and after each successful feed. The test expands terminal classes to concrete characters, including a fallback representative (`!`). It uses `$` for EOF and `#` for the recovery symbol. State numbers and class indices can change across builds.
+The eight parsers still compare exact enumeration order, syntax failure histories and recovery paths. The oracle does not predict search order within a branch, the full histories of failed or unwound stacks, or the number of recovery candidates. This template has no `%merge` actions.
 
 ## Overlapping token patterns
 
@@ -49,11 +50,18 @@ The runner prints each seed before starting Cargo, so a build failure also ident
 GRAMMAR_SEED=17 cargo run --manifest-path scripts/grammar-diff/Cargo.toml
 ```
 
-The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. A failure in `oracle.rs` means all eight parsers agreed but their shared observation differed from the independent expectation. Errors shared by all configurations can still pass for ordering within an `N4` branch, expected terminals, failed branch data and action errors, `y` inputs and all parenthesized inputs, including recovery.
+The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. A signature starting with `oracle/` means all eight observations agreed and differed from the independent expectation.
 
 ## Reducing a mismatch
 
-The reducer compares two parsers. It cannot reduce a shared failure against the independent check. Reproduce those failures with the seed command above. A saved or reduced grammar may differ from the seed, so probes skip the independent check.
+Use `oracle` for a shared failure. For example, if all eight parsers report the same wrong span on `xβaaaa` at seed 42, run
+
+```sh
+python3 scripts/grammar-diff/minimize.py reduce 42 oracle 'xβaaaa' /tmp/oracle-case
+python3 scripts/grammar-diff/minimize.py replay /tmp/oracle-case
+```
+
+Each candidate in oracle mode must still produce identical observations across all eight parsers. The oracle accepts ordered subsets of the seed's productions with their original actions. It recomputes the language, traces and expectations after each deletion. Changing an action, using an unrelated grammar or introducing a disagreement between parsers invalidates the candidate. A regular batch run with `GRAMMAR_DIFF_FILE` set still compares only the eight parsers, so it can use a hand-edited grammar.
 
 When the comparison reports a difference between `none_sparse` and another configuration, pass the seed, the other configuration, the input and a new directory to [minimize.py](minimize.py). For example, if `speed_dense` disagrees on `xβaaaa` at seed 42, run
 
@@ -64,6 +72,6 @@ python3 scripts/grammar-diff/minimize.py replay /tmp/grammar-case
 
 Use `''` for empty input. The first command exits without creating the directory if the original observations agree. Otherwise it tries deleting contiguous runs of characters and individual productions, pruning unreachable nonterminals. Each grammar change requires a rebuild. The search stops when neither kind of deletion preserves the mismatch. This gives a local minimum for the seeded template. It leaves Rust actions intact.
 
-The reducer compares the same two configurations on each candidate. It keeps their outcomes (success, recovery, action rejection or syntax error) and the kind of difference. For example, a change in enumeration order must preserve duplicates and the first differing pair of action IDs when available. A difference in expected terminals cannot turn into a difference in token positions. Build failures, panics and agreement never count. This check helps isolate a symptom. Inspect the two observations to confirm the cause.
+Both modes preserve the outcomes (success, recovery, action rejection or syntax error) and the kind of difference. The oracle tracks duplicate derivations by production ID sequence. It records span differences for matching sequences even when result counts differ. For example, `oracle/success/success/duplicate/extra/span-0` identifies an extra copy and an incorrect span for action 0. Terminal differences record missing and extra characters, including at the first differing prefix. Two-parser mode compares the same two configurations on each candidate. For example, a change in enumeration order must preserve duplicates and the first differing pair of action IDs when available. A difference in expected terminals cannot turn into a difference in token positions. Build failures, panics and agreement never count. This check helps isolate a symptom. Inspect the two observations to confirm the cause.
 
 Keep `grammar.rustylr` and `case.json` together with the failing revision. The JSON records the seed, configuration, original and reduced inputs and mismatch signature. Replay builds the saved grammar, prints the observations if they differ and exits successfully only when the signature matches. Only replay trusted cases because the grammar includes executable Rust code.

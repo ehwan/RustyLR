@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 // The build script renders these productions as RustyLR source. The test
 // evaluates the same choices directly, without reading any parser tables.
 #[derive(Clone, Copy)]
@@ -41,4 +43,58 @@ pub fn levels(mut seed: u64) -> impl Iterator<Item = [Production; 2]> {
         };
         [first, second]
     })
+}
+
+impl std::fmt::Display for Symbol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Terminal(ch) => write!(f, "'{ch}'"),
+            Self::Nonterminal(i) => write!(f, "N{i}"),
+        }
+    }
+}
+
+pub fn source(seed: u64) -> String {
+    let mut source = String::from(
+        r#"%%
+%tokentype char;
+%start Root;
+%userdata crate::Actions;
+%location std::ops::Range<usize>;
+%error &'static str;
+
+Root(String)
+    : N4 { N4 }
+    | Left N4 { N4 }
+    | Right N4 { N4 }
+    | Reject N4 { N4 }
+    | '(' N4 ')' { data.push((4, @$.clone())); N4 }
+    | '(' error ')' { data.push((5, @error)); String::new() }
+    ;
+Reject: ['x' 'y'] { data.push((1, @$.clone())); if true { return Err("rejected"); } };
+Left: 'x' { data.push((2, @$.clone())); };
+Right: 'x' { data.push((3, @$.clone())); };
+N0(String): ch=['a' 'β'] { data.push((0, @$.clone())); ch.to_string() };
+"#,
+    );
+
+    for (i, [first, second]) in (1..).zip(levels(seed)) {
+        for (prefix, production, action, suffix) in [
+            (format!("N{i}(String):"), first, 2 * i + 4, ""),
+            ("    |".into(), second, 2 * i + 5, ";"),
+        ] {
+            let (rhs, value) = match production {
+                Production::Empty => (String::new(), "String::new()"),
+                Production::One(x @ Symbol::Terminal(_)) => (format!("x={x}"), "x.to_string()"),
+                Production::One(x) => (format!("x={x}"), "x"),
+                Production::Pair(x, y) => (format!("x={x} y={y}"), r#"format!("{}{}", x, y)"#),
+            };
+            writeln!(
+                source,
+                "{prefix} {rhs} {{ data.push(({action}, @$.clone())); {value} }}{suffix}"
+            )
+            .unwrap();
+        }
+    }
+    source
 }
