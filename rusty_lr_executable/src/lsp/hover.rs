@@ -21,9 +21,6 @@ pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
     let content = source.text();
     let offset = source.offset(position);
     let parsed = source.analysis();
-    let location_type = parsed
-        .map(|args| completion::location_type_for_offset(args, offset))
-        .unwrap_or_default();
 
     if let Some(args) = parsed {
         if let Some(mut bindings) = args.merge_bindings_at(offset) {
@@ -50,6 +47,12 @@ pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
             );
             return Some(markdown_hover(source, doc, Some(range.clone())));
         }
+        // Declarations have their own name spans. A hit can skip walking
+        // every production to check for braces, patterns and action context.
+        if let Some((range, doc)) = definition_at_offset(args, content, offset) {
+            return Some(markdown_hover(source, doc, Some(range)));
+        }
+
         if let Some((brace_range, doc)) = reduce_action_brace_at_offset(args, content, offset) {
             return Some(markdown_hover(source, doc, Some(brace_range)));
         }
@@ -61,13 +64,12 @@ pub(super) fn hover_in(source: &Source, position: Position) -> Option<Hover> {
                 Some(range),
             ));
         }
-
-        if let Some((range, doc)) = definition_at_offset(args, content, offset) {
-            return Some(markdown_hover(source, doc, Some(range)));
-        }
     }
 
     let word = hover_word(content, offset)?;
+    let location_type = parsed
+        .map(|args| completion::location_type_for_offset(args, offset))
+        .unwrap_or_default();
     let mut documentation = None;
 
     if let Some(args) = parsed
@@ -996,11 +998,7 @@ fn nonterminal_symbol_documentation(
     let type_line = hover_type_line(rust_type(ty, boxed).as_ref());
     // A compound pattern can mention many nonterminals. Keep its existing
     // summary compact, and show sets only for a direct identifier hover.
-    let sets = if direct {
-        args.grammar_sets(name)
-    } else {
-        String::new()
-    };
+    let sets = if direct { args.grammar_sets(name) } else { "" };
     let definition = completion::rule_definition_text(content, rule);
     Some(format!(
         "**Non-terminal `{name}`**\n\n{type_line}{sets}\n\nDefinition:\n\n{}",

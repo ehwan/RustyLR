@@ -24,6 +24,13 @@ struct Facts {
     follow: Set,
 }
 
+struct Summaries {
+    facts: Vec<Facts>,
+    // The grammar text is shared across every use of a symbol. Keep
+    // literal formatting off the repeated hover path, even across cursors.
+    text: Vec<OnceLock<String>>,
+}
+
 pub(super) struct FirstFollow {
     names: HashMap<String, usize>,
     terminals: Vec<TerminalName>,
@@ -31,7 +38,7 @@ pub(super) struct FirstFollow {
     is_u8: bool,
     productions: Vec<(usize, Range<usize>)>,
     symbols: Vec<Symbol<TerminalSymbol<usize>, usize>>,
-    facts: OnceLock<Option<Vec<Facts>>>,
+    summaries: OnceLock<Option<Summaries>>,
 }
 
 impl FirstFollow {
@@ -75,7 +82,7 @@ impl FirstFollow {
             is_u8: grammar.is_u8,
             productions,
             symbols,
-            facts: OnceLock::new(),
+            summaries: OnceLock::new(),
         })
     }
 
@@ -113,7 +120,7 @@ impl FirstFollow {
         next.is_none()
     }
 
-    fn compute(&self) -> Option<Vec<Facts>> {
+    fn compute(&self) -> Option<Summaries> {
         let mut facts = vec![Facts::default(); self.names.len()];
         // The augmented productions already give each start its own EOF.
         // Ignore contexts from rules unreachable from every start.
@@ -161,23 +168,31 @@ impl FirstFollow {
                 changed |= old != facts[lhs];
             }
             if !changed {
-                return Some(facts);
+                return Some(Summaries {
+                    text: vec![OnceLock::new(); facts.len()],
+                    facts,
+                });
             }
         }
     }
 
-    pub fn describe(&self, name: &str) -> Option<String> {
+    pub fn describe(&self, name: &str) -> Option<&str> {
         let id = *self.names.get(name)?;
-        let facts = self.facts.get_or_init(|| self.compute()).as_ref()?[id];
+        let summaries = self.summaries.get_or_init(|| self.compute()).as_ref()?;
+        let facts = summaries.facts[id];
         if !facts.reachable {
             return None;
         }
+        Some(summaries.text[id].get_or_init(|| self.render(facts)))
+    }
+
+    fn render(&self, facts: Facts) -> String {
         let nullable = if facts.nullable { "yes" } else { "no" };
         let first = self.display(facts.first);
         let follow = self.display(facts.follow);
-        Some(format!(
+        format!(
             "\n\nGrammar sets across all starts. LR lookahead depends on the state.\n\n- Nullable = {nullable}\n- FIRST = {first}\n- FOLLOW = {follow}"
-        ))
+        )
     }
 
     fn display(&self, mut set: Set) -> String {
@@ -211,7 +226,9 @@ impl FirstFollow {
             }
             // Double delimiters also handle a literal backtick.
             let fence = if label.contains('`') { "``" } else { "`" };
-            result.push_str(&format!("{fence}{label}{fence}"));
+            result.push_str(fence);
+            result.push_str(label);
+            result.push_str(fence);
             shown += 1;
         }
         if shown != total {
@@ -247,7 +264,7 @@ mod tests {
             .first_follow
             .as_ref()
             .unwrap()
-            .facts;
+            .summaries;
         assert!(cache.get().is_none());
         for s in ["Item:", "S;", "S:"] {
             let doc = hover::hover_in(&source, pos(s)).unwrap();
@@ -257,6 +274,11 @@ mod tests {
             assert!(markup.value.contains("FIRST = `'a'`"));
             assert!(matches!(cache.get(), Some(Some(_))));
         }
+        let summaries = cache.get().unwrap().as_ref().unwrap();
+        assert_eq!(
+            summaries.text.iter().filter(|s| s.get().is_some()).count(),
+            2
+        );
         assert_eq!(grammar::REQUEST_PARSES.get(), parses + 1);
         assert_eq!(grammar::REQUEST_RESOLUTIONS.get(), resolutions + 1);
     }
@@ -273,7 +295,7 @@ mod tests {
         let analysis = source.analysis().unwrap();
         assert!(analysis.grammar_sets("A0").is_empty());
         assert!(matches!(
-            analysis.first_follow.as_ref().unwrap().facts.get(),
+            analysis.first_follow.as_ref().unwrap().summaries.get(),
             Some(None)
         ));
         assert!(analysis.grammar_sets("A800").is_empty());

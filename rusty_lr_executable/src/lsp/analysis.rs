@@ -189,7 +189,7 @@ impl Analysis {
         }
     }
 
-    pub fn grammar_sets(&self, name: &str) -> String {
+    pub fn grammar_sets(&self, name: &str) -> &str {
         self.first_follow
             .as_ref()
             .and_then(|sets| sets.describe(name))
