@@ -44,6 +44,59 @@ cargo run --release -p rusty_lr_bench -- --filter repetition_stress/valueless
 cargo run --release -p rusty_lr_bench -- --filter dangling_else
 ```
 
+## Parser build costs
+
+Use the opt-in [build cost driver](scripts/build_cost.py) to compare
+[grammar optimization levels](../SYNTAX.md#optimization-levels) on Linux with
+Python 3.9+, GNU time at `/usr/bin/time` and a native Rust toolchain. Run from
+the repository root with the standard release profile and no custom compiler
+flags. Choose a new output directory for each run.
+
+```bash
+# Smoke check all four levels on one grammar
+python3 -B benchmark/scripts/build_cost.py --grammar calc_u8 --warmup 0 --iters 1 --output-dir target/cost-smoke
+
+# Compare two levels across the suite
+python3 -B benchmark/scripts/build_cost.py --level balanced --level size --output-dir target/cost
+```
+
+Repeat `--grammar` or `--level` to select a subset. The defaults cover all
+twelve [suite grammars](grammars) and all four levels (`none`, `balanced`,
+`speed`, `size`) with automatic table layout. For each grammar, the driver
+rotates the level order across rounds. It discards one warmup round and
+records four rounds by default. For an even rotation, use an `--iters` value
+divisible by the number of selected levels. Each sample starts a new generator
+and a new compiler. The full default run compiles 240 objects.
+
+Cargo builds the generator dependencies and runtime separately in release
+mode before sampling. The [generator helper](scripts/build_cost.rs) times
+two successive operations on the same grammar. The driver then runs rustc
+directly. These measurements do not run during normal builds or throughput
+benchmarks.
+
+| Column | What it measures |
+| --- | --- |
+| `analysis_ns` | Wall time for `Builder::analyze()`, including file input, validation, optimization, automaton construction and any diagnostics the builder emits. |
+| `emission_ns` | Wall time for `emit_compiletime().to_string()` on the analyzed grammar. Writing the file is outside this timer. |
+| `rustc_ns` | Wall time to compile one parser to an object with `rustc -O --crate-type=lib --emit=obj -Ccodegen-units=1`, including process and GNU time overhead. Excludes Cargo, dependencies and linking. |
+| `generator_peak_kib`, `rustc_peak_kib` | GNU time maximum resident set size in KiB for each process. The generator peak covers analysis and emission together, including file output. RSS includes shared pages and allocator overhead. |
+| `generated_bytes`, `object_bytes` | Unformatted generated Rust excluding the user preamble, and the entire relocatable object including symbols and relocations. Neither measures final executable size. |
+| `states`, `rules`, `layout` | Final state count, builder production count and resolved table layout. |
+
+The driver supports the suite's single `%start` and simple `%tokentype`
+declarations. A small public function calls `parse()` on a `Vec` of tokens
+with default user data so rustc instantiates the parser. Compilation includes
+this function, the grammar's preamble and [shared token types](src/tokens.rs).
+The benchmark never executes the resulting parser.
+
+Inspect `samples.tsv` for individual runs and `summary.tsv` for per-grammar,
+per-level medians. The driver rejects changes in sizes or grammar metadata
+across measured rounds. Keep `environment.txt` and the saved `Cargo.lock`
+with the revision and machine details. Compare runs on an idle machine with
+the same toolchain and dependencies. Short runs are sensitive to scheduling,
+file caches and process startup. Increase `--iters` and repeat before drawing
+conclusions.
+
 ## Contiguous input
 
 Run `cargo run --release -p rusty_lr_bench --example contiguous` to compare

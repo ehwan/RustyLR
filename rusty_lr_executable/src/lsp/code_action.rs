@@ -117,13 +117,24 @@ pub(super) fn code_actions_in(
                 Range::new(position, position),
                 format!("{prefix}{allow}{newline}"),
             );
+            // A conflict allowance applies across the grammar and can bypass
+            // a deny policy. Keep it out of preferred-fix automation.
+            let impact = diagnostic
+                .data
+                .as_ref()
+                .and_then(|data| data.get("rustylr_impact"))
+                .and_then(|v| v.as_str());
+            let title = match impact {
+                Some(scope) => format!("Hide {scope} — `{allow}`"),
+                None => format!("Insert `{allow}`"),
+            };
             actions.push(quick_fix(
                 &uri,
                 version,
                 &diagnostic,
-                format!("Insert `{allow}`"),
+                title,
                 edit,
-                !list && !typo,
+                impact.is_none() && !list && !typo,
             ));
         }
     }

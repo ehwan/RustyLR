@@ -62,6 +62,21 @@ cargo run -p rusty_lr --features derive,repair --example repair -- 'add(π,,y);'
 # Delete ',' at bytes 7..8
 ```
 
+### Suggesting the next word
+
+The [travel search example](rusty_lr/examples/completion.rs) treats the end of the argument as the cursor. Whitespace commits a word. Try both commands from the repository root, keeping the trailing space in the first one.
+
+```sh
+cargo run -q -p rusty_lr --features derive --example completion -- 'paris to vienna '
+# nonstop sleeper <end>
+cargo run -q -p rusty_lr --features derive --example completion -- 'paris to vienna s'
+# sleeper
+```
+
+A flight can end at the destination or continue with `nonstop`. A night train requires `sleeper`. At a word boundary, `expected_token()` reports terminal classes from the active branch and viable checkpoints. The example maps those classes to words and displays EOF as `<end>`. For a partial word, it uses `can_feed()` to check each matching candidate. Use `can_accept()` to check just EOF.
+
+These queries simulate the context-free grammar without running Rust actions. For example, `paris to paris ` still offers all three suggestions. Feeding either keyword or calling `accept()` runs the route check, which rejects the trip because the cities match.
+
 ## Reusing a context
 
 After a successful parse or a parse error, call `context.reset(data)` before starting another input. This installs fresh user data and reuses stack storage. Use `context.try_reset(data)?` to handle allocation failure. If it fails, retry with fresh user data or drop the context.

@@ -180,6 +180,11 @@ fn only_current_published_quick_fixes_are_accepted() {
     let old = published(&client, Some(1)).remove(0);
     let fixes = actions(&client, &old);
     assert_eq!(fixes.as_array().unwrap().len(), 1);
+    assert_eq!(fixes[0]["isPreferred"], false);
+    assert_eq!(
+        fixes[0]["title"],
+        "Hide part of 1 conflict group, including confirmed ambiguity — `%allow reduce_reduce_conflict('c');`"
+    );
     assert_eq!(
         fixes[0]["edit"]["documentChanges"][0]["textDocument"],
         json!({"uri":URI, "version":1})
@@ -198,6 +203,9 @@ fn only_current_published_quick_fixes_are_accepted() {
     let mut current = published(&client, Some(1)).remove(0);
     assert_eq!(actions(&client, &old), json!([]));
     assert_eq!(actions(&client, &current).as_array().unwrap().len(), 1);
+    let mut forged = current.clone();
+    forged.data.as_mut().unwrap()["rustylr_impact"] = json!("safe");
+    assert_eq!(actions(&client, &forged), json!([]));
     current.data.as_mut().unwrap()["rustylr_allow"] = json!("%allow unused_terminals;");
     assert_eq!(actions(&client, &current), json!([]));
 

@@ -40,3 +40,8 @@ test = true
 [[example]]
 name = "repair"
 required-features = ["derive", "repair"]
+
+[[example]]
+name = "completion"
+required-features = ["derive"]
+test = true

@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions. When input has several valid interpretations, take the first, explore them all or combine them in the grammar.
 
-[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
+[Get started](#your-first-parser) · [Playground](playground/README.md) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 
@@ -74,7 +74,7 @@ cargo install rustylr
 cargo add rusty_lr
 ```
 
-> **Version note.** This README uses the development API. With `rusty_lr` 5.1 from crates.io, use `NameContext::new(())?` in step 4. For tuple inference in `Call(_)` and the `source` feature, use [the CLI and runtime from the same checkout](rusty_lr_executable/README.md#upgrading-an-existing-parser).
+> This example uses `rustylr` 2.2 and `rusty_lr` 5.2. If you have a parser generated with an earlier CLI, follow the [upgrade guide](rusty_lr_executable/README.md#upgrading-an-existing-parser).
 
 ### 2. Write the grammar
 
@@ -196,6 +196,7 @@ If no branch can process a token, an [`error` production](SYNTAX.md#panic-mode-e
 - [Calculator with lexer tokens](example/calculator/src/parser.rustylr) and [calculator with character input](example/calculator_u8/src/parser.rustylr)
 - [JSON validator](example/json/src/parser.rustylr)
 - [Configuration parser](rusty_lr/examples/zero_copy.rs) with [zero-copy keys and values](SYNTAX.md#borrowing-text-from-the-source)
+- [Travel search](rusty_lr/examples/completion.rs) with [keyword completion](RUNTIME.md#suggesting-the-next-word)
 - [RGB parser with source diagnostics](rusty_lr/examples/rgb.rs)
 - [Conflict diagnostics and example grammars](example/diagnostics/README.md)
 - [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)
