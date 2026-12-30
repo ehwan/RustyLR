@@ -151,9 +151,9 @@ fn main() {
     );
     println!("GRAMMAR_SEED={seed}\n{source}");
     // A reducer-supplied grammar may have lost productions from the seed.
-    let counts = option_env!("GRAMMAR_DIFF_FILE")
+    let derivations = option_env!("GRAMMAR_DIFF_FILE")
         .is_none()
-        .then(|| oracle::counts(seed.parse().unwrap()));
+        .then(|| oracle::derivations(seed.parse().unwrap()));
     let (mut ambiguous, mut recoveries, mut rejected, mut syntax) = (0, 0, 0, 0);
     let mut count = 0;
     for input in inputs() {
@@ -166,17 +166,8 @@ fn main() {
                 parsers[0].0
             );
         }
-        // All configurations now agree, including on the ordered results.
-        // Only bare words use Root -> N4 without rejection or recovery.
-        if let Some(counts) = &counts
-            && input.chars().all(|ch| matches!(ch, 'a' | 'β'))
-        {
-            let expected = counts.get(&input).copied();
-            let actual = reference.results.as_ref().ok().map(Vec::len);
-            assert_eq!(
-                actual, expected,
-                "GRAMMAR_SEED={seed} {input:?} all configurations vs N4 derivations"
-            );
+        if let Some(words) = &derivations {
+            oracle::check(words, &input, &reference);
         }
         match &reference.results {
             Ok(all) => {

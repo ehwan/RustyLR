@@ -10,7 +10,7 @@ fn outcome(obs: &Observation) -> &'static str {
 }
 
 // Count duplicates too. The seeded grammars have only a few parses per word.
-fn permutation<T: PartialEq>(left: &[T], right: &[T]) -> bool {
+pub(super) fn permutation<T: PartialEq>(left: &[T], right: &[T]) -> bool {
     left.len() == right.len()
         && left.iter().all(|item| {
             left.iter().filter(|x| *x == item).count()
