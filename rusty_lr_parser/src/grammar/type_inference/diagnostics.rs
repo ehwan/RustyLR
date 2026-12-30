@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::grammar::{DiagnosticLabel, DiagnosticLevel, RenderedDiagnostic};
-use std::cell::Cell;
 
 enum Evidence {
     Known(TokenStream),
@@ -217,11 +216,11 @@ impl Grammar {
     ) -> (Location, Evidence) {
         // The recognizer stops at its first unknown operand. Only bindings
         // it actually requests can introduce a dependency.
-        let missing = Cell::new(None);
+        let mut missing = None;
         let result = production_type(rule, |i| {
             let token = rule.tokens.get(i)?;
             let Some(ty) = self.value_type(rule, i, resolved) else {
-                missing.set(Some((token.location, Evidence::Valueless)));
+                missing = Some((token.location, Evidence::Valueless));
                 return None;
             };
             if let Some(name) = get_placeholder_name(&Some(ty.clone())) {
@@ -234,15 +233,15 @@ impl Grammar {
                         .as_ref()
                         .is_some_and(|ty| ty.to_string() == name)
                 {
-                    missing.set(Some((token.location, Evidence::Dependency(target))));
+                    missing = Some((token.location, Evidence::Dependency(target)));
                 } else {
-                    missing.set(Some((token.location, Evidence::Unknown)));
+                    missing = Some((token.location, Evidence::Unknown));
                 }
                 return None;
             }
             Some(ty)
         });
-        if let Some(reason) = missing.into_inner() {
+        if let Some(reason) = missing {
             return reason;
         }
         let evidence = match result {

@@ -876,3 +876,66 @@ fn inference_does_not_follow_a_placeholder_like_identifier_to_a_typed_rule() {
     assert!(!report.title.contains("Rust expression"));
     assert!(!report.format_plain(false).contains("depends on"));
 }
+
+#[test]
+fn inference_uses_the_first_available_identity_in_each_round() {
+    // The Rust actions and alternatives need not type-check here. Distinct
+    // seed types expose exactly which identity inference chose.
+    for (rules, expected) in [
+        ("S(_): A | B; B(_): 'b'; A(_): X;", "usize"),
+        ("B(_): 'b'; A(_): X; S(_): A | B;", "usize"),
+        ("S(_): A | B; A(_): Delay; Delay(_): X; B(_): 'b';", "char"),
+        ("S(_): A | B; A(_): S; B(_): 'b';", "char"),
+        ("S(_): A | B; A(_): 'a' 'a'; B(_): C; C(_): 'b';", "char"),
+    ] {
+        let input = format!("%tokentype char; %start S; {rules} X(usize): 'x' {{ 0usize }};");
+        let g = build_grammar_only(input.parse().unwrap());
+        assert_eq!(
+            g.nonterminal_type("S").unwrap().0.unwrap().to_string(),
+            expected,
+            "{rules}"
+        );
+    }
+}
+
+#[test]
+fn inference_keeps_the_first_exact_placeholder_owner() {
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S(_): Alias;
+        Alias($B): 'a';
+        B(_): 'b' 'c';
+    });
+    assert_eq!(
+        g.nonterminal_type("S").unwrap().0.unwrap().to_string(),
+        "char"
+    );
+}
+
+#[test]
+fn inference_retries_nested_types_as_each_dependency_resolves() {
+    let g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S(_): x=Wrapper { ::core::option::Option::Some(x) }
+            | { ::core::option::Option::None };
+        Wrapper(($A, [$B; 2])): 'w' { make() };
+        A(_): 'a' 'a';
+        B(_): C;
+        C(_): 'b' 'b';
+    });
+    let pair = quote!((char, char,));
+    assert_eq!(
+        g.nonterminal_type("S").unwrap().0.unwrap().to_string(),
+        quote!(::core::option::Option<(#pair, [#pair; 2])>).to_string()
+    );
+}
+
+#[test]
+fn inference_reports_the_remaining_dependency_after_partial_substitution() {
+    let report = inference_report(
+        "S(_): Wrapper; Wrapper(($A, $B)): 'w' { make() }; A(_): 'a' 'a'; B(_): 'b' { opaque() };",
+    );
+    assert!(report.title.contains("B(_)"));
+    assert!(report.title.contains("Rust expression"));
+    assert_eq!(report.labels[1].message, "`S` needs the result type of `B`");
+}
