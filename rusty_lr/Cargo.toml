@@ -35,3 +35,8 @@ required-features = ["derive", "source"]
 name = "zero_copy"
 required-features = ["derive"]
 test = true
+
+[[example]]
+name = "completion"
+required-features = ["derive"]
+test = true
