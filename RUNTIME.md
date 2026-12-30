@@ -1,0 +1,106 @@
+# Using the RustyLR runtime
+
+[Input](#choosing-an-input-method) · [Incremental parsing](#incremental-input) · [Reuse](#reusing-a-context) · [Errors](#handling-failures) · [Allocators](#allocators-and-allocation-failures) · [`no_std`](#no_std-support)
+
+Each [`%start`](SYNTAX.md#start-symbol-must-defined) generates a context. The examples below use `NameContext` from the [filename tutorial](README.md#your-first-parser) and `CallContext` from the [call grammar](README.md#expressive-grammar-syntax). Use the [matching CLI and runtime](rusty_lr_executable/README.md#upgrading-an-existing-parser) when switching versions.
+
+## Choosing an input method
+
+| Input | First result | All results |
+| --- | --- | --- |
+| Complete input | `parse(input)` | `parse_all(input)` |
+| Tokens paired with locations | `parse_with_locations(pairs)` | `parse_all_with_locations(pairs)` |
+| After feeding the last chunk | `accept()` | `accept_all()` |
+
+The first two rows consume the remaining input and finish at EOF. Use a string for Unicode scalar values with `%tokentype char;` or UTF-8 bytes with `%tokentype u8;`. A byte parser also accepts `&[u8]`. For custom tokens, pass an iterator of token values.
+
+Each successful result pairs a value with the branch's [user data](SYNTAX.md#userdata-type-optional). The [all-results methods](README.md#one-result-or-many) find the first success before returning an iterator. Check both the method result and each item. Backtracking can run out of storage after earlier successes.
+
+## Incremental input
+
+Use `feed(token)` for one token or `feed_many(chunk)` for a batch. Only signal EOF after the last chunk. The first chunk below ends at a dot. It could separate the stem from the extension or be part of the stem.
+
+```rust
+let mut context = parser::NameContext::new(());
+context.feed_many("archive.")?;
+context.feed_many("tar.gz")?;
+let ((stem, extension), _) = context.accept()?;
+assert_eq!((stem.as_str(), extension.as_str()), ("archive.tar", "gz"));
+```
+
+If you already have the rest of the input, `context.parse("tar.gz")?` can replace the second `feed_many` and `accept` calls. The prefix stays in the context.
+
+For [source locations](SYNTAX.md#location-tracking), feed `(token, location)` pairs with `feed_many_with_locations()`. The parser infers the EOF location unless you supply it with `accept_location()` or `accept_all_location()`.
+
+## Reusing a context
+
+After a successful parse or a parse error, call `context.reset(data)` before starting another input. This installs fresh user data and reuses stack storage. Use `context.try_reset(data)?` to handle allocation failure. If it fails, retry with fresh user data or drop the context.
+
+After a large input followed by several short ones, a default context can return unusually large buffers to its allocator. To retain the buffers, supply a nonzero stack capacity or an explicit allocator when constructing the context.
+
+## Handling failures
+
+`Failure::Syntax` carries the parser diagnostic, including any action rejections. `Failure::Allocation` stops the entire search, including pending alternatives. The filename parser can print a diagnostic and pass allocation failures to its caller.
+
+```rust
+use rusty_lr::parser::{AllocationError, Failure};
+
+fn print_name(input: &str) -> Result<(), AllocationError> {
+    let mut context = parser::NameContext::try_new(())?;
+    match context.parse(input) {
+        Ok(((stem, extension), _)) => println!("{stem} -> {extension}"),
+        Err(Failure::Syntax(error)) => eprintln!("Invalid filename at token {}", error.input_index),
+        Err(Failure::Allocation(error)) => return Err(error),
+    }
+    Ok(())
+}
+```
+
+Use [`Report` and the error accessors](SYNTAX.md#reporting-failures) to inspect rejections and expected tokens. To highlight a [source excerpt](SYNTAX.md#showing-the-source-of-an-error), supply byte ranges explicitly. The token index alone does not identify a byte offset.
+
+## Allocators and allocation failures
+
+Every context constructor returns the context directly unless its name starts with `try_`. Use a `try_` constructor to handle an `AllocationError` yourself. See the [upgrade guide](rusty_lr_executable/README.md#upgrading-an-existing-parser) for changes since 5.1.
+
+| Initial state | Returns the context | Returns `Result` |
+| --- | --- | --- |
+| User data and `Global` | `new(data)` | `try_new(data)` |
+| Default user data and `Global` | `default()` or `with_default_userdata()` | `try_with_default_userdata()` |
+| User data and an explicit allocator | `new_in(data, alloc)` | `try_new_in(data, alloc)` |
+| Stack capacity and `Global` | `with_stack_capacity(data, n)` | `try_with_stack_capacity(data, n)` |
+| Stack capacity and an explicit allocator | `with_stack_capacity_in(data, n, alloc)` | `try_with_stack_capacity_in(data, n, alloc)` |
+
+Constructors that return a context directly and `reset` use Rust's standard allocation error handler, which normally aborts the process with `std`. Capacity overflow causes a panic. The `try_` variants report both failures, even with `Global`.
+
+Queries follow the same naming convention. For example, `context.can_accept()` returns a boolean and `context.try_can_accept()?` propagates allocation failures. Queries, debugging methods and `discard_branch()` panic on allocation failure unless you use their `try_` variants.
+
+In the [call grammar](README.md#expressive-grammar-syntax), RustyLR infers `(String, Vec<String, $allocator>)` for `Call(_)`. Passing `System` to `try_new_in` makes the argument vector a `Vec<String, System>`. Here `?` converts a construction error into `Failure::Allocation`.
+
+```rust
+use std::alloc::System;
+
+fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<System>> {
+    let mut context = parser::CallContext::try_new_in((), System)?;
+    let ((_, args), _) = context.parse(input)?;
+    Ok(args)
+}
+```
+
+The context allocator backs parser stacks, checkpoints, replay buffers, generated lists and automatic boxes. The `String` values built by the grammar's Rust actions still use `Global`. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for custom types, the `allocator` binding in actions and fallible copies during backtracking.
+
+## `no_std` support
+
+RustyLR enables `std` by default. To run a generated parser on a target with `alloc` but no standard library, disable the default features in your application's `Cargo.toml`.
+
+```toml
+[dependencies]
+rusty_lr = { version = "5", default-features = false }
+```
+
+The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
+
+Regenerate any checked-in parsers with a [compatible generator](rusty_lr_executable/README.md#upgrading-an-existing-parser). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
+
+The CLI, procedural macros and build scripts run on the host. For `lr1!`, add `features = ["derive"]` to the dependency above. For `build.rs`, enable `build` only under `[build-dependencies]`. Both `build` and `tree` enable `std`, even with `default-features = false`. Check that other dependencies do not enable `std` for the target runtime.
+
+The [`no_std` example](example/no_std) uses both generation methods and tests error recovery and multiple results.

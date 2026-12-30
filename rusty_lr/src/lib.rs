@@ -19,7 +19,7 @@
 //! walks through a complete project.
 //!
 //! For targets with `alloc` and a global allocator, disable the default `std`
-//! feature. See the [`no_std` setup](https://github.com/ehwan/RustyLR#no_std-support).
+//! feature. See the [`no_std` setup](https://github.com/ehwan/RustyLR/blob/main/RUNTIME.md#no_std-support).
 //!
 //! ## One input, two results
 //!

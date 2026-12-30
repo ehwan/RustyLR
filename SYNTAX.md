@@ -360,7 +360,7 @@ Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capac
 
 When returning a repetition list directly, declare `Vec<T, $allocator>` even if all current callers use `Global`. The rule must type-check for every supported allocator. A user-written `Vec<T>` always means `Vec<T, Global>`.
 
-Use the [`try_` variant of a constructor](README.md#allocators-and-allocation-failures) to handle allocation failures during construction. The generated `ParseError<A>` is `rusty_lr::parser::Failure<SyntaxError<A>>`. [Error handling](#locations-and-errors) during parsing is the same for all constructors and allocators. Check both the return value and each item when [enumerating results](README.md#one-result-or-many).
+Use the [`try_` variant of a constructor](RUNTIME.md#allocators-and-allocation-failures) to handle allocation failures during construction. The generated `ParseError<A>` is `rusty_lr::parser::Failure<SyntaxError<A>>`. [Error handling](#locations-and-errors) during parsing is the same for all constructors and allocators. Check both the return value and each item when [enumerating results](README.md#one-result-or-many).
 
 Rust code in actions controls its own allocations. For example, `Vec::new()` still uses `Global`. Use `Vec::new_in(allocator)` to create a new vector with the context handle. A user-defined semantic type can implement `rusty_lr::parser::allocation::TryBranchClone` for fallible copies on shared GLR branches. Ordinary `Clone` implementations, input iterators, formatting, user data, locations and `Shared<T>` may allocate independently. The parser cannot recover from an allocator that aborts or panics.
 
@@ -507,11 +507,13 @@ Use `%allow substitution_typo(nubmer);` to suppress that spelling throughout the
 | Reject one interpretation from Rust | `%error` and `return Err(...)` |
 | Continue parsing after unexpected input | The reserved terminal `error` |
 
-After success or failure, call `context.reset(data)` to start a new parse. Use [`context.try_reset(data)?`](README.md#allocators-and-allocation-failures) to propagate allocation failures. An active context keeps its prefix when you pass the remaining input to `parse()`.
+After success or failure, call `context.reset(data)` to start a new parse. Use [`context.try_reset(data)?`](RUNTIME.md#reusing-a-context) to propagate allocation failures. An active context keeps its prefix when you pass the remaining input to `parse()`.
 
 Batch methods may read past the failing token. On the generated `ParseError`, use `input_index()` for its zero-based position, `term()` for the lookahead and `location()` for its span. EOF follows the last token. Allocation failures and invalid contexts have no failing position.
 
 ### Reporting failures
+
+Match `Failure::Syntax(diagnostic)` and use `diagnostic.expected_tokens()` for terminal classes or `diagnostic.expected_token_str()` for their names. The parser [computes these diagnostics](rusty_lr_core/src/parser/nondeterministic/error.rs) from the failed branches without running their actions again.
 
 Use `error.kind()` to distinguish syntax errors, unexpected EOF, action rejections, mixed failures, invalid contexts and allocation failures. A [reduce action](#reduce-action-errors) can reject a branch even at EOF. Inspect `error.action_errors()` for every reason in branch order, including duplicates.
 

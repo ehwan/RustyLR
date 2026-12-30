@@ -16,7 +16,7 @@ Usage:
   python3 scripts/release.py all [cargo_publish_args...]
   python3 scripts/release.py all --allow-dirty
 
-Install the minimum Rust toolchain before running these commands (see README.md).
+Install the minimum Rust toolchain before running these commands (see CONTRIBUTING.md).
 Both publish and all run the same MSRV checks before publishing. The bump
 command also refreshes the separate Bison workspace's tracked Cargo.lock
 using Cargo. This may access the registry but does not require Bison.

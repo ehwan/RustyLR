@@ -1,6 +1,6 @@
 # rustylr
 
-`rustylr` generates Rust parsers, checks grammars and runs the RustyLR language server. Install it with `cargo install rustylr`. The generated module uses the `rusty_lr` crate. See [version compatibility](../README.md#version-compatibility) when upgrading.
+`rustylr` generates Rust parsers, checks grammars and runs the RustyLR language server. Install it with `cargo install rustylr`. The generated module uses the `rusty_lr` crate. See [version compatibility](#upgrading-an-existing-parser) when upgrading.
 
 ## Generate a parser
 
@@ -51,9 +51,13 @@ The baseline records each distinct **conflict kind, lookahead and pair of produc
 
 ## Upgrading an existing parser
 
+Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
+
+The development checkout and `v5.1.0` still report the same versions. Use the CLI and runtime from the same revision when trying unreleased changes.
+
 **Unreleased breaking change.** Regenerate parsers when moving from `v5.1.0` to this checkout. An old parser can accept input but give a type error when you use its `ParseError` alias. The [compatibility tests](../scripts/compatibility/README.md) show which combinations work.
 
-Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../README.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
+Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../RUNTIME.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
 
 **Upgrading to `rusty_lr` 5.1.** Use Rust 1.101 or later and regenerate your parser with `rustylr` 2.1. Use `?` on each item in [`parse_all()`](../README.md#one-result-or-many). Match `rusty_lr::parser::Failure::Syntax` before accessing branch diagnostics. Handle `Failure::Allocation` even with `Global`.
 
