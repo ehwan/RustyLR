@@ -1,7 +1,7 @@
 // Run with node --test playground/parser.test.js. No packages are needed.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { compareArithmetic, examples, parse } = require("./parser.js");
+const { compareArithmetic, diagram, examples, parse, tracks } = require("./parser.js");
 
 function roots(grammar, input) {
   const { steps, branches } = parse(grammar, input);
@@ -169,7 +169,51 @@ test("invalid grammar, Rust actions and resource limits fail without partial res
     ["%start S; %precedence '+'; S: ;", /%left/],
     ["%start S; S: 'a' %prec '+';", /nonterminal/],
     [" ".repeat(4097), /4096/],
-  ]) assert.throws(() => parse(source, ""), message);
+  ]) {
+    assert.throws(() => parse(source, ""), message);
+    assert.throws(() => diagram(source), message);
+  }
   assert.throws(() => parse(examples[0].grammar, "0".repeat(65)), /64/);
   assert.throws(() => parse("%start S; S: S S | 'a';", "aaaaaaa"), /64 branches/);
+});
+
+test("diagrams use source alternatives before range expansion or precedence decisions", () => {
+  const expected = diagram(examples[0].grammar);
+  assert.equal(expected.start, "Expr");
+  assert.deepEqual([...expected.definitions], [["Expr", [
+    ["Expr", "'+'", "Expr"], ["Expr", "'*'", "Expr"], ["['0'-'9']"],
+  ]]]);
+  for (const { grammar } of compareArithmetic(examples[0].grammar, "2+3*4"))
+    assert.deepEqual(diagram(grammar), expected);
+
+  const name = "Long".repeat(160);
+  const { start, definitions } = diagram("%start " + name + "; constructor: '🦀';\n"
+    + name + ": | constructor '|' [ 'a' - 'c' ] ['0'-'2'] '\\n' '\\'' '\\\\' | // empty\n;");
+  assert.equal(start, name);
+  assert.deepEqual([...definitions.keys()], ["constructor", name]);
+  assert.deepEqual(definitions.get(name), [[],
+    ["constructor", "'|'", "['a'-'c']", "['0'-'2']", "'\\n'", "'\\''", "'\\\\'"], []]);
+});
+
+test("a loop preserves the side of the base and leaves nested references intact", () => {
+  const once = { paths: [["Term"]] };
+  const loop = { paths: [[], ["'+'", "Term"]], repeat: true };
+  const { definitions } = diagram(examples[2].grammar);
+  assert.deepEqual(tracks("Sum", definitions.get("Sum")), [once, loop]);
+  assert.deepEqual(tracks("Sum", [["Term"], ["'+'", "Term", "Sum"]]), [loop, once]);
+  assert.deepEqual(tracks("Sum", [["Sum", "'+'", "Term"], []]), [loop]);
+  const nested = { paths: [[], ["'('", "Sum", "')'"]], repeat: true };
+  assert.deepEqual(tracks("Sum", [["Sum", "'('", "Sum", "')'"], ["Term"]]), [once, nested]);
+  const list = diagram(examples[3].grammar).definitions.get("List");
+  assert.deepEqual(tracks("List", list), [{ paths: [[], ["'('", "List", "')'"]], repeat: true }]);
+  assert.deepEqual(list, [["'('", "List", "')'", "List"], []]);
+});
+
+test("nested, two-sided and multiple recursive alternatives stay explicit", () => {
+  for (const paths of [
+    [["'('", "S", "')'"], []],
+    [["S", "'+'", "S"], ["'x'"]],
+    [["'x'", "S"], ["S", "'y'"], []],
+    [["'a'", "S"], ["'('", "S", "')'"]],
+  ]) assert.deepEqual(tracks("S", paths), [{ paths }]);
 });
