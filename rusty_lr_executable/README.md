@@ -18,7 +18,7 @@ For regular files, `rustylr` writes the parser to a temporary file in the destin
 
 ## Check a generated parser in CI
 
-**Unreleased.** Run the same generation command with `--check` before any step that regenerates the parser. For a project that uses sparse tables, run
+With `rustylr` 2.2 or later, run the same generation command with `--check` before any step that regenerates the parser. For a project that uses sparse tables, run
 
 ```sh
 rustylr --check --layout sparse src/grammar.rustylr src/parser.rs
@@ -30,7 +30,7 @@ A match exits with code `0`. A difference, a missing or unreadable file, or a ge
 
 ## Check for new conflicts in CI
 
-**Unreleased.** If your grammar has intentional conflicts, save them once and commit the JSON file alongside the grammar. In CI, run only the second command.
+With `rustylr` 2.2 or later, you can check for new conflicts. If your grammar has intentional conflicts, save them once and commit the JSON file alongside the grammar. In CI, run only the second command.
 
 ```sh
 rustylr --save-conflicts conflicts.json src/grammar.rustylr
@@ -53,9 +53,9 @@ The baseline records each distinct **conflict kind, lookahead and pair of produc
 
 Generated code records the internal generator version. When you create a context, `rusty_lr` checks its major and minor components and ignores patch differences. On a mismatch, context creation panics with the compatible runtime and CLI versions. Update the runtime or regenerate the parser with the indicated CLI.
 
-The development checkout and `v5.1.0` still report the same versions. Use the CLI and runtime from the same revision when trying unreleased changes.
+The `v5.2.0` release pairs `rustylr` 2.2.0 with `rusty_lr` 5.2.0. A development checkout can report those same versions after further changes. When testing unreleased changes, build the CLI and runtime from the same revision.
 
-**Unreleased breaking change.** Regenerate parsers when moving from `v5.1.0` to this checkout. An old parser can accept input but give a type error when you use its `ParseError` alias. The [compatibility tests](../scripts/compatibility/README.md) show which combinations work.
+**Upgrading to `rusty_lr` 5.2.** Regenerate parsers with `rustylr` 2.2. A parser generated with 2.1 can fail to compile when using its `ParseError` alias or panic at context construction. See the [compatibility tests](../scripts/compatibility/README.md).
 
 Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../RUNTIME.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.
 

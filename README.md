@@ -74,7 +74,7 @@ cargo install rustylr
 cargo add rusty_lr
 ```
 
-> **Version note.** This README uses the development API. With `rusty_lr` 5.1 from crates.io, use `NameContext::new(())?` in step 4. For tuple inference in `Call(_)` and the `source` feature, use [the CLI and runtime from the same checkout](rusty_lr_executable/README.md#upgrading-an-existing-parser).
+> This example uses `rustylr` 2.2 and `rusty_lr` 5.2. If you have a parser generated with an earlier CLI, follow the [upgrade guide](rusty_lr_executable/README.md#upgrading-an-existing-parser).
 
 ### 2. Write the grammar
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the same parser with the last release and this checkout, then swap runtimes."""
+"""Build the same parser with the pinned baseline and this checkout, then swap runtimes."""
 
 import json
 from pathlib import Path
