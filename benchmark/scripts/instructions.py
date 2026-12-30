@@ -24,7 +24,7 @@ def count_instructions(tmp, out, binaries, matched, first, read_rows):
     print("Counting user instructions separately at the native layout", flush=True)
     counts = {}
     with (out / "instructions.tsv").open("w") as f:
-        writer = csv.writer(f, delimiter="\t")
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["grammar", "input", "mode", "round", "side", "iters", "instructions"])
         for key in matched:
             values = {"base": [], "head": []}

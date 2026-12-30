@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 import math
 import os
 from pathlib import Path
@@ -52,17 +53,28 @@ rustylr_layout_prefix:
             "-C", f"link-arg=-Wl,--symbol-ordering-file={order}"]
 
 
+def cargo_binary(command):
+    # A configured target triple adds an extra directory under --target-dir.
+    output = subprocess.check_output(command, text=True)
+    for line in output.splitlines():
+        message = json.loads(line)
+        if (message["reason"] == "compiler-artifact" and message.get("executable")
+                and message["target"]["name"] == "rusty_lr_bench"):
+            return message["executable"]
+    raise ValueError("Cargo did not report the benchmark executable")
+
+
 def build(tmp, repo, side, offsets, addresses):
     target = tmp / f"target-{side}"
-    command = ["cargo", "rustc", "--quiet", "--release", "--bin", "rusty_lr_bench",
+    command = ["cargo", "rustc", "--quiet", "--release", "--message-format=json-render-diagnostics",
+               "--bin", "rusty_lr_bench",
                "--manifest-path", repo / "benchmark/Cargo.toml", "--target-dir", target]
     binaries = {}
     for offset in offsets:
         args = layout_args(tmp, offset) if offset else []
-        subprocess.run(command + args, check=True)
         # Cargo overwrites the executable on every relink.
         exe = tmp / f"{side}-{offset}"
-        shutil.copy2(target / "release/rusty_lr_bench", exe)
+        shutil.copy2(cargo_binary(command + args), exe)
         actual = symbols(exe)
         if not offset:
             original = actual
@@ -116,19 +128,22 @@ def measure(binaries, offsets, rounds, args, out):
     return first, samples
 
 
-def ratios(samples, key, offsets, rounds):
+def layout_stats(samples, key, offsets, rounds):
     # Pair before aggregating so that nearby runs see similar machine load.
-    result = []
+    ratios = []
+    medians = {"base": [], "head": []}
     for offset in offsets:
-        logs = []
-        for r in range(rounds):
-            a, b = (float(samples[side, offset, r][key]["median_us"])
-                    for side in ("base", "head"))
-            if not all(math.isfinite(t) and t > 0 for t in (a, b)):
-                raise ValueError(f"Invalid median for {key}: {a}, {b}")
-            logs.append(math.log(b / a))
-        result.append(math.exp(statistics.median(logs)))
-    return result
+        times = {}
+        for side in medians:
+            values = [float(samples[side, offset, r][key]["median_us"]) for r in range(rounds)]
+            if not all(math.isfinite(t) and t > 0 for t in values):
+                raise ValueError(f"Invalid median for {key} in {side}")
+            medians[side].append(statistics.median(values))
+            times[side] = values
+        logs = [math.log(b / a) for a, b in zip(times["base"], times["head"])]
+        ratios.append(math.exp(statistics.median(logs)))
+    spreads = [max(v) / min(v) - 1 for v in medians.values()]
+    return ratios, spreads
 
 
 def compare(first, samples, offsets, rounds):
@@ -140,7 +155,7 @@ def compare(first, samples, offsets, rounds):
         elif base[key]["tokens"] != head[key]["tokens"]:
             reason = f"tokens {base[key]['tokens']} -> {head[key]['tokens']}"
         else:
-            matched[key] = ratios(samples, key, offsets, rounds)
+            matched[key] = layout_stats(samples, key, offsets, rounds)
             continue
         print(f"Skipped {'/'.join(key)}: {reason}")
     if not matched:
@@ -150,29 +165,31 @@ def compare(first, samples, offsets, rounds):
 
 def report(first, matched, offsets, counts, out):
     print("Time change by offset and combined (+ slower); speedup = base/head")
-    columns = ["case", "states", "peak", *(f"+{d}B" for d in offsets), "combined", "speedup"]
+    columns = ["case", "states", "peak", *(f"+{d}B" for d in offsets),
+               "combined", "speedup", "spread(base/head)"]
     if counts:
         columns.append("instructions")
     print("  ".join(columns))
     with (out / "summary.tsv").open("w") as f:
-        writer = csv.writer(f, delimiter="\t")
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["grammar", "input", "mode", "tokens", "base_states", "head_states",
                          "base_peak", "head_peak", *(f"ratio_{d}" for d in offsets),
-                         "speedup", "base_instructions", "head_instructions"])
-        for key, values in matched.items():
+                         "speedup", "base_spread", "head_spread", "base_instructions", "head_instructions"])
+        for key, (values, spreads) in matched.items():
             a, b = first["base"][key], first["head"][key]
             ratio = statistics.geometric_mean(values)
             instructions = counts.get(key, ("", ""))
             writer.writerow([*key, a["tokens"], a["states"], b["states"], a["peak_stack"],
-                             b["peak_stack"], *values, 1 / ratio, *instructions])
+                             b["peak_stack"], *values, 1 / ratio, *spreads, *instructions])
             fields = ["/".join(key), f"{a['states']}->{b['states']}",
                       f"{a['peak_stack']}->{b['peak_stack']}",
-                      *(f"{x-1:+.2%}" for x in [*values, ratio]), f"{1/ratio:.3f}x"]
+                      *(f"{x-1:+.2%}" for x in [*values, ratio]), f"{1/ratio:.3f}x",
+                      f"{spreads[0]:.1%}/{spreads[1]:.1%}"]
             if counts:
                 fields.append(f"{instructions[1]/instructions[0]-1:+.2%}" if key in counts else "-")
             print("  ".join(fields))
     for mode in [None, *sorted({key[2] for key in matched})]:
-        speeds = [1 / statistics.geometric_mean(v) for k, v in matched.items()
+        speeds = [1 / statistics.geometric_mean(v) for k, (v, _) in matched.items()
                   if mode is None or k[2] == mode]
         print(f"{mode or 'Overall'} ({len(speeds)} cases): geomean speedup = "
               f"{statistics.geometric_mean(speeds):.4f}x")
@@ -192,10 +209,14 @@ def main():
     offsets, rounds = ([0, 16, 32, 48], 8) if args.investigate else ([0, 32], 4)
     tmp = args.tmp.resolve()
     out = args.output_dir or tmp / "trials"
+    if args.save and args.save.resolve().parent == out.resolve() and re.fullmatch(
+        r"(addresses|summary|instructions|(?:base|head)-\d+-\d+)\.tsv", args.save.name
+    ):
+        parser.error("--save conflicts with a reserved trial output name")
     out.mkdir()
     print(f"Offsets {offsets} bytes, {rounds} pairs per offset", flush=True)
     with (out / "addresses.tsv").open("w") as f:
-        writer = csv.writer(f, delimiter="\t")
+        writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["side", "offset", "function", "address", "size"])
         binaries = {side: build(tmp, getattr(args, side), side, offsets, writer)
                     for side in ("base", "head")}
@@ -203,14 +224,18 @@ def main():
     os.sched_setaffinity(0, {cpu})
     print(f"Timing on logical CPU {cpu}", flush=True)
     first, samples = measure(binaries, offsets, rounds, bench, out)
+    if args.save and first["head"]:
+        shutil.copyfile(out / "head-0-0.tsv", args.save)
+        print(f"Saved first native head run to {args.save}")
     matched = compare(first, samples, offsets, rounds)
     counts = {}
     if args.investigate:
-        counts = count_instructions(tmp, out, binaries, matched, first, read_rows)
+        # Optional profiling must not discard completed timing trials.
+        try:
+            counts = count_instructions(tmp, out, binaries, matched, first, read_rows)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            print(f"Instruction counts unavailable: {error}. Keeping timings.", file=sys.stderr)
     report(first, matched, offsets, counts, out)
-    if args.save:
-        shutil.copyfile(out / "head-0-0.tsv", args.save)
-        print(f"Saved first native head run to {args.save}")
 
 
 if __name__ == "__main__":

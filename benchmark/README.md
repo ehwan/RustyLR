@@ -132,6 +132,8 @@ counts. To select a particular CPU, limit the helper's affinity with `taskset`.
   values mean slower. For each pair take the log of head median time divided
   by base median time. Take the median across rounds at each offset, average
   those log ratios across offsets and exponentiate. Speedup is the reciprocal.
+  The spread for each build is its slowest layout median divided by its
+  fastest, minus one. It includes run-to-run noise.
 - The summary reports geometric mean speedups overall and per mode. Check the
   individual cases, state counts and peak stack depths too. Missing cases and
   token count mismatches are listed and excluded. A change in case metadata
@@ -144,9 +146,12 @@ counts. To select a particular CPU, limit the helper's affinity with `taskset`.
 
 Use `--output-dir NEW_DIR` to retain per-run TSVs, verified addresses,
 `summary.tsv` and any raw counter samples. The `ratio_*` columns are head/base
-time ratios. `--save PATH` keeps the first unshifted head run in the original
-benchmark TSV format. It can be loaded by `cargo run --release -p rusty_lr_bench
--- --compare PATH`. The direct Cargo commands still measure one layout.
+time ratios. Spreads in the TSV are fractions. `--save PATH` keeps the first unshifted head run in the original
+benchmark TSV format. Direct Cargo commands still measure one layout.
+
+```bash
+cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_main.tsv\n# On the revision to compare\ncargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_main.tsv
+```
 
 ### Investigating extra work
 

@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import csv
 import io
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -39,11 +40,12 @@ class ComparisonTests(unittest.TestCase):
             for side, value in [("base", a), ("head", b)]:
                 trials[side, 0, i] = {KEY: row(value)}
                 trials[side, 32, i] = {KEY: row(2 if side == "base" else 1)}
-        ratios = compare.ratios(trials, KEY, [0, 32], 4)
+        ratios, spreads = compare.layout_stats(trials, KEY, [0, 32], 4)
         self.assertEqual(ratios, [2, 0.5])
+        self.assertEqual(spreads, [0.25, 9.0])
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()) as log:
             first = {s: {KEY: row(), ALL: row()} for s in ("base", "head")}
-            compare.report(first, {KEY: ratios, ALL: [4, 4]}, [0, 32], {}, Path(tmp))
+            compare.report(first, {KEY: (ratios, spreads), ALL: ([4, 4], [0, 0])}, [0, 32], {}, Path(tmp))
             with (Path(tmp) / "summary.tsv").open() as f:
                 records = list(csv.DictReader(f, delimiter="\t"))
             self.assertEqual([float(r["speedup"]) for r in records], [1.0, 0.25])
@@ -55,7 +57,7 @@ class ComparisonTests(unittest.TestCase):
                  "head": {KEY: row(), ALL: row(), missing: row()}}
         trials = {(s, 0, 0): v for s, v in first.items()}
         with redirect_stdout(io.StringIO()) as log:
-            self.assertEqual(compare.compare(first, trials, [0], 1), {KEY: [1]})
+            self.assertEqual(compare.compare(first, trials, [0], 1), {KEY: ([1], [0, 0])})
         self.assertIn("missing baseline", log.getvalue())
         self.assertIn("tokens 5 -> 10", log.getvalue())
         with self.assertRaisesRegex(ValueError, "No comparable"):
@@ -64,7 +66,8 @@ class ComparisonTests(unittest.TestCase):
     def test_reject_changed_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            with patch("compare.subprocess.run"), patch("compare.shutil.copy2"), \
+            with patch("compare.cargo_binary"), patch("compare.shutil.copy2"), \
+                    patch("compare.layout_args"), \
                     patch("compare.symbols", side_effect=[{"parse": (16, 8)}, {"parse": (32, 8)}]):
                 with self.assertRaisesRegex(ValueError, "Unexpected parser addresses"):
                     compare.build(folder, folder, "base", [0, 32], csv.writer(io.StringIO()))
@@ -90,3 +93,81 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(instructions.estimate(1234 + 50 * 30, 1234 + 350 * 30), 30)
         with self.assertRaises(ValueError):
             instructions.estimate(123, 122)
+
+    def test_demangled_symbols(self):
+        line = "0000000010 0000000020 t rusty_lr_bench::harness::parse_calc::<true>\n"
+        args = line.replace("calc", "args")
+        with patch("compare.subprocess.check_output", return_value=args + line):
+            self.assertEqual(compare.symbols("exe"), {"parse_calc::<true>": (16, 32)})
+        for output in [args, line * 2]:
+            with patch("compare.subprocess.check_output", return_value=output), self.assertRaises(ValueError):
+                compare.symbols("exe")
+
+    def test_cargo_uses_reported_target_path(self):
+        messages = (
+            '{"reason":"compiler-artifact","executable":null}\n'
+            '{"reason":"compiler-artifact","target":{"name":"rusty_lr_bench"},'
+            '"executable":"/tmp/target/triple/release/rusty_lr_bench"}\n'
+            '{"reason":"build-finished","success":true}\n'
+        )
+        with patch("compare.subprocess.check_output", return_value=messages):
+            self.assertEqual(compare.cargo_binary([]), "/tmp/target/triple/release/rusty_lr_bench")
+
+    def test_keep_native_save_on_missing_baseline_or_counter_failure(self):
+        for missing in (True, False):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "raw"
+                save = Path(tmp) / "head.tsv"
+                args = ["compare.py", tmp, "base", "head", "--output-dir", str(out),
+                        "--investigate", "--save", str(save)]
+
+                def run(binaries, offsets, rounds, args, directory):
+                    (directory / "head-0-0.tsv").write_text("native")
+                    first = {"base": {} if missing else {KEY: row()}, "head": {KEY: row()}}
+                    samples = {(s, d, r): v for s, v in first.items()
+                               for d in offsets for r in range(rounds)}
+                    return first, samples
+
+                with patch("sys.argv", args), patch("compare.build"), patch("compare.measure", run), \
+                        patch("os.sched_getaffinity", return_value={2}), patch("os.sched_setaffinity"), \
+                        patch("compare.count_instructions", side_effect=ValueError("counter failed")), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as log:
+                    if missing:
+                        with self.assertRaisesRegex(ValueError, "No comparable"):
+                            compare.main()
+                    else:
+                        compare.main()
+                        self.assertIn("counter failed", log.getvalue())
+                        self.assertIn("calc_u8", (out / "summary.tsv").read_text())
+                    self.assertEqual(save.read_text(), "native")
+
+    def test_shell_routes_layout_and_native_arguments(self):
+        repo = Path(__file__).resolve().parents[2]
+        script = repo / ".agents/skills/rustylr-benchmark/scripts/compare_refs.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "calls"
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
+            for tool in ("cargo", "python3", "uname"):
+                stub = Path(tmp) / tool
+                text = "echo Linux x86_64" if tool == "uname" else f'echo "{tool} $*" >> "{log}"'
+                stub.write_text("#!/bin/sh\n" + text + "\n")
+                stub.chmod(0o755)
+
+            def invoke(*args):
+                return subprocess.run(
+                    ["bash", script, "WORKTREE", "WORKTREE", *args],
+                    env=env, cwd=repo, capture_output=True, text=True
+                )
+
+            for flag in ([], ["--investigate"]):
+                self.assertEqual(invoke(*flag, "--save", "head.tsv").returncode, 0)
+                call = log.read_text()
+                self.assertTrue(call.startswith("python3 "))
+                self.assertEqual("--investigate" in call, bool(flag))
+                self.assertIn("--save head.tsv", call)
+                log.unlink()
+            self.assertEqual(invoke("--single", "--save", "head.tsv").returncode, 0)
+            base, head = log.read_text().splitlines()
+            self.assertNotIn("head.tsv", base)
+            self.assertIn("--save head.tsv --compare", head)
+            self.assertNotEqual(invoke("--single", "--investigate").returncode, 0)
