@@ -14,7 +14,6 @@ use quote::quote;
 use crate::grammar::Grammar;
 use crate::grammar::ResolvedTableLayout;
 use crate::parser::args::TableLayout;
-use crate::terminal_info::TerminalName;
 use crate::utils;
 
 /// emit Rust code for the parser
@@ -256,47 +255,25 @@ impl Grammar {
                 }
             }
         } else {
-            let mut from_term_match_stream = TokenStream::new();
-
-            // match based terminal-class_id map
-
-            // for terminal -> terminal_class_id map to_terminal_class()
-            for (class_id, class_def) in self.terminal_classes.iter().enumerate() {
-                if class_id == self.other_terminal_class_id {
+            // Rust patterns can overlap. Keep one arm per declaration, even
+            // when its class merged with the fallback and could shadow a later arm.
+            let mut arms = TokenStream::new();
+            for (index, terminal) in self.terminals.iter().enumerate() {
+                if index == self.other_terminal_index {
                     continue;
                 }
-                let mut match_case_stream = TokenStream::new();
-                for (i, &term) in class_def.terminals.iter().enumerate() {
-                    // check if this term is range-based character
-                    let case_stream = match &self.terminals[term].name {
-                        TerminalName::CharRange(_, _) => {
-                            unreachable!("unexpected char range in non-char/u8 grammar")
-                        }
-                        TerminalName::Ident(_) => {
-                            let term_stream = &self.terminals[term].body;
-                            quote! {#term_stream}
-                        }
-                    };
-
-                    if i > 0 {
-                        match_case_stream.extend(quote! { | });
-                    }
-                    match_case_stream.extend(case_stream);
-                }
-                let class_variant = &class_variants[class_id];
-                from_term_match_stream.extend(quote! {
-                    #match_case_stream => #termclass_typename::#class_variant,
+                let pattern = &terminal.body;
+                let variant = &class_variants[self.terminal_class_id[index]];
+                arms.extend(quote! {
+                    #pattern => #termclass_typename::#variant,
                 });
             }
-            let other_class_variant = &class_variants[other_class_id];
-            from_term_match_stream.extend(quote! {
-                _ => #termclass_typename::#other_class_variant,
-            });
-
+            let fallback = &class_variants[other_class_id];
             quote! {
                 #[allow(unreachable_patterns, unused_variables)]
                 match terminal {
-                    #from_term_match_stream
+                    #arms
+                    _ => #termclass_typename::#fallback,
                 }
             }
         };

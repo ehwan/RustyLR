@@ -949,7 +949,7 @@ impl Grammar {
                     labels: Vec::new(),
                     notes: Vec::new(),
                     helps: vec![
-                        "Remove unused `%token` declarations or reference them in a production rule"
+                        "Before removing an unused `%token`, check whether it shadows a later pattern"
                             .to_string(),
                     ],
                     allow_suggestion,

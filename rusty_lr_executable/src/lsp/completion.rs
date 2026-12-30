@@ -1502,7 +1502,7 @@ fn type_line(rust_type: Option<&ResolvedRustType>) -> String {
 pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
     let documentation = match label {
         "%token" => format!(
-            "Defines a terminal symbol and the Rust pattern that recognizes it.\n\nExample:\n\n```rustylr\n%token num Token::Num(_);\n```\n\n[Token definition]({SYNTAX_URL}#token-definition-must-defined)"
+            "Defines a terminal symbol and the Rust pattern that recognizes it. The first matching `%token` declaration wins.\n\nExample:\n\n```rustylr\n%token num Token::Num(_);\n```\n\n[Token definition]({SYNTAX_URL}#token-definition-must-defined)"
         ),
         "%start" => format!(
             "Declares a start non-terminal for parser generation.\n\nExample:\n\n```rustylr\n%start Expr;\n```\n\n[Start symbol]({SYNTAX_URL}#start-symbol-must-defined)"

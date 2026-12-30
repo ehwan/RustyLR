@@ -160,13 +160,14 @@ impl ::rusty_lr::parser::terminalclass::TerminalClass for TerminalClasses {
             ErrToken::Ident(_) => TerminalClasses::ident,
             ErrToken::Num(_) => TerminalClasses::num,
             ErrToken::Eq => TerminalClasses::eq,
+            ErrToken::Plus => TerminalClasses::plus,
+            ErrToken::Star => TerminalClasses::star,
             ErrToken::LParen => TerminalClasses::lparen,
             ErrToken::RParen => TerminalClasses::rparen,
             ErrToken::LBrace => TerminalClasses::lbrace,
             ErrToken::RBrace => TerminalClasses::rbrace,
             ErrToken::Semi => TerminalClasses::semi,
-            ErrToken::Plus => TerminalClasses::plus,
-            ErrToken::Star => TerminalClasses::star,
+            ErrToken::Bad => TerminalClasses::TermClass1,
             _ => TerminalClasses::TermClass1,
         }
     }

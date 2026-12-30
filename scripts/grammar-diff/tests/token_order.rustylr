@@ -1,0 +1,27 @@
+use crate::Token;
+
+%%
+%tokentype Token;
+%token plus Token::Plus;
+%token zero Token::Num(0);
+%token reserved Token::Num(1);
+%token number Token::Num(_);
+%token late Token::Num(2);
+%userdata Vec<&'static str>;
+%start Single;
+%start Pair;
+%start Any;
+%start Except;
+
+Other: plus | number;
+Single(&'static str)
+    : Other { data.push("other"); "other" }
+    | zero  { data.push("zero"); "zero" }
+    | late  { data.push("late"); "late" }
+    ;
+Pair(&'static str)
+    : Other Other { data.push("pair"); "pair" }
+    | zero { data.push("zero"); "zero" }
+    ;
+Any(Token): .;
+Except(Token): [^plus number];

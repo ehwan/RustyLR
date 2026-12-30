@@ -72,6 +72,16 @@ For character or byte input, use `%tokentype char;` or `%tokentype u8;`. Write l
 
 Here an action can still read `number.span` if `WrappedToken` carries a span. You can also [reuse the match pattern](#extracting-terminal-values) to extract a field. Tokens outside the declared patterns can match `.` or a negated [terminal set](#terminal-sets).
 
+The **first matching declaration wins** at every optimization level. Put a narrower pattern first if you want it to take priority.
+
+```rust
+%token plus   Token::Plus;
+%token zero   Token::Number(0);
+%token number Token::Number(_);
+```
+
+Here `Token::Number(0)` matches `zero`. Moving `number` before `zero` makes it match `number` instead. RustyLR classifies a token before checking which terminals the parser expects. Even if no production uses `zero`, the parser never retries the token as `number`. With the order shown, both `.` and `[^number]` accept `Token::Number(0)`.
+
 <a name="start-symbol-must-defined"></a>
 
 ### Start symbols

@@ -35,6 +35,7 @@ fn hover_markup(content: &str, offset: usize) -> String {
 fn hovers_keywords_and_symbol_definitions() {
     let kw = hover_markup(MOCK_GRAMMAR, MOCK_GRAMMAR.find("%token num").unwrap() + 1);
     assert!(kw.contains("Defines a terminal symbol"));
+    assert!(kw.contains("first matching `%token` declaration"));
 
     let tok = hover_markup(
         MOCK_GRAMMAR,
