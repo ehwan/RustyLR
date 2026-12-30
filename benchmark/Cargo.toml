@@ -6,7 +6,7 @@ rust-version = "1.101"
 publish = false
 
 [dependencies]
-rusty_lr = { path = "../rusty_lr", features = ["build", "derive"] }
+rusty_lr = { path = "../rusty_lr", features = ["derive"] }
 
 [build-dependencies]
 rusty_lr = { path = "../rusty_lr", features = ["build"] }
