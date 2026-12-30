@@ -18,6 +18,7 @@ rusty_lr_buildscript = { version = "0.77.0", path = "../rusty_lr_buildscript", o
 [features]
 default = ["std"]
 source = ["rusty_lr_core/source"]
+repair = ["rusty_lr_core/repair"]
 std = ["rusty_lr_core/std"]
 build = ["std", "dep:rusty_lr_buildscript"]
 derive = ["dep:rusty_lr_derive"]
@@ -35,6 +36,10 @@ required-features = ["derive", "source"]
 name = "zero_copy"
 required-features = ["derive"]
 test = true
+
+[[example]]
+name = "repair"
+required-features = ["derive", "repair"]
 
 [[example]]
 name = "completion"

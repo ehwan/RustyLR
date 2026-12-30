@@ -21,6 +21,7 @@ unicode-width = { version = "0.2", default-features = false, optional = true }
 [features]
 default = ["std"]
 source = ["dep:unicode-width"]
+repair = []
 std = ["arrayvec/std", "rustc-hash/std"]
 builder = ["std"]
 tree = ["std", "dep:termtree"]
