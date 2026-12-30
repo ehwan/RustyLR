@@ -32,6 +32,30 @@ If you already have the rest of the input, `context.parse("tar.gz")?` can replac
 
 For [source locations](SYNTAX.md#location-tracking), feed `(token, location)` pairs with `feed_many_with_locations()`. The parser infers the EOF location unless you supply it with `accept_location()` or `accept_all_location()`.
 
+### Stepping through a live parser
+
+The [debugger example](rusty_lr/examples/debugger.rs) runs a generated parser with a fixed grammar and Rust actions. It reads a date in either day/month or month/day order and returns `(month, day)`. Run it from the repository root.
+
+```sh
+cargo run -q -p rusty_lr --features derive --example debugger -- '04/23;'
+```
+
+At each prompt, the token shown is the next one to process. Enter `step` or press Enter to feed one character, or to call `accept()` at EOF. Enter `run` to advance until the checkpoint count changes, the grammar blocks the next token or the input ends. Enter `quit` to stop.
+
+1. Enter `run`. After the slash, the active branch reads `04` as the day. One checkpoint holds the other choice.
+2. Enter `run` again. Processing `;` rules out month 23. At EOF the active data now says `"month first"` and the checkpoint count is zero.
+3. Press Enter to accept `(4, 23)`.
+
+Both readings of `04/05;` are valid. At EOF one checkpoint remains. This grammar tries the day first, so `accept()` returns `(5, 4)` and discards the other choice.
+
+Try `04/31;` and enter `run`, then press Enter twice to stop before `;`. The grammar allows the semicolon. Press Enter again to see both rejections paired with their branch data. One branch has month 31 and the other has April 31.
+
+To inspect your own parser, read `state_stack()` and `userdata()` on the active branch between calls to `feed()`. The state numbers refer to the final parser table and can change with the grammar or optimization level. For a grammar file, inspect a state with [`rustylr --analyze --state N`](rusty_lr_executable/README.md#check-a-grammar) using the same generation settings.
+
+The `expected_token_str()` query also includes alternatives reachable through checkpoints without running Rust actions. After an error, read `branch_errors` on the [diagnostic](SYNTAX.md#reporting-failures) instead.
+
+A single call can create and consume checkpoints without changing `checkpoint_count()`. These stops show only token boundaries. The example uses [`%optimize none;`](SYNTAX.md#optimization-levels) to keep the choice visible at the slash. Optimizations can move it to the semicolon.
+
 ### Suggesting a single-token edit
 
 With the `repair` feature, a line editor can ask a live context about a missing delimiter or an extra token. Use `can_feed` to stop **before** the first blocked token. At the end of the line, check `can_accept` instead. Even when `can_feed` returns `true`, a Rust action can reject the token during `feed`. The query offers no edits for a grammatically viable lookahead. A returned parse error consumes the context.
