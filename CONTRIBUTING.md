@@ -41,7 +41,7 @@ python3 scripts/release.py msrv
 
 The MSRV check validates local package versions in the [real-language benchmark lockfile](benchmark/real/Cargo.lock) without requiring downstream sources. For full dependency resolution, [prepare those sources](benchmark/real/README.md#reproduce-a-run) and run `cargo tree --locked --manifest-path benchmark/real/Cargo.toml`.
 
-For performance work, follow the [benchmark guide](benchmark/README.md). CI also compiles the separate [Bison comparison workspace](benchmark/bison/README.md#reproduce) on the minimum toolchain.
+For performance work, follow the [benchmark guide](benchmark/README.md). On the minimum toolchain, CI also compiles the [Bison comparison](benchmark/bison/README.md#reproduce) and tests the [LALRPOP fixtures](benchmark/lalrpop/README.md).
 
 ## Rehearse a release
 
@@ -51,6 +51,6 @@ From a clean checkout with the minimum toolchain installed, run
 python3 scripts/release.py all --dry-run
 ```
 
-The script accepts `-n` as shorthand for `--dry-run`. It copies tracked files into a temporary directory, bumps versions there, refreshes both benchmark lockfiles, runs bootstrap and MSRV checks, then runs `cargo publish --dry-run` for all six crates together. This lets Cargo check unpublished dependencies. The checks may access the registry. They never upload, stage, commit or tag. Temporary files are removed on success or failure.
+The script accepts `-n` as shorthand for `--dry-run`. It copies tracked files into a temporary directory, bumps versions there, refreshes the benchmark lockfiles, runs bootstrap and MSRV checks, then runs `cargo publish --dry-run` for all six crates together. This lets Cargo check unpublished dependencies. The checks may access the registry. They never upload, stage, commit or tag. Temporary files are removed on success or failure.
 
 Use `publish --dry-run` to check the current tracked files, including local edits, without bumping versions or running bootstrap. Both commands skip untracked and ignored files and reject tracked symlinks to keep writes inside the copy. The standalone `bump` command edits files in place and rejects `--dry-run`.

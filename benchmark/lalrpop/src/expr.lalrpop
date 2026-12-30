@@ -1,0 +1,29 @@
+use crate::{Node, Token};
+
+grammar;
+
+extern {
+    type Location = usize;
+    enum Token {
+        "number" => Token::Number(<u32>),
+        "+" => Token::Plus,
+        "*" => Token::Star,
+        "(" => Token::Open,
+        ")" => Token::Close,
+    }
+}
+
+pub Expr: Node = {
+    <l:@L> <a:Expr> "+" <b:Term> <r:@R> => Node::Add(l..r, Box::new(a), Box::new(b)),
+    Term,
+};
+
+Term: Node = {
+    <l:@L> <a:Term> "*" <b:Atom> <r:@R> => Node::Mul(l..r, Box::new(a), Box::new(b)),
+    Atom,
+};
+
+Atom: Node = {
+    <l:@L> <n:"number"> <r:@R> => Node::Number(l..r, n),
+    <l:@L> "(" <e:Expr> ")" <r:@R> => Node::Group(l..r, Box::new(e)),
+};
