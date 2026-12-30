@@ -40,3 +40,8 @@ test = true
 name = "completion"
 required-features = ["derive"]
 test = true
+
+[[example]]
+name = "shared_userdata"
+required-features = ["derive"]
+test = true
