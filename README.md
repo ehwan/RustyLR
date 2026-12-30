@@ -196,6 +196,7 @@ If no branch can process a token, an [`error` production](SYNTAX.md#panic-mode-e
 - [Calculator with lexer tokens](example/calculator/src/parser.rustylr) and [calculator with character input](example/calculator_u8/src/parser.rustylr)
 - [JSON validator](example/json/src/parser.rustylr)
 - [Configuration parser](rusty_lr/examples/zero_copy.rs) with [zero-copy keys and values](SYNTAX.md#borrowing-text-from-the-source)
+- [Travel search](rusty_lr/examples/completion.rs) with [keyword completion](RUNTIME.md#suggesting-the-next-word)
 - [RGB parser with source diagnostics](rusty_lr/examples/rgb.rs)
 - [Conflict diagnostics and example grammars](example/diagnostics/README.md)
 - [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)
