@@ -329,6 +329,7 @@ fn event_loop(
                                 &doc.source,
                                 uri,
                                 versioned_edits.then_some(doc.version),
+                                params.range,
                                 current,
                             )
                         }) {

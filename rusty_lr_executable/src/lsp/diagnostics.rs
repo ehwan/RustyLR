@@ -7,7 +7,7 @@ use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar, RenderedDiagnostic};
 use serde_json::json;
 use std::str::FromStr;
 
-use super::grammar::split_stream;
+use super::grammar::{SubstitutionDependencies, split_stream};
 use super::position::Source;
 
 #[cfg(test)]
@@ -150,6 +150,8 @@ pub(super) fn compile_if_current(
 
     checkpoint()?;
     // 6. Build the Grammar structure
+    let dependencies =
+        SubstitutionDependencies::new(&grammar_args, &source.symbols().rename.unresolved);
     let starts = grammar_args.start_rule_name.clone();
     let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
         Ok(g) => g,
@@ -329,6 +331,15 @@ pub(super) fn compile_if_current(
             });
         } else {
             let mut data = json!({ "rustylr_allow": warning.suggestion(&grammar) });
+            if let Warning::SubstitutionTypo { name, candidate } = warning
+                && let Some(span) = span_manager.get_byterange(&name.location())
+                && dependencies.can_replace(span.end, candidate)
+            {
+                data["rustylr_substitution"] = json!({
+                    "name": name.value(),
+                    "candidate": candidate,
+                });
+            }
             // A Rust prelude may redefine Vec. Restrict edits to standalone
             // starts: other rules, $name substitutions and %merge may rely on
             // the declaration. Count the declaration and %start itself.

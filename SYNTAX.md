@@ -501,11 +501,13 @@ Here `$number` expands to `Token::Number(n)`. The plain `number` on the right ho
 
 ### Substitution errors
 
-RustyLR leaves unknown `$name` references unchanged. For example, if you write `let $nubmer = number` in the action above, the `substitution_typo` warning points to `$nubmer` and suggests `$number`. Correct the spelling in the grammar. Suppressing the warning does not make invalid Rust compile.
+RustyLR leaves unknown `$name` references unchanged. For example, if you write `let $nubmer = number` in the action above, the `substitution_typo` warning points to `$nubmer` and suggests `$number`. In editors that support versioned edits, choose **Quick Fix** → **Replace `$nubmer` with `$number`** to change only that occurrence.
+
+The language server marks the correction as preferred and keeps `%allow` as a manual choice. It skips the edit if whitespace or comments separate `$` from the name, if the change would create a substitution cycle or if it would make `%tokentype` depend on `$allocator`.
 
 The warning requires at least three characters after `$` and exactly one matching substitution within one insertion, deletion, replacement or swap of adjacent characters. It skips `$crate`, macro definitions and invocations, repetition groups and attributes because those tokens may have their own meaning. Known substitutions still expand inside macros. Choose macro metavariable names that do not match a RustyLR substitution.
 
-Use `%allow substitution_typo(nubmer);` to suppress that spelling throughout the grammar, or `%allow substitution_typo;` to suppress all such warnings.
+Use `%allow substitution_typo(nubmer);` to suppress that spelling throughout the grammar, or `%allow substitution_typo;` to suppress all such warnings. Suppressing the warning does not make invalid Rust compile.
 
 `CircularDependency` means one definition depends on itself, possibly through other definitions. Break the cycle by writing a concrete type or pattern. `MaxSubstitutionDepthExceeded` means the chain exceeded 100 levels. Shorten the chain by expanding intermediate definitions directly.
 

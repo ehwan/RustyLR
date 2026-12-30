@@ -16,13 +16,20 @@ pub(super) fn code_actions(
     let source = Source::new(content);
     // Synthetic diagnostics still need the separator from the analysis pass.
     super::diagnostics::compile_and_get_diagnostics_in(&source);
-    code_actions_in(&source, uri, version, diagnostics)
+    code_actions_in(
+        &source,
+        uri,
+        version,
+        source.range(0..content.len()),
+        diagnostics,
+    )
 }
 
 pub(super) fn code_actions_in(
     source: &Source,
     uri: Uri,
     version: Option<i32>,
+    selection: Range,
     diagnostics: Vec<Diagnostic>,
 ) -> Vec<CodeActionOrCommand> {
     let mut actions = Vec::new();
@@ -35,24 +42,43 @@ pub(super) fn code_actions_in(
     let newline = source.line_ending();
     let prefix = if needs_newline { newline } else { "" };
 
+    // Repeated counts and misspellings can occur even on the same line.
+    let title_at = |title: String, start: Position| {
+        if multiple {
+            format!("{title} at {}:{}", start.line + 1, start.character + 1)
+        } else {
+            title
+        }
+    };
+
     for diagnostic in diagnostics {
         // Use the published warning code and span, never the rendered message.
-        if let Some(NumberOrString::String(code)) = &diagnostic.code
-            && code == "ambiguous_repetition"
+        let code = match &diagnostic.code {
+            Some(NumberOrString::String(code)) => code.as_str(),
+            _ => "",
+        };
+        if code == "ambiguous_repetition"
             && seen_ranges.insert(diagnostic.range)
             && let Some(fixes) = repetition_fixes(source, diagnostic.range)
         {
-            for (mut title, edit) in fixes {
-                // Identical counts can occur even on the same line.
-                if multiple {
-                    let start = diagnostic.range.start;
-                    title = format!("{title} at {}:{}", start.line + 1, start.character + 1);
-                }
+            for (title, edit) in fixes {
+                let title = title_at(title, diagnostic.range.start);
                 actions.push(quick_fix(&uri, version, &diagnostic, title, edit, false));
             }
         }
 
-        let list = matches!(&diagnostic.code, Some(NumberOrString::String(code)) if code == "list_allocator");
+        let typo = code == "substitution_typo";
+        if typo
+            && version.is_some()
+            && selected(selection, diagnostic.range)
+            && let Some((title, edit)) = substitution_fix(source, &diagnostic)
+            && seen_ranges.insert(diagnostic.range)
+        {
+            let title = title_at(title, diagnostic.range.start);
+            actions.push(quick_fix(&uri, version, &diagnostic, title, edit, true));
+        }
+
+        let list = code == "list_allocator";
         if list
             && seen_ranges.insert(diagnostic.range)
             && let Some(name) = diagnostic
@@ -83,7 +109,7 @@ pub(super) fn code_actions_in(
             }
         }
 
-        // Suppression targets a nonterminal and can cover several occurrences.
+        // A single suppression can cover several occurrences of the same name.
         if let Some(allow) = allow_suggestion(&diagnostic)
             && seen_allows.insert(allow.clone())
         {
@@ -97,11 +123,42 @@ pub(super) fn code_actions_in(
                 &diagnostic,
                 format!("Insert `{allow}`"),
                 edit,
-                !list,
+                !list && !typo,
             ));
         }
     }
     actions
+}
+
+// Clients may include every diagnostic on the line. A cursor can touch
+// either edge, but a nonempty selection must cover part of the reference.
+fn selected(selection: Range, reference: Range) -> bool {
+    if selection.start == selection.end {
+        return (reference.start..=reference.end).contains(&selection.start);
+    }
+    selection.start < selection.end
+        && selection.start < reference.end
+        && reference.start < selection.end
+}
+
+fn substitution_fix(source: &Source, diagnostic: &Diagnostic) -> Option<(String, TextEdit)> {
+    // The current publication already checked scope and uniqueness. Require
+    // contiguous tokens so replacing the span never deletes comments or trivia.
+    let data = diagnostic.data.as_ref()?.get("rustylr_substitution")?;
+    let name = data.get("name")?.as_str()?;
+    let candidate = data.get("candidate")?.as_str()?;
+    let range = diagnostic.range;
+    let bytes = source.offset(range.start)..source.offset(range.end);
+    if bytes.start < source.grammar_start()?
+        || source.range(bytes.clone()) != range
+        || source.text().get(bytes)?.strip_prefix('$')? != name
+    {
+        return None;
+    }
+    Some((
+        format!("Replace `${name}` with `${candidate}`"),
+        TextEdit::new(range, format!("${candidate}")),
+    ))
 }
 
 fn repetition_fixes(source: &Source, range: Range) -> Option<[(String, TextEdit); 2]> {

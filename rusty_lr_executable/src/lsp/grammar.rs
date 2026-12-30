@@ -202,44 +202,23 @@ impl SymbolIndex {
         }
 
         index.rename.complete &= !missing_span;
-        // Only Rust fragments undergo $name expansion. In particular, $sep
-        // in a grammar pattern and dollar signs in the prelude are unrelated.
-        let fragments = args
-            .module_prefix
-            .iter()
-            .chain(&args.token_typename)
-            .chain(&args.userdata_typename)
-            .chain(&args.error_typename)
-            .chain(&args.location_typename)
-            .map(|(_, stream)| stream)
-            .chain(args.terminals.iter().map(|(_, stream)| stream))
-            .chain(args.merges.iter().filter_map(|(_, action)| action.as_ref()))
-            .chain(args.rules.iter().flat_map(|rule| {
-                rule.typename.iter().chain(
-                    rule.rule_lines
-                        .iter()
-                        .filter_map(|line| line.reduce_action.as_ref()),
-                )
-            }));
-        for fragment in fragments {
-            substitutions(fragment.clone(), &mut |name, range| {
-                if super::rename::builtin(&name) {
-                    return;
-                }
-                if let Some(&(symbol, _)) = symbols.get(name.as_str())
-                    && symbol < providers
-                {
-                    index.occurrences.push(Occurrence {
-                        range,
-                        symbol,
-                        lookup_only: false,
-                    });
-                } else {
-                    // The generator passes unknown $names through to Rust.
-                    index.rename.unresolved.insert(name);
-                }
-            });
-        }
+        visit_substitutions(args, |_, name, range| {
+            if super::rename::builtin(&name) {
+                return;
+            }
+            if let Some(&(symbol, _)) = symbols.get(name.as_str())
+                && symbol < providers
+            {
+                index.occurrences.push(Occurrence {
+                    range,
+                    symbol,
+                    lookup_only: false,
+                });
+            } else {
+                // The generator passes unknown $names through to Rust.
+                index.rename.unresolved.insert(name);
+            }
+        });
         index.occurrences.shrink_to_fit();
         index
     }
@@ -378,6 +357,46 @@ fn implicit_binding(mut pattern: &PatternArgs) -> Option<&Located<String>> {
     }
 }
 
+// Only Rust fragments undergo $name expansion. A provider owns its
+// substitutions, while reduce and merge actions only consume them.
+fn visit_substitutions(
+    args: &GrammarArgs,
+    mut visit: impl FnMut(Option<&str>, String, Range<usize>),
+) {
+    let mut scan = |owner: Option<&str>, body: &TokenStream| {
+        substitutions(body.clone(), &mut |name, range| visit(owner, name, range));
+    };
+    for (owner, definitions) in [
+        ("moduleprefix", &args.module_prefix),
+        ("tokentype", &args.token_typename),
+        ("userdata", &args.userdata_typename),
+        ("errortype", &args.error_typename),
+        ("location", &args.location_typename),
+    ] {
+        for (_, body) in definitions {
+            scan(Some(owner), body);
+        }
+    }
+    for (name, body) in &args.terminals {
+        scan(Some(name.value()), body);
+    }
+    for (_, action) in &args.merges {
+        if let Some(body) = action {
+            scan(None, body);
+        }
+    }
+    for rule in &args.rules {
+        if let Some(body) = &rule.typename {
+            scan(Some(rule.name.value()), body);
+        }
+        for line in &rule.rule_lines {
+            if let Some(body) = &line.reduce_action {
+                scan(None, body);
+            }
+        }
+    }
+}
+
 fn substitutions(stream: TokenStream, record: &mut impl FnMut(String, Range<usize>)) {
     let mut dollar = false;
     for token in stream {
@@ -389,5 +408,69 @@ fn substitutions(stream: TokenStream, record: &mut impl FnMut(String, Range<usiz
             _ => {}
         }
         dollar = matches!(token, TokenTree::Punct(p) if p.as_char() == '$');
+    }
+}
+
+/// The compiler suggests a spelling before all providers have been resolved.
+/// Check the proposed edge against the whole document, including providers
+/// resolved later. Action bodies are consumers only and cannot form a cycle.
+#[derive(Default)]
+pub(super) struct SubstitutionDependencies {
+    edges: HashMap<String, Vec<String>>,
+    // The warning covers '$' and the identifier. Both spans end at the same byte.
+    owners: HashMap<usize, Option<String>>,
+}
+
+impl SubstitutionDependencies {
+    pub fn new(args: &GrammarArgs, unresolved: &HashSet<String>) -> Self {
+        let mut deps = Self::default();
+        if unresolved.is_empty() {
+            return deps;
+        }
+        visit_substitutions(args, |owner, name, range| {
+            if unresolved.contains(&name) {
+                deps.owners.insert(range.end, owner.map(str::to_owned));
+            } else if let Some(owner) = owner {
+                deps.edges.entry(owner.to_owned()).or_default().push(name);
+            }
+        });
+        // The default error and location types use the runtime crate path.
+        for (owner, definitions) in [
+            ("errortype", &args.error_typename),
+            ("location", &args.location_typename),
+        ] {
+            if definitions.is_empty() {
+                deps.edges.insert(owner.into(), vec!["moduleprefix".into()]);
+            }
+        }
+        deps
+    }
+
+    fn reaches(&self, from: &str, target: &str) -> bool {
+        let mut pending = vec![from];
+        let mut seen = HashSet::new();
+        while let Some(name) = pending.pop() {
+            let name = if name == "error" { "errortype" } else { name };
+            if name == target {
+                return true;
+            }
+            if seen.insert(name)
+                && let Some(next) = self.edges.get(name)
+            {
+                pending.extend(next.iter().map(String::as_str));
+            }
+        }
+        false
+    }
+
+    pub fn can_replace(&self, end: usize, candidate: &str) -> bool {
+        match self.owners.get(&end) {
+            None => false,
+            Some(None) => true,
+            Some(Some(owner)) => {
+                !self.reaches(candidate, owner)
+                    && !(self.reaches("tokentype", owner) && self.reaches(candidate, "allocator"))
+            }
+        }
     }
 }
