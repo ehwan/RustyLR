@@ -95,6 +95,22 @@ macro_rules! ast_bench {
             .collect();
         assert_eq!(ordered, case.expected, "{} enumeration", case.name);
 
+        // At an exact limit, take skips the final probe for exhaustion.
+        #[cfg(any(test, feature = "prefixes"))]
+        let prefixes = [(1, "take_1"), (2, "take_2"), (4, "take_4")]
+            .into_iter()
+            .filter(|&(limit, _)| limit <= case.expected.len());
+        #[cfg(any(test, feature = "prefixes"))]
+        for (limit, mode) in prefixes.clone() {
+            let (mut ctx, input) = prepare();
+            let mut prefix = ctx.parse_all(input).unwrap().take(limit);
+            for &expected in &case.expected[..limit] {
+                let (ast, returned) = prefix.next().unwrap().unwrap();
+                assert_eq!(returned, data);
+                assert_eq!(digest(&ast), expected, "{} {mode}", case.name);
+            }
+        }
+
         // Sample the active stack only between feeds on a separate parse.
         let (mut ctx, input) = prepare();
         let mut peak = ctx.state_stack().count();
@@ -112,7 +128,17 @@ macro_rules! ast_bench {
                 }
             });
             let (states, rr, shared) = $parser::TABLE;
-            for (mode, ns) in [("parse", first), ("parse_all", all)] {
+            let rows = [("parse", first), ("parse_all", all)];
+            #[cfg(feature = "prefixes")]
+            let rows = rows.into_iter().chain(prefixes.map(|(limit, mode)| {
+                let ns = median_ns(prepare, |(mut ctx, input)| {
+                    for result in ctx.parse_all(input).unwrap().take(limit) {
+                        drop(black_box(result.unwrap()));
+                    }
+                });
+                (mode, ns)
+            }));
+            for (mode, ns) in rows {
                 println!(
                     "{}\t{mode}\t{}\t{}\t{states}\t{rr}\t{shared}\t{peak}\t{ns:.1}",
                     case.name,

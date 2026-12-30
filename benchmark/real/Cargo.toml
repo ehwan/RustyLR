@@ -8,6 +8,9 @@ publish = false
 [workspace]
 exclude = ["sources/lua/tokenizer"]
 
+[features]
+prefixes = []
+
 [dependencies]
 rusty_lr = { path = "../../rusty_lr" }
 lua_tokenizer = { path = "sources/lua/tokenizer" }

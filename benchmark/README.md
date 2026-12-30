@@ -2,8 +2,10 @@
 
 Use this suite to compare RustyLR revisions on synthetic inputs.
 The opt-in [C and Lua benchmarks](real/README.md) use pinned upstream lexers,
-grammars and AST actions in a separate workspace. See the
-[Bison comparison](bison/README.md) for published measurements. The opt-in
+grammars and AST actions in a separate workspace. They can also measure
+[stopping after the first few results](real/README.md#stopping-after-the-first-few-results).
+
+See the [Bison comparison](bison/README.md) for published measurements. The opt-in
 [LALRPOP experiment](lalrpop/README.md) checks two generated parsers on the
 same pretokenized expressions and records paired samples locally.
 

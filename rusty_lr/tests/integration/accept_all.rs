@@ -142,6 +142,55 @@ mod nested {
     }
 }
 
+mod prefixes {
+    use std::{cell::RefCell, rc::Rc};
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start S;
+        %userdata Rc<RefCell<Vec<u8>>>;
+        %error ();
+        %allow reduce_reduce_conflict('x');
+        %allow reduce_reduce_conflict($);
+
+        S(u8): a=Bit b=Bit c=Bit {
+            let path = 4 * a + 2 * b + c;
+            data.borrow_mut().push(path);
+            if path == 2 { return Err(()); }
+            path / 2
+        };
+        Bit(u8): 'x' {{ 0 }} | 'x' {{ 1 }};
+    }
+
+    #[test]
+    fn stopping_after_replay_skips_unvisited_actions() {
+        // The value ignores the last bit, so both EOF choices can yield duplicates.
+        // To find the third success DFS replays a buffered token and rejects 010.
+        let expected = [0, 0, 1, 2, 2, 3, 3];
+        let mut ctx = SContext::new(Rc::default());
+        assert_eq!(ctx.parse("xxx").unwrap().0, expected[0]);
+        // One extra request also checks exhaustion after the last success.
+        for limit in 0..=expected.len() + 1 {
+            let visits = Rc::new(RefCell::new(Vec::new()));
+            ctx.reset(visits.clone());
+            let results = ctx.parse_all("xxx").unwrap();
+            assert_eq!(*visits.borrow(), [0]);
+            let values: Vec<_> = results.take(limit).map(|r| r.unwrap().0).collect();
+            let count = limit.min(expected.len());
+            assert_eq!(values, expected[..count]);
+            // parse_all finds path 000 even for take(0). A failed reduction
+            // counts as work but does not count toward the requested limit.
+            let attempts = count.max(1) + usize::from(count >= 3);
+            assert_eq!(
+                *visits.borrow(),
+                [0, 1, 2, 3, 4, 5, 6, 7][..attempts],
+                "take({limit})"
+            );
+            assert_eq!(Rc::strong_count(&visits), 1);
+        }
+    }
+}
+
 mod recovery {
     rusty_lr::lr1! {
         %optimize none;
