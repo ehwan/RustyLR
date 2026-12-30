@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from threading import Timer
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -70,24 +71,46 @@ def frame(method, params, request_id=None):
 def lsp_demo(grammar):
     document = {"uri": grammar.as_uri(), "languageId": "rustylr", "version": 1,
                 "text": grammar.read_text(encoding="utf-8")}
-    requests = b"".join([
-        frame("initialize", {"capabilities": {}}, 1),
-        frame("initialized", {}),
-        frame("textDocument/didOpen", {"textDocument": document}),
-        frame("shutdown", None, 2),
-        frame("exit", None),
-    ])
-    result = subprocess.run(CLI + ["lsp"], cwd=ROOT, input=requests,
-                            stdout=subprocess.PIPE, check=True, timeout=120)
-    data = result.stdout
-    while data:
-        headers, data = data.split(b"\r\n\r\n", 1)
-        size = int(headers.split(b"Content-Length:")[1].splitlines()[0])
-        msg, data = json.loads(data[:size]), data[size:]
-        if msg.get("method") == "textDocument/publishDiagnostics":
+    capabilities = {"textDocument": {"publishDiagnostics": {"relatedInformation": True}}}
+    with subprocess.Popen(CLI + ["lsp"], cwd=ROOT, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as server:
+        def send(*args):
+            server.stdin.write(frame(*args))
+            server.stdin.flush()
+
+        def receive():
+            headers = {}
+            while line := server.stdout.readline().strip():
+                name, value = line.split(b":", 1)
+                headers[name.lower()] = value
+            if b"content-length" not in headers:
+                raise RuntimeError("The language server closed the connection")
+            return json.loads(server.stdout.read(int(headers[b"content-length"])))
+
+        def request(method, params, request_id):
+            send(method, params, request_id)
+            while (reply := receive()).get("id") != request_id:
+                pass
+            if "error" in reply:
+                raise RuntimeError(reply["error"])
+
+        # Diagnostics run in the background. An immediate shutdown can cancel
+        # the check before the server publishes anything.
+        timer = Timer(120, server.kill)
+        timer.start()
+        try:
+            request("initialize", {"capabilities": capabilities}, 1)
+            send("initialized", {})
+            send("textDocument/didOpen", {"textDocument": document})
+            while (msg := receive()).get("method") != "textDocument/publishDiagnostics":
+                pass
             print(json.dumps(msg["params"]["diagnostics"], ensure_ascii=False, indent=2))
-            return
-    raise RuntimeError("The LSP server did not publish diagnostics")
+            request("shutdown", None, 2)
+            send("exit", None)
+            if server.wait():
+                raise RuntimeError("The language server failed to shut down")
+        finally:
+            timer.cancel()
 
 
 if __name__ == "__main__":
