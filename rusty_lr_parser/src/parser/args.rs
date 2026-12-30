@@ -941,6 +941,8 @@ impl RuleLineArgs {
 #[derive(Clone)]
 pub enum PrecDPrecArgs {
     Prec(IdentOrLiteral),
+    /// The integer literal following `%dprec`. Use `syn` 3 when constructing
+    /// this variant or naming its [`syn::LitInt`] type explicitly.
     DPrec(Located<syn::LitInt>),
     /// for error recovery
     None,
