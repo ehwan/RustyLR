@@ -81,6 +81,34 @@ These static counts are independent of how often a conflict is encountered. Use 
 [recursive synthetic example](../examples/shared_reductions.rs) for a
 positive case of sharing and the two downstream parsers to watch for overhead.
 
+### Stopping after the first few results
+
+After [preparing the sources](#reproduce-a-run), run this command from
+`benchmark/real` to include bounded searches alongside `parse` and `parse_all`.
+
+```bash
+cargo run --release --locked --offline --features prefixes
+```
+
+The extra rows measure `parse_all(input)?.take(n)` for limits of 1, 2 and 4
+up to the number of available results. For example, `take_2` on `c/array`
+answers whether a second interpretation exists while leaving six ASTs
+unvisited. On `lua/repl` it returns both interpretations and skips the final
+call to `next()` that would check for exhaustion. `total_results` always
+reports the full count.
+
+The timer starts with a prepared context and input. It covers parsing
+through EOF, consuming and dropping the requested results, and dropping
+the iterator and context. `parse_all` finds the first result before
+returning, so `take_1` includes the cost of retaining any alternatives
+until drop. The untimed checks compare each prefix with the
+[ordered fingerprints](cases.tsv) and verify the returned user data.
+The real-language tests run these checks by default.
+
+Compare revisions with the same feature settings. Enabling `prefixes`
+can change code layout and the work done between cases, including for
+the original `parse` and `parse_all` rows.
+
 ### Additional workloads
 
 * `userdata/*` repeats the REPL case with a second Lua parser whose only
