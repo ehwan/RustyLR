@@ -356,9 +356,23 @@ Sum(i32)
     ;
 ```
 
-With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`. For large values, `rusty_lr::parser::semantic_value::Shared<T>` provides copy-on-write storage.
+With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`.
 
 Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
+
+#### Sharing large user data fields
+
+For a large field that actions mostly read, try `rusty_lr::parser::semantic_value::Shared<T>`. A checkpoint clones the handle. Borrowing the underlying `T` mutably copies it if another handle still exists, even if the action never writes. Check conditions through an immutable reference first. Keep small counters outside the shared field. Use `Shared<T>` only when skipping or delaying calls to `T::clone` and `Drop` is safe.
+
+The [symbol table example](rusty_lr/examples/shared_userdata.rs) counts calls to `Symbols::clone` on a 64 KiB table. Each of two names can match a constant or introduce a binding. Run `cargo run -p rusty_lr --features derive --example shared_userdata` from the repository root. To reproduce the eager copies, change the type of the `symbols` field to `Symbols` and rerun the command.
+
+| Results kept | Binding counts in order | Eager copies | Copies with `Shared<Symbols>` |
+| --- | --- | ---: | ---: |
+| First result with `parse()` | `0` | 2 | 0 |
+| Values from `parse_all()` | `0, 1, 1, 2` | 3 | 1 |
+| Value and state pairs from `parse_all()` | `0, 1, 1, 2` | 3 | 3 |
+
+The first result only reads the table. Keeping its state can force a later binding to copy the table. If you only need the values, unpack each result with `let (value, _) = result?;` before requesting the next one. These copy counts depend on the grammar, input and actions.
 
 <a name="allocator-type-optional"></a>
 
