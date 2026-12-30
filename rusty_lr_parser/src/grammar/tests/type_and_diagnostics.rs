@@ -929,3 +929,13 @@ fn inference_retries_nested_types_as_each_dependency_resolves() {
         quote!(::core::option::Option<(#pair, [#pair; 2])>).to_string()
     );
 }
+
+#[test]
+fn inference_reports_the_remaining_dependency_after_partial_substitution() {
+    let report = inference_report(
+        "S(_): Wrapper; Wrapper(($A, $B)): 'w' { make() }; A(_): 'a' 'a'; B(_): 'b' { opaque() };",
+    );
+    assert!(report.title.contains("B(_)"));
+    assert!(report.title.contains("Rust expression"));
+    assert_eq!(report.labels[1].message, "`S` needs the result type of `B`");
+}
