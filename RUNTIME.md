@@ -32,6 +32,36 @@ If you already have the rest of the input, `context.parse("tar.gz")?` can replac
 
 For [source locations](SYNTAX.md#location-tracking), feed `(token, location)` pairs with `feed_many_with_locations()`. The parser infers the EOF location unless you supply it with `accept_location()` or `accept_all_location()`.
 
+### Suggesting a single-token edit
+
+With the `repair` feature, a line editor can ask a live context about a missing delimiter or an extra token. Use `can_feed` to stop **before** the first blocked token. At the end of the line, check `can_accept` instead. Even when `can_feed` returns `true`, a Rust action can reject the token during `feed`. The query offers no edits for a grammatically viable lookahead. A returned parse error consumes the context.
+
+Pass the entire remaining input to `cfg_repairs`, starting at that token. Pass an empty slice at EOF. The second slice supplies concrete tokens the editor can insert. For example, with the [call grammar](README.md#expressive-grammar-syntax), the semicolon in `add(x,y;` needs a closing parenthesis before it.
+
+```rust
+use rusty_lr::parser::nondeterministic::TokenEdit;
+
+let mut context = parser::CallContext::new(());
+context.feed_many("add(x,y")?;
+let edits = context.cfg_repairs(&[';'], &[',', ')', ';']);
+assert_eq!(edits, [TokenEdit::Insert(&')')]);
+
+// After the user accepts the suggestion, continue from the same prefix.
+let ((_, args), _) = context.parse(");")?;
+assert_eq!(args, ["x", "y"]);
+```
+
+The query checks each edit through EOF using only grammar transitions. It leaves the input and recovery decisions to the caller. A Rust action can still reject a candidate. For long or ambiguous input, simulating the entire suffix for each candidate can be expensive.
+
+The [line editor example](rusty_lr/examples/repair.rs) uses `char_indices()` to report UTF-8 byte offsets. With lexer tokens, use the lexer's spans and check that a proposed source edit tokenizes as intended.
+
+```sh
+cargo run -p rusty_lr --features derive,repair --example repair -- 'add(π,y;'
+# Insert ')' at byte 8
+cargo run -p rusty_lr --features derive,repair --example repair -- 'add(π,,y);'
+# Delete ',' at bytes 7..8
+```
+
 ### Suggesting the next word
 
 The [travel search example](rusty_lr/examples/completion.rs) treats the end of the argument as the cursor. Whitespace commits a word. Try both commands from the repository root, keeping the trailing space in the first one.

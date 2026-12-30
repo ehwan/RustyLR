@@ -111,13 +111,19 @@ impl Source {
     /// Diagnostics can supply their own parse. Navigation and highlighting
     /// must also work before the diagnostic debounce timer expires.
     pub fn symbols_with(&self, parse: impl FnOnce() -> Option<GrammarArgs>) -> &SymbolIndex {
-        self.symbols
-            .get_or_init(|| parse().as_ref().map(SymbolIndex::new).unwrap_or_default())
+        self.symbols.get_or_init(|| {
+            parse()
+                .as_ref()
+                .map(|args| SymbolIndex::new(args, self.text()))
+                .unwrap_or_default()
+        })
     }
 
     pub fn record_symbols(&self, args: Option<&GrammarArgs>) -> &SymbolIndex {
-        self.symbols
-            .get_or_init(|| args.map(SymbolIndex::new).unwrap_or_default())
+        self.symbols.get_or_init(|| {
+            args.map(|args| SymbolIndex::new(args, self.text()))
+                .unwrap_or_default()
+        })
     }
 
     // Edits superseded before the first position query need no line table.

@@ -20,12 +20,13 @@ class ReleaseChecks(unittest.TestCase):
         (self.root / "Cargo.toml").write_text(
             '[workspace]\nresolver = "3"\nmembers = ["runtime", "example/demo"]\n', encoding="utf-8"
         )
-        self.bison = self.root / release.BISON_MANIFEST
+        self.bison, self.lalrpop = (self.root / path for path in release.COMPARISON_MANIFESTS)
         self.real = self.root / release.REAL_MANIFEST
         for name, manifest in (
             ("runtime", self.root / "runtime/Cargo.toml"),
             ("demo", self.root / "example/demo/Cargo.toml"),
             ("comparison", self.bison),
+            ("expressions", self.lalrpop),
             ("languages", self.real),
         ):
             (manifest.parent / "src").mkdir(parents=True)
@@ -43,7 +44,7 @@ class ReleaseChecks(unittest.TestCase):
             '[package]\nname = "tokenizer"\nversion = "0.5.0"\nedition = "2021"\n[workspace]\n',
             encoding="utf-8",
         )
-        for path in (self.bison, self.real):
+        for path in (self.bison, self.lalrpop, self.real):
             with path.open("a", encoding="utf-8") as manifest:
                 manifest.write('[workspace]\n')
                 if path == self.real:
@@ -58,11 +59,13 @@ class ReleaseChecks(unittest.TestCase):
         cmd = release.MSRV_CARGO + ["tree", "--offline", "--manifest-path", str(path), *args]
         return subprocess.check_output(cmd, text=True)
 
-    def test_bump_refreshes_both_locks_without_optional_sources_or_building(self):
+    def test_bump_refreshes_benchmark_locks_without_optional_sources_or_building(self):
         hidden = self.sources.rename(self.root / "absent")
         release.run_bump(str(self.root))
         hidden.rename(self.sources)
-        for path, name in ((self.bison, "comparison"), (self.real, "languages")):
+        for path, name in (
+            (self.bison, "comparison"), (self.lalrpop, "expressions"), (self.real, "languages")
+        ):
             locked = self.tree(path, "--locked")
             self.assertIn(f"{name} v1.1.0", locked)
             self.assertIn("runtime v1.1.0", locked)
