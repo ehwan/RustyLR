@@ -2,8 +2,10 @@
 
 Use this suite to compare RustyLR revisions on synthetic inputs.
 The opt-in [C and Lua benchmarks](real/README.md) use pinned upstream lexers,
-grammars and AST actions in a separate workspace. For cross-generator results,
-see the [RustyLR and Bison comparison](bison/README.md).
+grammars and AST actions in a separate workspace. See the
+[Bison comparison](bison/README.md) for published measurements. The opt-in
+[LALRPOP experiment](lalrpop/README.md) checks two generated parsers on the
+same pretokenized expressions and records paired samples locally.
 
 Measure table size, active DFS stack depth and throughput for first-result parsing and complete enumeration across twelve grammars.
 
