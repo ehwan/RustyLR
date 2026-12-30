@@ -14,12 +14,13 @@ Usage:
   python3 scripts/release.py publish [cargo_publish_args...]
   python3 scripts/release.py publish --allow-dirty
   python3 scripts/release.py all [cargo_publish_args...]
+  python3 scripts/release.py all --dry-run
   python3 scripts/release.py all --allow-dirty
 
 Install the minimum Rust toolchain before running these commands (see CONTRIBUTING.md).
-Both publish and all run the same MSRV checks before publishing. The bump
-command also refreshes the separate Bison workspace's tracked Cargo.lock
-using Cargo. This may access the registry but does not require Bison.
+Both publish and all run the same MSRV checks before publishing. With
+--dry-run they work on temporary copies of tracked files and run Cargo's
+publish checks without uploading, committing or tagging. See CONTRIBUTING.md.
 """
 
 import argparse
@@ -29,10 +30,13 @@ import re
 import sys
 import subprocess
 import shutil
+import tempfile
+from pathlib import Path
 
 MSRV = "1.101"
 MSRV_CARGO = ["cargo", f"+{MSRV}.0"]
 BISON_MANIFEST = "benchmark/bison/Cargo.toml"
+REAL_MANIFEST = "benchmark/real/Cargo.toml"
 
 # The publishing order of packages based on internal dependencies
 PUBLISH_ORDER = [
@@ -51,21 +55,42 @@ PUBLISH_ORDER = [
 # and internal references dynamically.
 # ==============================================================================
 
-def get_all_cargo_toml_files(root_dir):
-    """Recursively search for Cargo.toml files in the workspace, excluding target, git, and examples."""
-    cargo_files = []
-    for root, dirs, files in os.walk(root_dir):
-        if 'target' in dirs:
-            dirs.remove('target')
-        if '.git' in dirs:
-            dirs.remove('.git')
-        if 'example' in dirs:
-            dirs.remove('example')
-            
-        for file in files:
-            if file == 'Cargo.toml':
-                cargo_files.append(os.path.join(root, file))
-    return cargo_files
+def workspace_packages(root_dir):
+    # Cargo knows the workspace boundaries. In particular, don't bump third-party
+    # manifests under benchmark/real/sources when the fixtures are installed.
+    for manifest in ("Cargo.toml", BISON_MANIFEST, REAL_MANIFEST):
+        metadata = subprocess.check_output(
+            MSRV_CARGO + ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
+            cwd=root_dir,
+        )
+        yield from json.loads(metadata)["packages"]
+
+
+def sync_real_lock(root_dir, versions, *, check):
+    """Sync only local versions. Cargo resolution requires the optional Lua sources."""
+    lock = Path(root_dir, REAL_MANIFEST).with_suffix(".lock")
+    original = lock.read_text(encoding="utf-8")
+    blocks = original.split("[[package]]")
+    local = set()
+    for i, block in enumerate(blocks[1:], 1):
+        if "\nsource = " in block:
+            continue
+        entry = re.match(r'\nname = "([^"]+)"\nversion = "([^"]+)"', block)
+        if not entry:
+            sys.exit(f"Unexpected local package entry in {lock}")
+        name = entry[1]
+        if name in versions:
+            local.add(name)
+            blocks[i] = block[:entry.start(2)] + versions[name] + block[entry.end(2):]
+    benchmark, _ = parse_package_info(Path(root_dir, REAL_MANIFEST))
+    if benchmark not in local:
+        sys.exit(f"Missing {benchmark} in {lock}")
+    updated = "[[package]]".join(blocks)
+    if updated != original:
+        if check:
+            sys.exit(f"Stale local package versions in {lock}")
+        lock.write_text(updated, encoding="utf-8")
+
 
 def parse_package_info(file_path):
     """Parse name and version from a Cargo.toml file under the [package] section."""
@@ -198,29 +223,20 @@ def update_generated_parser_version_tuples(root_dir, relative_path, package_map)
 def run_bump(root_dir):
     """Bumps all project versions and updates their inter-dependencies."""
     print("=== STARTING VERSION BUMP ===")
-    # Verify the toolchain for the lockfile update before editing any manifests.
-    subprocess.run(MSRV_CARGO + ["--version"], cwd=root_dir, check=True)
-    cargo_files = get_all_cargo_toml_files(root_dir)
-    
-    # Exclude the workspace root Cargo.toml itself
-    root_cargo = os.path.join(root_dir, 'Cargo.toml')
-    if root_cargo in cargo_files:
-        cargo_files.remove(root_cargo)
-        
-    print(f"Found {len(cargo_files)} project Cargo.toml manifests.")
-    
-    # Map each package name to its current and bumped versions
+    # Collect all three workspaces before editing any manifests.
     package_map = {}
-    for file_path in cargo_files:
-        name, version = parse_package_info(file_path)
-        if name and version:
-            new_version = calculate_bumped_version(version)
-            package_map[name] = {
-                'file_path': file_path,
-                'old_version': version,
-                'new_version': new_version
-            }
-            
+    examples = Path(root_dir, "example").resolve()
+    for package in workspace_packages(root_dir):
+        file_path = package["manifest_path"]
+        if examples in Path(file_path).resolve().parents:
+            continue
+        version = package["version"]
+        package_map[package["name"]] = {
+            "file_path": file_path,
+            "old_version": version,
+            "new_version": calculate_bumped_version(version),
+        }
+
     print("\nPlanned version bumps:")
     for name, info in package_map.items():
         print(f"  {name}: {info['old_version']} -> {info['new_version']}")
@@ -336,6 +352,8 @@ def run_bump(root_dir):
         cwd=root_dir, check=True,
     )
 
+    sync_real_lock(root_dir, {name: info["new_version"] for name, info in package_map.items()}, check=False)
+
     print("\n=== SUMMARY OF VERSION CHANGES ===")
     for name, info in package_map.items():
         print(f"  {name: <25}: {info['old_version']} -> {info['new_version']}")
@@ -383,9 +401,9 @@ def run_git_commit(root_dir, package_map):
         )
         
     try:
-        # Run 'git add .'
-        print("Running 'git add .'...")
-        subprocess.run(["git", "add", "."], cwd=root_dir, check=True)
+        # Release files are tracked. Leave unrelated untracked files out.
+        print("Running 'git add -u'...")
+        subprocess.run(["git", "add", "-u"], cwd=root_dir, check=True)
         
         # Run 'git commit -m ...'
         print("Running 'git commit -m ...'")
@@ -456,16 +474,14 @@ def comment_out_workspace_members(content, keep_member):
     return '\n'.join(new_lines) + '\n'
 
 def run_msrv(root_dir):
-    """Check both workspaces' manifests and test the main workspace on the MSRV."""
+    """Check workspace manifests and test the main workspace on the MSRV."""
     print(f"Checking Rust {MSRV}.0 support...", flush=True)
-    for manifest in ("Cargo.toml", BISON_MANIFEST):
-        metadata = subprocess.check_output(
-            MSRV_CARGO + ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
-            cwd=root_dir,
-        )
-        for package in json.loads(metadata)["packages"]:
-            if package["rust_version"] != MSRV or package["edition"] != "2024":
-                sys.exit(f'{package["manifest_path"]} must declare edition = "2024" and rust-version = "{MSRV}"')
+    versions = {}
+    for package in workspace_packages(root_dir):
+        if package["rust_version"] != MSRV or package["edition"] != "2024":
+            sys.exit(f'{package["manifest_path"]} must declare edition = "2024" and rust-version = "{MSRV}"')
+        versions[package["name"]] = package["version"]
+    sync_real_lock(root_dir, versions, check=True)
 
     def cargo(*args):
         subprocess.run([*MSRV_CARGO, *args], cwd=root_dir, check=True)
@@ -517,7 +533,7 @@ def run_publish(root_dir, cargo_args):
             print(f"==========================================")
             
             # Request user confirmation
-            print("\nWARNING: This action will publish to crates.io (unless --dry-run is active).")
+            print("\nWARNING: This action will publish to crates.io.")
             try:
                 response = input(f"Confirm: Do you want to publish '{project} v{version}'? [y/N]: ").strip().lower()
             except EOFError:
@@ -582,6 +598,47 @@ def check_git_clean(root_dir):
 # MAIN ENTRYPOINT & CLI PARSING
 # ==============================================================================
 
+def run_dry_run(root_dir, command, cargo_args):
+    """Exercise release checks on tracked files, including local edits for publish."""
+    with tempfile.TemporaryDirectory(prefix="rustylr-release-") as temp:
+        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=root_dir)
+        for name in os.fsdecode(files).split("\0")[:-1]:
+            src = Path(root_dir, name)
+            if src.is_symlink():
+                sys.exit(f"Cannot safely rehearse a release with a tracked symlink: {name}")
+            if not src.exists():
+                continue  # An unstaged deletion is still listed in the index.
+            dest = Path(temp, name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+
+        print(f"Dry run in {temp}. No upload, commit or tag.", flush=True)
+        # An absolute Cargo target directory could overwrite the checkout's CLI.
+        paths = ("CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR")
+        saved = {key: os.environ.get(key) for key in paths}
+        try:
+            for key in paths:
+                os.environ[key] = os.path.join(temp, "target")
+            if command == "all":
+                run_bump(temp)
+                run_bootstrap(temp)
+            run_msrv(temp)
+
+            # Verify the crates together so Cargo can resolve unpublished dependencies.
+            cmd = ["cargo", "publish", "--dry-run"]
+            for project in PUBLISH_ORDER:
+                name, _ = parse_package_info(os.path.join(temp, project, "Cargo.toml"))
+                cmd.extend(["-p", name])
+            subprocess.run(cmd + cargo_args, cwd=temp, check=True)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+    print("Dry run complete. No upload, commit or tag.")
+
+
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     root_dir = os.path.abspath(os.path.join(script_dir, '..'))
@@ -589,21 +646,42 @@ def main():
     # SAFETY WARNING: Bumping versions modifies Cargo.toml files, which makes the git directory dirty.
     # Therefore, 'cargo publish' will fail unless the '--allow-dirty' flag is specified.
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="RustyLR Workspace Release Manager - Combines version bumping, testing, and package publishing.\n\n"
                     "WARNING: Publishing modifies Cargo.toml files in place, making the git working directory dirty.\n"
-                    "You should specify '--allow-dirty' when running 'publish' or 'all' commands to prevent cargo publish from failing.",
+                    "Use '--allow-dirty' for actual publishing or '--dry-run' for isolated checks.",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
         "command",
         choices=["msrv", "bump", "publish", "all"],
-        help="'msrv' tests the minimum Rust version, 'bump' updates versions and the Bison lockfile, "
+        help="'msrv' tests the minimum Rust version, 'bump' updates versions and benchmark lockfiles, "
              "'publish' checks MSRV and publishes, and 'all' runs bump, bootstrap and publish."
     )
     
-    # parse_known_args returns the parsed args namespace and a list of remaining arguments
+    parser.add_argument(
+        "-n", "--dry-run", action="store_true",
+        help="Check 'publish' or 'all' in a temporary copy without uploading, committing or tagging.",
+    )
     args, cargo_args = parser.parse_known_args()
-    
+    if args.command in ("msrv", "bump") and (args.dry_run or cargo_args):
+        parser.error(f"{args.command} does not accept extra arguments")
+    # Cargo also accepts short option clusters such as -vn. Never forward a
+    # dry-run flag that argparse did not consume to the real release pipeline.
+    if any(arg.startswith("--dry") or re.match(r"^-[qv]*n", arg) for arg in cargo_args):
+        parser.error("Pass --dry-run or -n separately before any -- separator")
+    if args.dry_run:
+        for arg in cargo_args:
+            if (arg.partition("=")[0] in ("--manifest-path", "--target-dir", "--config", "--lockfile-path")
+                    or re.match(r"^-[qv]*C", arg)):
+                parser.error("Cannot redirect a dry run outside its temporary copy")
+
+    if args.command in ("bump", "all"):
+        check_git_clean(root_dir)
+    if args.dry_run:
+        run_dry_run(root_dir, args.command, cargo_args)
+        return
+
     # Check for --allow-dirty warning if command involves publishing
     if args.command in ["publish", "all"]:
         if "--allow-dirty" not in cargo_args:
@@ -612,10 +690,6 @@ def main():
             print("Since the release script modifies Cargo.toml files in place, the git working tree")
             print("is dirty, and 'cargo publish' will fail unless '--allow-dirty' is provided.")
             print("!" * 80 + "\n")
-            
-    # Check git status for commands modifying versions/code
-    if args.command in ["bump", "all"]:
-        check_git_clean(root_dir)
             
     if args.command == "msrv":
         run_msrv(root_dir)
