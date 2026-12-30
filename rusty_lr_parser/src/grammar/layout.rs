@@ -95,7 +95,7 @@ impl Grammar {
                     dense,
                     sparse,
                 } = *sizes;
-                writeln!(out, "Estimated lookup bytes    DirectDense {direct}, DenseFlat {dense}, SparseFlat {sparse}").unwrap();
+                writeln!(out, "Estimated lookup bytes    DirectDense {direct}, DenseFlat {dense}, SparseFlat {sparse} (before row sharing)").unwrap();
                 writeln!(out, "Selected layout           {layout:?} ({reason})").unwrap();
             }
             layout

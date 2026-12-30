@@ -51,7 +51,7 @@ fn explains_overrides_and_compares_layouts_even_when_forced() {
         args.extend(options);
         let out = String::from_utf8(run(dir, &args, 0).stdout).unwrap();
         assert!(
-            out.contains("DirectDense 168, DenseFlat 134, SparseFlat 144"),
+            out.contains("DirectDense 168, DenseFlat 134, SparseFlat 144 (before row sharing)"),
             "{out}"
         );
         out

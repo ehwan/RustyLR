@@ -193,7 +193,7 @@ S(usize): xs='a'+ { xs.len() };
 With default settings, the report includes
 
 ```text
-Estimated lookup bytes    DirectDense 168, DenseFlat 134, SparseFlat 144
+Estimated lookup bytes    DirectDense 168, DenseFlat 134, SparseFlat 144 (before row sharing)
 Selected layout           DirectDense (168 <= 8192 bytes)
 Generated actions         shared packed direct tables (lossless, no conflicts or recovery)
 Packed lookup bytes       168 (actions and gotos)
@@ -203,9 +203,9 @@ Repetitions
     Folded terminal shifts    2
 ```
 
-**Selected layout** explains the lookup cost comparison. `DirectDense` indexes a full rectangle, `DenseFlat` stores each row from its first occupied symbol to its last, and `SparseFlat` stores only occupied entries and their keys. The generator favors direct indexing for small tables, even when another layout would use fewer bytes. `--dense-limit` sets a threshold for automatic selection. A dense layout can still win above it when the sparse alternative saves too little space. Automatic layout in `size` mode always selects `SparseFlat` and ignores the limit.
+**Selected layout** explains the lookup cost comparison. `DirectDense` indexes a full rectangle, `DenseFlat` stores each row from its first occupied symbol to its last, and `SparseFlat` stores only occupied entries and their keys. The estimates count each state separately. The generator favors direct indexing for small tables, even when another layout would use fewer bytes. `--dense-limit` sets a threshold for automatic selection. A dense layout can still win above it when the sparse alternative saves too little space. Automatic layout in `size` mode always selects `SparseFlat` and ignores the limit.
 
-**Generated actions** describes what the parser actually uses. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
+**Generated actions** describes what the parser actually uses. For grammars with unresolved conflicts or error recovery, `DenseFlat` reuses identical terminal action rows and identical goto rows independently. States keep their original numbers. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
 
 **Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
 

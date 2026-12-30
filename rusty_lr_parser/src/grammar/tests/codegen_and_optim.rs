@@ -920,6 +920,61 @@ fn conflict_capability_uses_final_action_cells() {
 }
 
 #[test]
+fn dense_flat_rows_share_only_complete_actions_and_gotos() {
+    use TerminalSymbol::*;
+    let mut g = build_full(quote! { %optimize none; %tokentype char; %start S; S : 'a'; });
+    let shift = IntermediateShift::new(1, true);
+    let last = g.terminal_classes.len() - 1;
+    let state = IntermediateState {
+        shift_goto_map_term: vec![(Terminal(last), shift), (Error, shift)],
+        shift_goto_map_nonterm: vec![(0, shift)],
+        reduce_map: vec![(Error, vec![0, 1])],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+    g.states = vec![state; 7];
+    // Only states 0 and 1 have identical terminal rows. All states except
+    // state 1 have the same goto, independently of the terminal rows.
+    g.states[1].shift_goto_map_nonterm[0].1.push = false;
+    g.states[2].shift_first_terms.push(Error);
+    g.states[3].reduce_map[0].1.reverse();
+    g.states[4].shift_goto_map_term[0].1 =
+        IntermediateShift::with_fold(1, false, FoldAction::InitEmpty { rule: 0 });
+    g.states[5].shift_goto_map_term[0].1.push = false;
+    g.states[6].shift_goto_map_term[0].1.state = 2;
+
+    let spans = |indices: [usize; 7], first: usize, len: usize| {
+        let literal = proc_macro2::Literal::usize_unsuffixed;
+        let rows = indices.map(|i| {
+            let (start, first, len) = (literal(i * len), literal(first), literal(len));
+            quote!((#start, #first, #len))
+        });
+        quote!(spans: &[#(#rows),*]).to_string()
+    };
+    g.resolved_layout = ResolvedTableLayout::DenseFlat;
+    let code = g.emit_compiletime().to_string();
+    assert!(code.contains(&spans([0, 0, 1, 2, 3, 4, 5], last, 2)));
+    assert!(code.contains(&spans([0, 1, 0, 0, 0, 0, 0], 0, 1)));
+
+    g.resolved_layout = ResolvedTableLayout::SparseFlat;
+    let code = g.emit_compiletime().to_string();
+    assert!(code.contains("ranks : Some"));
+    assert!(code.contains(&spans([0, 1, 2, 3, 4, 5, 6], 0, 2)));
+    assert!(code.contains(&spans([0, 1, 2, 3, 4, 5, 6], 0, 1)));
+
+    // Keep deterministic rows in state order, including for forced dense tables.
+    g.resolved_layout = ResolvedTableLayout::DenseFlat;
+    for state in &mut g.states {
+        state.reduce_map.clear();
+        state.shift_first_terms.clear();
+    }
+    let code = g.emit_compiletime().to_string();
+    assert!(code.contains(&spans([0, 1, 2, 3, 4, 5, 6], last, 2)));
+    assert!(code.contains(&spans([0, 1, 2, 3, 4, 5, 6], 0, 1)));
+}
+
+#[test]
 fn sparse_ranks_share_key_sets_and_count_conflicts_once() {
     use TerminalSymbol::*;
     let mut g = build_full(quote! { %tokentype char; %start S; S : 'a'; });

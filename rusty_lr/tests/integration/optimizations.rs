@@ -150,6 +150,79 @@ mod static_tables {
     }
 }
 
+mod shared_dense_rows {
+    use super::*;
+
+    // Keep the long literal uncompressed so the table exceeds the small
+    // fixed-stride budget. The two short branches share shifts, including error.
+    lr1! {
+        %optimize none;
+        %tokentype char;
+        %start Root;
+        Root(u8): 'x' a=A ';' { a + 1 } | 'y' a=A ';' { a + 2 }
+            | "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" {{ 0 }};
+        A(u8): 'a' {{ 10 }} | error {{ 20 }};
+    }
+
+    #[test]
+    fn shared_actions_keep_distinct_gotos_during_recovery() {
+        let after = |ch| {
+            let mut ctx = RootContext::new(());
+            ctx.feed(ch).unwrap();
+            ctx.state()
+        };
+        let (x, y) = (after('x'), after('y'));
+        assert_ne!(x, y);
+        let tables = Parser::get_tables();
+        let actions = &tables.actions;
+        assert_eq!(actions.terms.spans.len(), tables.state_count());
+        assert_eq!(actions.terms.spans[x], actions.terms.spans[y]);
+        assert!(actions.terms.spans[x].2 > 0);
+        assert!(actions.terms.keys.is_empty());
+        assert_eq!(tables.expected_shift_term(x).count(), 2); // 'a' and error
+        assert!(
+            tables
+                .expected_shift_term(x)
+                .eq(tables.expected_shift_term(y))
+        );
+        assert_ne!(actions.gotos.spans[x], actions.gotos.spans[y]);
+
+        for (input, expected) in [("xa;", 11), ("ya;", 12), ("x!;", 21), ("y!;", 22)] {
+            assert_eq!(RootContext::new(()).parse(input).unwrap().0, expected);
+        }
+    }
+}
+
+mod shared_dense_conflicts {
+    use super::*;
+
+    lr1! {
+        %optimize none;
+        %tokentype char;
+        %start Root;
+        %allow reduce_reduce_conflict(';');
+        Root(u8): 'x' a=A ';' { a + 1 } | 'y' a=A ';' { a + 2 }
+            | "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" {{ 0 }};
+        A(u8): B {{ 10 }} | C {{ 20 }};
+        B: ;
+        C: ;
+    }
+
+    #[test]
+    fn shared_reductions_keep_dfs_order_and_distinct_continuations() {
+        let mut spans = Vec::new();
+        for (ch, expected) in [('x', [11, 21]), ('y', [12, 22])] {
+            let mut ctx = RootContext::new(());
+            ctx.feed(ch).unwrap();
+            spans.push(Parser::get_tables().actions.terms.spans[ctx.state()]);
+            ctx.feed(';').unwrap();
+            let values: Vec<_> = ctx.accept_all().unwrap().map(|r| r.unwrap().0).collect();
+            assert_eq!(values, expected);
+        }
+        assert_eq!(spans[0], spans[1]);
+    }
+}
+
 mod static_conflicts_and_recovery {
     use super::*;
     use rusty_lr::parser::table::{Index, ReduceRules};

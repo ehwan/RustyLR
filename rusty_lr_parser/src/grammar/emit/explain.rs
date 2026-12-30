@@ -8,8 +8,9 @@ use std::fmt::Write;
 impl Grammar {
     /// Explain layout selection, packed tables and repetition optimizations
     /// after [building the grammar](Self::build_grammar), without emitting Rust.
-    /// Byte estimates cover lookup arrays only. A list reduction's eligibility
-    /// for folding does not guarantee that every parse can use the fold.
+    /// Byte estimates cover lookup arrays before `DenseFlat` shares identical rows.
+    /// A list reduction's eligibility for folding does not guarantee that every
+    /// parse can use the fold.
     pub fn explain_optimization(&self) -> String {
         let mut out = String::new();
         writeln!(out, "Optimization level        {:?}", self.optimization).unwrap();

@@ -2,24 +2,44 @@
 //! deliberately omit conflicts, so they cannot reconstruct these rows.
 
 use std::collections::BTreeMap;
+use std::hash::Hash;
 
 use proc_macro2::{Literal, TokenStream};
 use quote::quote;
+use rusty_lr_core::hash::HashMap;
 use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
 
 use crate::grammar::{Grammar, ResolvedTableLayout};
 use crate::parser::args::TableLayout;
 
 #[derive(Default)]
-struct Rows {
+struct Rows<K> {
+    shared: HashMap<K, usize>,
     spans: Vec<TokenStream>,
     keys: Vec<Literal>,
     cells: Vec<(usize, TokenStream)>,
     len: usize,
 }
 
-impl Rows {
-    fn push(&mut self, row: BTreeMap<usize, TokenStream>, stride: usize, sparse: bool) {
+impl<K: Eq + Hash> Rows<K> {
+    fn push(
+        &mut self,
+        key: Option<K>,
+        stride: usize,
+        sparse: bool,
+        build: impl FnOnce() -> BTreeMap<usize, TokenStream>,
+    ) {
+        // Reuse the backing cells but keep one span at each state index.
+        if let Some(key) = key {
+            debug_assert!(stride == 0 && !sparse);
+            let next = self.spans.len();
+            let first = *self.shared.entry(key).or_insert(next);
+            if first != next {
+                self.spans.push(self.spans[first].clone());
+                return;
+            }
+        }
+        let row = build();
         let start = self.len;
         let first = if stride != 0 || sparse {
             0
@@ -51,6 +71,7 @@ impl Rows {
             keys,
             cells,
             len,
+            ..
         } = self;
         let ranks = if let Some((offsets, ranks)) = ranks {
             let bytes = Literal::byte_string(&ranks);
@@ -234,7 +255,12 @@ impl Grammar {
         cap: usize,
         width: usize,
         nt_width: usize,
+        has_conflicts: bool,
     ) -> TokenStream {
+        // Share only complete DFS rows needed for conflicts or recovery.
+        // Repacking deterministic or sparse rows regressed lookup benchmarks.
+        let share = self.resolved_layout == ResolvedTableLayout::DenseFlat
+            && (has_conflicts || self.error_used);
         let sparse = self.resolved_layout == ResolvedTableLayout::SparseFlat;
         let mut terms = Rows::default();
         let mut gotos = Rows::default();
@@ -242,66 +268,71 @@ impl Grammar {
         let mut fold_ids = BTreeMap::new();
 
         for state in &self.states {
-            // Merge by generated discriminant so lookup and expected-symbol
-            // iteration use the same order, including error and virtual starts.
-            let mut row = BTreeMap::new();
-            for &(term, shift) in &state.shift_goto_map_term {
-                row.insert(self.terminal_index(term), (Some(shift), None));
-            }
-            for (term, rules) in &state.reduce_map {
-                let shift_first = state.shift_first_terms.binary_search(term).is_ok();
-                row.entry(self.terminal_index(*term)).or_default().1 =
-                    Some((reductions(rules, cap), shift_first));
-            }
-            let row = row
-                .into_iter()
-                .map(|(key, (shift, reduce))| {
-                    let action = match (shift, reduce) {
-                        (Some(shift), Some((rules, shift_first))) => {
-                            assert_eq!(shift.fold, FoldAction::None);
-                            let dest = target(shift);
-                            if shift_first {
-                                quote!(TermAction::ShiftThenReduce(#dest, #rules))
-                            } else {
-                                quote!(TermAction::ReduceThenShift(#dest, #rules))
+            // Compare complete actions before quoting them. A matching set of
+            // terminals alone says nothing about destinations, folds or DFS order.
+            let key = (
+                state.shift_goto_map_term.as_slice(),
+                state.reduce_map.as_slice(),
+                state.shift_first_terms.as_slice(),
+            );
+            terms.push(share.then_some(key), width, sparse, || {
+                // Merge by generated discriminant so lookup and expected-symbol
+                // iteration use the same order, including error and virtual starts.
+                let mut row = BTreeMap::new();
+                for &(term, shift) in &state.shift_goto_map_term {
+                    row.insert(self.terminal_index(term), (Some(shift), None));
+                }
+                for (term, rules) in &state.reduce_map {
+                    let shift_first = state.shift_first_terms.binary_search(term).is_ok();
+                    row.entry(self.terminal_index(*term)).or_default().1 =
+                        Some((reductions(rules, cap), shift_first));
+                }
+                row.into_iter()
+                    .map(|(key, (shift, reduce))| {
+                        let action = match (shift, reduce) {
+                            (Some(shift), Some((rules, shift_first))) => {
+                                assert_eq!(shift.fold, FoldAction::None);
+                                let dest = target(shift);
+                                if shift_first {
+                                    quote!(TermAction::ShiftThenReduce(#dest, #rules))
+                                } else {
+                                    quote!(TermAction::ReduceThenShift(#dest, #rules))
+                                }
                             }
-                        }
-                        (None, Some((rules, _))) => quote!(TermAction::Reduce(#rules)),
-                        (Some(shift), None) => {
-                            let dest = target(shift);
-                            if shift.fold == FoldAction::None {
-                                quote!(TermAction::Shift(#dest))
-                            } else {
-                                let packed = shift.fold.to_packed();
-                                let id = fold_ids
-                                    .entry((shift.state, shift.push, packed))
-                                    .or_insert_with(|| {
-                                        let id = u16::try_from(folds.len())
-                                            .expect("too many distinct folded shifts");
-                                        folds.push(
-                                            quote!((#dest, FoldAction::from_packed(#packed))),
-                                        );
-                                        id
-                                    });
-                                let id = *id;
-                                quote!(TermAction::ShiftFold(#id.to_le_bytes()))
+                            (None, Some((rules, _))) => quote!(TermAction::Reduce(#rules)),
+                            (Some(shift), None) => {
+                                let dest = target(shift);
+                                if shift.fold == FoldAction::None {
+                                    quote!(TermAction::Shift(#dest))
+                                } else {
+                                    let packed = shift.fold.to_packed();
+                                    let id = fold_ids
+                                        .entry((shift.state, shift.push, packed))
+                                        .or_insert_with(|| {
+                                            let id = u16::try_from(folds.len())
+                                                .expect("too many distinct folded shifts");
+                                            folds.push(
+                                                quote!((#dest, FoldAction::from_packed(#packed))),
+                                            );
+                                            id
+                                        });
+                                    let id = *id;
+                                    quote!(TermAction::ShiftFold(#id.to_le_bytes()))
+                                }
                             }
-                        }
-                        (None, None) => unreachable!(),
-                    };
-                    (key, action)
-                })
-                .collect();
-            terms.push(row, width, sparse);
-            gotos.push(
-                state
-                    .shift_goto_map_nonterm
+                            (None, None) => unreachable!(),
+                        };
+                        (key, action)
+                    })
+                    .collect()
+            });
+            let edges = state.shift_goto_map_nonterm.as_slice();
+            gotos.push(share.then_some(edges), nt_width, sparse, || {
+                edges
                     .iter()
                     .map(|&(nt, shift)| (nt, target(shift)))
-                    .collect(),
-                nt_width,
-                sparse,
-            );
+                    .collect()
+            });
         }
 
         let terms = terms.emit(self.sparse_terminal_ranks());

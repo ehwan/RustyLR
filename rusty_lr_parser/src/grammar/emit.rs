@@ -934,7 +934,10 @@ impl Grammar {
             let ty = quote! {
                 #module_prefix::parser::table::FlatActions<#rule_container_type, #state_index_typename, #w, #n, #sparse>
             };
-            (ty, self.emit_flat_actions(max_reduce_rules, w, n))
+            (
+                ty,
+                self.emit_flat_actions(max_reduce_rules, w, n, has_conflicts),
+            )
         };
         let tables_type_expr = quote! {
             #module_prefix::parser::table::StaticTables<#termclass_typename, #nonterminals_enum_name, #state_index_typename, #actions_type>
