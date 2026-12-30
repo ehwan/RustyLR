@@ -49,6 +49,7 @@ pub struct Builder {
 
     /// Row to inspect before runtime table compression.
     analysis_state: Option<usize>,
+    track_ambiguity: bool,
 
     /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
@@ -80,6 +81,7 @@ impl Builder {
         Self {
             input_file: None,
             analysis_state: None,
+            track_ambiguity: false,
             note_conflicts: true,
             cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
@@ -99,6 +101,15 @@ impl Builder {
     /// is `None` if the index is out of range.
     pub fn analysis_state(&mut self, index: usize) -> &mut Self {
         self.analysis_state = Some(index);
+        self
+    }
+
+    /// Retain confirmed ambiguity evidence for individual conflict pairs
+    /// in `grammar.builder.confirmed_ambiguities` when calling [`Self::analyze`].
+    /// Shared shifts can use additional bounded replays. The diagnostic
+    /// budget, displayed examples and deny policies are unchanged.
+    pub fn track_ambiguity(&mut self, enabled: bool) -> &mut Self {
+        self.track_ambiguity = enabled;
         self
     }
 
@@ -1023,6 +1034,9 @@ impl Builder {
                 return Err(diag.message);
             }
         };
+        if self.track_ambiguity {
+            grammar.builder.confirmed_ambiguities = Some(Vec::new());
+        }
         grammar.build_grammar_with_analysis_state(self.analysis_state);
 
         let conflict_errors: Vec<Diagnostic<usize>> = grammar

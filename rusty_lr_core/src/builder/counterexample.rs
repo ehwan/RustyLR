@@ -7,7 +7,7 @@ use crate::production::{LR0ItemRef, ShiftReduceOrder};
 use crate::symbol::Symbol;
 
 use super::lookahead::{Analysis, Diagnosis};
-use super::{Grammar, State};
+use super::{ConfirmedAmbiguity, Grammar, State};
 
 /// Maximum number of counterexamples collected per conflict group.
 pub(crate) const MAX_COUNTEREXAMPLES_PER_CONFLICT: usize = 3;
@@ -974,6 +974,79 @@ where
         .ne(b.stack.frames.iter().map(|f| &f.tree))
 }
 
+pub(super) struct ConflictAnalysis<'a, T, N> {
+    primary: Analysis<'a, T, N>,
+    tracking: Option<Box<AmbiguityTracking<'a, T, N>>>,
+}
+
+struct AmbiguityTracking<'a, T, N> {
+    // Once a shared shift has a report, further replays must not consume
+    // the table-wide budget used by later diagnostics and deny policies.
+    extra: Analysis<'a, T, N>,
+    pairs: Vec<ConfirmedAmbiguity<TerminalSymbol<T>>>,
+}
+
+impl<'a, T: Copy + Ord, N: Copy + Ord> ConflictAnalysis<'a, T, N> {
+    pub(super) fn new(
+        grammar: &'a Grammar<TerminalSymbol<T>, N>,
+        states: &'a [State<TerminalSymbol<T>, N>],
+    ) -> Self {
+        Self {
+            primary: Analysis::new(grammar, states),
+            tracking: grammar.confirmed_ambiguities.as_ref().map(|_| {
+                Box::new(AmbiguityTracking {
+                    extra: Analysis::new(grammar, states),
+                    pairs: Vec::new(),
+                })
+            }),
+        }
+    }
+
+    pub(super) fn into_confirmed(self) -> Option<Vec<ConfirmedAmbiguity<TerminalSymbol<T>>>> {
+        self.tracking.map(|tracking| tracking.pairs)
+    }
+}
+
+// A shift can advance several items. Attribute it only to the production
+// that consumes this occurrence of the terminal in the replayed derivation.
+// Each prefix frame is one leaf, including placeholders and start markers.
+// Count them before trimming common context for display.
+fn shifted_production<T, N>(
+    stack: &SimStack<T, N>,
+    mut prefix_len: usize,
+    rules: &[usize],
+) -> Option<usize> {
+    if let [only] = rules {
+        return Some(*only);
+    }
+    let mut pending = Vec::new();
+    for tree in stack.frames.iter().filter_map(|f| f.tree.as_ref()) {
+        pending.push((tree, None));
+        while let Some((node, parent)) = pending.pop() {
+            match node {
+                DerivationTree::Symbol(_) if prefix_len == 0 => {
+                    // The branches may merge before the shift is reduced.
+                    return parent.filter(|id| rules.contains(id));
+                }
+                DerivationTree::Symbol(_) => prefix_len -= 1,
+                DerivationTree::Reduced {
+                    production_idx,
+                    children,
+                    ..
+                } => {
+                    pending.extend(
+                        children
+                            .iter()
+                            .rev()
+                            .map(|child| (child, Some(*production_idx))),
+                    );
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Core bounded product BFS comparing two conflicting actions starting from `initial_stack`.
 fn search_pair<Term, NonTerm, V>(
     grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
@@ -983,7 +1056,7 @@ fn search_pair<Term, NonTerm, V>(
     lookahead: TerminalSymbol<Term>,
     action1: ConflictAction,
     action2: ConflictAction,
-    mut analysis: Option<&mut Analysis<Term, NonTerm>>,
+    mut analysis: Option<&mut ConflictAnalysis<Term, NonTerm>>,
 ) -> Option<ConflictCounterexample<TerminalSymbol<Term>, NonTerm>>
 where
     Term: Copy + Ord + Hash,
@@ -991,15 +1064,23 @@ where
     V: AutomatonView<Term, NonTerm>,
 {
     let resolved = analysis.is_none();
-    let mut confirmed = |a: &ClosureVariant<Term, NonTerm>, b: &ClosureVariant<Term, NonTerm>| {
+    let mut pending = Vec::new();
+    let mut first = None;
+    let mut confirmed = |a: &ClosureVariant<Term, NonTerm>,
+                         b: &ClosureVariant<Term, NonTerm>,
+                         pending: &mut Vec<usize>| {
         if !is_merged_pair(a, b) {
             return false;
         }
         // Resolved conflicts intentionally compare against the unpruned table.
-        let Some(lr) = analysis.as_deref_mut() else {
+        let Some(search) = analysis.as_deref_mut() else {
             return true;
         };
-        lr.confirm_merge(
+        let lr = match &mut search.tracking {
+            Some(tracking) if !pending.is_empty() => &mut tracking.extra,
+            _ => &mut search.primary,
+        };
+        if !lr.confirm_merge(
             augmented_name,
             &a.stack.state_key(),
             [&a.stack, &b.stack].map(|stack| stack.frames.iter().filter_map(|f| f.tree.as_ref())),
@@ -1007,7 +1088,46 @@ where
                 lookahead_allows_term(&a.allowed_lookaheads, t)
                     && lookahead_allows_term(&b.allowed_lookaheads, t)
             },
-        )
+        ) {
+            return false;
+        }
+        // The display sample can omit a proven pair or deduplicate examples
+        // on different terminals. Keep the exact actions at the replay site.
+        if let Some(tracking) = &mut search.tracking {
+            use ConflictAction::{Reduce, Shift};
+            let mut record_shift = |stack, rules: &[usize], reduce| {
+                if pending.is_empty() {
+                    pending.extend_from_slice(rules);
+                }
+                if let Some(shift) =
+                    shifted_production(stack, initial_stack.frames.len() - 1, rules)
+                    && pending.contains(&shift)
+                {
+                    tracking.pairs.push(ConfirmedAmbiguity::ShiftReduce {
+                        lookahead,
+                        shift,
+                        reduce,
+                    });
+                    pending.retain(|&id| id != shift);
+                }
+            };
+            match (&action1, &action2) {
+                (Shift { shift_rules }, Reduce { production_idx }) => {
+                    record_shift(&a.stack, shift_rules, *production_idx)
+                }
+                (Reduce { production_idx }, Shift { shift_rules }) => {
+                    record_shift(&b.stack, shift_rules, *production_idx)
+                }
+                (Reduce { production_idx: x }, Reduce { production_idx: y }) => {
+                    tracking.pairs.push(ConfirmedAmbiguity::ReduceReduce {
+                        lookahead,
+                        reductions: [*x, *y],
+                    });
+                }
+                (Shift { .. }, Shift { .. }) => unreachable!(),
+            }
+        }
+        true
     };
     // Step 0: Apply the initial diverging action on each branch.
     let (stack1, consumed1) = match &action1 {
@@ -1050,7 +1170,7 @@ where
 
         for a in &c1 {
             for b in &c2 {
-                if confirmed(a, b) {
+                if confirmed(a, b, &mut pending) {
                     return Some(build_ambiguous_counterexample(
                         &a.stack, &b.stack, action1, action2, true,
                     ));
@@ -1122,10 +1242,25 @@ where
         // Check merge or dual acceptance.
         for a in &r1 {
             for b in &r2 {
-                if confirmed(a, b) {
-                    return Some(build_ambiguous_counterexample(
-                        &a.stack, &b.stack, action1, action2, false,
-                    ));
+                if confirmed(a, b, &mut pending) {
+                    // Preserve the original report. Only a shared shift may
+                    // need more witnesses from the same bounded BFS.
+                    if pending.is_empty() {
+                        return Some(first.unwrap_or_else(|| {
+                            build_ambiguous_counterexample(
+                                &a.stack, &b.stack, action1, action2, false,
+                            )
+                        }));
+                    }
+                    first.get_or_insert_with(|| {
+                        build_ambiguous_counterexample(
+                            &a.stack,
+                            &b.stack,
+                            action1.clone(),
+                            action2.clone(),
+                            false,
+                        )
+                    });
                 }
             }
         }
@@ -1199,7 +1334,11 @@ where
         }
     }
 
+    if first.is_some() {
+        return first;
+    }
     if let Some(analysis) = analysis {
+        let analysis = &mut analysis.primary;
         let state = initial_stack.top_state();
         let (bound, witness, unknown) =
             match analysis.diagnose(state, lookahead, [&action1, &action2], augmented_name) {
@@ -1287,7 +1426,7 @@ where
 /// demonstrate ambiguity even if all earlier pairs have finite bounds.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn analyze_unresolved<Term, NonTerm>(
-    analysis: &mut Analysis<Term, NonTerm>,
+    analysis: &mut ConflictAnalysis<Term, NonTerm>,
     grammar: &Grammar<TerminalSymbol<Term>, NonTerm>,
     states: &[State<TerminalSymbol<Term>, NonTerm>],
     prefixes: &StatePrefixes<TerminalSymbol<Term>, NonTerm>,
