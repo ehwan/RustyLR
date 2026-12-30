@@ -1,7 +1,7 @@
 // Run with node --test playground/parser.test.js. No packages are needed.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { examples, parse } = require("./parser.js");
+const { compareArithmetic, examples, parse } = require("./parser.js");
 
 function roots(grammar, input) {
   const { steps, branches } = parse(grammar, input);
@@ -22,6 +22,63 @@ test("arithmetic reduces before shifting and exposes both groupings", () => {
   assert.equal(roots(examples[2].grammar, input).length, 1);
   assert.equal(roots(examples[2].grammar, input)[0].children[1].label, "+");
   assert.equal(roots(grammar, "2+").length, 0);
+});
+
+test("arithmetic presets reparse both groupings and preserve the exact original grammar", () => {
+  const { grammar } = examples[0];
+  for (const input of ["2+3*4", "1*2+3", "7+7+7", "9*9*0"]) {
+    const [both, left, right] = compareArithmetic(grammar, input);
+    assert.equal(both.grammar, grammar);
+    assert.deepEqual(both.trace, parse(grammar, input));
+    assert.deepEqual(both.trace.branches.map(b => b.accepted), [true, true]);
+    for (const [i, option] of [left, right].entries()) {
+      assert.equal(option.declaration, ["%left '+' '*';", "%right '+' '*';"][i]);
+      assert.ok(option.grammar.includes(option.declaration));
+      assert.equal(compareArithmetic(option.grammar, input)[0].grammar, grammar);
+      const { branches, steps } = option.trace;
+      assert.deepEqual(branches.map(b => b.accepted), [true]);
+      const [a, , b] = steps[branches[0].end].stack[0].children;
+      assert.deepEqual([a.to, b.from], i ? [1, 2] : [3, 4]);
+      assert.ok(!steps.some(s => s.type === "fork" || s.type === "restore"));
+    }
+  }
+  for (const input of ["2+3", "2+3*4+5", "2+3*4\n", "2/3*4"]) {
+    assert.deepEqual(compareArithmetic(grammar, input), []);
+  }
+  for (const source of [grammar + " // edited", grammar + "\nOther : 'a';", examples[2].grammar]) {
+    assert.deepEqual(compareArithmetic(source, "2+3*4"), []);
+  }
+});
+
+test("later levels bind tighter, equal levels use associativity and missing levels keep the split", () => {
+  const expr = "%start E; E : E '+' E | E '*' E | 'x';";
+  const grammar = "%right '+'; %left '*'; " + expr;
+  for (const input of ["x+x*x", "x*x+x"]) {
+    const trees = roots(grammar, input);
+    assert.deepEqual(trees.map(t => t.children[1].label), ["+"]);
+    assert.deepEqual(roots("%left '*'; %right '+'; " + expr, input).map(t => t.children[1].label), ["*"]);
+    assert.equal(roots("%left '+'; " + expr, input).length, 2);
+  }
+  assert.equal(roots(grammar, "x+x+x")[0].children[0].to, 1);
+  assert.equal(roots(grammar, "x*x*x")[0].children[0].to, 3);
+  assert.equal(roots("%right '🦀'; %start E; E: E '🦀' E | 'a';", "a🦀a🦀a")[0].children[0].to, 1);
+});
+
+test("the rightmost declared terminal supplies precedence even before undeclared punctuation", () => {
+  const expr = "%start S; S: A '+' | 'a' 'b' 'c' '+'; A: 'a' 'b' 'c';";
+  assert.deepEqual(roots("%left 'a'; %left '+'; %left 'b'; " + expr, "abc+")
+    .map(t => t.children[0].label), ["A"]);
+  assert.deepEqual(roots("%left 'b'; %left '+'; %left 'a'; " + expr, "abc+")
+    .map(t => t.children[0].label), ["a"]);
+});
+
+test("a shift survives unless every competing reduction wins, preserving reduce/reduce choices", () => {
+  const expr = "%start S; S: A '+' | 'a' B '+' | 'a' '+'; A: 'a'; B: ;";
+  const shapes = source => roots(source + expr, "a+").map(t => t.children.map(c => c.label).join(""));
+  assert.deepEqual(shapes("%left '+'; %left 'a'; "), ["A+", "aB+", "a+"]);
+  assert.deepEqual(shapes("%left 'a'; %left '+'; "), ["aB+", "a+"]);
+  const tied = "%left 'a' '+'; %start S; S: A '+' | B '+' | 'a' '+'; A: 'a'; B: 'a';";
+  assert.deepEqual(roots(tied, "a+").map(t => t.children[0].label), ["A", "B"]);
 });
 
 test("failed paths restore both the earlier stack and the input position", () => {
@@ -104,7 +161,13 @@ test("invalid grammar, Rust actions and resource limits fail without partial res
     ["%start S; S: ['z'-'a'];", /range/],
     ["%start S; S: ['a'-'z'] ['a'-'z'];", /128/],
     ["%start S; S: 'x'", /Line 1/],
-    ["%start S; %left '+'; S: ;", /%start/],
+    ["%start S; %left; S: ;", /quoted character/],
+    ["%start S; %right PLUS; S: ;", /quoted character/],
+    ["%start S; %left '+' '+'; S: ;", /Duplicate precedence/],
+    ["%start S; %left 'x'; %right 'x'; S: ;", /Duplicate precedence/],
+    ["%start S; %left 'x'; S: ['a'-'z'];", /range members/],
+    ["%start S; %precedence '+'; S: ;", /%left/],
+    ["%start S; S: 'a' %prec '+';", /nonterminal/],
     [" ".repeat(4097), /4096/],
   ]) assert.throws(() => parse(source, ""), message);
   assert.throws(() => parse(examples[0].grammar, "0".repeat(65)), /64/);

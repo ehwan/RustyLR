@@ -108,7 +108,8 @@ def minimize(seed, config, word, directory):
     signature, source, _ = probe(seed, config, word)
     if signature == "match":
         raise SystemExit("The original case has no mismatch.")
-    print(f"none_sparse vs {config}: {signature} on {word!r}", flush=True)
+    comparison = "oracle vs all parsers" if config == "oracle" else f"none_sparse vs {config}"
+    print(f"{comparison}: {signature} on {word!r}", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "candidate.rustylr"
 
@@ -146,7 +147,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     reduce = commands.add_parser("reduce")
     reduce.add_argument("seed", type=int)
-    reduce.add_argument("config")
+    reduce.add_argument("config", help="parser configuration or oracle for a shared failure")
     reduce.add_argument("word")
     reduce.add_argument("directory", type=Path)
     commands.add_parser("replay").add_argument("directory", type=Path)

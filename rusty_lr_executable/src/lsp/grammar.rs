@@ -371,7 +371,7 @@ fn implicit_binding(mut pattern: &PatternArgs) -> Option<&Located<String>> {
 
 // Only Rust fragments undergo $name expansion. A provider owns its
 // substitutions, while reduce and merge actions only consume them.
-fn visit_substitutions(
+pub(super) fn visit_substitutions(
     args: &GrammarArgs,
     mut visit: impl FnMut(Option<&str>, String, Range<usize>),
 ) {

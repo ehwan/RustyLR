@@ -178,6 +178,33 @@ kbd {
 .zoom svg { width: 17px }
 #scale { width: 43px; text-align: center }
 #fit { margin-left: 8px }
+#groupings {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+#groupings button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  gap: 3px 12px;
+  text-align: left;
+  border: 1px solid #d6dce4;
+  padding: 8px 15px;
+  flex: 0 1 203px;
+}
+#groupings button[aria-pressed=true], #groupings button:hover {
+  border-color: #e36336;
+  background: #fff7f2;
+}
+#groupings svg { width: 46px; height: 38px; grid-row: span 2 }
+#groupings button:first-child svg { width: 34px; margin: 0 6px; color: var(--accent) }
+#groupings code { color: #853ab2; font: 600 13px var(--mono); white-space: pre }
+#groupings button > span { font: 15px var(--mono); letter-spacing: 1px }
+#groupings strong { font-size: 14px }
+#groupings button:first-child span { color: var(--muted); font: 450 13px/1.4 system-ui, sans-serif; letter-spacing: 0 }
 #canvas {
   flex: 1;
   min-height: 0;
@@ -308,6 +335,11 @@ dialog h2 { font-size: 22px }
 dialog form { float: right }
 dialog code { font: 14px var(--mono); background: var(--bg) }
 dialog a { font-weight: 600; color: #a93813 }
+@media (min-width: 781px) and (max-width: 1060px), (max-width: 650px) {
+  #groupings { gap: 6px; padding: 7px }
+  #groupings button { grid-template-columns: 1fr; justify-items: center; padding: 6px 2px }
+  #groupings svg { display: none }
+}
 @media (max-width: 960px) {
   .wrap { width: 96% }
   main.wrap { grid-template-columns: 290px minmax(0, 1fr); gap: 12px; margin: 15px auto }
@@ -357,6 +389,7 @@ dialog a { font-weight: 600; color: #a93813 }
   .top { padding-block: 8px; gap: 6px }
   h2, label, summary { font-size: 15px; gap: 6px }
   .viewer { height: clamp(460px, 62dvh, 640px) }
+  .viewer:has(#groupings:not([hidden])) { min-height: 510px }
   .event { flex-wrap: wrap; margin-bottom: 4px }
   #tokens { max-width: 100% }
   .trace { padding-block: 10px }
@@ -370,6 +403,9 @@ dialog a { font-weight: 600; color: #a93813 }
   #status { font-size: 11px; padding-inline: 6px }
 }
 @media (max-width: 510px) {
+  #groupings code { font-size: 11px }
+  #groupings button > span, #groupings strong { font-size: 13px }
+  #groupings button:first-child span { font-size: 12px }
   .controls { display: grid; grid-template-columns: repeat(4, auto) 1fr auto; gap: 0 5px }
   .track { grid-column: 1 / -1; grid-row: 1; margin: 0 0 7px }
   #step { justify-self: end }
@@ -393,7 +429,8 @@ dialog a { font-weight: 600; color: #a93813 }
   #status svg, #jump svg { display: none }
 }
 @media (max-width: 375px) {
-  #scale, .top h2 i, nav i, #run i { display: none }
+  #groupings code { font-size: 13px }
+  #groupings code span, #scale, .top h2 i, nav i, #run i { display: none }
   .wrap { width: 98% }
   nav a i { display: inline-flex }
   #run { padding-inline: 10px }
@@ -407,5 +444,5 @@ dialog a { font-weight: 600; color: #a93813 }
   .diagram path { stroke: CanvasText }
   #tokens .look { outline: 2px solid Highlight; outline-offset: -2px }
   #tokens .selected { text-decoration: underline double }
-  .path[aria-pressed=true], .node.current { border: 3px solid Highlight }
+  #groupings button[aria-pressed=true], .path[aria-pressed=true], .node.current { border: 3px solid Highlight }
 }

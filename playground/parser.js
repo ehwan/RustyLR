@@ -3,11 +3,17 @@
 const Playground = (() => {
   "use strict";
 
+  const arithmetic = ["", "%left", "%right"].map(directive => {
+    const declaration = directive && directive + " '+' '*';";
+    const grammar = "%%\n%tokentype char;\n%start Expr;\n" + (declaration && declaration + "\n")
+      + "\nExpr\n  : Expr '+' Expr\n  | Expr '*' Expr\n  | ['0'-'9']\n  ;";
+    return { directive, declaration, grammar };
+  });
   const examples = [
     {
       name: "Ambiguous arithmetic",
       input: "2+3*4",
-      grammar: "%%\n%tokentype char;\n%start Expr;\n\nExpr\n  : Expr '+' Expr\n  | Expr '*' Expr\n  | ['0'-'9']\n  ;",
+      grammar: arithmetic[0].grammar,
     },
     {
       name: "Backtracking",
@@ -70,7 +76,8 @@ const Playground = (() => {
     }
 
     if (token === "%%") take();
-    let start, typed = false;
+    const precedence = new Map();
+    let start, typed = false, level = 0;
     while (token.startsWith("%")) {
       if (token === "%start" && !start) {
         take();
@@ -79,7 +86,15 @@ const Playground = (() => {
         take();
         take("char");
         typed = true;
-      } else fail("Use one %start and optional %tokentype char only.");
+      } else if (token === "%left" || token === "%right") {
+        const associativity = take();
+        level++;
+        do {
+          const symbol = terminal(character());
+          if (precedence.has(symbol)) fail("Duplicate precedence for " + symbol + ".");
+          precedence.set(symbol, { level, associativity });
+        } while (token !== ";");
+      } else fail("Use one %start, optional %tokentype char, and %left or %right with quoted characters.");
       take(";");
     }
     if (!start) fail("Add %start followed by the start symbol and a semicolon.");
@@ -103,8 +118,13 @@ const Playground = (() => {
             take("]");
             if (hi < lo || hi - lo >= 64 || variants.length * (hi - lo + 1) > 128)
               fail("Use a short ascending range (up to 64 characters and 128 expanded rules).");
-            variants = variants.flatMap(rhs => Array.from({ length: hi - lo + 1 },
-              (_, offset) => rhs.concat(terminal(String.fromCodePoint(lo + offset)))));
+            // RustyLR can introduce a nonterminal for a range. Expanding it
+            // here must not give the enclosing production a different level.
+            const range = Array.from({ length: hi - lo + 1 },
+              (_, offset) => terminal(String.fromCodePoint(lo + offset)));
+            if (range.some(s => precedence.has(s)))
+              fail("Precedence on range members is unsupported. Use explicit literals.");
+            variants = variants.flatMap(rhs => range.map(s => rhs.concat(s)));
           } else {
             const symbol = token.startsWith("'") ? terminal(character()) : name();
             for (const rhs of variants) rhs.push(symbol);
@@ -117,10 +137,10 @@ const Playground = (() => {
       }
       take(";");
     }
-    return rules;
+    return { rules, precedence };
   }
 
-  function buildTable(rules) {
+  function buildTable(rules, precedence) {
     const productions = new Map();
     const first = new Map();
     rules.forEach(({ lhs }, index) => {
@@ -213,6 +233,27 @@ const Playground = (() => {
       }
       return ids.get(key);
     }
+    // The rightmost terminal with a declared level sets the production's level.
+    const levels = rules.map(({ rhs }) => precedence.get(rhs.findLast(s => precedence.has(s)))?.level);
+    function resolve(reductions, shift) {
+      // As in RustyLR, discard the shift only if every reduction beats it.
+      // A reduction without a level stays in the cell alongside the shift.
+      let keepShift = false;
+      const kept = [];
+      for (const action of reductions) {
+        const level = levels[action.id];
+        if (level === undefined) {
+          kept.push(action);
+          keepShift = true;
+        } else if (level > shift.level || (level === shift.level && shift.associativity === "%left")) {
+          kept.push(action);
+        } else {
+          keepShift = true;
+        }
+      }
+      return { kept, keepShift };
+    }
+
     intern([[0, 0, eof]]);
     for (const { items, moves, actions } of states) {
       const kernels = new Map();
@@ -228,9 +269,14 @@ const Playground = (() => {
           kernels.get(symbol).push([id, dot + 1, look]);
         }
       }
-      // Keep all conflicts, trying reductions in source order before shifts.
+      // Try surviving reductions in source order before shifts.
       for (const cell of actions.values()) cell.sort((a, b) => a.id - b.id);
       for (const [symbol, kernel] of kernels) {
+        if (precedence.has(symbol) && actions.has(symbol)) {
+          const { kept, keepShift } = resolve(actions.get(symbol), precedence.get(symbol));
+          actions.set(symbol, kept);
+          if (!keepShift) continue;
+        }
         const target = intern(kernel);
         moves.set(symbol, target);
         if (!productions.has(symbol)) offer(symbol, { type: "shift", target });
@@ -242,8 +288,8 @@ const Playground = (() => {
   function parse(source, input) {
     const chars = [...input];
     if (chars.length > 64) throw Error("Use at most 64 input characters.");
-    const rules = grammarRules(source);
-    const states = buildTable(rules);
+    const { rules, precedence } = grammarRules(source);
+    const states = buildTable(rules, precedence);
     const steps = [], branches = [], pending = [];
     // Stack entries point to immutable subtrees. Restoring a choice restores
     // both the forest and the lookahead, including choices made at EOF.
@@ -298,7 +344,14 @@ const Playground = (() => {
     return { chars, steps, branches, rules };
   }
 
-  return { parse, examples };
+  // Only replace known example text. Never infer a grammar-wide edit from
+  // one split or overwrite a user's other rules, comments or declarations.
+  function compareArithmetic(source, input) {
+    if (!arithmetic.some(option => option.grammar === source) || !/^\d[+*]\d[+*]\d$/.test(input)) return [];
+    return arithmetic.map(option => ({ ...option, trace: parse(option.grammar, input) }));
+  }
+
+  return { parse, examples, compareArithmetic };
 })();
 
 if (typeof module !== "undefined") module.exports = Playground;

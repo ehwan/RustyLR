@@ -72,6 +72,7 @@
           <button id="fit" aria-label="Fit tree" title="Fit tree"><i data-icon="fit"></i></button>
         </div>
       </div>
+      <div id="groupings" role="group" aria-label="Compare arithmetic groupings" hidden></div>
       <div id="canvas">
         <div id="viewport" role="region" aria-label="Parser stack and subtrees" tabindex="0">
           <div id="tree"></div>
@@ -120,12 +121,15 @@
     <form method="dialog"><button aria-label="Close guide"><i data-icon="close"></i></button></form>
     <h2 id="guideTitle">Explore a parse</h2>
     <p>Choose a branch to see its final tree. In <strong>Ambiguous arithmetic</strong>, reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
+    <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next character. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
     <p>The orange node marks the top of the stack. The outlined input token is next. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
     <h3 id="syntax">Supported syntax</h3>
     <p>This local LR(1) simulator accepts a subset of RustyLR. Use an optional <code>%%</code> and <code>%tokentype char;</code>, one <code>%start</code>, and rules like <code>Expr : Expr '+' Expr | ['0'-'9'] ;</code>.</p>
-    <p>Use ASCII names, quoted characters, short ranges, empty alternatives and <code>//</code> comments. Spaces and line breaks in the input count. Use <code>\n</code> for a line break in a character literal. Rust code, actions, precedence directives, recovery and other patterns are unsupported.</p>
-    <p>It tries reductions in rule order before shifting and explores all branches depth first. RustyLR optimizations and action order can change the trace. Try <code>rustylr --analyze --optimize none</code> on a full grammar for comparison.</p>
+    <p>Use ASCII names, quoted characters, short ranges, empty alternatives and <code>//</code> comments. Spaces and line breaks in the input count. Use <code>\n</code> for a line break in a character literal. Rust code, actions, recovery and other patterns are unsupported.</p>
+    <p>Before the rules, use <code>%left</code> or <code>%right</code> with one or more quoted characters per declaration. Declare each character once and keep it outside ranges. Named operators, <code>%precedence</code> and <code>%prec</code> are unsupported.</p>
+    <p>Later declarations bind more tightly. For example, <code>%left '+';</code> followed by <code>%left '*';</code> makes multiplication bind more tightly. Compare the rightmost declared terminal in the production with the next token. A higher production level favors reducing. A higher token level favors shifting. On a tie, <code>%left</code> favors reducing and <code>%right</code> favors shifting. A missing level leaves that pair unresolved.</p>
+    <p>For remaining conflicts the simulator tries reductions in rule order before shifting and explores all branches depth first. RustyLR optimizations and action order can change the trace. Try <code>rustylr --analyze --optimize none</code> on a full grammar for comparison.</p>
     <p>Limits include 64 input characters, 128 expanded rules, 256 states, 64 branches and 2,048 steps. Complex grammars and non-consuming cycles are rejected.</p>
     <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
   </dialog>
