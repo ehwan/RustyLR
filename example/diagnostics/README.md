@@ -64,6 +64,10 @@ After `aaap` the first `b` permits either reduction of `p`. Both branches can re
 
 In the diagnostic, `('a')^n` repeats input before the conflict, and `'b' ('b')…` describes the shared prefix starting at the conflict. RustyLR checks that both paths can reach the choice together, repeat the stack operations and finish successfully. Each path can have a different ending.
 
+In [multiple.rustylr](multiple.rustylr), the same pattern uses `d` for the shared suffix. Each extra `a` lets both branches read one more `d` before they need different endings.
+
+![Terminal output showing two reductions that can share arbitrarily long runs of d](../../images/lookahead.svg)
+
 ### When the result is unknown
 
 For example, two paths might share exactly 64 copies of `q` before one expects `x` and the other expects `y`. The prefix search can reach its limit even though token 65 settles the question. The parser can keep reading beyond that limit.
