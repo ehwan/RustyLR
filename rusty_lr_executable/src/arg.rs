@@ -55,6 +55,10 @@ pub struct GenerateArgs {
     #[arg(long, value_name = "FILE", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
     pub check_conflicts: Option<std::path::PathBuf>,
 
+    /// Generate Parser::value_sizes() to inspect semantic stack slots on the target.
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "save_conflicts", "check_conflicts"])]
+    pub value_sizes: bool,
+
     /// Skip formatting the generated Rust
     #[arg(long, default_value = "false")]
     pub no_format: bool,
