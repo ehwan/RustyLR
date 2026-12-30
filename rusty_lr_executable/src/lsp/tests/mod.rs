@@ -11,6 +11,7 @@ use lsp_types::{
 };
 use serde_json::json;
 
+mod allow;
 mod completion;
 mod hover;
 mod lifecycle;

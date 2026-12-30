@@ -3,7 +3,7 @@ use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::hash::HashMap;
 use rusty_lr_core::parser::state::IntermediateState;
 use rusty_lr_core::production::Precedence;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::Info;
 use crate::error::ParseError;
@@ -454,10 +454,34 @@ impl Grammar {
     /// Build the runtime table and optionally retain one state from the table
     /// used by conflict diagnostics, after LR or LALR construction.
     pub fn build_grammar_with_analysis_state(&mut self, index: Option<usize>) {
+        self.build_table(index, None);
+    }
+
+    /// Build the same table as [`Self::build_grammar`] and return the lookaheads
+    /// with confirmed ambiguity, keyed by index in [`Self::infos`]. Includes
+    /// evidence beyond the example display limit. Missing evidence does not
+    /// establish that a lookahead is unambiguous.
+    pub fn build_grammar_with_ambiguities(
+        &mut self,
+    ) -> BTreeMap<usize, BTreeSet<TerminalSymbol<TerminalClass>>> {
+        let mut confirmed = BTreeMap::new();
+        self.build_table(None, Some(&mut confirmed));
+        confirmed
+    }
+
+    fn build_table(
+        &mut self,
+        index: Option<usize>,
+        mut confirmed: Option<&mut BTreeMap<usize, BTreeSet<TerminalSymbol<TerminalClass>>>>,
+    ) {
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
         collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
         collector.suppressed_reductions = self.suppressed_conflict_terms("reduce_reduce_conflict");
+        let track_reductions = confirmed.is_some() && self.builder.reduce_ambiguities.is_none();
+        if track_reductions {
+            self.builder.reduce_ambiguities = Some(BTreeMap::new());
+        }
         let states = if self.lalr {
             self.builder.build_lalr(augmented_idx, &mut collector)
         } else {
@@ -598,6 +622,11 @@ impl Grammar {
             }
 
             let evidence = &collector.shift_evidence[key];
+            if let Some(groups) = &mut confirmed
+                && evidence.ambiguous_term.is_some()
+            {
+                groups.insert(self.infos.len(), BTreeSet::from([*term]));
+            }
             self.infos.push(Info::ShiftReduceConflictGLR {
                 coverage: evidence.coverage,
                 term: *term,
@@ -631,6 +660,15 @@ impl Grammar {
             }
 
             let evidence = &collector.reduce_evidence[reduce_rules];
+            if let Some(groups) = &mut confirmed
+                && let Some(terms) = self
+                    .builder
+                    .reduce_ambiguities
+                    .as_ref()
+                    .and_then(|map| map.get(reduce_rules))
+            {
+                groups.insert(self.infos.len(), terms.clone());
+            }
             let mut terms: Vec<_> = reduce_terms.iter().copied().collect();
             // The first term is also the target of the suggested quick fix.
             if let Some(t) = evidence.ambiguous_term {
@@ -642,6 +680,9 @@ impl Grammar {
                 reduce_rules: r_rules,
                 counterexamples: evidence.examples.clone(),
             });
+        }
+        if track_reductions {
+            self.builder.reduce_ambiguities = None;
         }
         self.can_inspect_states = (!self.deny_conflicts && !self.deny_ambiguity)
             || self.denied_conflicts().next().is_none();
