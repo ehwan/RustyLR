@@ -27,7 +27,13 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Actions record their production and byte span in branch-local user data. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals, branch data and action errors.
 
-For the 63 bare words, including the empty string, the test also checks the result shared by all eight configurations against an independent count. It starts with one derivation each for `a` and `β` in `N0` and evaluates the seeded productions up to `N4` without using LR tables or generated parsers. An empty production contributes one derivation of the empty string. Concatenation multiplies the counts for each pair of words, and counts for the same word add up. A word absent from `N4` must fail. Every other word must succeed with exactly its derivation count.
+The [independent check](src/oracle.rs) expands the seeded productions from `N0` through `N4` without using LR tables or generated parsers. For each of the 63 words, including the empty string, it checks three inputs.
+
+- The bare word must produce one result per derivation. Each result must return the original word and record the child actions from left to right followed by the parent action. Spans count UTF-8 bytes. For example, at seed 42 the empty `N2` between the two characters of `ββ` spans `2..2`.
+- With an `x` prefix, the parser must finish every `Left` result before any `Right` result. Each branch has its own prefix action and the same derivations shifted by one byte.
+- A trailing `!` must fail. For every rejected input in these three groups, the test finds the first prefix that cannot extend to an `N4` word after stripping any `x`. It checks the offending token, logical index and byte span, including EOF for incomplete words.
+
+Within each branch, the independent check compares complete action sequences with multiplicity. The eight parsers also have to agree on enumeration order.
 
 The incremental check queries expected terminals before and after each successful feed. The test expands terminal classes to concrete characters, including a fallback representative (`!`). It uses `$` for EOF and `#` for the recovery symbol. State numbers and class indices can change across builds.
 
@@ -43,11 +49,11 @@ The runner prints each seed before starting Cargo, so a build failure also ident
 GRAMMAR_SEED=17 cargo run --manifest-path scripts/grammar-diff/Cargo.toml
 ```
 
-The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. An `all configurations vs N4 derivations` failure means the parsers agreed but the independent count differed. The left side shows the observed result count and the right side shows the expected count. `None` means rejection. Shared errors in result order, actions, recovery or expected terminals can still pass.
+The grammar and all eight generated modules are written to the build script's `OUT_DIR`. Use `cargo run -vv` to locate it. A failure in `oracle.rs` means all eight parsers agreed but their shared observation differed from the independent expectation. Errors shared by all configurations can still pass for ordering within an `N4` branch, expected terminals, failed branch data and action errors, `y` inputs and all parenthesized inputs, including recovery.
 
 ## Reducing a mismatch
 
-The reducer compares two parsers. It cannot reduce a shared count failure. Reproduce those failures with the seed command above. A saved or reduced grammar may differ from the seed, so probes skip the independent count.
+The reducer compares two parsers. It cannot reduce a shared failure against the independent check. Reproduce those failures with the seed command above. A saved or reduced grammar may differ from the seed, so probes skip the independent check.
 
 When the comparison reports a difference between `none_sparse` and another configuration, pass the seed, the other configuration, the input and a new directory to [minimize.py](minimize.py). For example, if `speed_dense` disagrees on `xβaaaa` at seed 42, run
 
