@@ -1,0 +1,220 @@
+"""Paired release comparisons for compare_refs.sh. Leave the timed Rust code untouched."""
+
+import argparse
+import csv
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+
+from instructions import count_instructions
+
+
+def symbols(exe):
+    output = subprocess.check_output(["nm", "-SnC", exe], text=True)
+    result = {}
+    for line in output.splitlines():
+        match = re.fullmatch(
+            r"([0-9a-f]+) ([0-9a-f]+) [tT] rusty_lr_bench::harness::(parse_(?!args\b).+)", line
+        )
+        if match:
+            address, size, name = match.groups()
+            if name in result:
+                raise ValueError(f"Ambiguous symbol {name}")
+            result[name] = (int(address, 16), int(size, 16))
+    if not result:
+        raise ValueError("No benchmark parser symbols found")
+    return result
+
+
+def layout_args(tmp, offset):
+    # Order an unreachable executable section first. Nothing jumps to the padding.
+    obj = tmp / f"pad-{offset}.o"
+    order = tmp / "prefix.order"
+    order.write_text("rustylr_layout_prefix\n")
+    source = f""".section .text.rustylr_layout_prefix,"ax",@progbits
+.p2align 4
+.globl rustylr_layout_prefix
+.type rustylr_layout_prefix,@function
+rustylr_layout_prefix:
+.fill {offset},1,0x90
+.size rustylr_layout_prefix,.-rustylr_layout_prefix
+.section .note.GNU-stack,"",@progbits
+"""
+    subprocess.run(["cc", "-x", "assembler", "-c", "-o", obj, "-"],
+                   input=source, text=True, check=True)
+    return ["--", "-C", f"link-arg={obj}",
+            "-C", "link-arg=-Wl,--undefined=rustylr_layout_prefix",
+            "-C", f"link-arg=-Wl,--symbol-ordering-file={order}"]
+
+
+def build(tmp, repo, side, offsets, addresses):
+    target = tmp / f"target-{side}"
+    command = ["cargo", "rustc", "--quiet", "--release", "--bin", "rusty_lr_bench",
+               "--manifest-path", repo / "benchmark/Cargo.toml", "--target-dir", target]
+    binaries = {}
+    for offset in offsets:
+        args = layout_args(tmp, offset) if offset else []
+        subprocess.run(command + args, check=True)
+        # Cargo overwrites the executable on every relink.
+        exe = tmp / f"{side}-{offset}"
+        shutil.copy2(target / "release/rusty_lr_bench", exe)
+        actual = symbols(exe)
+        if not offset:
+            original = actual
+        if actual != {key: (addr + offset, size) for key, (addr, size) in original.items()}:
+            raise ValueError(f"Unexpected parser addresses or sizes in {side} +{offset}")
+        for name, (address, size) in actual.items():
+            addresses.writerow([side, offset, name, hex(address), size])
+        binaries[offset] = exe
+    return binaries
+
+
+def read_rows(path):
+    rows = {}
+    with path.open() as f:
+        reader = csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t")
+        for row in reader:
+            key = (row["grammar"], row["input"], row["mode"])
+            if key in rows:
+                raise ValueError(f"Duplicate case {key} in {path}")
+            rows[key] = row
+    if not rows:
+        raise ValueError(f"Empty benchmark results in {path}")
+    return rows
+
+
+def metadata(rows):
+    return {key: (r["tokens"], r["states"], r["rules"], r["peak_stack"])
+            for key, r in rows.items()}
+
+
+def schedule(offsets, rounds):
+    # Reverse the pair order on the next round. Rotate which offset goes first.
+    for r in range(rounds):
+        start = (r // 2) % len(offsets)
+        for i, offset in enumerate(offsets[start:] + offsets[:start]):
+            yield r, offset, ("head", "base") if (r + i) % 2 else ("base", "head")
+
+
+def measure(binaries, offsets, rounds, args, out):
+    first = {}
+    samples = {}
+    for r, offset, order in schedule(offsets, rounds):
+        for side in order:
+            path = out / f"{side}-{offset}-{r}.tsv"
+            exe = binaries[side][offset]
+            output = subprocess.check_output([exe, *args, "--save", path], text=True)
+            rows = {} if "No benchmark cases matched" in output else read_rows(path)
+            if metadata(rows) != metadata(first.setdefault(side, rows)):
+                raise ValueError(f"Case list or metadata changed within {side} at {path}")
+            samples[side, offset, r] = rows
+    return first, samples
+
+
+def ratios(samples, key, offsets, rounds):
+    # Pair before aggregating so that nearby runs see similar machine load.
+    result = []
+    for offset in offsets:
+        logs = []
+        for r in range(rounds):
+            a, b = (float(samples[side, offset, r][key]["median_us"])
+                    for side in ("base", "head"))
+            if not all(math.isfinite(t) and t > 0 for t in (a, b)):
+                raise ValueError(f"Invalid median for {key}: {a}, {b}")
+            logs.append(math.log(b / a))
+        result.append(math.exp(statistics.median(logs)))
+    return result
+
+
+def compare(first, samples, offsets, rounds):
+    base, head = first["base"], first["head"]
+    matched = {}
+    for key in sorted(base.keys() | head.keys()):
+        if key not in base or key not in head:
+            reason = "missing baseline" if key not in base else "missing head"
+        elif base[key]["tokens"] != head[key]["tokens"]:
+            reason = f"tokens {base[key]['tokens']} -> {head[key]['tokens']}"
+        else:
+            matched[key] = ratios(samples, key, offsets, rounds)
+            continue
+        print(f"Skipped {'/'.join(key)}: {reason}")
+    if not matched:
+        raise ValueError("No comparable cases")
+    return matched
+
+
+def report(first, matched, offsets, counts, out):
+    print("Time change by offset and combined (+ slower); speedup = base/head")
+    columns = ["case", "states", "peak", *(f"+{d}B" for d in offsets), "combined", "speedup"]
+    if counts:
+        columns.append("instructions")
+    print("  ".join(columns))
+    with (out / "summary.tsv").open("w") as f:
+        writer = csv.writer(f, delimiter="\t")
+        writer.writerow(["grammar", "input", "mode", "tokens", "base_states", "head_states",
+                         "base_peak", "head_peak", *(f"ratio_{d}" for d in offsets),
+                         "speedup", "base_instructions", "head_instructions"])
+        for key, values in matched.items():
+            a, b = first["base"][key], first["head"][key]
+            ratio = statistics.geometric_mean(values)
+            instructions = counts.get(key, ("", ""))
+            writer.writerow([*key, a["tokens"], a["states"], b["states"], a["peak_stack"],
+                             b["peak_stack"], *values, 1 / ratio, *instructions])
+            fields = ["/".join(key), f"{a['states']}->{b['states']}",
+                      f"{a['peak_stack']}->{b['peak_stack']}",
+                      *(f"{x-1:+.2%}" for x in [*values, ratio]), f"{1/ratio:.3f}x"]
+            if counts:
+                fields.append(f"{instructions[1]/instructions[0]-1:+.2%}" if key in counts else "-")
+            print("  ".join(fields))
+    for mode in [None, *sorted({key[2] for key in matched})]:
+        speeds = [1 / statistics.geometric_mean(v) for k, v in matched.items()
+                  if mode is None or k[2] == mode]
+        print(f"{mode or 'Overall'} ({len(speeds)} cases): geomean speedup = "
+              f"{statistics.geometric_mean(speeds):.4f}x")
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("tmp", type=Path)
+    parser.add_argument("base", type=Path)
+    parser.add_argument("head", type=Path)
+    parser.add_argument("--investigate", action="store_true")
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--save", type=Path)
+    args, bench = parser.parse_known_args()
+    if "--compare" in bench:
+        parser.error("The first ref already supplies the baseline")
+    offsets, rounds = ([0, 16, 32, 48], 8) if args.investigate else ([0, 32], 4)
+    tmp = args.tmp.resolve()
+    out = args.output_dir or tmp / "trials"
+    out.mkdir()
+    print(f"Offsets {offsets} bytes, {rounds} pairs per offset", flush=True)
+    with (out / "addresses.tsv").open("w") as f:
+        writer = csv.writer(f, delimiter="\t")
+        writer.writerow(["side", "offset", "function", "address", "size"])
+        binaries = {side: build(tmp, getattr(args, side), side, offsets, writer)
+                    for side in ("base", "head")}
+    cpu = min(os.sched_getaffinity(0))
+    os.sched_setaffinity(0, {cpu})
+    print(f"Timing on logical CPU {cpu}", flush=True)
+    first, samples = measure(binaries, offsets, rounds, bench, out)
+    matched = compare(first, samples, offsets, rounds)
+    counts = {}
+    if args.investigate:
+        counts = count_instructions(tmp, out, binaries, matched, first, read_rows)
+    report(first, matched, offsets, counts, out)
+    if args.save:
+        shutil.copyfile(out / "head-0-0.tsv", args.save)
+        print(f"Saved first native head run to {args.save}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Comparison failed: {error}\nFor a native comparison use --single.")

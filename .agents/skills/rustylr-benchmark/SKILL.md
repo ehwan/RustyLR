@@ -15,8 +15,14 @@ See the [benchmark guide](../../../benchmark/README.md) for commands, cases and 
 - Use each revision's own suite. Match inputs, token counts and result modes. Report missing baselines explicitly.
 - Report overall and per-mode geometric mean speedups, state-count changes and available peak stack depths. Identify regressions that the averages hide.
 
+## Layout comparisons
+
+- Use the default two layouts for PR comparisons. Retain the native result and the combined estimate. Use `--output-dir` with a new directory for the raw runs and summary.
+- For suspicious changes, rerun with `--investigate --filter grammar/input` to compare four layouts and user instruction counts. Report unavailable counters and changes of direction across offsets. Repeat before attributing a change to the parser.
+- Use `--single` for unsupported environments and label those results as single-layout. See [comparison methodology](../../../benchmark/README.md#reading-a-layout-comparison) for requirements, aggregation and caveats.
+
 ## Suite changes
 
 - Give both modes the same deterministic inputs, generated parser and tables. Verify first results and complete enumeration outside the timed loop.
 - Exclude setup, input preparation and instrumentation from timing. Keep verification fast enough for workspace tests.
-- After harness changes, run `./scripts/bootstrap_test.sh` and `cargo fmt --all -- --check`.
+- Test comparison changes with `python3 -B -m unittest discover -s benchmark/scripts` and exercise both comparison modes. After harness changes, check `cargo fmt --all -- --check` and confirm the bootstrap workflow passes on the PR.
