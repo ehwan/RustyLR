@@ -57,8 +57,11 @@ def cargo_binary(command):
     # A configured target triple adds an extra directory under --target-dir.
     output = subprocess.check_output(command, text=True)
     for line in output.splitlines():
+        # A procedural macro can also write plain text to stdout.
+        if not line.startswith("{"):
+            continue
         message = json.loads(line)
-        if (message["reason"] == "compiler-artifact" and message.get("executable")
+        if (message.get("reason") == "compiler-artifact" and message.get("executable")
                 and message["target"]["name"] == "rusty_lr_bench"):
             return message["executable"]
     raise ValueError("Cargo did not report the benchmark executable")
@@ -158,8 +161,6 @@ def compare(first, samples, offsets, rounds):
             matched[key] = layout_stats(samples, key, offsets, rounds)
             continue
         print(f"Skipped {'/'.join(key)}: {reason}")
-    if not matched:
-        raise ValueError("No comparable cases")
     return matched
 
 
@@ -224,18 +225,23 @@ def main():
     os.sched_setaffinity(0, {cpu})
     print(f"Timing on logical CPU {cpu}", flush=True)
     first, samples = measure(binaries, offsets, rounds, bench, out)
-    if args.save and first["head"]:
-        shutil.copyfile(out / "head-0-0.tsv", args.save)
-        print(f"Saved first native head run to {args.save}")
     matched = compare(first, samples, offsets, rounds)
     counts = {}
-    if args.investigate:
+    if matched and args.investigate:
         # Optional profiling must not discard completed timing trials.
         try:
             counts = count_instructions(tmp, out, binaries, matched, first, read_rows)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"Instruction counts unavailable: {error}. Keeping timings.", file=sys.stderr)
-    report(first, matched, offsets, counts, out)
+    if matched:
+        report(first, matched, offsets, counts, out)
+    # A write error must leave the timing report visible. A valid head run
+    # can also seed a future comparison when the base has no matching cases.
+    if args.save and first["head"]:
+        shutil.copyfile(out / "head-0-0.tsv", args.save)
+        print(f"Saved first native head run to {args.save}")
+    if not matched:
+        raise ValueError("No comparable cases")
 
 
 if __name__ == "__main__":

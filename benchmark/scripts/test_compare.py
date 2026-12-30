@@ -60,8 +60,7 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(compare.compare(first, trials, [0], 1), {KEY: ([1], [0, 0])})
         self.assertIn("missing baseline", log.getvalue())
         self.assertIn("tokens 5 -> 10", log.getvalue())
-        with self.assertRaisesRegex(ValueError, "No comparable"):
-            compare.compare({"base": {}, "head": {}}, {}, [0], 1)
+        self.assertEqual(compare.compare({"base": {}, "head": {}}, {}, [0], 1), {})
 
     def test_reject_changed_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,6 +104,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_cargo_uses_reported_target_path(self):
         messages = (
+            "macro output\n"
             '{"reason":"compiler-artifact","executable":null}\n'
             '{"reason":"compiler-artifact","target":{"name":"rusty_lr_bench"},'
             '"executable":"/tmp/target/triple/release/rusty_lr_bench"}\n'
@@ -114,10 +114,11 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(compare.cargo_binary([]), "/tmp/target/triple/release/rusty_lr_bench")
 
     def test_keep_native_save_on_missing_baseline_or_counter_failure(self):
-        for missing in (True, False):
-            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+        for scenario in ("missing", "counter", "save"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                missing = scenario == "missing"
                 out = Path(tmp) / "raw"
-                save = Path(tmp) / "head.tsv"
+                save = Path(tmp) / ("missing/head.tsv" if scenario == "save" else "head.tsv")
                 args = ["compare.py", tmp, "base", "head", "--output-dir", str(out),
                         "--investigate", "--save", str(save)]
 
@@ -135,6 +136,11 @@ class ComparisonTests(unittest.TestCase):
                     if missing:
                         with self.assertRaisesRegex(ValueError, "No comparable"):
                             compare.main()
+                    elif scenario == "save":
+                        with self.assertRaises(FileNotFoundError):
+                            compare.main()
+                        self.assertIn("calc_u8", (out / "summary.tsv").read_text())
+                        continue
                     else:
                         compare.main()
                         self.assertIn("counter failed", log.getvalue())

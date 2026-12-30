@@ -146,11 +146,14 @@ counts. To select a particular CPU, limit the helper's affinity with `taskset`.
 
 Use `--output-dir NEW_DIR` to retain per-run TSVs, verified addresses,
 `summary.tsv` and any raw counter samples. The `ratio_*` columns are head/base
-time ratios. Spreads in the TSV are fractions. `--save PATH` keeps the first unshifted head run in the original
-benchmark TSV format. Direct Cargo commands still measure one layout.
+time ratios. Spreads in the TSV are fractions. `--save PATH` keeps the first
+unshifted head run in the original benchmark TSV format. Direct Cargo commands
+still measure one layout.
 
 ```bash
-cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_main.tsv\n# On the revision to compare\ncargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_main.tsv
+cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_main.tsv
+# On the revision to compare
+cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_main.tsv
 ```
 
 ### Investigating extra work
