@@ -14,9 +14,8 @@ fn main() -> ExitCode {
     let args = arg::Args::parse();
 
     let result = match args.command {
-        Some(arg::Command::Lsp(_)) => {
-            lsp::run().map_err(|e| eprintln!("RustyLR language server error: {e}"))
-        }
+        Some(arg::Command::Lsp(options)) => lsp::run(options.grammar_sets)
+            .map_err(|e| eprintln!("RustyLR language server error: {e}")),
         None => run(args.generate),
     };
     match result {

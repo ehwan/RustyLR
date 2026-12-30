@@ -14,6 +14,7 @@ const MAX_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub(super) struct Documents {
+    grammar_sets: bool,
     open: HashMap<Uri, Document>,
     // Client versions can repeat after close/open, even for the same URI.
     revision: u64,
@@ -46,6 +47,13 @@ fn clear(uri: Uri, version: Option<i32>) -> Notification {
 }
 
 impl Documents {
+    pub fn new(grammar_sets: bool) -> Self {
+        Self {
+            grammar_sets,
+            ..Self::default()
+        }
+    }
+
     pub fn get(&self, uri: &Uri) -> Option<&Document> {
         self.open.get(uri)
     }
@@ -59,7 +67,10 @@ impl Documents {
         let previous = self.open.insert(
             item.uri.clone(),
             Document {
-                source: Arc::new(Source::document(item.uri.clone(), item.text)),
+                source: Arc::new(
+                    Source::document(item.uri.clone(), item.text)
+                        .with_grammar_sets(self.grammar_sets),
+                ),
                 version: item.version,
                 revision: self.revision,
                 due: Some(now),
@@ -85,7 +96,8 @@ impl Documents {
         self.revision += 1;
         doc.version = id.version;
         doc.revision = self.revision;
-        doc.source = Arc::new(Source::document(id.uri.clone(), text));
+        doc.source =
+            Arc::new(Source::document(id.uri.clone(), text).with_grammar_sets(self.grammar_sets));
         if doc.due.is_none() {
             doc.pending_since = now;
         }

@@ -39,6 +39,8 @@ The default configuration uses automatic server discovery. To select a specific 
 | `rustylr.server.documentPatterns` | File globs for the server. Defaults to `**/*.rustylr` and `**/rustylr.rs`. |
 | `rustylr.semanticTokens.enabled` | Enable semantic highlighting. Defaults to `true`. |
 
+To include [FIRST, FOLLOW and nullability in nonterminal hovers](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#nonterminal-hover) with the unreleased CLI, set the custom command above and use `["lsp", "--grammar-sets"]` for its arguments. Run **RustyLR: Restart Language Server** after changing the settings.
+
 ## If the server does not start
 
 Check `rustylr --version` in a terminal. Cargo normally installs binaries in `~/.cargo/bin` on Unix. If VS Code cannot find the executable, use the [custom path settings](#extension-settings) above.

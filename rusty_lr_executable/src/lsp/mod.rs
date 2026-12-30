@@ -43,11 +43,11 @@ use position::Source;
 use worker::Worker;
 type ServerError = Box<dyn Error + Send + Sync>;
 
-pub fn run() -> Result<(), ServerError> {
+pub fn run(grammar_sets: bool) -> Result<(), ServerError> {
     eprintln!("Starting RustyLR LSP server...");
 
     let (connection, io_threads) = Connection::stdio();
-    let result = serve(&connection);
+    let result = serve_with_documents(&connection, Documents::new(grammar_sets));
 
     // A clean shutdown consumes exit, so the reader will stop. After a fatal
     // error, join only if the input channel is already disconnected. Otherwise
@@ -74,7 +74,12 @@ pub fn run() -> Result<(), ServerError> {
     Ok(())
 }
 
+#[cfg(test)]
 fn serve(connection: &Connection) -> Result<(), ServerError> {
+    serve_with_documents(connection, Documents::default())
+}
+
+fn serve_with_documents(connection: &Connection, documents: Documents) -> Result<(), ServerError> {
     let server_capabilities = serde_json::to_value(&ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Options(
             TextDocumentSyncOptions {
@@ -165,6 +170,7 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
     event_loop(
         connection,
         Worker::spawn(conflict_links)?,
+        documents,
         versioned_edits,
         hierarchical_symbols,
     )
@@ -173,10 +179,10 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
 fn event_loop(
     connection: &Connection,
     worker: Worker,
+    mut documents: Documents,
     versioned_edits: bool,
     hierarchical_symbols: bool,
 ) -> Result<(), ServerError> {
-    let mut documents = Documents::default();
     let mut semantic_tokens_enabled = true;
 
     let mut disconnect_reason = "client disconnected before shutdown";

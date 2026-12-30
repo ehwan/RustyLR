@@ -28,7 +28,7 @@ pub(super) struct Analysis {
     pub token_types: Vec<Range<usize>>,
     pub actions: hover::ActionTypes,
     pub types: Option<Types>,
-    first_follow: Option<FirstFollow>,
+    first_follow: Option<Box<FirstFollow>>,
 }
 
 pub(super) struct Declaration {
@@ -102,11 +102,15 @@ impl Types {
 }
 
 impl Analysis {
-    pub fn new(args: GrammarArgs, content: &str, valid_args: bool) -> Self {
+    pub fn new(args: GrammarArgs, content: &str, collect_sets: bool) -> Self {
         let grammar = grammar::resolve_grammar(&args);
         let types = grammar.as_ref().map(|g| Types::new(&args, g));
-        // Partial grammars can still offer types, but not reliable sets.
-        let first_follow = grammar.filter(|_| valid_args).and_then(FirstFollow::new);
+        // Only retain expanded productions when requested and validated.
+        // Partial grammars can still offer types.
+        let first_follow = grammar
+            .filter(|_| collect_sets)
+            .and_then(FirstFollow::new)
+            .map(Box::new);
         let actions = hover::ActionTypes::new(&args, types.as_ref());
         // An explicit merge can still offer bindings on a partial grammar.
         // Index the first declaration once even when many rules have merges.

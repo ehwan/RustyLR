@@ -246,7 +246,10 @@ mod tests {
     #[test]
     fn only_direct_hovers_compute_sets_and_reuse_the_document_analysis() {
         let text = "%%\n%tokentype char;\n%start S;\nS: Item*;\nItem: 'a';";
-        let source = Source::new(text);
+        let default = Source::new(text);
+        hover::hover_in(&default, default.position(text.find("S:").unwrap())).unwrap();
+        assert!(default.analysis().unwrap().first_follow.is_none());
+        let source = Source::new(text).with_grammar_sets(true);
         let pos = |s| source.position(text.find(s).unwrap());
         let parses = grammar::REQUEST_PARSES.get();
         let resolutions = grammar::REQUEST_RESOLUTIONS.get();
@@ -291,7 +294,7 @@ mod tests {
             text.push_str(&format!("A{i}: A{};\n", i + 1));
         }
         text.push_str("A800: 'a';");
-        let source = Source::new(text);
+        let source = Source::new(text).with_grammar_sets(true);
         let analysis = source.analysis().unwrap();
         assert!(analysis.grammar_sets("A0").is_empty());
         assert!(matches!(

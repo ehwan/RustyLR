@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(super) struct Source {
     pub uri: Option<lsp_types::Uri>,
     text: String,
+    grammar_sets: bool,
     lines: OnceLock<LineIndex>,
     grammar_start: OnceLock<usize>,
     symbols: OnceLock<SymbolIndex>,
@@ -46,6 +47,7 @@ impl Source {
         Self {
             uri: None,
             text: text.into(),
+            grammar_sets: false,
             lines: OnceLock::new(),
             grammar_start: OnceLock::new(),
             symbols: OnceLock::new(),
@@ -59,6 +61,11 @@ impl Source {
             uri: Some(uri),
             ..Self::new(text)
         }
+    }
+
+    pub fn with_grammar_sets(mut self, enabled: bool) -> Self {
+        self.grammar_sets = enabled;
+        self
     }
 
     pub fn text(&self) -> &str {
@@ -85,7 +92,7 @@ impl Source {
                 Some(Box::new(Analysis::new(
                     args?,
                     self.text(),
-                    symbols.valid_args,
+                    self.grammar_sets && symbols.valid_args,
                 )))
             })
             .as_deref()

@@ -290,8 +290,10 @@ Review uses of generated Rust names separately. For example, renaming a start sy
 
 ### Nonterminal hover
 
-**Unreleased.** Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
+**Unreleased.** Start the server with `rustylr lsp --grammar-sets` to see FIRST, FOLLOW and nullability. In VS Code, set `"rustylr.server.command": "rustylr"` and `"rustylr.server.args": ["lsp", "--grammar-sets"]`, then run **RustyLR: Restart Language Server**.
+
+Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
 
 The sets describe the expanded grammar across all [start symbols](../SYNTAX.md#start-symbol-must-defined). They include reachable productions before precedence and semantic actions can rule out a parse. For the lookahead of a particular LR state, [inspect the state](../example/diagnostics/README.md#inspecting-a-conflict-state). An empty set appears as `∅`. The symbol `$` marks end of input, `error` marks recovery and `<Others>` covers input outside the declared tokens or literal ranges.
 
-The first such hover computes the sets once per revision. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.
+With the flag enabled, type analysis retains a bounded copy of the expanded symbols. The first nonterminal hover computes the sets once per revision. The default configuration skips both steps. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.
