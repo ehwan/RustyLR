@@ -24,7 +24,8 @@ Preserve heading anchors used by diagnostics. When editing Markdown, verify that
 - For grammar syntax, directive, pattern or variable changes, update [the language server](rusty_lr_executable/src/lsp), including semantic tokens, hover, completions, inlay hints and diagnostics.
 - Use formal language and type theory terminology internally, such as `Symbol` and `Production`. Keep Bison terminology for user-facing syntax such as `%token` and `%tokentype`.
 - Comment on purpose, design rationale and non-obvious behavior. Add unit or integration tests for new functionality.
-- After implementation work or documentation refactoring, run `./scripts/bootstrap_test.sh` to check self-hosting, generated output, example grammars and workspace tests.
+- Run focused tests and `cargo fmt --all -- --check` locally. Check affected examples, links and generated files as needed.
+- Leave the full bootstrap suite to [PR CI](.github/workflows/bootstrap-test.yml). Follow [Check a change](CONTRIBUTING.md#check-a-change) for local exceptions. Avoid repeating successful checks on unchanged inputs.
 
 ## Communication
 

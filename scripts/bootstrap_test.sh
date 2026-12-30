@@ -39,16 +39,16 @@ compare_files() {
 script_dir="$(dirname "$0")"
 rustylr_path="$(realpath "$script_dir/..")"
 is_from_github_actions=$1
+grammar="$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr"
+parser_rel="rusty_lr_parser/src/parser/parser_expanded.rs"
+expanded="$rustylr_path/$parser_rel"
 
 process_and_compare() {
     local config="$1"
-    cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
-    mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
-    cargo run --quiet --bin rustylr -- "$rustylr_path/rusty_lr_parser/src/parser/parser.rustylr" out.tab.rs $config > /dev/null
-    compare_files "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs" out.tab.rs
-    if [ $? -ne 0 ]; then
-        exit 1
-    fi
+    cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
+    mv out.tab.rs "$expanded" || exit 1
+    cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
+    compare_files "$expanded" out.tab.rs || exit 1
     local test_out=$(mktemp)
     cargo test --quiet -p rusty_lr_parser > "$test_out" 2>&1
     local status=$?
@@ -89,6 +89,11 @@ check_diff_sample() {
 
 echo "RustyLR path: $rustylr_path"
 
+if [ "$is_from_github_actions" = "true" ]; then
+    # Check the checkout before bootstrap overwrites and formats the parser.
+    cargo fmt --all --manifest-path "$rustylr_path/Cargo.toml" -- --check || exit 1
+fi
+
 cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
 if [ $? -ne 0 ]; then
     echo "Error: failed to build rustylr binary"
@@ -120,9 +125,14 @@ process_and_compare "--layout dense --dense-limit 1048576"
 echo "Setting Layout = auto (DFS)"
 process_and_compare "--layout auto"
 
-echo "Normal configuration (Layout = auto, DFS)"
-process_and_compare ""
-mv out.tab.rs "$rustylr_path/rusty_lr_parser/src/parser/parser_expanded.rs"
+# The CLI rebuilt with the auto parser must emit the same bytes by default.
+# This lets us reuse the parser test above without another rebuild.
+echo "Normal configuration (checking the default layout against auto)"
+if ! cargo run --quiet --bin rustylr -- --check "$grammar" "$expanded" > /dev/null; then
+    echo "Error: could not verify the default parser against --layout auto" >&2
+    exit 1
+fi
+rm -f out.tab.rs || exit 1
 
 run_tests() {
     local test_out=$(mktemp)
@@ -179,7 +189,15 @@ if [ "$is_from_github_actions" = "true" ]; then
     python3 "$rustylr_path/scripts/check_compatibility.py" || exit 1
 fi
 
-echo "All tests passed."
-
 echo "Formatting project"
-cargo fmt --all --quiet --manifest-path "$rustylr_path/Cargo.toml" || true
+cargo fmt --all --quiet --manifest-path "$rustylr_path/Cargo.toml" || exit 1
+
+if [ "$is_from_github_actions" = "true" ]; then
+    # The committed parser includes rustfmt changes to the raw CLI output.
+    if ! git -C "$rustylr_path" diff --exit-code HEAD -- "$parser_rel"; then
+        echo "Run ./scripts/bootstrap_test.sh locally and review changes to $parser_rel." >&2
+        exit 1
+    fi
+fi
+
+echo "All tests passed."
