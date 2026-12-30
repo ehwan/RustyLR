@@ -235,7 +235,7 @@ The server uses full document synchronization. Navigation and completion use the
 
 If you edit, close or reopen a file during a check, the worker can skip the remaining compiler stages and move on to the next ready file. A stage already in progress, such as building the LR table, runs to completion.
 
-Go to Definition, Find References, Rename Symbol and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
+Go to Definition, Find References, Rename Symbol, [Document Symbols](#document-symbols) and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
 
 Hover, inlay hints and completion share grammar and type information for the same revision. The first of these requests can also populate the symbol index. The server computes results for the requested cursor position or range, including when only part of a grammar can be parsed.
 
@@ -246,6 +246,14 @@ Editor positions use zero-based lines and UTF-16 code units. For example, in `í•
 Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
+
+### Document Symbols
+
+**Unreleased.** Use your editor's outline to jump to a `%start`, `%token`, rule or `%merge` declaration in the open file. For example, expand `Expr: Expr '+' Term | Term;` to jump directly to `1. Expr '+' Term` or `2. Term`. Rules with one alternative appear once. The outline uses `Îµ` for an empty alternative.
+
+The server returns declarations in source order, including repeated names. During edits it shows the declarations the parser recovers. If the file cannot be tokenized or parsed, the outline is empty until parsing succeeds again.
+
+Clients that advertise `textDocument.documentSymbol.hierarchicalDocumentSymbolSupport` receive nested symbols from `textDocument/documentSymbol`. Other clients receive a flat list with the rule name in each alternative's `containerName`.
 
 ### Rename Symbol
 
