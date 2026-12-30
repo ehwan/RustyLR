@@ -19,7 +19,7 @@ impl Worker {
         Self { jobs, results }
     }
 
-    pub fn spawn() -> std::io::Result<Self> {
+    pub fn spawn(conflict_links: bool) -> std::io::Result<Self> {
         let (jobs, input) = bounded::<Arc<Source>>(1);
         let (output, results) = bounded(1);
         // The worker owns neither the connection nor its writer. Dropping
@@ -34,7 +34,9 @@ impl Worker {
                     // Documents owns a strong reference for as long as this
                     // revision is current. Extra owners can only delay stopping.
                     // Even a cancelled job must release the single running slot.
-                    let result = compile_diagnostics(&source, || Arc::strong_count(&source) > 1);
+                    let result = compile_diagnostics(&source, conflict_links, || {
+                        Arc::strong_count(&source) > 1
+                    });
                     if output.send(result).is_err() {
                         break;
                     }
@@ -80,7 +82,7 @@ mod tests {
 
     #[test]
     fn worker_distinguishes_a_retired_revision_from_a_clean_check() {
-        let worker = Worker::spawn().unwrap();
+        let worker = Worker::spawn(true).unwrap();
         let timeout = Duration::from_secs(10);
         // Transfer the only strong reference, as if the document had already
         // closed before the worker received it.
