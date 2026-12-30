@@ -27,6 +27,10 @@ pub struct LspArgs {
     /// Run the language server over stdio.
     #[arg(long, default_value = "false")]
     pub stdio: bool,
+
+    /// Show FIRST, FOLLOW and nullability in nonterminal hovers.
+    #[arg(long)]
+    pub grammar_sets: bool,
 }
 
 #[derive(clap::Args, Debug)]

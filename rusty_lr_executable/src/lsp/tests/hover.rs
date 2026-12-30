@@ -419,3 +419,141 @@ fn binding_shadow_explains_the_suppression_target() {
     let help = hover_markup(src, src.find("binding_shadow").unwrap() + 2);
     assert!(help.contains("%allow binding_shadow(Pair);") && help.contains("#named-variables"));
 }
+
+fn sets_markup(text: &str, offset: usize) -> String {
+    use super::super::{hover::hover_in, position::Source};
+    let source = Source::new(text).with_grammar_sets(true);
+    let doc = hover_in(&source, source.position(offset)).unwrap();
+    let HoverContents::Markup(markup) = doc.contents else {
+        panic!()
+    };
+    markup.value
+}
+
+#[test]
+fn grammar_sets_combine_reachable_contexts_of_all_starts() {
+    let text = "%%\n%tokentype char;\n%start S;\n%start T;\n\
+                S: A B;\nT: A 'z';\nA: | 'a';\nB: | 'b';\nDead: A 'd';";
+    for offset in [text.find("A:").unwrap(), text.find("A B").unwrap()] {
+        let doc = sets_markup(text, offset);
+        assert!(doc.contains("LR lookahead depends on the state"));
+        assert!(
+            doc.contains("Nullable = yes\n- FIRST = `'a'`\n- FOLLOW = `$`, `'b'`, `'z'`\n"),
+            "{doc}"
+        );
+        assert!(!doc.contains("VirtualStart"));
+    }
+    for offset in [text.find("S;").unwrap(), text.find("S:").unwrap()] {
+        let doc = sets_markup(text, offset);
+        assert!(
+            doc.contains("Nullable = yes\n- FIRST = `'a'`, `'b'`\n- FOLLOW = `$`\n"),
+            "{doc}"
+        );
+    }
+    let doc = sets_markup(text, text.find("T;").unwrap());
+    assert!(
+        doc.contains("Nullable = no\n- FIRST = `'a'`, `'z'`\n- FOLLOW = `$`\n"),
+        "{doc}"
+    );
+    assert!(!sets_markup(text, text.find("Dead:").unwrap()).contains("FIRST"));
+}
+
+#[test]
+fn grammar_sets_reach_a_fixed_point_through_recursion_and_empty_rules() {
+    let text = "%%\n%tokentype char;\n%start S;\n\
+                S: E E A;\nE: ;\nA: B 'a' | ;\nB: A 'b' | 'c';";
+    let doc = sets_markup(text, text.find("E:").unwrap());
+    assert!(
+        doc.contains("Nullable = yes\n- FIRST = ∅\n- FOLLOW = `$`, `'b'`, `'c'`\n"),
+        "{doc}"
+    );
+    let doc = sets_markup(text, text.find("A:").unwrap());
+    assert!(
+        doc.contains("Nullable = yes\n- FIRST = `'b'`, `'c'`\n- FOLLOW = `$`, `'b'`\n"),
+        "{doc}"
+    );
+    let doc = sets_markup(text, text.find("B:").unwrap());
+    assert!(
+        doc.contains("Nullable = no\n- FIRST = `'b'`, `'c'`\n- FOLLOW = `'a'`\n"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn grammar_sets_use_expanded_patterns_and_literal_ranges() {
+    let text = r#"%%
+%tokentype u8;
+%start S;
+S: $sep(Item, b',', *, trailing) b']';
+Item: (b"ab" | [b'0'-b'9']{1,3})!;
+"#;
+    let doc = sets_markup(text, text.find("Item:").unwrap());
+    assert!(
+        doc.contains("FIRST = `b'0'-b'9'`, `b'a'`\n- FOLLOW = `b','`, `b']'`\n"),
+        "{doc}"
+    );
+    let doc = sets_markup(text, text.find("S:").unwrap());
+    assert!(
+        doc.contains("Nullable = no\n- FIRST = `b'0'-b'9'`, `b']'`, `b'a'`\n"),
+        "{doc}"
+    );
+    assert!(!sets_markup(text, text.find("Item,").unwrap()).contains("FIRST"));
+
+    let text = r"%% %tokentype u8; %start S; S: . | [b'\0'-b'\xff'];";
+    let doc = sets_markup(text, text.find("S:").unwrap());
+    assert!(
+        doc.contains("FIRST = `b'") && !doc.contains("<Others>"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn grammar_sets_distinguish_special_symbols_and_escape_markdown() {
+    let text = "%% %tokentype Token; %token a A; %token b B; %start S; S: [^a] | error;";
+    let doc = sets_markup(text, text.find("S:").unwrap());
+    assert!(
+        doc.contains("FIRST = `error`, `<Others>`, `b`\n- FOLLOW = `$`\n"),
+        "{doc}"
+    );
+    assert!(!doc.contains("__rustylr"));
+    let text = "%% %tokentype char; %start S; S: '$' | '`';";
+    let doc = sets_markup(text, text.find("S:").unwrap());
+    assert!(
+        doc.contains("FIRST = `'$'`, ``'`'``\n- FOLLOW = `$`\n"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn grammar_sets_skip_unresolved_invalid_and_recovered_inputs() {
+    for suffix in ["%start ;", "%start S;", "S: 'b';", "T: Missing;"] {
+        let text = format!("%%\n%tokentype char;\n%start S;\nS: 'a';\n{suffix}");
+        let doc = sets_markup(&text, text.find("S:").unwrap());
+        assert!(
+            doc.contains("Non-terminal `S`") && !doc.contains("FIRST"),
+            "{doc}"
+        );
+    }
+}
+
+#[test]
+fn grammar_sets_bound_work_and_rendering_separately() {
+    let grammar = |n| {
+        let mut text = "%%\n%tokentype Token;\n%start S;\n".to_owned();
+        for i in 0..n {
+            text.push_str(&format!("%token t{i} T{i};\n"));
+        }
+        text.push_str("S: .;");
+        sets_markup(&text, text.find("S:").unwrap())
+    };
+    let doc = grammar(125);
+    assert!(doc.contains("`t6` … (+118 more)\n- FOLLOW = `$`"), "{doc}");
+    assert!(!grammar(126).contains("FIRST"));
+    let id = "漢".repeat(90);
+    let text = format!("%%\n%tokentype Token;\n%token {id} T;\n%start S;\nS: .;");
+    let doc = sets_markup(&text, text.find("S:").unwrap());
+    assert!(
+        doc.contains("`<Others>` … (+1 more)") && !doc.contains(&id),
+        "{doc}"
+    );
+}

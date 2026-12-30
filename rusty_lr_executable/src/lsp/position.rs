@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 pub(super) struct Source {
     pub uri: Option<lsp_types::Uri>,
     text: String,
+    grammar_sets: bool,
     lines: OnceLock<LineIndex>,
     grammar_start: OnceLock<usize>,
     symbols: OnceLock<SymbolIndex>,
@@ -46,6 +47,7 @@ impl Source {
         Self {
             uri: None,
             text: text.into(),
+            grammar_sets: false,
             lines: OnceLock::new(),
             grammar_start: OnceLock::new(),
             symbols: OnceLock::new(),
@@ -59,6 +61,11 @@ impl Source {
             uri: Some(uri),
             ..Self::new(text)
         }
+    }
+
+    pub fn with_grammar_sets(mut self, enabled: bool) -> Self {
+        self.grammar_sets = enabled;
+        self
     }
 
     pub fn text(&self) -> &str {
@@ -81,8 +88,12 @@ impl Source {
         self.analysis
             .get_or_init(|| {
                 let args = grammar::parse_args(self.text()).ok();
-                self.record_symbols(args.as_ref());
-                Some(Box::new(Analysis::new(args?, self.text())))
+                let symbols = self.record_symbols(args.as_ref());
+                Some(Box::new(Analysis::new(
+                    args?,
+                    self.text(),
+                    self.grammar_sets && symbols.valid_args,
+                )))
             })
             .as_deref()
     }
@@ -115,11 +126,11 @@ impl Source {
         })
     }
 
-    pub fn record_symbols(&self, args: Option<&GrammarArgs>) {
+    pub fn record_symbols(&self, args: Option<&GrammarArgs>) -> &SymbolIndex {
         self.symbols.get_or_init(|| {
             args.map(|args| SymbolIndex::new(args, self.text()))
                 .unwrap_or_default()
-        });
+        })
     }
 
     // Edits superseded before the first position query need no line table.

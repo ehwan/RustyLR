@@ -92,7 +92,8 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     let (jobs, input) = bounded(1);
     let (output, results) = bounded(1);
     let worker = Worker::new(jobs, results);
-    let session = thread::spawn(move || event_loop(&server, worker, false, false));
+    let session =
+        thread::spawn(move || event_loop(&server, worker, Default::default(), false, false));
     let doc = json!({"textDocument":{"uri":URI}});
     let definition = || {
         request(

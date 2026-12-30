@@ -63,6 +63,7 @@ pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
 /// positions. Never retain a token stream or span across requests.
 #[derive(Default)]
 pub(super) struct SymbolIndex {
+    pub valid_args: bool,
     definitions: Vec<Option<Range<usize>>>,
     occurrences: Vec<Occurrence>,
     // Only an unambiguous nonterminal can be a call hierarchy item.
@@ -155,8 +156,9 @@ impl SymbolIndex {
         // Navigation can tolerate recovered input and ambiguous names.
         // Renaming needs an unambiguous declaration for every reference.
         let mut seen = HashSet::new();
-        index.rename.complete = args.error_recovered.is_empty()
-            && Grammar::arg_check_error(args).is_ok()
+        index.valid_args =
+            args.error_recovered.is_empty() && Grammar::arg_check_error(args).is_ok();
+        index.rename.complete = index.valid_args
             && index.nonterminals.is_disjoint(&index.terminals)
             && precedence.clone().all(|item| seen.insert(item.value()));
         let id = symbols.len();

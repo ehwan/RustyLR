@@ -295,3 +295,13 @@ Rust actions keep their [local bindings](../SYNTAX.md#named-variables). For exam
 Use a distinct Rust identifier. The server rejects reserved names, raw identifiers, ambiguous declarations, syntax recovered after an error and changes that would capture a substitution or change precedence lookup. Each request uses the current text. Clients that support `documentChanges` receive a versioned edit. Other clients receive `changes` for the same file.
 
 Review uses of generated Rust names separately. For example, renaming a start symbol from `Expr` to `Sum` changes the generated context from `ExprContext` to `SumContext`. The server leaves Rust callers and other files untouched.
+
+### Nonterminal hover
+
+**Unreleased.** Start the server with `rustylr lsp --grammar-sets` to see FIRST, FOLLOW and nullability. In VS Code, set `"rustylr.server.command": "rustylr"` and `"rustylr.server.args": ["lsp", "--grammar-sets"]`, then run **RustyLR: Restart Language Server**.
+
+Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
+
+The sets describe the expanded grammar across all [start symbols](../SYNTAX.md#start-symbol-must-defined). They include reachable productions before precedence and semantic actions can rule out a parse. For the lookahead of a particular LR state, [inspect the state](../example/diagnostics/README.md#inspecting-a-conflict-state). An empty set appears as `∅`. The symbol `$` marks end of input, `error` marks recovery and `<Others>` covers input outside the declared tokens or literal ranges.
+
+With the flag enabled, type analysis retains a bounded copy of the expanded symbols. The first nonterminal hover computes the sets once per revision. The default configuration skips both steps. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.

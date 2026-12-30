@@ -206,3 +206,68 @@ fn close_clears_diagnostics_before_shutdown_flushes_the_last_reply() {
         assert_eq!(replies, [1.into(), 2.into()]);
     }
 }
+
+#[test]
+fn grammar_set_hovers_require_the_flag_and_follow_edits() {
+    let [initialize, initialized, shutdown, exit] = session();
+    let uri = "file:///sets.rustylr";
+    let hover = |id: i32| {
+        Request::new(
+            id.into(),
+            "textDocument/hover".into(),
+            json!({
+                "textDocument":{"uri":uri}, "position":{"line":2,"character":7}
+            }),
+        )
+        .into()
+    };
+    let grammar = |token| format!("%%\n%tokentype char;\n%start S;\nS: '{token}';");
+    let messages = [
+        initialize,
+        initialized,
+        Notification::new(
+            "textDocument/didOpen".into(),
+            json!({
+                "textDocument":{"uri":uri,"languageId":"rustylr","version":1,"text":grammar('a')}
+            }),
+        )
+        .into(),
+        hover(3),
+        Notification::new(
+            "textDocument/didChange".into(),
+            json!({
+                "textDocument":{"uri":uri,"version":2}, "contentChanges":[{"text":grammar('b')}]
+            }),
+        )
+        .into(),
+        hover(4),
+        shutdown,
+        exit,
+    ];
+    for enabled in [false, true] {
+        let mut args = vec!["lsp", "--stdio"];
+        if enabled {
+            args.push("--grammar-sets");
+        }
+        let output = run(&args, &messages, false);
+        assert!(output.status.success(), "{output:?}");
+        let mut stdout = output.stdout.as_slice();
+        let mut hovers = Vec::new();
+        while let Some(message) = Message::read(&mut stdout).unwrap() {
+            if let Message::Response(response) = message
+                && (response.id == 3.into() || response.id == 4.into())
+            {
+                let value = response.result.unwrap();
+                hovers.push(value["contents"]["value"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(hovers.len(), 2);
+        for (doc, token) in hovers.iter().zip(['a', 'b']) {
+            assert!(doc.contains("Start symbol `S`"));
+            assert_eq!(doc.contains("FIRST"), enabled);
+            if enabled {
+                assert!(doc.contains(&format!("FIRST = `'{token}'`\n")), "{doc}");
+            }
+        }
+    }
+}
