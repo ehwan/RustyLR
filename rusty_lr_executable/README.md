@@ -255,6 +255,12 @@ The server returns declarations in source order, including repeated names. Durin
 
 Clients that advertise `textDocument.documentSymbol.hierarchicalDocumentSymbolSupport` receive nested symbols from `textDocument/documentSymbol`. Other clients receive a flat list with the rule name in each alternative's `containerName`.
 
+### Make an inferred result type explicit
+
+Place the cursor on the `_` in a declaration or select a range containing one result placeholder. Choose **Refactor** → **Make the result type of `Call` explicit**. In the [call example](../README.md#expressive-grammar-syntax), this changes `Call(_)` to `Call((String, Vec<String, $allocator>,))`. The inner parentheses and trailing comma preserve the inferred tuple spelling. Only the underscore changes, so comments and the [`box` modifier](../SYNTAX.md#memory-optimization-with-box) stay in place.
+
+The action requires a client supporting versioned workspace edits (`documentChanges`). The server checks the edited grammar once per requested placeholder and document revision. It skips recovered syntax, unresolved or unsupported types such as macros, and declarations used as [`$name` substitutions](../SYNTAX.md#variable-substitution) in other Rust fragments. It also skips changes that would affect another result type or require adding an action. For example, `Pair(_): 'a' 'b';` relies on [implicit tuple construction](../SYNTAX.md#result-types). Rust still checks imports and action bodies when you build the parser.
+
 ### Rename Symbol
 
 Select a token, nonterminal or precedence name in an open grammar and run **Rename Symbol**. The server updates its declarations, uses in patterns, directive targets such as `%start`, `%merge`, `%allow` and `%prec`, and [`$name` substitutions](../SYNTAX.md#variable-substitution). A `%prec` that names an explicit local binding keeps that name.

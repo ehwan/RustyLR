@@ -21,7 +21,7 @@ For reduce/reduce conflicts, the numbers beside the rules show the order the par
 
 Open [three.rustylr](three.rustylr) in an editor that shows related diagnostic information. Follow the links on the first reduction (`A`) to the alternatives for `B` and `C`. Each alternative has a short hint linking back to `A`. For a shift/reduce conflict, the links identify where the parser can read the next token or finish a production. A rule that supplies both actions has no link to itself.
 
-The primary diagnostic keeps the full explanation and the `%allow` quick fix. Editors without related information receive just the original diagnostics. To inspect the links in JSON, run `python3 example/diagnostics/reproduce.py three --mode lsp` from the repository root.
+The primary diagnostic keeps the full explanation and the [`%allow` quick fix](#conflict-severity-and-suppression). Editors without related information receive just the original diagnostics. To inspect the links in JSON, run `python3 example/diagnostics/reproduce.py three --mode lsp` from the repository root.
 
 ### What a lookahead bound covers
 
@@ -105,7 +105,11 @@ If every original state was conflict-free on that token, RustyLR identifies the 
 
 RustyLR checks up to 32 action pairs per group and shows up to three examples. A later ambiguity takes priority over a lookahead example. **Sampled pairs** means the display shows selected comparisons. Unchecked pairs or missing examples raise the group to at least a note.
 
-[`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping. For example, hiding the ambiguity on `'c'` in [targets](targets.rustylr) leaves a hint on `'b'`. Always check which other conflicts the suggested directive would hide.
+[`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping.
+
+Before applying a conflict quick fix, check its title. The editor counts the groups the directive would hide completely or partially, including other rules that use the same lookahead. It flags confirmed ambiguity on the matched lookahead and exceptions to [`%deny`](../../SYNTAX.md#diagnostic-suppression). The title also flags incomplete analysis in any affected group. The diagnostic lists up to three other groups with rule locations. Counts include evidence beyond the displayed examples and exclude existing allowances.
+
+In [targets](targets.rustylr), the fix for `'c'` hides the ambiguity in **part of one group** and leaves a hint on `'b'`. If you already allow `'b'`, the same fix hides **one whole group**. A fresh check can find more evidence within the search budget. The editor never marks a conflict suppression as a preferred fix.
 
 A [recursive merge](../../SYNTAX.md#recursive-merge-costs) can also produce a separate cost note. Allowing a shift/reduce conflict leaves this note visible.
 

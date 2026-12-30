@@ -26,6 +26,7 @@ mod completion;
 mod diagnostics;
 mod document_symbol;
 mod documents;
+mod explicit_type;
 mod formatter;
 mod goto_definition;
 mod grammar;
@@ -93,7 +94,10 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
         document_formatting_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(lsp_types::CodeActionProviderCapability::Options(
             CodeActionOptions {
-                code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
+                code_action_kinds: Some(vec![
+                    CodeActionKind::QUICKFIX,
+                    CodeActionKind::REFACTOR_REWRITE,
+                ]),
                 resolve_provider: Some(false),
                 ..Default::default()
             },
@@ -336,28 +340,12 @@ fn event_loop(
                         }
                     };
 
-                    let uri = params.text_document.uri;
-                    let response = if let Some(doc) = documents.get(&uri) {
-                        match catch_lsp_panic(|| {
-                            let current = doc.current_diagnostics(params.context.diagnostics);
-                            code_action::code_actions_in(
-                                &doc.source,
-                                uri,
-                                versioned_edits.then_some(doc.version),
-                                params.range,
-                                current,
-                            )
-                        }) {
-                            Ok(actions) => Response::new_ok(id, Some(actions)),
-                            Err(message) => {
-                                eprintln!("RustyLR code action panicked: {message}");
-                                Response::new_ok(id, Option::<lsp_types::CodeActionResponse>::None)
-                            }
-                        }
-                    } else {
-                        Response::new_ok(id, Option::<lsp_types::CodeActionResponse>::None)
-                    };
-                    connection.sender.send(Message::Response(response))?;
+                    let actions = documents
+                        .get(&params.text_document.uri)
+                        .map(|doc| code_actions_for(doc, params, versioned_edits));
+                    connection
+                        .sender
+                        .send(Message::Response(Response::new_ok(id, actions)))?;
                 } else if req.method == Formatting::METHOD {
                     let (id, params) = match cast_request::<Formatting>(req) {
                         Ok(res) => res,
@@ -559,6 +547,51 @@ fn compile_diagnostics(
             data: None,
         }]),
     }
+}
+
+fn code_actions_for(
+    doc: &documents::Document,
+    params: lsp_types::CodeActionParams,
+    versioned: bool,
+) -> lsp_types::CodeActionResponse {
+    // A filter also includes its descendants, e.g. refactor.rewrite for refactor.
+    let requested = |kind: CodeActionKind| {
+        params.context.only.as_ref().is_none_or(|only| {
+            only.iter().any(|filter| {
+                let filter = filter.as_str();
+                filter.is_empty()
+                    || kind
+                        .as_str()
+                        .strip_prefix(filter)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            })
+        })
+    };
+    // Keep published fixes available even if foreground type analysis panics.
+    let mut actions = Vec::new();
+    if requested(CodeActionKind::QUICKFIX) && !params.context.diagnostics.is_empty() {
+        match catch_lsp_panic(|| {
+            let current = doc.current_diagnostics(params.context.diagnostics);
+            code_action::code_actions_in(
+                &doc.source,
+                params.text_document.uri,
+                versioned.then_some(doc.version),
+                params.range,
+                current,
+            )
+        }) {
+            Ok(fixes) => actions = fixes,
+            Err(message) => eprintln!("RustyLR quick fix panicked: {message}"),
+        }
+    }
+    if versioned && requested(CodeActionKind::REFACTOR_REWRITE) {
+        match catch_lsp_panic(|| explicit_type::action(doc, params.range)) {
+            Ok(Some(action)) => actions.push(action.into()),
+            Ok(None) => {}
+            Err(message) => eprintln!("RustyLR type refactoring panicked: {message}"),
+        }
+    }
+    actions
 }
 
 fn workspace_edit(
