@@ -252,7 +252,7 @@ The server uses full document synchronization. Navigation and completion use the
 
 If you edit, close or reopen a file during a check, the worker can skip the remaining compiler stages and move on to the next ready file. A stage already in progress, such as building the LR table, runs to completion.
 
-Go to Definition, Find References, Rename Symbol, [Document Symbols](#document-symbols) and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
+Go to Definition, Find References, Rename Symbol, [Document Symbols](#document-symbols), [Call Hierarchy](#call-hierarchy) and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
 
 Hover, inlay hints and completion share grammar and type information for the same revision. The first of these requests can also populate the symbol index. The server computes results for the requested cursor position or range, including when only part of a grammar can be parsed.
 

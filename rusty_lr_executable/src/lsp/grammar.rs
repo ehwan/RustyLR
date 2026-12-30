@@ -66,7 +66,7 @@ pub(super) struct SymbolIndex {
     definitions: Vec<Option<Range<usize>>>,
     occurrences: Vec<Occurrence>,
     // Only an unambiguous nonterminal can be a call hierarchy item.
-    rule_ends: Vec<Option<usize>>,
+    callable: Vec<bool>,
     pub terminals: HashSet<String>,
     pub nonterminals: HashSet<String>,
     pub patterns: PatternSpans,
@@ -141,17 +141,15 @@ impl SymbolIndex {
                 .or_insert((id, Some(ident.location())))
                 .0;
             if symbol == id && i < args.rules.len() {
-                let end = match name {
-                    "error" | "eof" | "Augmented" => None,
-                    _ => rule_end(args, &args.rules[i]),
-                };
-                index.rule_ends.push(end);
+                index
+                    .callable
+                    .push(!matches!(name, "error" | "eof" | "Augmented"));
             } else if i < providers
-                && let Some(end) = index.rule_ends.get_mut(symbol)
+                && let Some(callable) = index.callable.get_mut(symbol)
             {
                 // A second rule or a %token of the same name is ambiguous.
                 // Precedence labels, on the other hand, cannot match input.
-                *end = None;
+                *callable = false;
             }
         }
         // Navigation can tolerate recovered input and ambiguous names.
@@ -269,14 +267,24 @@ impl SymbolIndex {
             .occurrences
             .iter()
             .find(|o| matches!(o.role, Role::Rule | Role::Pattern) && o.range.contains(&offset))?;
-        self.rule(hit.symbol)?;
-        Some(hit.symbol)
+        self.is_rule(hit.symbol).then_some(hit.symbol)
+    }
+
+    fn is_rule(&self, symbol: usize) -> bool {
+        self.callable.get(symbol) == Some(&true)
     }
 
     pub fn rule(&self, symbol: usize) -> Option<(Range<usize>, Range<usize>)> {
-        let end = (*self.rule_ends.get(symbol)?)?;
+        if !self.is_rule(symbol) {
+            return None;
+        }
         let name = self.definitions[symbol].clone()?;
-        Some((name.start..end, name))
+        // The source-ordered outline already located the closing semicolon.
+        let i = self
+            .outline
+            .binary_search_by_key(&name.start, |d| d.range.start)
+            .ok()?;
+        Some((self.outline[i].range.clone(), name))
     }
 
     /// The index records each rule before its alternatives in source order.
@@ -286,8 +294,8 @@ impl SymbolIndex {
         let mut caller = None;
         self.occurrences.iter().filter_map(move |o| {
             match o.role {
-                Role::Rule => caller = self.rule(o.symbol).map(|_| o.symbol),
-                Role::Pattern if self.rule(o.symbol).is_some() => {
+                Role::Rule => caller = self.is_rule(o.symbol).then_some(o.symbol),
+                Role::Pattern if self.is_rule(o.symbol) => {
                     return Some((caller?, o.symbol, o.range.clone()));
                 }
                 _ => {}
@@ -320,29 +328,6 @@ impl SymbolIndex {
                 .map(|o| o.range.clone()),
         ))
     }
-}
-
-// RuleDefArgs omits the semicolon. Start at the last alternative and
-// inspect lexer spans while they are live. Literals and Rust blocks are
-// single tokens. Recovered groups may contain a stray semicolon.
-fn rule_end(args: &GrammarArgs, rule: &rusty_lr_parser::RuleDefArgs) -> Option<usize> {
-    let last = rule.rule_lines.last()?;
-    let rusty_lr_parser::Location::Range(_, start) = last.separator_location else {
-        return None;
-    };
-    let mut depth = 0;
-    for token in args.span_manager.spans.get(start..)? {
-        let range = token.byte_range();
-        if range.len() == 1 {
-            match token.source_text()?.as_str() {
-                "(" | "[" => depth += 1,
-                ")" | "]" => depth -= 1,
-                ";" if depth == 0 => return Some(range.end),
-                _ => {}
-            }
-        }
-    }
-    None
 }
 
 impl PatternSpans {

@@ -42,11 +42,12 @@ enum Direction {
     Outgoing,
 }
 
-fn expand(
+fn expand<C>(
     documents: &Documents,
     root: CallHierarchyItem,
     direction: Direction,
-) -> Option<Vec<(CallHierarchyItem, Vec<Range>)>> {
+    call: impl Fn(CallHierarchyItem, Vec<Range>) -> C,
+) -> Option<Vec<C>> {
     let doc = documents.get(&root.uri)?;
     // Symbol IDs are local to one open revision. Even an identical name
     // and range can denote a new rule after an edit or a close and reopen.
@@ -66,7 +67,7 @@ fn expand(
 
     // Group by neighbor in first-use order. Both directions report the
     // identifiers in the caller, including every use across alternatives.
-    let mut groups: Vec<(CallHierarchyItem, Vec<Range>)> = Vec::new();
+    let mut groups: Vec<(usize, Vec<Range>)> = Vec::new();
     let mut indices = HashMap::new();
     for (from, to, site) in doc.source.symbols().calls() {
         let neighbor = match direction {
@@ -76,11 +77,18 @@ fn expand(
         };
         let index = *indices.entry(neighbor).or_insert(groups.len());
         if index == groups.len() {
-            groups.push((item(doc, &root.uri, neighbor)?, Vec::new()));
+            groups.push((neighbor, Vec::new()));
         }
         groups[index].1.push(doc.source.range(site));
     }
-    Some(groups)
+    // A recovered declaration may lack a complete outline range. Keep
+    // every other neighbor navigable when that happens.
+    Some(
+        groups
+            .into_iter()
+            .filter_map(|(neighbor, sites)| Some(call(item(doc, &root.uri, neighbor)?, sites)))
+            .collect(),
+    )
 }
 
 fn handle<R: LspRequest>(req: Request, f: impl FnOnce(R::Params) -> R::Result) -> Response {
@@ -113,20 +121,17 @@ pub(super) fn respond(req: Request, documents: &Documents) -> Response {
             handle::<CallHierarchyPrepare>(req, |p| prepare(documents, p))
         }
         CallHierarchyIncomingCalls::METHOD => handle::<CallHierarchyIncomingCalls>(req, |p| {
-            Some(
-                expand(documents, p.item, Direction::Incoming)?
-                    .into_iter()
-                    .map(|(from, from_ranges)| CallHierarchyIncomingCall { from, from_ranges })
-                    .collect(),
+            expand(
+                documents,
+                p.item,
+                Direction::Incoming,
+                |from, from_ranges| CallHierarchyIncomingCall { from, from_ranges },
             )
         }),
         CallHierarchyOutgoingCalls::METHOD => handle::<CallHierarchyOutgoingCalls>(req, |p| {
-            Some(
-                expand(documents, p.item, Direction::Outgoing)?
-                    .into_iter()
-                    .map(|(to, from_ranges)| CallHierarchyOutgoingCall { to, from_ranges })
-                    .collect(),
-            )
+            expand(documents, p.item, Direction::Outgoing, |to, from_ranges| {
+                CallHierarchyOutgoingCall { to, from_ranges }
+            })
         }),
         _ => unreachable!(),
     }

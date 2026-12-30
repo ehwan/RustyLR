@@ -44,6 +44,18 @@ fn call_hierarchy_groups_sites_in_the_caller_and_expires_old_items() {
         root["range"],
         json!(Range::new(Position::new(3, 0), Position::new(4, 12)))
     );
+    let outline = request(
+        &client,
+        "textDocument/documentSymbol",
+        json!({"textDocument":{"uri":URI}}),
+    );
+    let rule = outline
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "S")
+        .unwrap();
+    assert_eq!(rule["location"]["range"], root["selectionRange"]);
     let child = prepare(3, 10)[0].clone();
     assert_eq!(child["name"], "값");
     assert_eq!(child["selectionRange"], json!(span(5, 0, 1)));
