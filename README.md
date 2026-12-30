@@ -35,11 +35,13 @@ assert_eq!(name, "add");
 assert_eq!(args, ["x", "y"]);
 ```
 
-## Conflict diagnostics
+## Diagnostics
 
-RustyLR [pinpoints the conflicting rule](example/diagnostics/README.md) and shows both parses of `n+n+n` in the order it tries them. [Conflict analysis](#understanding-a-conflict) can also explain why no fixed lookahead resolves a choice.
+A Rust action in the [RGB parser](rusty_lr/examples/rgb.rs) rejects channel values above `255`. The [unreleased `source` feature](SYNTAX.md#showing-the-source-of-an-error) underlines the exact digits the action rejected.
 
-![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
+![RGB channel out of range in rgb(255, 256, 32). The underline marks 256 and the label gives the allowed range of 0 to 255.](images/rgb.svg)
+
+[Conflict diagnostics](#understanding-a-conflict) show which grammar rules compete and how the same input can produce two parse trees.
 
 <a name="how-backtracking-works"></a>
 
@@ -229,6 +231,8 @@ fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<Syst
 
 The context allocator backs parser stacks, checkpoints, replay buffers, generated lists and automatic boxes. The `String` values built by the grammar's Rust actions still use `Global`. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for custom types, the `allocator` binding in actions and fallible copies during backtracking.
 
+<a name="conflict-diagnostics"></a>
+
 ## Understanding a conflict
 
 A conflict means the parser has a choice. Sometimes later input settles it. Sometimes the same input has two complete parses, as with `archive.tar.gz`.
@@ -237,7 +241,11 @@ A conflict means the parser has a choice. Sometimes later input settles it. Some
 rustylr --analyze src/grammar.rustylr
 ```
 
-For the filename grammar, the report shows two ways to use a dot. In other grammars you might see `k <= 3`. That means at most three tokens, counting the current one, suffice to distinguish this pair of actions.
+For the filename grammar, the report shows two ways to use a dot. In the [addition grammar](example/diagnostics/multiple.rustylr), RustyLR marks the conflicting rule and shows both parses of `n+n+n` in search order.
+
+![Terminal output showing the conflict on plus and the two groupings of three operands](images/ambiguity.svg)
+
+A report of `k <= 3` means that at most three tokens, counting the current one, suffice to distinguish a pair of actions.
 
 RustyLR can also show **why no fixed amount of lookahead will work**. In the [recursive example](example/diagnostics/multiple.rustylr), each extra `a` lets both branches read one more `d` before they need different endings.
 

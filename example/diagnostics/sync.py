@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -87,9 +88,14 @@ def terminal(args, lines, tag, title, description):
     for line in lines:
         rows.extend(textwrap.wrap(line, width=88, subsequent_indent="      ",
                                   break_on_hyphens=False, replace_whitespace=False))
+    colored = [highlight(row, accent, i == 0) for i, row in enumerate(rows)]
+    return terminal_frame("rustylr " + " ".join(args), colored, accent, tag, title, description)
+
+
+def terminal_frame(command, rows, accent, tag, title, description):
     height = 79 + len(rows) * 21
     body = "\n".join(
-        f'    <text x="24" y="{80 + i * 21}">{highlight(row, accent, i == 0)}</text>'
+        f'    <text x="24" y="{80 + i * 21}">{row}</text>'
         for i, row in enumerate(rows)
     )
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="920" height="{height}" viewBox="0 0 920 {height}" role="img" aria-labelledby="title desc">
@@ -100,12 +106,40 @@ def terminal(args, lines, tag, title, description):
   <path d="M0 12Q0 0 12 0H908Q920 0 920 12V49H0Z" fill="#202a39"/>
   <circle cx="24" cy="25" r="5" fill="#ff817b"/><circle cx="41" cy="25" r="5" fill="#ffcd75"/><circle cx="58" cy="25" r="5" fill="#71d9a6"/>
   <g font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="16" fill="#d2ddea" xml:space="preserve">
-    <text x="82" y="30" font-size="15"><tspan fill="#75e3bc">$ </tspan>rustylr {escape(" ".join(args))}</text>
+    <text x="82" y="30" font-size="15"><tspan fill="#75e3bc">$ </tspan>{escape(command, quote=False)}</text>
     <text x="896" y="30" text-anchor="end" font-size="13" letter-spacing="1" fill="{accent}">{tag}</text>
 {body}
   </g>
 </svg>
 '''
+
+
+def rgb():
+    # This example intentionally fails. A build failure or panic must never
+    # become the README diagnostic, even when regenerating the snapshots.
+    value = "rgb(255, 256, 32)"
+    command = ["cargo", "run", "-q", "--example", "rgb", "--features", "derive,source", "--", value]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8")
+    lines = result.stderr.splitlines()
+    if result.returncode != 1 or result.stdout or len(lines) != 4:
+        raise ValueError(f"Unexpected RGB example result ({result.returncode}): {result.stdout}{result.stderr}")
+    heading, position, source, marker = lines
+    start = source.find("256")
+    end = start + 3
+    if (not heading.startswith("error: ") or not position.endswith("input:1:10")
+            or not source.endswith(value) or marker.find("^^^ ") != start or marker.count("^") != 3):
+        raise ValueError(f"Expected a diagnostic underlining 256: {result.stderr}")
+
+    red, white = "#ff8a84", "#ecf2fb"
+    rows = [
+        span("error:", red) + span(heading[len("error:"):], white),
+        span(position, "#91a6bd"),
+        span(source[:3], BLUE) + span(source[3:start], white) + span(source[start:end], red)
+        + span(source[end:], white),
+        span(marker[:3], BLUE) + span(marker[3:end], red) + span(marker[end:], GOLD),
+    ]
+    return terminal_frame(shlex.join(command), rows, red, "ACTION ERROR", heading,
+                          "The RGB parser underlines the second channel and gives its allowed range.")
 
 
 def summaries():
@@ -188,6 +222,7 @@ def generate():
     readme = ROOT / "README.md"
     diagnostics = HERE / "README.md"
     return {
+        images / "rgb.svg": rgb(),
         images / "ambiguity.svg": terminal(
             EXAMPLES, excerpt(multiple, "warning[shift_reduce_conflict]: Shift/Reduce conflict on '+'", "`parse()`"),
             "AMBIGUITY", "Two ways to parse a chain of additions",
