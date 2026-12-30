@@ -37,6 +37,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     let mut builder = rusty_lr_buildscript::Builder::new();
     builder.is_executable = true;
     builder.file(input_file);
+    builder.track_ambiguity(args.track_ambiguity);
     if args.no_conflict {
         builder.note_conflicts(false);
     }

@@ -72,6 +72,11 @@ pub struct Grammar<Term, NonTerm> {
 
     expand_cache: HashMap<NonTerm, Vec<(NonTerm, ExpandCache<Term>)>>,
 
+    /// Set to `Some(Vec::new())` to retain confirmed production pairs from
+    /// unresolved conflict reports before display sampling. Replaced on each
+    /// build. Missing evidence does not establish unambiguity.
+    pub confirmed_ambiguities: Option<Vec<super::ConfirmedAmbiguity<Term>>>,
+
     /// precedence level for each terminal symbol
     pub precedence_levels: HashMap<Term, usize>,
 
@@ -86,6 +91,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             firsts: Default::default(),
             rules_map: Default::default(),
             expand_cache: Default::default(),
+            confirmed_ambiguities: None,
 
             precedence_levels: Default::default(),
             precedence_types: Vec::new(),
@@ -600,7 +606,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
     /// check for any shift/reduce or reduce/reduce conflicts and report them to `diags`.
     fn check_conflicts(
-        &self,
+        &mut self,
         augmented_name: NonTerm,
         states: &[State<TerminalSymbol<Term>, NonTerm>],
         conflicts_before_merge: &BTreeMap<usize, BTreeSet<TerminalSymbol<Term>>>,
@@ -622,7 +628,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 from[next_state] = from[next_state].min(state_id);
             }
         }
-        let mut analysis = super::lookahead::Analysis::new(self, states);
+        let mut analysis = super::counterexample::ConflictAnalysis::new(self, states);
         let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
 
         for (state_id, state) in states.iter().enumerate() {
@@ -749,6 +755,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 }
             }
         }
+        self.confirmed_ambiguities = analysis.into_confirmed();
     }
 
     /// build full LR(1) parser table from given grammar
@@ -761,6 +768,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         Term: Copy + Ord + Hash,
         NonTerm: Copy + Hash + Ord,
     {
+        if let Some(confirmed) = &mut self.confirmed_ambiguities {
+            confirmed.clear();
+        }
         self.calculate_first();
         self.calculate_expand_cache()?;
 
