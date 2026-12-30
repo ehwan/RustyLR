@@ -34,7 +34,17 @@ pub(super) fn parse_with_separator(content: &str) -> Result<(Range<usize>, Gramm
     Ok((separator, Grammar::parse_args(grammar).map_err(|_| ())?))
 }
 
+// Count the actual foreground entry points, including speculative parses.
+// Each test runs requests on its own thread, independent of diagnostics.
+#[cfg(test)]
+thread_local! {
+    pub(super) static REQUEST_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static REQUEST_RESOLUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) fn parse_args(content: &str) -> Result<GrammarArgs, ()> {
+    #[cfg(test)]
+    REQUEST_PARSES.set(REQUEST_PARSES.get() + 1);
     parse_with_separator(content).map(|(_, args)| args)
 }
 
@@ -44,6 +54,8 @@ pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
     if args.token_typename.is_empty() {
         return None;
     }
+    #[cfg(test)]
+    REQUEST_RESOLUTIONS.set(REQUEST_RESOLUTIONS.get() + 1);
     Grammar::from_grammar_args(args.clone()).ok()
 }
 

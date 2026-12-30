@@ -1,11 +1,10 @@
+use super::analysis::{Analysis, Production, Rule, Types};
 use lsp_types::{
     CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Documentation,
     MarkupContent, MarkupKind, Position, Range, TextEdit,
 };
-use proc_macro2::{TokenStream, TokenTree};
+use rusty_lr_parser::PatternArgs;
 pub(crate) use rusty_lr_parser::error::ALLOW_DIAGNOSTICS;
-use rusty_lr_parser::grammar::Grammar;
-use rusty_lr_parser::{GrammarArgs, Location, PatternArgs};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::grammar::parse_args;
@@ -80,7 +79,7 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
 
     let mut builder = CompletionBuilder::new(replace_range);
     if matches!(mode, CompletionMode::Symbol | CompletionMode::None)
-        && sep_option_at(content, offset)
+        && sep_option_at(source, offset)
     {
         builder.keyword(
             "trailing",
@@ -90,24 +89,22 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         return CompletionResponse::Array(builder.finish());
     }
 
-    let parsed = parse_args(content).ok();
-    let names = parsed
-        .as_ref()
-        .map(|args| CompletionNames::from_args(args, content))
-        .unwrap_or_else(|| CompletionNames::from_text(content));
+    let parsed = source.analysis();
+    // A directive or local binding request needs no rendered symbol list.
+    let names = || {
+        parsed
+            .map(|args| CompletionNames::from_args(args, content))
+            .unwrap_or_else(|| CompletionNames::from_text(content))
+    };
     let line_variables = parsed
-        .as_ref()
         .map(|args| variables_for_offset(args, content, offset))
         .unwrap_or_default();
 
-    if let Some((args, name)) = parsed
-        .as_ref()
-        .and_then(|args| merge_at(args, offset).map(|name| (args, name)))
-    {
+    if let Some(bindings) = parsed.and_then(|args| args.merge_bindings_at(offset)) {
         if matches!(mode, CompletionMode::Dollar) {
-            add_substitution_items(&mut builder, &names, false);
+            add_substitution_items(&mut builder, &names(), false);
         } else {
-            for (label, ty) in hover::merge_bindings(args, name) {
+            for (label, ty) in bindings {
                 if label.starts_with('@') == matches!(mode, CompletionMode::Location) {
                     builder.variable(
                         label,
@@ -138,76 +135,71 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         },
         CompletionMode::Dollar => match line_variables.location_type {
             LocationType::Outside | LocationType::NonTerminalDefinition => {
-                let in_token_type = parsed.as_ref().is_some_and(|args| {
-                    args.token_typename.iter().any(|(_, ty)| {
-                        token_stream_range(ty).is_some_and(|r| r.start <= offset && offset <= r.end)
-                    })
-                }) || content[..offset].rfind(['%', ';']).is_some_and(
-                    |start| {
+                let in_token_type =
+                    parsed.is_some_and(|args| {
+                        args.token_types
+                            .iter()
+                            .any(|r| r.start <= offset && offset <= r.end)
+                    }) || content[..offset].rfind(['%', ';']).is_some_and(|start| {
                         // An incomplete directive may have no parsed type yet.
                         is_directive_operand_context(&content[start..offset], "%tokentype")
-                    },
-                );
-                add_substitution_items(&mut builder, &names, in_token_type);
+                    });
+                add_substitution_items(&mut builder, &names(), in_token_type);
             }
             LocationType::ProductionLine => {
                 add_pattern_dollar_items(&mut builder);
             }
             LocationType::ReduceAction => {
-                add_substitution_items(&mut builder, &names, false);
+                add_substitution_items(&mut builder, &names(), false);
                 add_positional_value_items(&mut builder, &line_variables);
             }
         },
         CompletionMode::Location => match line_variables.location_type {
             LocationType::ReduceAction => {
-                let (detail, documentation) = location_completion_info(parsed.as_ref(), "@$");
+                let (detail, documentation) = location_completion_info(parsed, "@$");
                 builder.variable("@$", &detail, documentation);
-                let (detail, documentation) = location_completion_info(parsed.as_ref(), "@0");
+                let (detail, documentation) = location_completion_info(parsed, "@0");
                 builder.variable("@0", &detail, documentation);
                 for variable in &line_variables.value_names {
                     let label = format!("@{variable}");
-                    let (detail, documentation) =
-                        if let Some(reference) = line_variables.value_references.get(variable) {
-                            (
-                                hover::reduce_action_location_reference_detail(
-                                    parsed.as_ref().unwrap(),
-                                    &label,
-                                ),
-                                Some(hover::reduce_action_location_reference_documentation(
-                                    parsed.as_ref().unwrap(),
-                                    &label,
-                                    Some(reference),
-                                )),
-                            )
-                        } else {
-                            (
-                                "current production binding location".to_string(),
-                                location_documentation(&label),
-                            )
-                        };
+                    let (detail, documentation) = if let Some(reference) =
+                        line_variables.value_references.get(variable)
+                    {
+                        (
+                            hover::reduce_action_location_reference_detail(parsed.unwrap(), &label),
+                            Some(hover::reduce_action_location_reference_documentation(
+                                parsed.unwrap(),
+                                &label,
+                                Some(reference),
+                            )),
+                        )
+                    } else {
+                        (
+                            "current production binding location".to_string(),
+                            location_documentation(&label),
+                        )
+                    };
                     builder.variable(&label, &detail, documentation);
                 }
                 for index in 1..=line_variables.value_count {
                     let label = format!("@{index}");
-                    let (detail, documentation) =
-                        if let Some(reference) = line_variables.position_references.get(&index) {
-                            (
-                                hover::reduce_action_location_reference_detail(
-                                    parsed.as_ref().unwrap(),
-                                    &label,
-                                ),
-                                Some(hover::reduce_action_location_reference_documentation(
-                                    parsed.as_ref().unwrap(),
-                                    &label,
-                                    Some(reference),
-                                )),
-                            )
-                        } else {
-                            (
-                                "positional location".to_string(),
-                                location_documentation(&label),
-                            )
-                        };
+                    let (detail, documentation) = if let Some(reference) =
+                        line_variables.position_references.get(&index)
+                    {
+                        (
+                            hover::reduce_action_location_reference_detail(parsed.unwrap(), &label),
+                            Some(hover::reduce_action_location_reference_documentation(
+                                parsed.unwrap(),
+                                &label,
+                                Some(reference),
+                            )),
+                        )
+                    } else {
+                        (
+                            "positional location".to_string(),
+                            location_documentation(&label),
+                        )
+                    };
                     builder.variable(&label, &detail, documentation);
                 }
             }
@@ -247,7 +239,7 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
         CompletionMode::AllowTarget => match line_variables.location_type {
             LocationType::Outside => {
                 if let Some(diagnostic) = allow_target_diagnostic(line_prefix(content, offset)) {
-                    add_allow_target_items(&mut builder, &names, diagnostic);
+                    add_allow_target_items(&mut builder, &names(), diagnostic);
                 }
             }
             LocationType::NonTerminalDefinition
@@ -255,7 +247,7 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
             | LocationType::ReduceAction => {}
         },
         CompletionMode::StartNonTerminal => match line_variables.location_type {
-            LocationType::Outside => add_nonterminal_items(&mut builder, &names),
+            LocationType::Outside => add_nonterminal_items(&mut builder, &names()),
             LocationType::NonTerminalDefinition
             | LocationType::ProductionLine
             | LocationType::ReduceAction => {}
@@ -284,20 +276,20 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
                     if line_variables.value_types.contains_key(*keyword) {
                         continue;
                     }
-                    let (detail, documentation) = keyword_completion_info(parsed.as_ref(), keyword);
+                    let (detail, documentation) = keyword_completion_info(parsed, keyword);
                     builder.keyword(keyword, &detail, documentation);
                 }
             }
             LocationType::ProductionLine => {
-                add_symbol_items(&mut builder, &names);
-                add_pattern_keyword_items(&mut builder, parsed.as_ref());
-                if parsed.as_ref().is_some_and(|args| {
+                add_symbol_items(&mut builder, &names());
+                add_pattern_keyword_items(&mut builder, parsed);
+                if parsed.is_some_and(|args| {
                     args.rules
                         .iter()
                         .flat_map(|r| &r.rule_lines)
                         .flat_map(|l| &l.tokens)
-                        .any(|(_, pattern)| {
-                            let end = pattern_end(args, pattern);
+                        .any(|token| {
+                            let end = token.range.end;
                             end > 0
                                 && content
                                     .get(end..offset)
@@ -329,7 +321,7 @@ pub(super) fn completions_in(source: &Source, position: Position) -> CompletionR
     CompletionResponse::Array(builder.finish())
 }
 
-fn keyword_completion_info(args: Option<&GrammarArgs>, keyword: &str) -> (String, Option<String>) {
+fn keyword_completion_info(args: Option<&Analysis>, keyword: &str) -> (String, Option<String>) {
     if let Some(args) = args {
         if let Some(documentation) = hover::reduce_action_variable_documentation(args, keyword) {
             let detail = hover::reduce_action_variable_detail(args, keyword)
@@ -344,7 +336,7 @@ fn keyword_completion_info(args: Option<&GrammarArgs>, keyword: &str) -> (String
     )
 }
 
-fn location_completion_info(args: Option<&GrammarArgs>, label: &str) -> (String, Option<String>) {
+fn location_completion_info(args: Option<&Analysis>, label: &str) -> (String, Option<String>) {
     if let Some(args) = args {
         if let Some(documentation) = hover::reduce_action_variable_documentation(args, label) {
             let detail = hover::reduce_action_variable_detail(args, label)
@@ -384,7 +376,7 @@ fn add_directive_items(builder: &mut CompletionBuilder) {
     }
 }
 
-fn add_pattern_keyword_items(builder: &mut CompletionBuilder, args: Option<&GrammarArgs>) {
+fn add_pattern_keyword_items(builder: &mut CompletionBuilder, args: Option<&Analysis>) {
     for keyword in PATTERN_KEYWORDS {
         let (detail, documentation) = keyword_completion_info(args, keyword);
         builder.keyword(keyword, &detail, documentation);
@@ -542,14 +534,20 @@ fn add_positional_value_items(builder: &mut CompletionBuilder, line_variables: &
 
 // Probe the grammar at the cursor. Counting commas in text would also
 // count literal commas, bounds and arguments of nested patterns.
-fn sep_option_at(content: &str, offset: usize) -> bool {
+fn sep_option_at(source: &Source, offset: usize) -> bool {
+    let content = source.text();
     let start = current_prefix_start(content, offset, false);
     let prefix = &content[..start];
     if !prefix.trim_end().ends_with(',') || !prefix.contains('$') {
         return false;
     }
+    source.sep_option(offset, || probe_sep_option(prefix, &content[offset..]))
+}
+
+fn probe_sep_option(prefix: &str, suffix: &str) -> bool {
+    let start = prefix.len();
     let mut probe = format!("{prefix}trailing");
-    probe.push_str(content[offset..].trim_start_matches(is_ident_continue));
+    probe.push_str(suffix.trim_start_matches(is_ident_continue));
     let Ok(args) = parse_args(&probe).or_else(|_| parse_args(&format!("{prefix}trailing);")))
     else {
         return false;
@@ -701,26 +699,30 @@ struct CompletionNames {
 }
 
 impl CompletionNames {
-    fn from_args(args: &GrammarArgs, content: &str) -> Self {
+    fn from_args(args: &Analysis, content: &str) -> Self {
         let mut names = CompletionNames::default();
-        let types = ResolvedTypes::from_args(args);
+        let types = args.types.as_ref();
+        let token_type = types.map(|t| resolved_rust_type(Some(&t.token), t.boxed));
         for (terminal, _) in &args.terminals {
-            let line = line_text_for_location(args, content, &terminal.location());
+            let line = line_text(content, terminal.range.start);
             names.terminals.insert(
-                terminal.value().clone(),
-                terminal_documentation(terminal.value(), &line, types.token_type.as_ref()),
+                terminal.name.clone(),
+                terminal_documentation(&terminal.name, &line, token_type.as_ref()),
             );
         }
         for rule in &args.rules {
-            let snippet = rule_definition_text(args, content, rule);
+            let snippet = rule_definition_text(content, rule);
             let documentation = nonterminal_documentation(
-                rule.name.value(),
+                &rule.declaration.name,
                 &snippet,
-                types.nonterminals.get(rule.name.value()),
+                types
+                    .and_then(|t| t.nonterminal_type(&rule.declaration.name))
+                    .map(|(ty, boxed)| resolved_rust_type(ty, boxed))
+                    .as_ref(),
             );
             names
                 .nonterminals
-                .entry(rule.name.value().clone())
+                .entry(rule.declaration.name.clone())
                 .and_modify(|existing| {
                     existing.push_str("\n\n---\n\n");
                     existing.push_str(&documentation);
@@ -766,60 +768,20 @@ impl CompletionNames {
     }
 }
 
-#[derive(Default)]
-struct ResolvedTypes {
-    token_type: Option<ResolvedRustType>,
-    nonterminals: BTreeMap<String, ResolvedRustType>,
-}
-
 struct ResolvedRustType {
     name: String,
     boxed: bool,
 }
 
-impl ResolvedTypes {
-    fn from_args(args: &GrammarArgs) -> Self {
-        let Some(grammar) = super::grammar::resolve_grammar(args) else {
-            return ResolvedTypes::default();
-        };
-
-        let mut types = ResolvedTypes {
-            token_type: Some(resolved_rust_type(
-                Some(grammar.token_type()),
-                grammar.token_type_boxed(),
-            )),
-            nonterminals: BTreeMap::new(),
-        };
-        for rule in &args.rules {
-            if let Some((rule_type, boxed)) = grammar.nonterminal_type(rule.name.value()) {
-                types.nonterminals.insert(
-                    rule.name.value().clone(),
-                    resolved_rust_type(rule_type, boxed),
-                );
-            }
-        }
-
-        types
-    }
-}
-
-fn resolved_rust_type(ty: Option<&TokenStream>, boxed: bool) -> ResolvedRustType {
+fn resolved_rust_type(ty: Option<&str>, boxed: bool) -> ResolvedRustType {
     let name = ty
-        .map(|t| t.to_string().replace("__RustyLRAllocator", "A"))
+        .map(|t| t.replace("__RustyLRAllocator", "A"))
         .filter(|ty| !ty.is_empty())
         .unwrap_or_else(|| "()".to_string());
     ResolvedRustType { name, boxed }
 }
 
-pub(crate) fn line_text_for_location(
-    args: &GrammarArgs,
-    content: &str,
-    location: &Location,
-) -> String {
-    let offset = args
-        .span_manager
-        .get_byterange(location)
-        .map_or(0, |range| range.start);
+pub(super) fn line_text(content: &str, offset: usize) -> String {
     let start = content[..offset.min(content.len())]
         .rfind(['\r', '\n'])
         .map_or(0, |idx| idx + 1);
@@ -829,29 +791,18 @@ pub(crate) fn line_text_for_location(
     content[start..end].trim().to_string()
 }
 
-pub(crate) fn rule_definition_text(
-    args: &GrammarArgs,
-    content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
-) -> String {
-    let rule_start = args
-        .span_manager
-        .get_byterange(&rule.name.location())
-        .map_or(0, |range| range.start);
+pub(super) fn rule_definition_text(content: &str, rule: &Rule) -> String {
+    let rule_start = rule.declaration.range.start;
     let start = content[..rule_start.min(content.len())]
         .rfind(['\r', '\n'])
         .map_or(0, |idx| idx + 1);
-    let first_separator = rule.rule_lines.first().and_then(|line| {
-        args.span_manager
-            .get_byterange(&line.separator_location)
-            .map(|range| range.start)
-    });
+    let first_separator = rule.rule_lines.first().map(|line| line.range.start);
     let header_end = first_separator.unwrap_or(rule_start).min(content.len());
     let header = content[start..header_end].trim();
     let mut definition = String::new();
     definition.push_str(header);
     for (line_idx, line) in rule.rule_lines.iter().enumerate() {
-        let tokens = rule_line_tokens_text(args, content, line);
+        let tokens = rule_line_tokens_text(content, line);
         definition.push('\n');
         definition.push(' ');
         definition.push(if line_idx == 0 { ':' } else { '|' });
@@ -873,20 +824,10 @@ fn first_ident(text: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-fn rule_line_tokens_text(
-    args: &GrammarArgs,
-    content: &str,
-    line: &rusty_lr_parser::RuleLineArgs,
-) -> String {
+fn rule_line_tokens_text(content: &str, line: &Production) -> String {
     line.tokens
         .iter()
-        .map(|(_, pattern)| {
-            let start = pattern_start(args, pattern);
-            let end = pattern_end(args, pattern);
-            content[start.min(content.len())..end.min(content.len())]
-                .trim()
-                .to_string()
-        })
+        .map(|token| content[token.range.clone()].trim())
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -926,10 +867,10 @@ pub(crate) struct ReduceActionReference {
     pub(crate) index: usize,
 }
 
-fn variables_for_offset(args: &GrammarArgs, content: &str, offset: usize) -> LineVariables {
-    let grammar = super::grammar::resolve_grammar(args);
+fn variables_for_offset(args: &Analysis, content: &str, offset: usize) -> LineVariables {
+    let grammar = args.types.as_ref();
     for rule in &args.rules {
-        match location_type_for_rule_header(args, rule, offset) {
+        match location_type_for_rule_header(rule, offset) {
             LocationType::NonTerminalDefinition => {
                 return LineVariables {
                     location_type: LocationType::NonTerminalDefinition,
@@ -941,48 +882,50 @@ fn variables_for_offset(args: &GrammarArgs, content: &str, offset: usize) -> Lin
         }
 
         for (line_idx, line) in rule.rule_lines.iter().enumerate() {
-            let location_type = location_type_for_rule_line(args, content, rule, line_idx, offset);
+            let location_type = location_type_for_rule_line(line, offset);
             match location_type {
                 LocationType::Outside => continue,
-                LocationType::ProductionLine | LocationType::ReduceAction => {
+                LocationType::ProductionLine => {
+                    return LineVariables {
+                        location_type,
+                        ..LineVariables::default()
+                    };
+                }
+                LocationType::ReduceAction => {
                     let mut variables = LineVariables {
                         location_type,
                         ..LineVariables::default()
                     };
                     let token_references = grammar
-                        .as_ref()
                         .map(|grammar| {
-                            production_token_references(args, content, rule, line_idx, grammar)
+                            production_token_references(content, rule, line_idx, grammar)
                         })
                         .unwrap_or_default();
-                    for (mapped_name, pattern) in &line.tokens {
+                    for token in &line.tokens {
+                        let pattern = &token.pattern;
                         variables.value_count += 1;
                         if let Some(reference) = token_references.get(variables.value_count - 1) {
                             variables
                                 .position_references
                                 .insert(variables.value_count, reference.clone());
                         }
-                        if let Some(name) = mapped_name {
-                            variables.value_names.insert(name.value().clone());
-                            if let Some(grammar) = &grammar {
-                                variables.value_types.insert(
-                                    name.value().clone(),
-                                    hover::pattern_final_type(args, grammar, pattern),
-                                );
-                            }
+                        if let Some(name) = &token.binding {
+                            variables.value_names.insert(name.clone());
                             if let Some(reference) = token_references.get(variables.value_count - 1)
                             {
                                 variables
+                                    .value_types
+                                    .insert(name.clone(), reference.ty.clone());
+                                variables
                                     .value_references
-                                    .insert(name.value().clone(), reference.clone());
+                                    .insert(name.clone(), reference.clone());
                             }
                         } else {
                             collect_default_bindings(pattern, &mut variables.value_names);
                             if let (Some(grammar), Some(reference)) =
-                                (&grammar, token_references.get(variables.value_count - 1))
+                                (grammar, token_references.get(variables.value_count - 1))
                             {
                                 collect_default_binding_types(
-                                    args,
                                     grammar,
                                     pattern,
                                     &mut variables.value_types,
@@ -1005,19 +948,15 @@ fn variables_for_offset(args: &GrammarArgs, content: &str, offset: usize) -> Lin
     LineVariables::default()
 }
 
-pub(crate) fn location_type_for_offset(
-    args: &GrammarArgs,
-    content: &str,
-    offset: usize,
-) -> LocationType {
+pub(crate) fn location_type_for_offset(args: &Analysis, offset: usize) -> LocationType {
     for rule in &args.rules {
-        match location_type_for_rule_header(args, rule, offset) {
+        match location_type_for_rule_header(rule, offset) {
             LocationType::Outside => {}
             location_type => return location_type,
         }
 
-        for line_idx in 0..rule.rule_lines.len() {
-            match location_type_for_rule_line(args, content, rule, line_idx, offset) {
+        for line in &rule.rule_lines {
+            match location_type_for_rule_line(line, offset) {
                 LocationType::Outside => {}
                 location_type => return location_type,
             }
@@ -1028,7 +967,7 @@ pub(crate) fn location_type_for_offset(
 }
 
 pub(crate) fn reduce_action_binding_reference_for_offset(
-    args: &GrammarArgs,
+    args: &Analysis,
     content: &str,
     offset: usize,
     name: &str,
@@ -1043,7 +982,7 @@ pub(crate) fn reduce_action_binding_reference_for_offset(
 }
 
 pub(crate) fn reduce_action_positional_reference_for_offset(
-    args: &GrammarArgs,
+    args: &Analysis,
     content: &str,
     offset: usize,
     index: usize,
@@ -1057,53 +996,24 @@ pub(crate) fn reduce_action_positional_reference_for_offset(
     }
 }
 
-fn location_type_for_rule_header(
-    args: &GrammarArgs,
-    rule: &rusty_lr_parser::RuleDefArgs,
-    offset: usize,
-) -> LocationType {
-    let start = args
-        .span_manager
-        .get_byterange(&rule.name.location())
-        .map_or(0, |range| range.start);
-    let end = rule
-        .rule_lines
-        .first()
-        .and_then(|line| args.span_manager.get_byterange(&line.separator_location))
-        .map_or(start, |range| range.start);
-
-    if start <= offset && offset < end {
+fn location_type_for_rule_header(rule: &Rule, offset: usize) -> LocationType {
+    if let Some(first) = rule.rule_lines.first()
+        && (rule.declaration.range.start..first.range.start).contains(&offset)
+    {
         LocationType::NonTerminalDefinition
     } else {
         LocationType::Outside
     }
 }
 
-pub(super) fn location_type_for_rule_line(
-    args: &GrammarArgs,
-    content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
-    line_idx: usize,
-    offset: usize,
-) -> LocationType {
-    let line = &rule.rule_lines[line_idx];
-    let reduce_action_range = line.reduce_action.as_ref().and_then(token_stream_range);
-    if reduce_action_range
+pub(super) fn location_type_for_rule_line(line: &Production, offset: usize) -> LocationType {
+    if line
+        .action
         .as_ref()
         .is_some_and(|range| range.contains(&offset))
     {
-        return LocationType::ReduceAction;
-    }
-
-    let production_start = args
-        .span_manager
-        .get_byterange(&line.separator_location)
-        .map_or(0, |range| range.start);
-    let production_end = reduce_action_range.as_ref().map_or_else(
-        || rule_line_end(args, content, rule, line_idx),
-        |range| range.start,
-    );
-    if production_start <= offset && offset < production_end {
+        LocationType::ReduceAction
+    } else if line.range.contains(&offset) {
         LocationType::ProductionLine
     } else {
         LocationType::Outside
@@ -1111,30 +1021,26 @@ pub(super) fn location_type_for_rule_line(
 }
 
 fn production_token_references(
-    args: &GrammarArgs,
     content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
+    rule: &Rule,
     line_idx: usize,
-    grammar: &Grammar,
+    grammar: &Types,
 ) -> Vec<ReduceActionReference> {
     let line = &rule.rule_lines[line_idx];
     let separator = if line_idx == 0 { ':' } else { '|' };
-    let mut production = format!("{} {separator}", rule.name.value());
+    let mut production = format!("{} {separator}", rule.declaration.name);
     let mut token_spans = Vec::new();
-    for (mapped_name, pattern) in &line.tokens {
-        let token_text = mapped_pattern_text(args, content, mapped_name.as_ref(), pattern);
+    for token in &line.tokens {
+        let pattern = &token.pattern;
+        let token_text = content[token.binding_start..token.range.end].trim();
         if token_text.is_empty() {
             continue;
         }
         production.push(' ');
         let start = production.chars().count();
-        production.push_str(&token_text);
+        production.push_str(token_text);
         let width = token_text.chars().count().max(1);
-        token_spans.push((
-            start,
-            width,
-            hover::pattern_final_type(args, grammar, pattern),
-        ));
+        token_spans.push((start, width, hover::pattern_final_type(grammar, pattern)));
     }
 
     token_spans
@@ -1149,228 +1055,8 @@ fn production_token_references(
         .collect()
 }
 
-fn mapped_pattern_text(
-    args: &GrammarArgs,
-    content: &str,
-    mapped_name: Option<&rusty_lr_parser::Located<String>>,
-    pattern: &PatternArgs,
-) -> String {
-    let start = mapped_name
-        .and_then(|name| args.span_manager.get_byterange(&name.location()))
-        .map_or_else(|| pattern_start(args, pattern), |range| range.start);
-    let end = pattern_end(args, pattern);
-    content[start.min(content.len())..end.min(content.len())]
-        .trim()
-        .to_string()
-}
-
-fn rule_line_end(
-    args: &GrammarArgs,
-    content: &str,
-    rule: &rusty_lr_parser::RuleDefArgs,
-    line_idx: usize,
-) -> usize {
-    if let Some(next_line) = rule.rule_lines.get(line_idx + 1) {
-        return args
-            .span_manager
-            .get_byterange(&next_line.separator_location)
-            .map_or(content.len(), |range| range.start);
-    }
-
-    let mut end = args
-        .span_manager
-        .get_byterange(&rule.name.location())
-        .map_or(0, |range| range.end);
-    for (_, pattern) in &rule.rule_lines[line_idx].tokens {
-        end = end.max(pattern_end(args, pattern));
-    }
-    if let Some(action) = &rule.rule_lines[line_idx].reduce_action {
-        end = end.max(token_stream_end(action));
-    }
-
-    content[end.min(content.len())..]
-        .find(';')
-        .map_or(content.len(), |semi| end + semi)
-}
-
-fn pattern_end(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
-    match pattern {
-        PatternArgs::Ident(ident) => args
-            .span_manager
-            .get_byterange(&ident.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::Plus {
-            base, op_location, ..
-        }
-        | PatternArgs::Counted {
-            base, op_location, ..
-        }
-        | PatternArgs::Star {
-            base, op_location, ..
-        }
-        | PatternArgs::Question {
-            base, op_location, ..
-        }
-        | PatternArgs::Exclamation { base, op_location } => pattern_end(args, base).max(
-            args.span_manager
-                .get_byterange(op_location)
-                .map_or(0, |range| range.end),
-        ),
-        PatternArgs::TerminalSet(set) => args
-            .span_manager
-            .get_byterange(&set.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::Group {
-            alternatives,
-            close_location,
-            ..
-        } => alternatives
-            .iter()
-            .flatten()
-            .map(|pattern| pattern_end(args, pattern))
-            .max()
-            .unwrap_or(0)
-            .max(
-                args.span_manager
-                    .get_byterange(close_location)
-                    .map_or(0, |range| range.end),
-            ),
-        PatternArgs::Byte(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::ByteString(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::Char(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::String(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.end),
-        PatternArgs::Minus { base, exclude } => {
-            pattern_end(args, base).max(pattern_end(args, exclude))
-        }
-        PatternArgs::Sep {
-            base,
-            delimiter,
-            location,
-            ..
-        } => pattern_end(args, base)
-            .max(pattern_end(args, delimiter))
-            .max(
-                args.span_manager
-                    .get_byterange(location)
-                    .map_or(0, |range| range.end),
-            ),
-    }
-}
-
-fn pattern_start(args: &GrammarArgs, pattern: &PatternArgs) -> usize {
-    match pattern {
-        PatternArgs::Ident(ident) => args
-            .span_manager
-            .get_byterange(&ident.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::Plus { base, .. }
-        | PatternArgs::Counted { base, .. }
-        | PatternArgs::Star { base, .. }
-        | PatternArgs::Question { base, .. }
-        | PatternArgs::Exclamation { base, .. } => pattern_start(args, base),
-        PatternArgs::TerminalSet(set) => args
-            .span_manager
-            .get_byterange(&set.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::Group { open_location, .. } => args
-            .span_manager
-            .get_byterange(open_location)
-            .map_or(0, |range| range.start),
-        PatternArgs::Byte(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::ByteString(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::Char(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::String(lit) => args
-            .span_manager
-            .get_byterange(&lit.location())
-            .map_or(0, |range| range.start),
-        PatternArgs::Minus { base, .. } => pattern_start(args, base),
-        PatternArgs::Sep { location, .. } => args
-            .span_manager
-            .get_byterange(location)
-            .map_or(0, |range| range.start),
-    }
-}
-
-fn token_stream_end(stream: &TokenStream) -> usize {
-    stream
-        .clone()
-        .into_iter()
-        .map(token_tree_end)
-        .max()
-        .unwrap_or(0)
-}
-
-pub(super) fn merge_at(args: &GrammarArgs, offset: usize) -> Option<&str> {
-    args.merges.iter().find_map(|(name, action)| {
-        let range = token_stream_range(action.as_ref()?)?;
-        range.contains(&offset).then_some(name.value().as_str())
-    })
-}
-
-fn token_stream_range(stream: &TokenStream) -> Option<std::ops::Range<usize>> {
-    let mut ranges = stream.clone().into_iter().filter_map(token_tree_range);
-    let first = ranges.next()?;
-    let range = ranges.fold(first, |acc, range| {
-        acc.start.min(range.start)..acc.end.max(range.end)
-    });
-    Some(range)
-}
-
-fn token_tree_range(token: TokenTree) -> Option<std::ops::Range<usize>> {
-    match token {
-        TokenTree::Group(group) => {
-            let stream_range = token_stream_range(&group.stream());
-            let open = group.span_open().byte_range();
-            let close = group.span_close().byte_range();
-            let delimiter_range = open.start.min(close.start)..open.end.max(close.end);
-            Some(if let Some(stream_range) = stream_range {
-                delimiter_range.start.min(stream_range.start)
-                    ..delimiter_range.end.max(stream_range.end)
-            } else {
-                delimiter_range
-            })
-        }
-        TokenTree::Ident(ident) => Some(ident.span().byte_range()),
-        TokenTree::Punct(punct) => Some(punct.span().byte_range()),
-        TokenTree::Literal(lit) => Some(lit.span().byte_range()),
-    }
-}
-
-fn token_tree_end(token: TokenTree) -> usize {
-    match token {
-        TokenTree::Group(group) => token_stream_end(&group.stream())
-            .max(group.span_close().byte_range().end)
-            .max(group.span_open().byte_range().end),
-        TokenTree::Ident(ident) => ident.span().byte_range().end,
-        TokenTree::Punct(punct) => punct.span().byte_range().end,
-        TokenTree::Literal(lit) => lit.span().byte_range().end,
-    }
-}
-
 fn collect_default_binding_types(
-    args: &GrammarArgs,
-    grammar: &Grammar,
+    grammar: &Types,
     pattern: &PatternArgs,
     bindings: &mut BTreeMap<String, String>,
 ) {
@@ -1378,27 +1064,27 @@ fn collect_default_binding_types(
         PatternArgs::Ident(ident) => {
             bindings.insert(
                 ident.value().clone(),
-                hover::pattern_final_type(args, grammar, pattern),
+                hover::pattern_final_type(grammar, pattern),
             );
         }
         PatternArgs::Counted { base, .. } => {
             let mut names = BTreeSet::new();
             collect_default_bindings(base, &mut names);
             for name in names {
-                bindings.insert(name, hover::pattern_final_type(args, grammar, pattern));
+                bindings.insert(name, hover::pattern_final_type(grammar, pattern));
             }
         }
         PatternArgs::Plus { base, .. }
         | PatternArgs::Star { base, .. }
         | PatternArgs::Question { base, .. } => {
-            collect_default_binding_types(args, grammar, base, bindings);
+            collect_default_binding_types(grammar, base, bindings);
         }
         PatternArgs::Minus { base, exclude } => {
-            collect_default_binding_types(args, grammar, base, bindings);
-            collect_default_binding_types(args, grammar, exclude, bindings);
+            collect_default_binding_types(grammar, base, bindings);
+            collect_default_binding_types(grammar, exclude, bindings);
         }
         PatternArgs::Sep { base, .. } => {
-            collect_default_binding_types(args, grammar, base, bindings);
+            collect_default_binding_types(grammar, base, bindings);
         }
         PatternArgs::Exclamation { .. }
         | PatternArgs::Group { .. }

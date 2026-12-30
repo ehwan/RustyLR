@@ -1,6 +1,6 @@
+use super::analysis::Types;
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel, Range};
-use rusty_lr_parser::grammar::Grammar;
-use rusty_lr_parser::{GrammarArgs, PatternArgs};
+use rusty_lr_parser::PatternArgs;
 
 use super::position::Source;
 use crate::lsp::completion;
@@ -12,31 +12,24 @@ pub(super) fn inlay_hints(content: &str, range: Range) -> Vec<InlayHint> {
 }
 
 pub(super) fn inlay_hints_in(source: &Source, range: Range) -> Vec<InlayHint> {
-    let content = source.text();
     // Test the actual insertion point, not the span of the surrounding pattern.
     let visible = source.offset(range.start)..source.offset(range.end);
     if visible.is_empty() {
         return Vec::new();
     }
-    let Ok(args) = super::grammar::parse_args(content) else {
+    let Some(args) = source.analysis() else {
         return Vec::new();
     };
-    let Some(grammar) = super::grammar::resolve_grammar(&args) else {
+    let Some(grammar) = &args.types else {
         return Vec::new();
     };
-
     let mut hints = Vec::new();
-
-    for (_, action) in &args.merges {
-        let Some(proc_macro2::TokenTree::Group(group)) =
-            action.as_ref().and_then(|ts| ts.clone().into_iter().next())
-        else {
-            continue;
-        };
-        let span = group.span().byte_range();
-        if visible.contains(&span.start) {
+    for merge in &args.merges {
+        if let Some(start) = merge.start
+            && visible.contains(&start)
+        {
             hints.push(InlayHint {
-                position: source.position(span.start),
+                position: source.position(start),
                 label: InlayHintLabel::String("MergeAction".to_string()),
                 kind: None,
                 text_edits: None,
@@ -55,48 +48,37 @@ pub(super) fn inlay_hints_in(source: &Source, range: Range) -> Vec<InlayHint> {
 
     for rule in &args.rules {
         for line in &rule.rule_lines {
-            for (_, pattern) in &line.tokens {
-                let Some(pattern_range) = args.span_manager.get_byterange(&pattern.location())
-                else {
-                    continue;
-                };
-                if !visible.contains(&pattern_range.end) {
+            for token in &line.tokens {
+                if !visible.contains(&token.range.end) {
                     continue;
                 }
-
                 hints.push(pattern_inlay_hint(
-                    &args,
-                    &grammar,
-                    source.position(pattern_range.end),
-                    pattern,
+                    grammar,
+                    source.position(token.range.end),
+                    &token.pattern,
                 ));
             }
 
-            if let Some(reduce_action) = &line.reduce_action
-                && let Some(proc_macro2::TokenTree::Group(group)) =
-                    reduce_action.clone().into_iter().next()
-                && group.delimiter() == proc_macro2::Delimiter::Brace
+            if let Some(action_range) = &line.braces
+                && visible.contains(&action_range.start)
             {
-                let action_range = group.span().byte_range();
-                if visible.contains(&action_range.start) {
-                    let tooltip = lsp_types::MarkupContent {
-                        kind: lsp_types::MarkupKind::Markdown,
-                        value: format!(
-                            "A block of Rust code executed when this production rule is reduced.\n\n[Reduce Actions]({}#reduceaction-optional)",
-                            completion::SYNTAX_URL
-                        ),
-                    };
-                    hints.push(InlayHint {
-                        position: source.position(action_range.start),
-                        label: InlayHintLabel::String("ReduceAction".to_string()),
-                        kind: None,
-                        text_edits: None,
-                        tooltip: Some(lsp_types::InlayHintTooltip::MarkupContent(tooltip)),
-                        padding_left: Some(true),
-                        padding_right: Some(true),
-                        data: None,
-                    });
-                }
+                let tooltip = lsp_types::MarkupContent {
+                    kind: lsp_types::MarkupKind::Markdown,
+                    value: format!(
+                        "A block of Rust code executed when this production rule is reduced.\n\n[Reduce Actions]({}#reduceaction-optional)",
+                        completion::SYNTAX_URL
+                    ),
+                };
+                hints.push(InlayHint {
+                    position: source.position(action_range.start),
+                    label: InlayHintLabel::String("ReduceAction".to_string()),
+                    kind: None,
+                    text_edits: None,
+                    tooltip: Some(lsp_types::InlayHintTooltip::MarkupContent(tooltip)),
+                    padding_left: Some(true),
+                    padding_right: Some(true),
+                    data: None,
+                });
             }
         }
     }
@@ -105,12 +87,11 @@ pub(super) fn inlay_hints_in(source: &Source, range: Range) -> Vec<InlayHint> {
 }
 
 fn pattern_inlay_hint(
-    args: &GrammarArgs,
-    grammar: &Grammar,
+    grammar: &Types,
     position: lsp_types::Position,
     pattern: &PatternArgs,
 ) -> InlayHint {
-    let final_type = hover::pattern_final_type(args, grammar, pattern);
+    let final_type = hover::pattern_final_type(grammar, pattern);
     InlayHint {
         position,
         label: InlayHintLabel::String(format!(": {final_type}")),
