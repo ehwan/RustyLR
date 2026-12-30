@@ -511,6 +511,20 @@ RustyLR emits one `recursive_merge` note per merge target when a rule of the for
 
 Use `%allow recursive_merge(Expr);` to suppress the note for this target, or `%allow recursive_merge;` for all targets. Suppression of [conflict reports](example/diagnostics/README.md) is independent. The note never triggers `%deny conflicts;` or `%deny ambiguity;`.
 
+#### Counting action calls
+
+Run the [action counter](rusty_lr/examples/action_counts.rs) to compare this grammar with plain enumeration and with `%left '+';` on the same sums.
+
+```sh
+cargo run -q -p rusty_lr --features derive --example action_counts
+```
+
+Each run feeds one token at a time and exhausts `accept_all()`. The `items` column includes equal results. In this grammar the sum of the returned values (`value_sum`) counts the groupings allowed by each policy. On `n+n+n`, plain enumeration yields two copies of `1`, merging yields one `2` and left associativity yields one `1`.
+
+The example shares counters across branches through [user data](#userdata-type-optional). It reports the total number of reduce action calls and a breakdown by the position of the matched `n` or `+`. It counts merge calls separately. For example, `[1, 2, 1, 2, 2]` means the action for the last `n` ran twice. Repeated calls do not tell you how many tokens the parser replayed.
+
+`max_sampled_checkpoints` is the largest `checkpoint_count()` at initialization or just after a feed. It misses changes inside a call and during EOF processing. One checkpoint can hold several alternatives. The samples cannot tell you how many checkpoints the parser created or restored. Chunk boundaries and optimizations can change when the parser explores alternatives and which counts you observe.
+
 ## Variable substitution
 
 RustyLR expands `$name` in Rust fragments inside the grammar, including directive arguments, token patterns, nonterminal types and actions. For example, `Expr` in an action is a matched value, while `$Expr` expands to the declared Rust type.
