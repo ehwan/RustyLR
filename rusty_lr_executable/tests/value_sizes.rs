@@ -29,6 +29,15 @@ fn value_sizes_is_a_generation_option() {
     let report = fs::read_to_string(&path).unwrap();
     assert!(report.contains("fn value_sizes()"));
     assert_eq!(run(&["--check", "--value-sizes", "input.rustylr"]), Some(0));
+    assert_eq!(
+        run(&[
+            "--check",
+            "--value-sizes",
+            "--explain-optimization",
+            "input.rustylr"
+        ]),
+        Some(0)
+    );
     assert_eq!(run(&["--check", "input.rustylr"]), Some(1));
     for args in [
         &["--value-sizes"][..],
@@ -38,6 +47,7 @@ fn value_sizes_is_a_generation_option() {
             "--value-sizes",
             "--check-conflicts",
             "file",
+            "--track-ambiguity",
             "input.rustylr",
         ],
     ] {

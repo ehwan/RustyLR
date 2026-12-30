@@ -1,4 +1,5 @@
 use rusty_lr_core::TerminalSymbol;
+use rusty_lr_core::builder::ConfirmedAmbiguity;
 use rusty_lr_parser::error::Info;
 use rusty_lr_parser::grammar::{Grammar, TerminalClass};
 use serde::{Deserialize, Serialize};
@@ -8,12 +9,46 @@ use std::io;
 use std::path::Path;
 
 const VERSION: u32 = 1;
+const VERSION_WITH_AMBIGUITIES: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Baseline {
     version: u32,
     conflicts: BTreeSet<Conflict>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_confirmed"
+    )]
+    confirmed_ambiguities: Option<BTreeSet<Conflict>>,
+}
+
+impl Baseline {
+    fn validate(&self) -> io::Result<()> {
+        match (self.version, &self.confirmed_ambiguities) {
+            (VERSION, None) => Ok(()),
+            (VERSION_WITH_AMBIGUITIES, Some(pairs))
+                if pairs.iter().all(|p| p.represented_in(&self.conflicts)) =>
+            {
+                Ok(())
+            }
+            (VERSION | VERSION_WITH_AMBIGUITIES, _) => Err(io::Error::other(
+                "invalid ambiguity evidence in conflict baseline",
+            )),
+            _ => Err(io::Error::other(format!(
+                "unsupported conflict baseline version {}",
+                self.version
+            ))),
+        }
+    }
+}
+
+// A missing field identifies the original format. An explicit null is invalid.
+fn read_confirmed<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<BTreeSet<Conflict>>, D::Error> {
+    BTreeSet::deserialize(de).map(Some)
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,6 +71,41 @@ fn read_pair<'de, D: serde::Deserializer<'de>>(de: D) -> Result<[String; 2], D::
     let mut pair = <[String; 2]>::deserialize(de)?;
     pair.sort_unstable();
     Ok(pair)
+}
+
+impl Conflict {
+    fn represented_in(&self, conflicts: &BTreeSet<Self>) -> bool {
+        if conflicts.contains(self) {
+            return true;
+        }
+        // A cell with a shift and two reductions has two shift/reduce
+        // entries in v1. Replay can also confirm the two reductions against
+        // each other. Keep that evidence without changing conflict counts.
+        let Self::ReduceReduce {
+            lookahead,
+            reductions: [a, b],
+        } = self
+        else {
+            return false;
+        };
+        conflicts.iter().any(|item| {
+            let Self::ShiftReduce {
+                lookahead: term,
+                shift,
+                reduce,
+            } = item
+            else {
+                return false;
+            };
+            term == lookahead
+                && reduce == a
+                && conflicts.contains(&Self::ShiftReduce {
+                    lookahead: term.clone(),
+                    shift: shift.clone(),
+                    reduce: b.clone(),
+                })
+        })
+    }
 }
 
 impl std::fmt::Display for Conflict {
@@ -81,7 +151,7 @@ fn terminal(grammar: &Grammar, term: TerminalSymbol<TerminalClass>) -> String {
     }
 }
 
-fn collect(grammar: &Grammar) -> BTreeSet<Conflict> {
+fn collect(grammar: &Grammar) -> Baseline {
     let production = |index: usize| {
         grammar.builder.rules[index]
             .rule
@@ -138,7 +208,42 @@ fn collect(grammar: &Grammar) -> BTreeSet<Conflict> {
             _ => {}
         }
     }
-    conflicts
+    let confirmed_ambiguities = grammar.builder.confirmed_ambiguities.as_ref().map(|pairs| {
+        pairs
+            .iter()
+            .map(|&pair| match pair {
+                ConfirmedAmbiguity::ShiftReduce {
+                    lookahead,
+                    shift,
+                    reduce,
+                } => Conflict::ShiftReduce {
+                    lookahead: terminal(grammar, lookahead),
+                    shift: production(shift),
+                    reduce: production(reduce),
+                },
+                ConfirmedAmbiguity::ReduceReduce {
+                    lookahead,
+                    reductions,
+                } => {
+                    let mut reductions = reductions.map(production);
+                    reductions.sort_unstable();
+                    Conflict::ReduceReduce {
+                        lookahead: terminal(grammar, lookahead),
+                        reductions,
+                    }
+                }
+            })
+            .collect()
+    });
+    Baseline {
+        version: if confirmed_ambiguities.is_some() {
+            VERSION_WITH_AMBIGUITIES
+        } else {
+            VERSION
+        },
+        conflicts,
+        confirmed_ambiguities,
+    }
 }
 
 pub(super) fn save(grammar: &Grammar, input: &Path, path: &Path) -> io::Result<()> {
@@ -150,10 +255,8 @@ pub(super) fn save(grammar: &Grammar, input: &Path, path: &Path) -> io::Result<(
             return Err(io::Error::other("the baseline would overwrite the grammar"));
         }
     }
-    let baseline = Baseline {
-        version: VERSION,
-        conflicts: collect(grammar),
-    };
+    let baseline = collect(grammar);
+    baseline.validate()?;
     let mut bytes = serde_json::to_vec_pretty(&baseline)?;
     bytes.push(b'\n');
     super::output::write(path, &bytes)?;
@@ -170,14 +273,28 @@ pub(super) fn check(grammar: &Grammar, path: &Path) -> io::Result<bool> {
         return Err(io::Error::other("expected a regular file"));
     }
     let baseline: Baseline = serde_json::from_slice(&fs::read(path)?)?;
-    if baseline.version != VERSION {
-        return Err(io::Error::other(format!(
-            "unsupported conflict baseline version {}",
-            baseline.version
-        )));
-    }
+    baseline.validate()?;
     let previous = baseline.conflicts;
-    let current = collect(grammar);
+    let Baseline {
+        conflicts: current,
+        confirmed_ambiguities,
+        ..
+    } = collect(grammar);
+    let mut newly_confirmed = 0;
+    if let Some(confirmed) = confirmed_ambiguities {
+        let known = baseline.confirmed_ambiguities.ok_or_else(|| io::Error::other(
+            "baseline has no ambiguity evidence. Save the original grammar with --save-conflicts and --track-ambiguity first"
+        ))?;
+        // A new conflict already fails the ordinary check. Report a change
+        // in evidence only for production pairs that existed in both grammars.
+        for pair in confirmed.difference(&known).filter(|pair| {
+            previous.contains(*pair) || (!current.contains(*pair) && pair.represented_in(&previous))
+        }) {
+            println!("Newly confirmed ambiguity: {pair}");
+            newly_confirmed += 1;
+        }
+        println!("Newly confirmed ambiguities in existing conflicts: {newly_confirmed}");
+    }
     for conflict in current.difference(&previous) {
         println!("New {conflict}");
     }
@@ -190,5 +307,5 @@ pub(super) fn check(grammar: &Grammar, path: &Path) -> io::Result<bool> {
         "Conflicts: {new} new, {} resolved, {existing} existing",
         previous.len() - existing
     );
-    Ok(new == 0)
+    Ok(new == 0 && newly_confirmed == 0)
 }

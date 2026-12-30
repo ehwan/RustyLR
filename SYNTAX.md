@@ -763,7 +763,7 @@ Word: 'a'+;
 
 Use `%optimize none;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
 
-The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
+Use [`--explain-optimization`](rusty_lr_executable/README.md#explain-optimization-decisions) to see which tables and list representations the generator chose and why. The CLI flag [`--no-optimization`](rusty_lr_executable/README.md#options) only hides optimization reports.
 
 ### Memory use for repetitions
 

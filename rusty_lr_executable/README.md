@@ -75,13 +75,46 @@ Both commands imply `--analyze` and skip parser generation. Use the same CLI ver
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Saved successfully, or no new conflicts. Resolved conflicts pass. |
-| `1` | A new conflict, a grammar or state error, a failed write, or a missing, unreadable, invalid or unsupported baseline. |
+| `0` | Saved successfully, or no new conflicts or newly confirmed ambiguities being tracked. Resolved conflicts pass. |
+| `1` | A new conflict, a newly confirmed ambiguity with tracking enabled, a grammar or state error, a failed write, or a missing, unreadable, invalid or unsupported baseline. |
 | `2` | Invalid arguments, including a missing grammar, both baseline options together, or a baseline option with `--check` or a parser output path. |
 
-The baseline records each distinct **conflict kind, lookahead and pair of productions** after optimization and [diagnostic suppression](../SYNTAX.md#diagnostic-suppression). Three competing reductions give three pairs. Repeated occurrences of the same pair on the same lookahead count once, even across states. Reduction order, file locations, state numbers, example traces and ambiguity evidence do not affect identity. A change in ambiguity alone can still fail [`%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression).
+The baseline records each distinct **conflict kind, lookahead and pair of productions** after optimization and [diagnostic suppression](../SYNTAX.md#diagnostic-suppression). Three competing reductions give three pairs. Repeated occurrences of the same pair on the same lookahead count once, even across states. Reduction order, file locations, state numbers, example traces and ambiguity evidence do not affect identity. By default a change in ambiguity alone passes the comparison. [`%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression) rejects even a previously known ambiguity.
 
 `-c` hides ordinary reports and leaves the comparison active. A denied conflict stops analysis before saving or comparing. A conflict resolved by precedence or hidden by `%allow` drops out of the baseline. The check never updates the file. After reviewing a change, rerun `--save-conflicts` and commit the diff, including removals so that CI catches a recurrence.
+
+### Track newly confirmed ambiguities
+
+Add `--track-ambiguity` to **both** commands to catch a new confirmation for an existing pair. For example, save the following grammar as `g.rustylr`.
+
+```rustylr
+%%
+%tokentype char;
+%start S;
+S: A 'b' 'x' | B 'b' 'y';
+A: 'p' 'q';
+B: 'p' 'q';
+```
+
+```sh
+rustylr --track-ambiguity --save-conflicts conflicts.json g.rustylr
+# Change the final 'y' to 'x' in S, then run the check.
+rustylr -c --track-ambiguity --check-conflicts conflicts.json g.rustylr
+```
+
+Originally, two tokens of lookahead suffice to distinguish the reductions on `'b'`. After the edit, both branches accept `pqbx`. The check exits with code `1` and prints
+
+```text
+Newly confirmed ambiguity: reduce/reduce on 'b': A -> 'p' 'q' and B -> 'p' 'q'
+Newly confirmed ambiguities in existing conflicts: 1
+Conflicts: 0 new, 0 resolved, 1 existing
+```
+
+The default save writes version 1. Tracking writes version 2 with the same conflict list and a separate `confirmed_ambiguities` list. To upgrade, save the **original** grammar again with tracking enabled. A tracked check rejects version 1 because it has no evidence. Without the flag, either version checks only for new conflicts.
+
+RustyLR records each pair and lookahead confirmed by replay, even when [the report shows only a sample](../example/diagnostics/README.md#conflict-severity-and-suppression). If several productions share a shift, RustyLR continues the bounded search with a separate replay budget. Each replay must identify the production that consumed the token. In a shift/reduce group, two reductions can also be ambiguous with each other. That evidence names the two reductions and leaves the shift/reduce count unchanged. The `%allow shift_reduce_conflict` directive governs all examples in that group.
+
+The search is bounded. Missing evidence can mean the search was inconclusive or skipped a pair. Reordering rules can change which pairs fit within the search limits. A later confirmation can therefore fail CI even for an ambiguity that was already possible. Losing a confirmation passes the check. A different example for the same confirmed pair and lookahead also passes.
 
 ## Upgrading an existing parser
 
@@ -123,6 +156,45 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 
 </details>
 
+## Explain optimization decisions
+
+**Unreleased.** Add `--explain-optimization` to see how RustyLR stores parser tables and repeated values. Compare settings without writing a module by running
+
+```sh
+rustylr --analyze --explain-optimization src/grammar.rustylr
+rustylr --analyze --explain-optimization --optimize size src/grammar.rustylr
+```
+
+For example, this grammar uses the length of a list of characters.
+
+```rustylr
+%%
+%tokentype char;
+%start S;
+S(usize): xs='a'+ { xs.len() };
+```
+
+With default settings, the report includes
+
+```text
+Estimated lookup bytes    DirectDense 168, DenseFlat 134, SparseFlat 144
+Selected layout           DirectDense (168 <= 8192 bytes)
+Generated actions         shared packed direct tables (lossless, no conflicts or recovery)
+Packed lookup bytes       168 (actions and gotos)
+Final automaton           6 states, 0 shift chains, 2 folded shifts
+Repetitions
+  'a'+ (production 1)    left recursion, count only
+    Folded terminal shifts    2
+```
+
+**Selected layout** explains the lookup cost comparison. `DirectDense` indexes a full rectangle, `DenseFlat` stores each row from its first occupied symbol to its last, and `SparseFlat` stores only occupied entries and their keys. The generator favors direct indexing for small tables, even when another layout would use fewer bytes. `--dense-limit` sets a threshold for automatic selection. A dense layout can still win above it when the sparse alternative saves too little space. Automatic layout in `size` mode always selects `SparseFlat` and ignores the limit.
+
+**Generated actions** describes what the parser actually uses. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
+
+**Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
+
+The report goes to stdout and also works during generation or `--check`. It leaves the generated module and check result unchanged. Combining it with `--no-optimization` or omitting the grammar gives exit code `2`.
+
 ## Exit status
 
 `rustylr` exits with code `0` on success and `1` if it cannot read the grammar, build the parser or write the output file. Invalid command-line values such as `--state abc` give exit code `2`.
@@ -136,12 +208,14 @@ If the selected table has no state `N`, either state option reports the error on
 | `--check` | [Compare the generated module](#check-a-generated-parser-in-ci) with the existing file without writing it. |
 | `--save-conflicts FILE` | Save a [conflict baseline](#check-for-new-conflicts-in-ci) without generating code. |
 | `--check-conflicts FILE` | Check for new conflicts without updating the baseline or generating code. |
+| `--track-ambiguity` | With either baseline option, [track newly confirmed ambiguities](#track-newly-confirmed-ambiguities) in existing conflicts. |
 | `--analyze` | Check the grammar and skip code generation. |
 | `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
 | `--state N` | Print state `N` in the final table after compression. |
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports and [recursive merge cost notes](../SYNTAX.md#recursive-merge-costs). Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |
+| `--explain-optimization` | [Show table estimates, layout decisions and repetition optimizations](#explain-optimization-decisions). |
 | `--optimize LEVEL` | Override the [grammar setting](../SYNTAX.md#optimization-levels) with `none`, `balanced`, `speed` or `size`. |
 | `-o`, `--no-optimization` | Hide optimization reports. Use [`%optimize none;`](../SYNTAX.md#optimization-levels) to disable optimizations. |
 | `--layout MODE` | Choose `auto` (default), `dense` for array lookup or `sparse` for binary search. |

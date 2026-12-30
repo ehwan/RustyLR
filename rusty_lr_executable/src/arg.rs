@@ -48,15 +48,19 @@ pub struct GenerateArgs {
     pub check: bool,
 
     /// Save unresolved conflicts as a JSON baseline without generating a parser.
-    #[arg(long, value_name = "FILE", requires = "input_file", conflicts_with_all = ["check", "output_file", "check_conflicts"])]
+    #[arg(long, value_name = "FILE", group = "conflict_baseline", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
     pub save_conflicts: Option<std::path::PathBuf>,
 
     /// Compare against a saved baseline without generating a parser. New conflicts fail the check.
-    #[arg(long, value_name = "FILE", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
+    #[arg(long, value_name = "FILE", group = "conflict_baseline", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
     pub check_conflicts: Option<std::path::PathBuf>,
 
+    /// With --save-conflicts or --check-conflicts, also track newly confirmed ambiguities in existing conflicts.
+    #[arg(long, requires = "conflict_baseline")]
+    pub track_ambiguity: bool,
+
     /// Generate Parser::value_sizes() to inspect semantic stack slots on the target.
-    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "save_conflicts", "check_conflicts"])]
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub value_sizes: bool,
 
     /// Skip formatting the generated Rust
@@ -74,6 +78,10 @@ pub struct GenerateArgs {
     /// Override the grammar optimization level (none, balanced, speed, size).
     #[arg(long)]
     pub optimize: Option<rusty_lr_parser::Optimization>,
+
+    /// Explain table layout and repetition optimizations. Combine with --analyze to skip generation.
+    #[arg(long, requires = "input_file", conflicts_with = "no_optimization")]
+    pub explain_optimization: bool,
 
     /// Hide optimization reports.
     #[arg(short = 'o', long, default_value = "false")]

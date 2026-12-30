@@ -208,6 +208,9 @@ pub struct Grammar {
 
     /// Generated nonterminals verified against both GLR automata before folding.
     pub(super) glr_foldable: std::collections::BTreeSet<usize>,
+    // Compression discards the states that explain why a repetition could
+    // not be regrouped or folded. Keep one witness category per affected core.
+    repetition_barriers: std::collections::BTreeMap<usize, &'static str>,
     pub(super) custom_location: bool,
     /// type for location
     pub location_typename: TokenStream,

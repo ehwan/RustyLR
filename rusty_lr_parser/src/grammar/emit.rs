@@ -1,5 +1,6 @@
 mod batch;
 mod docs;
+mod explain;
 pub(super) use docs::type_name;
 mod list;
 mod runs;
@@ -15,7 +16,6 @@ use quote::quote;
 
 use crate::grammar::Grammar;
 use crate::grammar::ResolvedTableLayout;
-use crate::parser::args::TableLayout;
 use crate::utils;
 
 enum StackKind {
@@ -640,12 +640,17 @@ impl Grammar {
         } else {
             quote! { usize }
         };
-        let max_reduce_rules = self
-            .states
-            .iter()
-            .flat_map(|s| s.reduce_map.iter().map(|(_, rules)| rules.len()))
-            .max()
-            .unwrap_or(1);
+        let tables::TablePlan {
+            width,
+            nt_width,
+            term_shifts,
+            nonterm_shifts,
+            fold_words,
+            reduction_words,
+            max_reduce_rules,
+            has_conflicts,
+            packed,
+        } = self.table_plan();
         let rule_container_type = if max_reduce_rules > 1 {
             quote! { #module_prefix::parser::table::StaticRules<#rule_index_typename, #max_reduce_rules> }
         } else {
@@ -671,12 +676,12 @@ impl Grammar {
         // ------------------
         // Table Row Serialization
         // ------------------
-        let mut shift_term_data = Vec::new();
+        let mut shift_term_data = Vec::with_capacity(term_shifts);
         let mut shift_term_offsets = Vec::new();
-        let mut shift_term_folds = Vec::new();
-        let mut shift_nonterm_data = Vec::new();
+        let mut shift_term_folds = Vec::with_capacity(fold_words);
+        let mut shift_nonterm_data = Vec::with_capacity(nonterm_shifts);
         let mut shift_nonterm_offsets = Vec::new();
-        let mut reduce_data = Vec::new();
+        let mut reduce_data = Vec::with_capacity(reduction_words);
         let mut reduce_offsets = Vec::new();
         let mut chain_state_meta = Vec::new();
         let mut chain_steps = Vec::new();
@@ -790,33 +795,16 @@ impl Grammar {
             }
         }
 
+        // The packed table budgets must track the serialized representation
+        // even when --analyze skips this loop.
+        debug_assert_eq!(shift_term_data.len(), term_shifts);
+        debug_assert_eq!(shift_nonterm_data.len(), nonterm_shifts);
+        debug_assert_eq!(shift_term_folds.len(), fold_words);
+        debug_assert_eq!(reduce_data.len(), reduction_words);
+
         let num_rules = self.builder.rules.len();
         let num_states = self.states.len();
         let error_used = self.error_used;
-
-        // Limit both static storage and const evaluation work. A shift uses
-        // 15 bits for its state and 15 for the fold tag. A reduction uses
-        // 9 for length, 10 for LHS and 12 for its production index.
-        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
-        let nt_width = self.nonterminals.len();
-        let fits_direct = self.optimize
-            && self.optimization != crate::Optimization::Size
-            && self.merges.is_empty()
-            && num_states <= 1 << 15
-            && shift_term_folds.len() < 1 << 15
-            && num_rules <= 1 << 12
-            && nt_width <= 1 << 10
-            && rule_lengths.iter().all(|&len| len < 1 << 9)
-            && num_states.saturating_mul(width + nt_width) <= 262_144
-            && num_states
-                + shift_term_data.len()
-                + shift_nonterm_data.len()
-                + reduce_data.len() / 3
-                <= 65_536;
-
-        // Gotos use zero for missing entries. A non-pushing transition to
-        // state zero would be indistinguishable from a miss in the packed view.
-        let lossless_gotos = shift_nonterm_data.iter().all(|raw| raw >> 15 != 0);
 
         // to remove suffix from generated data
         let rule_names = rule_names
@@ -850,17 +838,6 @@ impl Grammar {
             .into_iter()
             .map(proc_macro2::Literal::u32_unsuffixed);
         let has_chains = self.states.iter().any(|s| s.chain.is_some());
-        // Inspect the final cells after precedence resolution and state
-        // optimization. A single reduction can still compete with a shift.
-        let has_conflicts = max_reduce_rules > 1
-            || self.states.iter().any(|state| {
-                state.reduce_map.iter().any(|(term, _)| {
-                    state
-                        .shift_goto_map_term
-                        .binary_search_by_key(term, |(key, _)| *key)
-                        .is_ok()
-                })
-            });
         // A consistent state has a single default rule and no shifts.
         // Keep explicit error cells intact, including precedence exclusions.
         // Only eager feeds use this index. Bound the mask cost on wide alphabets.
@@ -908,7 +885,7 @@ impl Grammar {
                     }
                 }
             });
-        let direct = (fits_direct && (!has_conflicts || (!self.error_used && num_states <= 256))).then(|| {
+        let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
             let actions = num_states * width;
             let gotos = num_states * nt_width;
             let continuation=self.emit_continuations(width);
@@ -929,16 +906,7 @@ impl Grammar {
                 };
             }
         });
-        // A zero in DIRECT can be a conflict or a miss. Only share this
-        // representation when it is lossless. Recovery benefits from reading
-        // already decoded actions on the incremental path.
-        let reuse_direct = direct.is_some()
-            && !has_conflicts
-            && !error_used
-            && lossless_gotos
-            && (self.layout == TableLayout::Auto
-                || self.resolved_layout == ResolvedTableLayout::DirectDense);
-        let (actions_type, actions) = if reuse_direct {
+        let (actions_type, actions) = if matches!(packed, tables::PackedTables::Shared) {
             let ty = quote! {
                 #module_prefix::parser::table::PackedActions<#rule_index_typename, #width, #nt_width>
             };
@@ -1568,7 +1536,7 @@ impl Grammar {
             ));
         }
 
-        let lists = list::Lists::analyze(self);
+        let lists = list::Lists::analyze(self, |_, _| {});
         for (nt, nonterm) in self.nonterminals.iter().enumerate() {
             let storage = lists
                 .storage

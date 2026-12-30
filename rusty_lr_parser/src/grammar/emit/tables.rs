@@ -8,6 +8,7 @@ use quote::quote;
 use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
 
 use crate::grammar::{Grammar, ResolvedTableLayout};
+use crate::parser::args::TableLayout;
 
 #[derive(Default)]
 struct Rows {
@@ -106,7 +107,128 @@ fn reductions(rules: &[usize], cap: usize) -> TokenStream {
     quote!(StaticRules([#(#padded),*], #len))
 }
 
+pub(super) struct TablePlan {
+    pub width: usize,
+    pub nt_width: usize,
+    pub term_shifts: usize,
+    pub nonterm_shifts: usize,
+    pub fold_words: usize,
+    pub reduction_words: usize,
+    pub max_reduce_rules: usize,
+    pub has_conflicts: bool,
+    pub packed: PackedTables,
+}
+
+pub(super) enum PackedTables {
+    Disabled(&'static str),
+    Separate(&'static str),
+    Shared,
+}
+
 impl Grammar {
+    // Decide before serialization so --analyze can explain the exact same
+    // tables without constructing a token stream.
+    pub(super) fn table_plan(&self) -> TablePlan {
+        let mut max_reduce_rules = 1;
+        let mut has_conflicts = false;
+        let mut lossless_gotos = true;
+        let mut fold_words = 0;
+        let mut term_shifts = 0;
+        let mut nonterm_shifts = 0;
+        let mut reduction_words = 0;
+        for state in &self.states {
+            term_shifts += state.shift_goto_map_term.len();
+            nonterm_shifts += state.shift_goto_map_nonterm.len();
+            // Each folded shift stores its offset and its packed fold.
+            fold_words += 2 * state
+                .shift_goto_map_term
+                .iter()
+                .filter(|(_, target)| target.fold != FoldAction::None)
+                .count();
+            // A non-pushing goto zero is indistinguishable from a miss.
+            lossless_gotos &= state
+                .shift_goto_map_nonterm
+                .iter()
+                .all(|(_, target)| target.push || target.state != 0);
+            for (term, rules) in &state.reduce_map {
+                // A reduction stores its terminal, count and rule IDs.
+                reduction_words += 2 + rules.len();
+                max_reduce_rules = max_reduce_rules.max(rules.len());
+                if !has_conflicts {
+                    has_conflicts = rules.len() > 1
+                        || state
+                            .shift_goto_map_term
+                            .binary_search_by_key(term, |(key, _)| *key)
+                            .is_ok();
+                }
+            }
+        }
+
+        // Limit both static storage and const evaluation work. A shift uses
+        // 15 bits for its state and 15 for the fold tag. A reduction uses
+        // 9 for length, 10 for LHS and 12 for its production index.
+        let num_states = self.states.len();
+        let width = self.terminal_classes.len() + 2 + self.start_rule_names.len();
+        let nt_width = self.nonterminals.len();
+        use PackedTables::{Disabled, Separate, Shared};
+        let packed = if !self.optimize {
+            Disabled("optimization disabled")
+        } else if self.optimization == crate::Optimization::Size {
+            Disabled("size mode")
+        } else if !self.merges.is_empty() {
+            Disabled("%merge")
+        } else if num_states > 1 << 15 {
+            Disabled("more than 32768 states")
+        } else if fold_words >= 1 << 15 {
+            Disabled("fold offsets exceed 15 bits")
+        } else if self.builder.rules.len() > 1 << 12 {
+            Disabled("more than 4096 productions")
+        } else if nt_width > 1 << 10 {
+            Disabled("more than 1024 nonterminals")
+        } else if self
+            .builder
+            .rules
+            .iter()
+            .any(|r| r.rule.rhs.len() >= 1 << 9)
+        {
+            Disabled("production length exceeds 9 bits")
+        } else if num_states.saturating_mul(width + nt_width) > 262_144 {
+            Disabled("more than 262144 action and goto cells")
+        } else if num_states + term_shifts + nonterm_shifts + reduction_words / 3 > 65_536 {
+            Disabled("const evaluation budget exceeded")
+        } else if has_conflicts && self.error_used {
+            Disabled("conflicting actions with error recovery")
+        } else if has_conflicts && num_states > 256 {
+            Disabled("conflicting actions with more than 256 states")
+        } else if has_conflicts {
+            // A zero in DIRECT can be a conflict or a miss. Only share this
+            // representation when it is lossless.
+            Separate("conflicting actions")
+        } else if self.error_used {
+            Separate("error recovery")
+        } else if !lossless_gotos {
+            Separate("goto zero would be lost")
+        } else if self.layout != TableLayout::Auto
+            && self.resolved_layout != ResolvedTableLayout::DirectDense
+        {
+            Separate("explicit layout")
+        } else {
+            Shared
+        };
+
+        TablePlan {
+            width,
+            nt_width,
+            term_shifts,
+            nonterm_shifts,
+            fold_words,
+            reduction_words,
+            max_reduce_rules,
+            has_conflicts,
+            packed,
+        }
+    }
+
     pub(super) fn emit_flat_actions(
         &self,
         cap: usize,

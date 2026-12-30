@@ -5,6 +5,21 @@ use std::collections::BTreeSet;
 
 use super::counterexample::{ConflictCounterexample, MAX_COUNTEREXAMPLES_PER_CONFLICT};
 
+/// An unresolved conflict with a replayed ambiguity for this lookahead and
+/// pair of production indices. The same pair can occur in several states.
+#[derive(Debug, Clone, Copy)]
+pub enum ConfirmedAmbiguity<T> {
+    ShiftReduce {
+        lookahead: T,
+        shift: usize,
+        reduce: usize,
+    },
+    ReduceReduce {
+        lookahead: T,
+        reductions: [usize; 2],
+    },
+}
+
 /// Coverage across the table cells represented by a diagnostic group.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ConflictCoverage {
