@@ -27,7 +27,8 @@ fn one_fix_covers_the_document_even_when_requested_at_a_single_hint() {
     let impact =
         "2 conflict groups, including confirmed ambiguity in 1 (exception to %deny ambiguity)";
     assert_eq!(preview(hint), impact);
-    assert!(hint.message.contains("`C`, `D`"));
+    assert!(hint.message.contains("Reduce to `C` at 4:"));
+    assert!(hint.message.contains("`D` at 4:"));
     let matching: Vec<_> = diagnostics
         .iter()
         .filter(|d| {
@@ -93,6 +94,7 @@ fn partial_scope_uses_the_current_allowances_and_the_matched_lookahead() {
         "part of 1 conflict group, including confirmed ambiguity (exception to %deny ambiguity)"
     );
     assert!(!c.message.contains("remain, including confirmed ambiguity"));
+    assert!(analyze(&text.replace("%%", "%% %allow reduce_reduce_conflict;")).is_empty());
     let filtered = text.replace("%%", "%% %allow reduce_reduce_conflict('b');");
     let d = analyze(&filtered);
     assert_eq!(d.len(), 1);
@@ -176,8 +178,8 @@ fn examples_are_capped_without_capping_the_scope() {
         );
         assert!(diagnostic.message.ends_with("… and 1 more"));
     }
-    assert!(!d[0].message.contains("`A`, `B`"));
-    assert!(d[4].message.contains("`A`, `B`"));
+    assert!(!d[0].message.contains("Reduce to `A` at"));
+    assert!(d[4].message.contains("Reduce to `A` at"));
 }
 
 #[test]
@@ -220,4 +222,35 @@ fn recovery_and_lalr_merge_do_not_imply_ambiguity() {
         let d = analyze(&text.replace("%%", "%% %deny ambiguity;"));
         assert_eq!(preview(&d[0]), expected);
     }
+}
+
+#[test]
+fn unchecked_lookaheads_do_not_inherit_confirmations_or_deny_exceptions() {
+    // Nine reductions give 36 pairs. The first lookahead exhausts the
+    // group budget, leaving 't' unchecked even though 'a' is ambiguous.
+    let text = "%%\n%optimize none; %tokentype char; %start S; %deny ambiguity;
+        S: A 'a' | B 'a' | C 'a' | D 'a' | E 'a' | F 'a' | G 'a' | H 'a' | I 'a'
+         | A 't' | B 't' | C 't' | D 't' | E 't' | F 't' | G 't' | H 't' | I 't'
+         | X 't' 'x' | Y 't' 'y';
+        A:'p'; B:'p'; C:'p'; D:'p'; E:'p'; F:'p'; G:'p'; H:'p'; I:'p';
+        X:'q'; Y:'q';";
+    let d = analyze(text);
+    let hint = d
+        .iter()
+        .find(|d| d.severity == Some(DiagnosticSeverity::HINT))
+        .unwrap();
+    assert_eq!(
+        preview(hint),
+        "1 conflict group and part of 1 more (incomplete group analysis)"
+    );
+    assert!(
+        hint.message
+            .contains("remain, including confirmed ambiguity")
+    );
+    let fresh = analyze(&text.replace("%%", "%% %allow reduce_reduce_conflict('a');"));
+    assert!(
+        fresh
+            .iter()
+            .all(|d| preview(d).contains("exception to %deny ambiguity"))
+    );
 }

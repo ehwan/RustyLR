@@ -107,7 +107,7 @@ RustyLR checks up to 32 action pairs per group and shows up to three examples. A
 
 [`%allow`](../../SYNTAX.md#diagnostic-suppression) filters matching conflicts before grouping.
 
-Before applying a conflict quick fix, check its title. The editor counts the groups the directive would hide completely or partially, including other rules that use the same lookahead. It flags confirmed ambiguity on the matched lookahead and exceptions to [`%deny`](../../SYNTAX.md#diagnostic-suppression). The diagnostic lists up to three other affected groups. Counts include evidence beyond the displayed examples and exclude existing allowances.
+Before applying a conflict quick fix, check its title. The editor counts the groups the directive would hide completely or partially, including other rules that use the same lookahead. It flags confirmed ambiguity on the matched lookahead and exceptions to [`%deny`](../../SYNTAX.md#diagnostic-suppression). The title also flags incomplete analysis in any affected group. The diagnostic lists up to three other groups with rule locations. Counts include evidence beyond the displayed examples and exclude existing allowances.
 
 In [targets](targets.rustylr), the fix for `'c'` hides the ambiguity in **part of one group** and leaves a hint on `'b'`. If you already allow `'b'`, the same fix hides **one whole group**. A fresh check can find more evidence within the search budget. The editor never marks a conflict suppression as a preferred fix.
 

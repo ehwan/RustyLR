@@ -244,14 +244,19 @@ pub(super) fn compile_if_current(
     // 7. Report conflicts and merge costs using the shared renderer.
     let confirmed = grammar.build_grammar_with_ambiguities();
     checkpoint()?;
-    let previews = allow::Previews::new(&grammar, &confirmed);
+    let visible: Vec<_> = grammar
+        .infos
+        .iter()
+        .enumerate()
+        .filter(|(_, info)| {
+            (info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
+                && !grammar.is_info_allowed(info)
+        })
+        .collect();
+    let previews = allow::Previews::new(&grammar, &visible, &confirmed, checkpoint)?;
     let mut hints = conflict::Hints::default();
-    for (index, info) in grammar.infos.iter().enumerate() {
-        if !(info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
-            || grammar.is_info_allowed(info)
-        {
-            continue;
-        }
+    for (index, info) in visible {
+        checkpoint()?;
         let rendered = grammar.render_info(info);
         let mut message = rendered.format_plain(false);
         let severity = match rendered.level {
@@ -265,7 +270,7 @@ pub(super) fn compile_if_current(
             if let Some(impact) = previews.get(&grammar, info) {
                 let summary = impact.summary(&grammar);
                 message.push_str(&format!("\n\n`{suggestion}` hides {summary}."));
-                impact.explain(&grammar, index, &mut message);
+                impact.explain(&grammar, source, index, &mut message);
                 data["rustylr_impact"] = json!(summary);
             }
             data
