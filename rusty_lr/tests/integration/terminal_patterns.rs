@@ -108,3 +108,31 @@ mod unused_pattern {
         assert!(NumberContext::new(()).parse([Token::Num(1)]).is_ok());
     }
 }
+
+mod binding_shadow {
+    use std::ops::Range;
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %start Pair;
+        %start Positions;
+        %allow binding_shadow(Pair);
+        %allow binding_shadow(Positions);
+        Pair((char, char)): x='a' x='b' { (x, $2) } | x='c' y='d' { (x, $2) };
+        Positions((char, char, Range<usize>, Range<usize>))
+            : r#type='a' r#type='b' { ($1, r#type, @1, @r#type) }
+            | x='c' x='d' { ($1, $2, @1, @2) };
+    }
+
+    #[test]
+    fn explicit_names_keep_the_last_value_and_location() {
+        assert_eq!(PairContext::new(()).parse("ab").unwrap().0, ('b', 'b'));
+        assert_eq!(PairContext::new(()).parse("cd").unwrap().0, ('c', 'd'));
+        for (left, right) in [('a', 'b'), ('c', 'd')] {
+            let (positions, ()) = PositionsContext::new(())
+                .parse_with_locations([(left, 1..2), (right, 4..5)])
+                .unwrap();
+            assert_eq!(positions, (left, right, 1..2, 4..5));
+        }
+    }
+}

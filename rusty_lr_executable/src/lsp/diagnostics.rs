@@ -1,7 +1,7 @@
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::TokenStream;
 use rusty_lr_parser::error::{Info, ParseError, Warning};
-use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar};
+use rusty_lr_parser::grammar::{DiagnosticLevel, Grammar, RenderedDiagnostic};
 use serde_json::json;
 use std::str::FromStr;
 
@@ -152,24 +152,13 @@ pub(super) fn compile_if_current(
         Ok(g) => g,
         Err((_, Some(report))) => {
             let range = |loc| source.range(span_manager.get_byterange(loc).unwrap_or(0..0));
-            let related_information = source.uri.as_ref().map(|uri| {
-                report
-                    .labels
-                    .iter()
-                    .filter(|label| !label.is_primary)
-                    .map(|label| lsp_types::DiagnosticRelatedInformation {
-                        location: lsp_types::Location::new(uri.clone(), range(&label.location)),
-                        message: label.message.clone(),
-                    })
-                    .collect()
-            });
             diagnostics.push(Diagnostic {
                 range: range(&report.primary_locations()[0]),
                 severity: Some(DiagnosticSeverity::ERROR),
                 code: report.code.map(|c| NumberOrString::String(c.into())),
                 source: Some("rusty_lr".into()),
                 message: report.format_plain(false),
-                related_information,
+                related_information: related_information(source, &span_manager, &report),
                 ..Default::default()
             });
             return Some(diagnostics);
@@ -308,7 +297,14 @@ pub(super) fn compile_if_current(
         }
         let rendered = grammar.render_warning(warning);
         let msg = rendered.format_plain(false);
-        let locs = warning.locations();
+        let (locs, related) = if matches!(warning, Warning::BindingShadow { .. }) {
+            (
+                rendered.primary_locations(),
+                related_information(source, span_manager, &rendered),
+            )
+        } else {
+            (warning.locations(), None)
+        };
         if locs.is_empty() {
             diagnostics.push(Diagnostic {
                 range: source.range(separator.clone()),
@@ -344,7 +340,7 @@ pub(super) fn compile_if_current(
                     code_description: None,
                     source: Some("rusty_lr".to_string()),
                     message: msg.clone(),
-                    related_information: None,
+                    related_information: related.clone(),
                     tags: None,
                     data: Some(data.clone()),
                 });
@@ -353,4 +349,26 @@ pub(super) fn compile_if_current(
     }
 
     Some(diagnostics)
+}
+
+fn related_information(
+    source: &Source,
+    spans: &rusty_lr_parser::SpanManager,
+    report: &RenderedDiagnostic,
+) -> Option<Vec<lsp_types::DiagnosticRelatedInformation>> {
+    let uri = source.uri.as_ref()?;
+    Some(
+        report
+            .labels
+            .iter()
+            .filter(|label| !label.is_primary)
+            .map(|label| {
+                let range = source.range(spans.get_byterange(&label.location).unwrap_or(0..0));
+                lsp_types::DiagnosticRelatedInformation {
+                    location: lsp_types::Location::new(uri.clone(), range),
+                    message: label.message.clone(),
+                }
+            })
+            .collect(),
+    )
 }

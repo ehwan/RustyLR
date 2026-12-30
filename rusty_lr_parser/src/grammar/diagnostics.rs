@@ -155,6 +155,7 @@ impl Grammar {
                         }
                         Warning::ListAllocator { nonterm_name, .. }
                         | Warning::AmbiguousRepetition { nonterm_name, .. }
+                        | Warning::BindingShadow { nonterm_name, .. }
                         | Warning::NonTermUnreachable { nonterm_name }
                         | Warning::UnusedNonTermData { nonterm_name }
                         | Warning::NonTermUnproductive { nonterm_name } => {

@@ -562,3 +562,96 @@ fn substitution_typo_suppression_targets_the_unresolved_spelling() {
         );
     }
 }
+
+#[test]
+fn binding_shadow_tracks_only_explicit_names_per_alternative() {
+    let grammar = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S: x=('a' | 'b')+ y='c' x='d'? x=$sep('e', ',') { let x = $1; let _ = (@x, @1, x); }
+         | x='f' A A { let x = $2; let _ = x; }
+         | A='g' A | A A='h'
+         | _='i' _='j' | ('k' 'k')+ ('k' 'k')+
+         | r#type='l' r#type='m' | r#value='n' value='o';
+        A: x='p';
+    });
+    let warnings: Vec<_> = grammar
+        .warnings
+        .iter()
+        .filter(|w| w.name() == "binding_shadow")
+        .collect();
+    assert_eq!(warnings.len(), 4, "{warnings:?}");
+    assert_eq!(warnings[0].locations()[0], warnings[1].locations()[1]);
+    for (warning, name) in warnings.iter().zip(["x", "x", "r#type", "value"]) {
+        assert!(
+            warning
+                .short_message(&grammar)
+                .contains(&format!("`{name}`"))
+        );
+        let report = grammar.render_warning(warning);
+        assert_eq!(report.primary_locations(), &warning.locations()[..1]);
+        assert_eq!(report.labels.len(), 2);
+        let tokens = warning
+            .to_compile_warning(&grammar, &grammar.span_manager)
+            .to_string();
+        assert_eq!(tokens.matches("deprecated").count(), 1, "{tokens}");
+    }
+}
+
+#[test]
+fn binding_shadow_suppression_targets_the_enclosing_nonterminal() {
+    for (allow, remaining) in [
+        (quote! { %allow binding_shadow; }, 0),
+        (quote! { %allow binding_shadow(S); }, 1),
+        (quote! { %allow binding_shadow(x); }, 2),
+    ] {
+        let grammar = build_grammar_only(quote! {
+            %tokentype char; %start S; #allow
+            S(char): x=A x='b' { x } | x { 'e' };
+            A(char): x='c' x='d' { $1 };
+            x: 'e';
+        });
+        let warnings: Vec<_> = grammar
+            .warnings
+            .iter()
+            .filter(|w| w.name() == "binding_shadow")
+            .collect();
+        assert_eq!(warnings.len(), 2);
+        assert_eq!(
+            warnings[0].suggestion(&grammar),
+            "%allow binding_shadow(S);"
+        );
+        assert_eq!(
+            warnings
+                .iter()
+                .filter(|w| !grammar.is_warning_allowed(w))
+                .count(),
+            remaining
+        );
+        for warning in warnings {
+            assert_eq!(
+                warning
+                    .to_compile_warning(&grammar, &grammar.span_manager)
+                    .is_empty(),
+                grammar.is_warning_allowed(warning)
+            );
+        }
+    }
+}
+
+#[test]
+fn binding_shadow_macro_note_points_to_the_previous_name() {
+    let src = "%tokentype char; %start S;\nS: x='a'\n   x='b';";
+    let grammar = build_grammar_only(src.parse().unwrap());
+    let warning = grammar
+        .warnings
+        .iter()
+        .find(|w| w.name() == "binding_shadow")
+        .unwrap();
+    let tokens = warning.to_compile_warning(&grammar, &grammar.span_manager);
+    assert!(
+        tokens.to_string().contains("Previous binding at 2:4"),
+        "{tokens}"
+    );
+    let primary = tokens.into_iter().next().unwrap().span().start();
+    assert_eq!((primary.line, primary.column), (3, 3));
+}

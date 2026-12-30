@@ -233,7 +233,7 @@ fn completes_start_and_allow_directive_targets() {
             && !nt_labels.contains("$")
     );
 
-    for name in ["optional_expanded", "recursive_merge"] {
+    for name in ["optional_expanded", "recursive_merge", "binding_shadow"] {
         let source = nt_g.replace("nonterm_unreachable", name);
         let prefix = format!("{name}(");
         let offset = source.find(&prefix).unwrap() + prefix.len();

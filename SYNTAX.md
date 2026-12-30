@@ -289,6 +289,16 @@ Expr(i32) : left=Expr '+' right=Term { left + right };
 Sum(i32)  : Term+ { Term.iter().sum() };
 ```
 
+If you bind the same name explicitly more than once in an alternative, `binding_shadow` points from each new binding to the previous one. In this example, parsing `ab` returns `('b', 'b')`. Both `x` and `$2` select the second character. Likewise, `@x` and `@2` name its location.
+
+```rust
+Pair((char, char)) : x='a' x='b' { (x, $2) };
+```
+
+Use distinct names or write `($1, $2)` to keep both characters. Repeated implicit symbol names, `_` and bindings in separate alternatives do not trigger this warning. The warning treats `r#x` and `x` as the same name. Avoid mixing the two spellings because the value and location can refer to different patterns.
+
+Use `%allow binding_shadow(Pair);` to silence it for all alternatives of `Pair`, or `%allow binding_shadow;` for the whole grammar.
+
 <a name="3-bison-style-positional-variables"></a>
 
 ### Positional variables
@@ -718,6 +728,7 @@ Unknown names are generation errors.
 | `nonterm_unproductive` | The nonterminal cannot derive a finite token sequence. An unproductive start is always an error. |
 | `list_allocator` | A [forwarded list](#repetition-and-lists) uses the context allocator. Target its declaration with `%allow list_allocator(Word);`. |
 | `ambiguous_repetition` | A [single count](#counted-repetition) could also be a numeric action. Target the enclosing nonterminal with `%allow ambiguous_repetition(Color);`. |
+| `binding_shadow` | An alternative repeats an explicit [binding name](#named-variables). Target the enclosing nonterminal. |
 | `substitution_typo` | An unresolved [substitution](#substitution-errors) has one close match. Target the unknown name without `$`. |
 | `unused_nonterm_data` | The grammar never uses a nonterminal's declared value. |
 | `unused_terminals` | A declared terminal goes unused. |

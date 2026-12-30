@@ -336,3 +336,36 @@ fn analyze_explains_incompatible_inferred_alternatives() {
         assert!(text.contains(expected), "{text}");
     }
 }
+
+#[test]
+fn binding_shadow_labels_both_names_once_and_respects_allow() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("pair.rustylr");
+    for allow in ["", "%allow binding_shadow(Pair);", "%allow binding_shadow;"] {
+        fs::write(
+            &input,
+            format!("%%\n%tokentype char; %start Pair; {allow}\nPair((char, char)): x='a'\n    x='b' {{ (x, $2) }};"),
+        ).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .args(["--analyze", "--no-conflict"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&result.stdout).to_string()
+            + &String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{text}");
+        assert_eq!(
+            text.matches("warning[binding_shadow]").count(),
+            usize::from(allow.is_empty()),
+            "{text}"
+        );
+        for expected in [
+            "pair.rustylr:4:5",
+            "previous binding here",
+            "name bound again here",
+            "%allow binding_shadow(Pair);",
+        ] {
+            assert_eq!(text.contains(expected), allow.is_empty(), "{text}");
+        }
+    }
+}

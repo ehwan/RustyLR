@@ -500,6 +500,7 @@ fn allow_target_kind(diagnostic: &str) -> AllowTargetKind {
         "nonterm_unreachable"
         | "nonterm_unproductive"
         | "ambiguous_repetition"
+        | "binding_shadow"
         | "list_allocator"
         | "unused_nonterm_data"
         | "optional_expanded"
@@ -1600,6 +1601,11 @@ pub(crate) fn location_documentation(label: &str) -> Option<String> {
 }
 
 pub(crate) fn allow_diagnostic_documentation(name: &str) -> Option<String> {
+    if name == "binding_shadow" {
+        return Some(format!(
+            "Warn when an alternative binds the same name explicitly more than once. Use distinct names or suppress the warning for a nonterminal with `%allow binding_shadow(Pair);`.\n\n[Named variables]({SYNTAX_URL}#named-variables)"
+        ));
+    }
     if name == "list_allocator" {
         return Some(format!(
             "Suppress the allocator warning for a forwarded list with `%allow list_allocator(Word);`. Use `Word(_)` to infer the context allocator.\n\n[Repetition and lists]({SYNTAX_URL}#repetition-and-lists)"

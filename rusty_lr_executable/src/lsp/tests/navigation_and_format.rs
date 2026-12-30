@@ -1067,3 +1067,41 @@ fn list_fix_only_replaces_the_declared_type_on_standalone_starts() {
         );
     }
 }
+
+#[test]
+fn binding_shadow_links_each_rebinding_and_offers_one_scoped_fix() {
+    use super::super::{diagnostics::compile_and_get_diagnostics_in, position::Source};
+    use lsp_types::{CodeActionOrCommand, Uri};
+    let uri: Uri = "file:///pair.rustylr".parse().unwrap();
+    let src = "%%\r\n%tokentype char; %start S;\r\nS: /*🦀*/ x='a' x='b' x='c';";
+    let source = Source::document(uri.clone(), src.to_string());
+    let warnings = compile_and_get_diagnostics_in(&source);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    let ranges: Vec<_> = src
+        .match_indices("x=")
+        .map(|(i, _)| source.range(i..i + 1))
+        .collect();
+    for (warning, pair) in warnings.iter().zip(ranges.windows(2)) {
+        assert_eq!(warning.severity, Some(DiagnosticSeverity::WARNING));
+        assert_eq!(
+            warning.code,
+            Some(lsp_types::NumberOrString::String("binding_shadow".into()))
+        );
+        assert_eq!(warning.range, pair[1]);
+        let related = warning.related_information.as_ref().unwrap();
+        assert_eq!(related.len(), 1);
+        assert_eq!(
+            related[0].location,
+            lsp_types::Location::new(uri.clone(), pair[0])
+        );
+    }
+    let actions = super::code_actions(src, uri.clone(), None, warnings);
+    assert_eq!(actions.len(), 1);
+    let CodeActionOrCommand::CodeAction(action) = actions.into_iter().next().unwrap() else {
+        panic!()
+    };
+    let edits = action.edit.unwrap().changes.unwrap().remove(&uri).unwrap();
+    let fixed = apply_edits(src, edits);
+    assert_eq!(fixed, src.replace("%%", "%%\r\n%allow binding_shadow(S);"));
+    assert!(compile_and_get_diagnostics(&fixed).is_empty());
+}
