@@ -514,3 +514,44 @@ fn list_fix_requires_the_current_publication() {
     shutdown(&client);
     session.join().unwrap().unwrap();
 }
+
+#[test]
+fn inference_error_links_to_values_and_actions_in_utf16() {
+    let uri: lsp_types::Uri = URI.parse().unwrap();
+    for (rules, expected) in [
+        (
+            "S(_) : '('! Name ')' | Name ; Name(char): 'a';",
+            ["Name ')'", "Name"],
+        ),
+        (
+            "S(_) : 'a' 'b' | 'c' { convert($1) };",
+            ["'a' 'b'", "{ convert($1) }"],
+        ),
+        ("S(_) : A; A(_) : 'a' 'b' | 'a';", ["A", "'a' 'b'"]),
+        (
+            "%left 'x'; S(_) : 'x' %prec 'x' %dprec 2 { ($1,) } | { f() };",
+            ["{ ($1,) }", "{ f() }"],
+        ),
+    ] {
+        let text = format!("%%\r\n%tokentype char; %start S;\r\n/*🦀*/ {rules}");
+        let source = Source::document(uri.clone(), text);
+        let diagnostics = compile_diagnostics(&source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        let diagnostic = &diagnostics[0];
+        let slice = |range: lsp_types::Range| {
+            &source.text()[source.offset(range.start)..source.offset(range.end)]
+        };
+        assert_eq!(slice(diagnostic.range), "(_)");
+        let related = diagnostic.related_information.as_ref().unwrap();
+        assert!(related.len() >= 2);
+        for (info, fragment) in related.iter().zip(expected) {
+            assert_eq!(info.location.uri, uri);
+            assert_eq!(slice(info.location.range), fragment);
+        }
+        assert!(diagnostic.data.is_none());
+        assert!(
+            super::super::code_action::code_actions_in(&source, uri.clone(), Some(1), diagnostics)
+                .is_empty()
+        );
+    }
+}

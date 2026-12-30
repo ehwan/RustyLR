@@ -257,8 +257,24 @@ impl Grammar {
         *self.terminals_index.get(&name).unwrap()
     }
 
-    /// parse the input TokenStream and return a parsed Grammar
-    pub fn from_grammar_args(mut grammar_args: GrammarArgs) -> Result<Self, ParseError> {
+    /// Build a grammar from parsed arguments.
+    pub fn from_grammar_args(grammar_args: GrammarArgs) -> Result<Self, ParseError> {
+        Self::from_grammar_args_with_diagnostics(grammar_args).map_err(|(error, _)| error)
+    }
+
+    /// Build a grammar and retain source labels for inference failures.
+    /// Resolve the labels against the original argument span manager.
+    pub fn from_grammar_args_with_diagnostics(
+        grammar_args: GrammarArgs,
+    ) -> Result<Self, (ParseError, Option<Box<super::RenderedDiagnostic>>)> {
+        let mut diagnostic = None;
+        Self::build_from_args(grammar_args, &mut diagnostic).map_err(|error| (error, diagnostic))
+    }
+
+    fn build_from_args(
+        mut grammar_args: GrammarArgs,
+        diagnostic: &mut Option<Box<super::RenderedDiagnostic>>,
+    ) -> Result<Self, ParseError> {
         #[derive(Clone)]
         enum ResolveState {
             Unresolved,
@@ -1362,7 +1378,11 @@ impl Grammar {
                 }
             }
         }
-        grammar.resolve_placeholder_types()?;
+        if let Err(report) = grammar.resolve_placeholder_types() {
+            let location = report.labels[0].location;
+            *diagnostic = Some(report);
+            return Err(ParseError::TypeInferenceFailed(location));
+        }
 
         grammar.warn_list_allocators(list_declarations, &pattern_map);
         drop(pattern_map);

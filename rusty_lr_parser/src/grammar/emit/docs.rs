@@ -15,7 +15,7 @@ fn code(text: &str) -> String {
 
 // Compact paths and generics without rewriting literal contents or identifiers
 // that happen to contain the generated allocator name.
-fn type_name(tokens: &TokenStream) -> String {
+pub(in crate::grammar) fn type_name(tokens: &TokenStream) -> String {
     let mut name = String::new();
     for token in tokens.clone() {
         match token {

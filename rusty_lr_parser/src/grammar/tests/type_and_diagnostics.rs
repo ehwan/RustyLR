@@ -739,3 +739,97 @@ fn list_allocator_only_warns_on_direct_matching_list_results() {
         );
     }
 }
+
+fn inference_report(rules: &str) -> RenderedDiagnostic {
+    let input = format!("%tokentype char; %start S; {rules}");
+    let args = Grammar::parse_args(input.parse().unwrap()).unwrap();
+    let spans = args.span_manager.clone();
+    let Err((ParseError::TypeInferenceFailed(location), Some(report))) =
+        Grammar::from_grammar_args_with_diagnostics(args)
+    else {
+        panic!("expected inference failure for {rules}")
+    };
+    assert_eq!(report.primary_locations(), [location]);
+    assert_eq!(&input[spans.get_byterange(&location).unwrap()], "(_)");
+    assert_eq!(report.level, DiagnosticLevel::Error);
+    assert!(report.allow_suggestion.is_none());
+    let message = report.format_plain(false);
+    assert!(!message.contains("__"), "{message}");
+    *report
+}
+
+#[test]
+fn inference_reports_known_results_in_source_order() {
+    let report = inference_report("S(_): '('! Name ')' | Name; Name(char): ['a'-'z'];");
+    assert_eq!(
+        report.labels[1].message,
+        "alternative 1 returns `(char, char)`"
+    );
+    assert_eq!(report.labels[2].message, "alternative 2 returns `char`");
+    assert!(report.format_plain(false).contains("`')'!`"));
+    for rules in [
+        "S(_): 'a' 'b' | 'b';",
+        "S(_): '(' 'a' ')' | 'a';",
+        "S(_): '('! 'a' r=')' | 'a';",
+        "S(_): '('! 'a' ')' | 'b';",
+        "S(_): '('! 'a' ']' | 'a';",
+        "S(_): '('! 'a' ')' { ($2, $3) } | 'b' { ($1,) };",
+    ] {
+        assert!(
+            !inference_report(rules)
+                .format_plain(false)
+                .contains("discard"),
+            "{rules}"
+        );
+    }
+}
+
+#[test]
+fn inference_traces_used_dependencies_and_distinguishes_missing_evidence() {
+    let chain = "S(_): '('! Name ')' | Name; Name(_): 'x' 'y' | ['a'-'z']; Other(_): Other;";
+    let report = inference_report(chain);
+    assert!(report.title.contains("Name(_)"));
+    assert_eq!(
+        report.labels[1].message,
+        "`S` needs the result type of `Name`"
+    );
+    assert!(report.format_plain(false).contains("(char, char)"));
+    assert!(!report.format_plain(false).contains("Other"));
+    for _ in 0..8 {
+        assert_eq!(report.labels, inference_report(chain).labels);
+    }
+    let cycle = inference_report("S(_): A+; A(_): B; B(_): A;");
+    assert!(cycle.title.contains("starting type"));
+    assert!(cycle.format_plain(false).contains("A -> B -> A"));
+    let none = inference_report("S(_): { ::core::option::Option::None };");
+    assert!(none.title.contains("typed `Some`"));
+    let action = inference_report("S(_): 'a' 'b' | 'c' { convert($1) };");
+    assert!(action.title.contains("Rust expression"));
+    assert_eq!(
+        action.labels[1].message,
+        "alternative 1 returns `(char, char)`"
+    );
+    assert!(!action.labels[2].message.contains("returns"));
+    let lists = inference_report("S(_): 'x'+ 'b' | 'c';");
+    assert!(lists.format_plain(false).contains("Vec<char, $allocator>"));
+}
+
+#[test]
+fn inference_distinguishes_valueless_symbols_and_recursive_results() {
+    let valueless = inference_report("S(_): A { (A,) }; A: 'a';");
+    assert!(valueless.title.contains("carries no value"));
+    let recursive = inference_report("S(_): 'a' 'b' | S;");
+    assert!(recursive.format_plain(false).contains("(char, char)"));
+    assert!(recursive.format_plain(false).contains("S -> S"));
+    let ignored = inference_report("S(_): A 'a' { transform($2) }; A(_): A;");
+    assert!(ignored.title.contains("Rust expression"));
+    assert!(!ignored.format_plain(false).contains("cycle"));
+}
+
+#[test]
+fn inference_keeps_the_spelling_that_prevented_a_match() {
+    let report = inference_report("S(_): 'a' 'b' | Pair; Pair((char, char)): 'c' { ($1, $1) };");
+    assert!(report.labels[1].message.contains("(char, char,)"));
+    assert!(report.labels[2].message.contains("(char, char)"));
+    assert!(report.format_plain(false).contains("spelling"));
+}

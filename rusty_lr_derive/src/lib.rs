@@ -50,9 +50,16 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
         return output.into();
     }
 
-    let mut grammar = match Grammar::from_grammar_args(grammar_args) {
+    let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
         Ok(grammar) => grammar,
-        Err(e) => return e.to_compile_error(&span_manager).into(),
+        Err((_, Some(report))) => {
+            // Stable macros have one primary span. Include all alternatives
+            // in the message instead of emitting one error per token.
+            let span = span_manager.get_span_in_location(&report.primary_locations()[0]);
+            let message = report.format_plain(false);
+            return quote::quote_spanned! {span=> compile_error!(#message);}.into();
+        }
+        Err((e, None)) => return e.to_compile_error(&span_manager).into(),
     };
     grammar.optimize(15);
     grammar.builder = match grammar.create_builder() {

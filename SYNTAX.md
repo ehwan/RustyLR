@@ -133,6 +133,15 @@ MaybePair(_): Pair { ::core::option::Option::Some(Pair) }
 
 Here `Pair` returns `(char, char)`. The fully qualified `Some` supplies the element type for `None`. For an optional pattern, [`Pair?`](#repetition-and-lists) produces the same result type. Use an explicit type for unqualified constructors such as `Some(x)` and `None` when no forwarding alternative supplies it. RustyLR cannot resolve imports or expand Rust macros. It also needs an explicit type for a cycle without a known starting type.
 
+If inference fails, RustyLR points to the result declaration and shows the type of each alternative it can resolve. For example, with `%tokentype char;`, the first alternative below returns `(char, char)` and the second returns `char`.
+
+```rust
+Entry(_) : '('! Name ')' | Name ;
+Name(char) : ['a'-'z'];
+```
+
+To return just the name, write `'('! Name ')'!`. If the result depends on another unresolved rule, follow the reported dependency to that rule. For a cycle, give one rule a concrete type. For an action outside the supported expressions, declare the intended type so Rust can check it.
+
 <a name="reduceaction-optional"></a>
 
 ### Reduce actions

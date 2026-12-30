@@ -313,3 +313,26 @@ fn forwarded_lists_report_the_type_and_respect_scoped_suppression() {
         }
     }
 }
+
+#[test]
+fn analyze_explains_incompatible_inferred_alternatives() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("infer.rustylr");
+    fs::write(&input,"%%\n%tokentype char; %start Entry;\nEntry(_) : '('! Name ')' | Name;\nName(char): ['a'-'z'];").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+        .arg("--analyze")
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let text = String::from_utf8_lossy(&result.stdout).to_string()
+        + &String::from_utf8_lossy(&result.stderr);
+    for expected in [
+        "infer.rustylr:3:6",
+        "alternative 1 returns `(char, char)`",
+        "alternative 2 returns `char`",
+        "`')'!`",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+}

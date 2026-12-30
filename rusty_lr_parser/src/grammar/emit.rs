@@ -1,5 +1,6 @@
 mod batch;
 mod docs;
+pub(super) use docs::type_name;
 mod list;
 mod runs;
 mod tables;

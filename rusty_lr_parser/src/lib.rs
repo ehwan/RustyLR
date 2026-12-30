@@ -18,7 +18,7 @@ pub use parser::args::{
     AllowTarget, Bounds, GrammarArgs, IdentOrLiteral, Optimization, PatternArgs, PrecDPrecArgs,
     RuleDefArgs, RuleLineArgs, TableLayout,
 };
-pub use parser::location::{Located, Location};
+pub use parser::location::{Located, Location, SpanManager};
 pub use terminalset::{TerminalSet, TerminalSetItem};
 
 fn parse_package_version(version: &str) -> (usize, usize, usize) {
