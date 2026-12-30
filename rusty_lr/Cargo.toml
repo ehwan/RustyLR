@@ -26,3 +26,7 @@ tree = ["std", "rusty_lr_core/tree"]
 [[test]]
 name = "integration"
 required-features = ["derive"]
+
+[[example]]
+name = "rgb"
+required-features = ["derive", "source"]

@@ -140,7 +140,11 @@ python3 example/diagnostics/sync.py
 python3 example/diagnostics/sync.py --check
 ```
 
-The images show excerpts from the local CLI with line wrapping and highlighting for readability. Edit the example grammars or the [generator](sync.py) to change what they show.
+The [generator](sync.py) wraps and highlights excerpts from the local CLI. The [RGB example](../../rusty_lr/examples/rgb.rs) supplies the runtime error image. Its action provides the message and the span of the rejected digits. The caller adds the label with `with_label`. Run it from the repository root to see the plain text diagnostic and exit code 1.
+
+```sh
+cargo run -q --example rgb --features derive,source -- 'rgb(255, 256, 32)'
+```
 
 <details>
 <summary>Compare reports from the editor, macros and build scripts</summary>
