@@ -76,6 +76,10 @@ pub struct Grammar<Term, NonTerm> {
     /// unresolved conflict reports before display sampling. Replaced on each
     /// build. Missing evidence does not establish unambiguity.
     pub confirmed_ambiguities: Option<Vec<super::ConfirmedAmbiguity<Term>>>,
+    /// Set to `Some(Default::default())` to retain every reduce/reduce
+    /// lookahead with a confirmed ambiguity per diagnostic group, including
+    /// confirmations omitted from the display sample. Replaced on each build.
+    pub reduce_ambiguities: Option<super::ReduceAmbiguities<Term>>,
 
     /// precedence level for each terminal symbol
     pub precedence_levels: HashMap<Term, usize>,
@@ -92,6 +96,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             rules_map: Default::default(),
             expand_cache: Default::default(),
             confirmed_ambiguities: None,
+            reduce_ambiguities: None,
 
             precedence_levels: Default::default(),
             precedence_types: Vec::new(),
@@ -628,6 +633,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                 from[next_state] = from[next_state].min(state_id);
             }
         }
+        // A production pair may occur in several contexts. Suppression
+        // previews need the full group key, without additional shift replays.
+        let mut ambiguities = self.reduce_ambiguities.take();
         let mut analysis = super::counterexample::ConflictAnalysis::new(self, states);
         let mut prefixes: Option<StatePrefixes<TerminalSymbol<Term>, NonTerm>> = None;
 
@@ -746,7 +754,11 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
                                 &reduce_rule_ids,
                                 coverage,
                             );
-                            evidence.record(term, ces.clone());
+                            if evidence.record(term, ces.clone())
+                                && let Some(groups) = &mut ambiguities
+                            {
+                                groups.entry(reduce_rules.clone()).or_default().insert(term);
+                            }
                             diags.add_reduce_reduce_counterexamples(reduce_rule_ids, ces);
                         }
                     }
@@ -756,6 +768,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
             }
         }
         self.confirmed_ambiguities = analysis.into_confirmed();
+        self.reduce_ambiguities = ambiguities;
     }
 
     /// build full LR(1) parser table from given grammar
@@ -770,6 +783,9 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     {
         if let Some(confirmed) = &mut self.confirmed_ambiguities {
             confirmed.clear();
+        }
+        if let Some(groups) = &mut self.reduce_ambiguities {
+            groups.clear();
         }
         self.calculate_first();
         self.calculate_expand_cache()?;

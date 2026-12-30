@@ -1,4 +1,4 @@
-//! Owned information shared by hover, completion and inlay hints.
+//! Owned information shared by hover, completion, inlay hints and refactorings.
 //! Resolve source locations while the parser's span manager is live. Keep
 //! pattern structure for type and binding queries, but no Rust token streams,
 //! parser state, or rendered responses indexed by cursor position.
@@ -10,6 +10,7 @@ use rusty_lr_parser::{GrammarArgs, Located, PatternArgs, RuleDefArgs, SpanManage
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use super::explicit_type::Placeholder;
 use super::grammar;
 use super::hover;
 
@@ -20,6 +21,7 @@ pub(super) struct Analysis {
     pub terminals: Vec<(Declaration, String)>,
     pub starts: Vec<Declaration>,
     pub rules: Vec<Rule>,
+    pub placeholders: Vec<Placeholder>,
     pub merges: Vec<Merge>,
     pub precedences: Vec<(&'static str, Vec<String>)>,
     pub eof_targets: Vec<(String, Range<usize>)>,
@@ -132,6 +134,7 @@ impl Analysis {
                     })
                 })
                 .collect();
+        let placeholders = Placeholder::collect(&args, content);
         let spans = &args.span_manager;
         let rules = args
             .rules
@@ -161,6 +164,7 @@ impl Analysis {
             .collect();
         Self {
             rules,
+            placeholders,
             actions,
             types,
             first_follow,

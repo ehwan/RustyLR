@@ -1,3 +1,4 @@
+mod allow;
 mod conflict;
 
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
@@ -241,27 +242,39 @@ pub(super) fn compile_if_current(
 
     checkpoint()?;
     // 7. Report conflicts and merge costs using the shared renderer.
-    grammar.build_grammar();
+    let confirmed = grammar.build_grammar_with_ambiguities();
     checkpoint()?;
+    let visible: Vec<_> = grammar
+        .infos
+        .iter()
+        .enumerate()
+        .filter(|(_, info)| {
+            (info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
+                && !grammar.is_info_allowed(info)
+        })
+        .collect();
+    let previews = allow::Previews::new(&grammar, &visible, &confirmed, checkpoint)?;
     let mut hints = conflict::Hints::default();
-    for info in &grammar.infos {
-        if !(info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
-            || grammar.is_info_allowed(info)
-        {
-            continue;
-        }
+    for (index, info) in visible {
+        checkpoint()?;
         let rendered = grammar.render_info(info);
-        let message = rendered.format_plain(false);
+        let mut message = rendered.format_plain(false);
         let severity = match rendered.level {
             DiagnosticLevel::Warning => DiagnosticSeverity::WARNING,
             DiagnosticLevel::Note => DiagnosticSeverity::INFORMATION,
             DiagnosticLevel::Help => DiagnosticSeverity::HINT,
             DiagnosticLevel::Error => DiagnosticSeverity::ERROR,
         };
-        let allow_data = rendered
-            .allow_suggestion
-            .as_ref()
-            .map(|s| json!({ "rustylr_allow": s }));
+        let allow_data = rendered.allow_suggestion.as_ref().map(|suggestion| {
+            let mut data = json!({ "rustylr_allow": suggestion });
+            if let Some(impact) = previews.get(&grammar, info) {
+                let summary = impact.summary(&grammar);
+                message.push_str(&format!("\n\n`{suggestion}` hides {summary}."));
+                impact.explain(&grammar, source, index, &mut message);
+                data["rustylr_impact"] = json!(summary);
+            }
+            data
+        });
         let diagnostic = Diagnostic {
             range: source.range(separator.clone()),
             severity: Some(severity),

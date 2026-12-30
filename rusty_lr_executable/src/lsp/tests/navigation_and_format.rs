@@ -6,7 +6,6 @@ use super::super::position::{offset_to_position, position_to_offset};
 use super::super::references::find_references;
 use lsp_types::{DiagnosticSeverity, TextEdit};
 use proc_macro2::TokenStream;
-use serde_json::json;
 use std::str::FromStr;
 
 fn apply_edits(content: &str, edits: Vec<TextEdit>) -> String {
@@ -181,8 +180,8 @@ fn diagnostics_split_stream_conflicts_counterexamples_and_allow_data() {
         assert!(glr_info.message.contains(detail), "{}", glr_info.message);
     }
     assert_eq!(
-        glr_info.data,
-        Some(json!({ "rustylr_allow": "%allow shift_reduce_conflict('*');" }))
+        glr_info.data.as_ref().unwrap()["rustylr_allow"],
+        "%allow shift_reduce_conflict('*');"
     );
 
     // Unambiguous LR(2) lookahead diagnosis

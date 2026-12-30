@@ -40,6 +40,9 @@ impl ConflictCoverage {
 type ShiftGroup<T> = (T, Vec<LR0ItemRef>, Vec<LR0ItemRef>);
 type ReduceGroup = Vec<(usize, Vec<LR0ItemRef>)>;
 
+/// Confirmed lookaheads keyed by the reductions and backtraces of each group.
+pub type ReduceAmbiguities<T> = BTreeMap<ReduceGroup, BTreeSet<T>>;
+
 /// Evidence must have the same key as the diagnostic, including the backtrace.
 /// The older rule-indexed maps aggregate across contexts and cannot set severity.
 pub struct ConflictEvidence<T, N> {
@@ -61,15 +64,16 @@ impl<T, N> Default for ConflictEvidence<T, N> {
 }
 
 impl<T: Eq, N: Eq> ConflictEvidence<T, N> {
-    pub(super) fn record(&mut self, term: T, examples: Vec<ConflictCounterexample<T, N>>) {
-        if self.ambiguous_term.is_none()
-            && examples
-                .iter()
-                .any(|e| matches!(e, ConflictCounterexample::Ambiguous { .. }))
-        {
+    // Return the result for this cell before deduplication and the display cap.
+    pub(super) fn record(&mut self, term: T, examples: Vec<ConflictCounterexample<T, N>>) -> bool {
+        let ambiguous = examples
+            .iter()
+            .any(|e| matches!(e, ConflictCounterexample::Ambiguous { .. }));
+        if ambiguous && self.ambiguous_term.is_none() {
             self.ambiguous_term = Some(term);
         }
         push_unique_counterexamples(&mut self.examples, examples);
+        ambiguous
     }
 }
 

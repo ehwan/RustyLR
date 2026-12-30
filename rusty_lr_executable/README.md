@@ -247,13 +247,11 @@ Both commands reserve stdout for protocol messages and write logs and errors to 
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
 
-### Nonterminal hover
+### Make an inferred result type explicit
 
-**Unreleased.** Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
+Place the cursor on the `_` in a declaration or select a range containing one result placeholder. Choose **Refactor** → **Make the result type of `Call` explicit**. In the [call example](../README.md#expressive-grammar-syntax), this changes `Call(_)` to `Call((String, Vec<String, $allocator>,))`. The inner parentheses and trailing comma preserve the inferred tuple spelling. Only the underscore changes, so comments and the [`box` modifier](../SYNTAX.md#memory-optimization-with-box) stay in place.
 
-The sets describe the expanded grammar across all [start symbols](../SYNTAX.md#start-symbol-must-defined). They include reachable productions before precedence and semantic actions can rule out a parse. For the lookahead of a particular LR state, [inspect the state](../example/diagnostics/README.md#inspecting-a-conflict-state). An empty set appears as `∅`. The symbol `$` marks end of input, `error` marks recovery and `<Others>` covers input outside the declared tokens or literal ranges.
-
-The first such hover computes the sets once per revision. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.
+The action requires a client supporting versioned workspace edits (`documentChanges`). The server checks the edited grammar once per requested placeholder and document revision. It skips recovered syntax, unresolved or unsupported types such as macros, and declarations used as [`$name` substitutions](../SYNTAX.md#variable-substitution) in other Rust fragments. It also skips changes that would affect another result type or require adding an action. For example, `Pair(_): 'a' 'b';` relies on [implicit tuple construction](../SYNTAX.md#result-types). Rust still checks imports and action bodies when you build the parser.
 
 ### Rename Symbol
 
@@ -264,3 +262,11 @@ Rust actions keep their [local bindings](../SYNTAX.md#named-variables). For exam
 Use a distinct Rust identifier. The server rejects reserved names, raw identifiers, ambiguous declarations, syntax recovered after an error and changes that would capture a substitution or change precedence lookup. Each request uses the current text. Clients that support `documentChanges` receive a versioned edit. Other clients receive `changes` for the same file.
 
 Review uses of generated Rust names separately. For example, renaming a start symbol from `Expr` to `Sum` changes the generated context from `ExprContext` to `SumContext`. The server leaves Rust callers and other files untouched.
+
+### Nonterminal hover
+
+**Unreleased.** Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
+
+The sets describe the expanded grammar across all [start symbols](../SYNTAX.md#start-symbol-must-defined). They include reachable productions before precedence and semantic actions can rule out a parse. For the lookahead of a particular LR state, [inspect the state](../example/diagnostics/README.md#inspecting-a-conflict-state). An empty set appears as `∅`. The symbol `$` marks end of input, `error` marks recovery and `<Others>` covers input outside the declared tokens or literal ranges.
+
+The first such hover computes the sets once per revision. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.
