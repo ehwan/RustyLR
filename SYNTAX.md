@@ -555,6 +555,36 @@ Expr(i32) : left=Expr '+' right=Term {
 
 A custom location type implements [`rusty_lr::Location`](rusty_lr_core/src/location.rs). Its `new(stack, len)` method receives child locations in reverse order. For `A: x y z;`, take three locations from the iterator, starting with `z`. A length of zero represents an empty production or EOF. The built-in range implementation uses the end of the previous span for both bounds in that case, or the default position on an empty stack.
 
+#### Borrowing text from the source
+
+The [scannerless example](rusty_lr/examples/zero_copy.rs) parses `title = "café 🦀"` into an `Assignment` whose two `&str` fields borrow the caller's input. Run it from the repository root with `cargo run -p rusty_lr --features derive --example zero_copy`.
+
+```rust
+%tokentype char;
+%location std::ops::Range<usize>;
+%start Assignment;
+
+Assignment(($location, $location))
+    : key=['a'-'z' '_']+! Gap '=' Gap '"' value=[^'"']*! '"' { (@key, @value) }
+    ;
+Gap: ' '*!;
+```
+
+The [`!` suffix](#discarding-values) discards the characters. The action returns the byte ranges `@key` and `@value`, each of type [`$location`](#variable-substitution). For `key=""`, the empty value spans `5..5`.
+
+Pair each character with its byte range, then slice the same input. Calling `context.parse(input)` would give every character the default range `0..0` and leave both fields empty.
+
+```rust
+let tokens = input.char_indices().map(|(i, ch)| (ch, i..i + ch.len_utf8()));
+let mut context = AssignmentContext::new(());
+let ((key, value), ()) = context.parse_with_locations(tokens)?;
+let assignment = Assignment { key: &input[key], value: &input[value] };
+```
+
+The AST borrows only the source, so it can outlive the parser context. This avoids collecting characters or copying the matched text. The parser can still allocate space for stacks and backtracking.
+
+For [incremental input](RUNTIME.md#incremental-input), add each chunk's starting byte offset to its local positions and retain the full source. A range covers everything between its endpoints, including any characters filtered out of the token stream. If you need transformed text such as an unescaped string, process the slice or build the value in an action.
+
 <a name="error-type-optional"></a>
 
 ### Reduce action errors

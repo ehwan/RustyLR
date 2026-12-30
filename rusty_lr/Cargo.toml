@@ -30,3 +30,8 @@ required-features = ["derive"]
 [[example]]
 name = "rgb"
 required-features = ["derive", "source"]
+
+[[example]]
+name = "zero_copy"
+required-features = ["derive"]
+test = true
