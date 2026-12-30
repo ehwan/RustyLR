@@ -148,9 +148,33 @@ pub(super) fn compile_if_current(
     checkpoint()?;
     // 6. Build the Grammar structure
     let starts = grammar_args.start_rule_name.clone();
-    let mut grammar = match Grammar::from_grammar_args(grammar_args) {
+    let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
         Ok(g) => g,
-        Err(e) => {
+        Err((_, Some(report))) => {
+            let range = |loc| source.range(span_manager.get_byterange(loc).unwrap_or(0..0));
+            let related_information = source.uri.as_ref().map(|uri| {
+                report
+                    .labels
+                    .iter()
+                    .filter(|label| !label.is_primary)
+                    .map(|label| lsp_types::DiagnosticRelatedInformation {
+                        location: lsp_types::Location::new(uri.clone(), range(&label.location)),
+                        message: label.message.clone(),
+                    })
+                    .collect()
+            });
+            diagnostics.push(Diagnostic {
+                range: range(&report.primary_locations()[0]),
+                severity: Some(DiagnosticSeverity::ERROR),
+                code: report.code.map(|c| NumberOrString::String(c.into())),
+                source: Some("rusty_lr".into()),
+                message: report.format_plain(false),
+                related_information,
+                ..Default::default()
+            });
+            return Some(diagnostics);
+        }
+        Err((e, None)) => {
             let msg = e.short_message();
             for loc in e.locations() {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);

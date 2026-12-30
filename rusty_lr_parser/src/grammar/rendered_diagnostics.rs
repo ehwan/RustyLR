@@ -115,8 +115,13 @@ impl RenderedDiagnostic {
         let mut out = self.title.clone();
         // The CLI displays the reduction order at the source spans. Editors
         // and compile_error! only receive this plain-text report.
-        if self.code == Some("reduce_reduce_conflict") && !self.notes.is_empty() {
+        if (self.code == Some("reduce_reduce_conflict") && !self.notes.is_empty())
+            || self.code == Some("type_inference")
+        {
             for label in &self.labels {
+                if self.code == Some("type_inference") && label.is_primary {
+                    continue;
+                }
                 out.push('\n');
                 out.push_str(&label.message);
             }

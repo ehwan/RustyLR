@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 /// A full document revision. Owning the text and index together keeps old
 /// diagnostic jobs isolated even if a client reuses a version after reopening.
 pub(super) struct Source {
+    pub uri: Option<lsp_types::Uri>,
     text: String,
     lines: OnceLock<LineIndex>,
     grammar_start: OnceLock<usize>,
@@ -40,10 +41,18 @@ pub(super) fn ends_line(text: &str, i: usize) -> bool {
 impl Source {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
+            uri: None,
             text: text.into(),
             lines: OnceLock::new(),
             grammar_start: OnceLock::new(),
             symbols: OnceLock::new(),
+        }
+    }
+
+    pub fn document(uri: lsp_types::Uri, text: String) -> Self {
+        Self {
+            uri: Some(uri),
+            ..Self::new(text)
         }
     }
 

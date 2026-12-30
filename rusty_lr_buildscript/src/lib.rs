@@ -227,7 +227,7 @@ impl Builder {
         &self,
         rendered: &rusty_lr_parser::grammar::RenderedDiagnostic,
         file_id: usize,
-        grammar: &rusty_lr_parser::grammar::Grammar,
+        spans: &rusty_lr_parser::SpanManager,
     ) -> Diagnostic<usize> {
         let mut diag = match rendered.level {
             rusty_lr_parser::grammar::DiagnosticLevel::Error => Diagnostic::error(),
@@ -242,10 +242,7 @@ impl Builder {
             .labels
             .iter()
             .map(|lbl| {
-                let range = grammar
-                    .span_manager
-                    .get_byterange(&lbl.location)
-                    .unwrap_or(0..0);
+                let range = spans.get_byterange(&lbl.location).unwrap_or(0..0);
                 if lbl.is_primary {
                     Label::primary(file_id, range).with_message(lbl.message.clone())
                 } else {
@@ -645,9 +642,10 @@ impl Builder {
         let span_manager = grammar_args.span_manager.clone();
 
         // parse lines
-        let mut grammar = match rusty_lr_parser::grammar::Grammar::from_grammar_args(grammar_args) {
+        use rusty_lr_parser::grammar::Grammar;
+        let mut grammar = match Grammar::from_grammar_args_with_diagnostics(grammar_args) {
             Ok(grammar) => grammar,
-            Err(e) => {
+            Err((e, report)) => {
                 let diag = match e {
                     ParseError::MultipleReduceDefinition(locs) => {
                         let mut labels = Vec::new();
@@ -883,13 +881,14 @@ impl Builder {
                     }
 
                     ParseError::TypeInferenceFailed(location) => {
-                        let range = span_manager.get_byterange(&location).unwrap_or(0..0);
-                        Diagnostic::error()
-                            .with_message(e.short_message())
-                            .with_labels(vec![
-                                Label::primary(file_id, range)
-                                    .with_message("failed to infer type for this placeholder"),
-                            ])
+                        if let Some(report) = report {
+                            self.rendered_to_codespan(&report, file_id, &span_manager)
+                        } else {
+                            let range = span_manager.get_byterange(&location).unwrap_or(0..0);
+                            Diagnostic::error()
+                                .with_message(e.short_message())
+                                .with_labels(vec![Label::primary(file_id, range)])
+                        }
                     }
 
                     ParseError::CircularDependency { location, path } => {
@@ -1029,7 +1028,7 @@ impl Builder {
         let conflict_errors: Vec<Diagnostic<usize>> = grammar
             .render_conflict_errors()
             .iter()
-            .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar))
+            .map(|rendered| self.rendered_to_codespan(rendered, file_id, &grammar.span_manager))
             .collect();
 
         // Convert warning and info diagnostics from the grammar level using the unified renderer.
@@ -1039,7 +1038,7 @@ impl Builder {
             .map(|warning| {
                 let rendered = grammar.render_warning(warning);
                 (
-                    self.rendered_to_codespan(&rendered, file_id, &grammar),
+                    self.rendered_to_codespan(&rendered, file_id, &grammar.span_manager),
                     warning,
                 )
             })
@@ -1047,7 +1046,7 @@ impl Builder {
 
         let build_line = |report: &rusty_lr_parser::grammar::RenderedDiagnostic| {
             use rusty_lr_parser::grammar::DiagnosticLevel;
-            let diag = self.rendered_to_codespan(report, file_id, &grammar);
+            let diag = self.rendered_to_codespan(report, file_id, &grammar.span_manager);
             let location = diag
                 .labels
                 .iter()
@@ -1104,7 +1103,7 @@ impl Builder {
             }
             let rendered = grammar.render_info(info);
             let diag = Self::with_extra_note(
-                self.rendered_to_codespan(&rendered, file_id, &grammar),
+                self.rendered_to_codespan(&rendered, file_id, &grammar.span_manager),
                 format!("To suppress, add `{}`.", info.suggestion(&grammar)),
             );
             let writer = self.stream();

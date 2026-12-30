@@ -1,3 +1,5 @@
+mod diagnostics;
+
 use proc_macro2::TokenStream;
 use quote::quote;
 use rusty_lr_core::Symbol;
@@ -5,7 +7,7 @@ use rusty_lr_core::hash::{HashMap, HashSet};
 use syn::{Expr, Stmt};
 
 use super::Grammar;
-use crate::error::{ParseError, Warning};
+use crate::error::Warning;
 use crate::nonterminal_info::{ReduceAction, Rule};
 use crate::parser::location::Location;
 use crate::pattern::{Pattern, PatternInternal, PatternToToken};
@@ -17,7 +19,9 @@ enum TypeInference {
 }
 
 impl Grammar {
-    pub(super) fn resolve_placeholder_types(&mut self) -> Result<(), ParseError> {
+    pub(super) fn resolve_placeholder_types(
+        &mut self,
+    ) -> Result<(), Box<super::RenderedDiagnostic>> {
         let mut resolved = HashMap::default();
         let mut unresolved = HashSet::default();
         for nonterminal in &self.nonterminals {
@@ -67,12 +71,8 @@ impl Grammar {
             }
         }
 
-        if let Some(name) = unresolved.iter().next() {
-            let location = self
-                .placeholder_nonterminal(name)
-                .map(|idx| self.nonterminals[idx].name.location())
-                .unwrap_or(Location::CallSite);
-            return Err(ParseError::TypeInferenceFailed(location));
+        if !unresolved.is_empty() {
+            return Err(Box::new(self.inference_failure(&unresolved, &resolved)));
         }
 
         // Generated helper nonterminals can contain placeholders inside compound types.
@@ -186,38 +186,20 @@ impl Grammar {
         let mut has_none = false;
         let mut has_some = false;
         for rule in &self.nonterminals[index].rules {
-            let value = |i: usize| {
-                let ty = match rule.tokens.get(i)?.symbol {
-                    Symbol::Terminal(_) => self.token_typename.clone(),
-                    Symbol::NonTerminal(target) => self.nonterminals[target].ruletype.clone()?,
-                };
-                let ty = substitute_placeholders(ty, resolved)?;
+            let ty = match production_type(rule, |i| {
+                let ty = self.value_type(rule, i, resolved)?;
                 get_placeholder_name(&Some(ty.clone()))
                     .is_none()
                     .then_some(ty)
-            };
-            let ty = match rule.reduce_action.as_ref()? {
-                ReduceAction::Identity(i) => value(*i)?,
-                ReduceAction::Tuple(indices) => {
-                    let types = indices
-                        .iter()
-                        .copied()
-                        .map(value)
-                        .collect::<Option<Vec<_>>>()?;
-                    quote!((#(#types,)*))
+            })? {
+                ResultType::None => {
+                    has_none = true;
+                    continue;
                 }
-                ReduceAction::Custom(action) => {
-                    let expr = syn::parse2::<Expr>(action.body.clone()).ok()?;
-                    let expr = unwrapped(&expr);
-                    if option_variant(expr, "None") {
-                        has_none = true;
-                        continue;
-                    }
-                    has_some |=
-                        matches!(expr, Expr::Call(call) if option_variant(&call.func, "Some"));
-                    expression_type(expr, rule, &value)?
+                ResultType::Value(ty, some) => {
+                    has_some |= some;
+                    ty
                 }
-                _ => return None,
             };
             if let Some(previous) = &result {
                 if previous.to_string() != ty.to_string() {
@@ -232,6 +214,56 @@ impl Grammar {
         }
         result
     }
+
+    fn value_type(
+        &self,
+        rule: &Rule,
+        i: usize,
+        resolved: &HashMap<String, Option<TokenStream>>,
+    ) -> Option<TokenStream> {
+        let ty = match rule.tokens.get(i)?.symbol {
+            Symbol::Terminal(_) => self.token_typename.clone(),
+            Symbol::NonTerminal(target) => self.nonterminals[target].ruletype.clone()?,
+        };
+        substitute_placeholders(ty, resolved)
+    }
+}
+
+// Only an explicit qualified Some can supply the element type for None.
+enum ResultType {
+    Value(TokenStream, bool),
+    None,
+}
+
+fn production_type(
+    rule: &Rule,
+    value: impl Fn(usize) -> Option<TokenStream>,
+) -> Option<ResultType> {
+    let ty = match rule.reduce_action.as_ref()? {
+        ReduceAction::Identity(i) => value(*i)?,
+        ReduceAction::Tuple(indices) => {
+            let types = indices
+                .iter()
+                .copied()
+                .map(value)
+                .collect::<Option<Vec<_>>>()?;
+            quote!((#(#types,)*))
+        }
+        ReduceAction::Custom(action) => {
+            let expr = syn::parse2::<Expr>(action.body.clone()).ok()?;
+            let expr = unwrapped(&expr);
+            if option_variant(expr, "None") {
+                return Some(ResultType::None);
+            }
+            let some = matches!(expr, Expr::Call(call) if option_variant(&call.func, "Some"));
+            return Some(ResultType::Value(
+                expression_type(expr, rule, &value)?,
+                some,
+            ));
+        }
+        _ => return None,
+    };
+    Some(ResultType::Value(ty, false))
 }
 
 // A single tail expression introduces no local bindings or control flow.

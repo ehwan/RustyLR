@@ -59,7 +59,7 @@ impl Documents {
         let previous = self.open.insert(
             item.uri.clone(),
             Document {
-                source: Arc::new(Source::new(item.text)),
+                source: Arc::new(Source::document(item.uri.clone(), item.text)),
                 version: item.version,
                 revision: self.revision,
                 due: Some(now),
@@ -85,7 +85,7 @@ impl Documents {
         self.revision += 1;
         doc.version = id.version;
         doc.revision = self.revision;
-        doc.source = Arc::new(Source::new(text));
+        doc.source = Arc::new(Source::document(id.uri.clone(), text));
         if doc.due.is_none() {
             doc.pending_since = now;
         }
