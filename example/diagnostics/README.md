@@ -17,6 +17,12 @@ A **shift/reduce** conflict means the parser can read the next token or finish a
 
 For reduce/reduce conflicts, the numbers beside the rules show the order the parser tries them. Each example compares two branches by name, or by number if both reduce to the same name. In [three](three.rustylr), all three reductions accept `pqb`. The example comparing `B` and `C` still refers to the second and third choices. The parser tries `A` first.
 
+### Following conflicts in the editor
+
+Open [three.rustylr](three.rustylr) in an editor that shows related diagnostic information. Follow the links on the first reduction (`A`) to the alternatives for `B` and `C`. Each alternative has a short hint linking back to `A`. For a shift/reduce conflict, the links identify where the parser can read the next token or finish a production. A rule that supplies both actions has no link to itself.
+
+The primary diagnostic keeps the full explanation and the `%allow` quick fix. Editors without related information receive just the original diagnostics. To inspect the links in JSON, run `python3 example/diagnostics/reproduce.py three --mode lsp` from the repository root.
+
 ### What a lookahead bound covers
 
 Consider the two alternatives in the [multiple](multiple.rustylr) example that start with the same token.

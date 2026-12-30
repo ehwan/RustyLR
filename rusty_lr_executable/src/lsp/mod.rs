@@ -144,11 +144,15 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
         .pointer("/capabilities/workspace/workspaceEdit/documentChanges")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let conflict_links = init
+        .pointer("/capabilities/textDocument/publishDiagnostics/relatedInformation")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     drop(init);
 
     eprintln!("RustyLR LSP server initialized successfully.");
 
-    event_loop(connection, Worker::spawn()?, versioned_edits)
+    event_loop(connection, Worker::spawn(conflict_links)?, versioned_edits)
 }
 
 fn event_loop(
@@ -520,8 +524,12 @@ fn publish_diagnostics(
     Ok(())
 }
 
-fn compile_diagnostics(source: &Source, current: impl Fn() -> bool) -> Option<Vec<Diagnostic>> {
-    match catch_lsp_panic(|| diagnostics::compile_if_current(source, current)) {
+fn compile_diagnostics(
+    source: &Source,
+    conflict_links: bool,
+    current: impl Fn() -> bool,
+) -> Option<Vec<Diagnostic>> {
+    match catch_lsp_panic(|| diagnostics::compile_if_current(source, conflict_links, current)) {
         Ok(diags) => diags,
         Err(message) => Some(vec![Diagnostic {
             range: Range::default(),
