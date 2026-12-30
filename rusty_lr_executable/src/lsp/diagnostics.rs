@@ -1,3 +1,5 @@
+mod conflict;
+
 use lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString, Range};
 use proc_macro2::TokenStream;
 use rusty_lr_parser::error::{Info, ParseError, Warning};
@@ -15,13 +17,14 @@ pub(super) fn compile_and_get_diagnostics(content: &str) -> Vec<Diagnostic> {
 
 #[cfg(test)]
 pub(super) fn compile_and_get_diagnostics_in(source: &Source) -> Vec<Diagnostic> {
-    compile_if_current(source, || true).unwrap()
+    compile_if_current(source, true, || true).unwrap()
 }
 
 /// Stop between compiler stages. No spans or partial diagnostics escape a
 /// cancelled analysis, and the current stage always finishes normally.
 pub(super) fn compile_if_current(
     source: &Source,
+    conflict_links: bool,
     current: impl Fn() -> bool,
 ) -> Option<Vec<Diagnostic>> {
     let checkpoint = || current().then_some(());
@@ -238,6 +241,7 @@ pub(super) fn compile_if_current(
     // 7. Report conflicts and merge costs using the shared renderer.
     grammar.build_grammar();
     checkpoint()?;
+    let mut hints = conflict::Hints::default();
     for info in &grammar.infos {
         if !(info.is_glr_conflict() || matches!(info, Info::RecursiveMerge { .. }))
             || grammar.is_info_allowed(info)
@@ -256,32 +260,38 @@ pub(super) fn compile_if_current(
             .allow_suggestion
             .as_ref()
             .map(|s| json!({ "rustylr_allow": s }));
+        let diagnostic = Diagnostic {
+            range: source.range(separator.clone()),
+            severity: Some(severity),
+            code: rendered.code.map(|c| NumberOrString::String(c.into())),
+            source: Some("rusty_lr".into()),
+            message,
+            data: allow_data,
+            ..Default::default()
+        };
+        if conflict_links
+            && info.is_glr_conflict()
+            && let Some(uri) = &source.uri
+        {
+            hints.push_conflict(
+                &mut diagnostics,
+                source,
+                uri,
+                &grammar.span_manager,
+                &rendered.labels,
+                diagnostic,
+            );
+            continue;
+        }
         let locs = rendered.primary_locations();
         if locs.is_empty() {
-            diagnostics.push(Diagnostic {
-                range: source.range(separator.clone()),
-                severity: Some(severity),
-                code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
-                code_description: None,
-                source: Some("rusty_lr".to_string()),
-                message,
-                related_information: None,
-                tags: None,
-                data: allow_data,
-            });
+            diagnostics.push(diagnostic);
         } else {
             for loc in locs {
                 let range = span_manager.get_byterange(&loc).unwrap_or(0..0);
                 diagnostics.push(Diagnostic {
                     range: source.range(range),
-                    severity: Some(severity),
-                    code: rendered.code.map(|c| NumberOrString::String(c.to_string())),
-                    code_description: None,
-                    source: Some("rusty_lr".to_string()),
-                    message: message.clone(),
-                    related_information: None,
-                    tags: None,
-                    data: allow_data.clone(),
+                    ..diagnostic.clone()
                 });
             }
         }
@@ -348,6 +358,8 @@ pub(super) fn compile_if_current(
         }
     }
 
+    // Append navigation hints last so the original code action indices stay stable.
+    diagnostics.extend(hints.diagnostics);
     Some(diagnostics)
 }
 

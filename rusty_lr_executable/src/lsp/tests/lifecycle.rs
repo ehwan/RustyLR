@@ -13,7 +13,7 @@ const VALID: &str = "%%\n%tokentype char;\n%start S;\nS: 'x';";
 const CONFLICT: &str = include_str!("../../../../example/diagnostics/targets.rustylr");
 
 fn compile_diagnostics(source: &Source) -> Vec<lsp_types::Diagnostic> {
-    super::super::compile_diagnostics(source, || true).unwrap()
+    super::super::compile_diagnostics(source, true, || true).unwrap()
 }
 
 fn notify(client: &Connection, method: &str, params: Value) {
@@ -145,7 +145,9 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     assert!(reopened.is_indexed());
     assert!(!std::sync::Arc::ptr_eq(&original, &reopened));
     output.send(Some(compile_diagnostics(&reopened))).unwrap();
-    assert_eq!(published(&client, Some(4)).len(), 1);
+    let current = published(&client, Some(4));
+    assert_eq!(current.len(), 2);
+    assert!(current.iter().all(|d| d.related_information.is_some()));
 
     change(&client, 5, json!([{"text":VALID}]));
     assert!(published(&client, Some(5)).is_empty());
@@ -229,6 +231,7 @@ fn simple_edits_and_duplicate_opens_preserve_diagnostic_ownership() {
     notify(&client, "initialized", json!({}));
     open(&client, CONFLICT);
     let old = published(&client, Some(1)).remove(0);
+    assert!(old.related_information.is_none());
     let fixes = actions(&client, &old);
     let edit = &fixes[0]["edit"];
     assert!(edit["changes"][URI].is_array());
@@ -471,7 +474,8 @@ fn rename_uses_current_utf16_ranges_and_negotiated_document_versions() {
 #[test]
 fn stopping_after_the_separator_skips_symbol_analysis_and_keeps_the_thread_usable() {
     let source = Source::new(CONFLICT);
-    let result = super::super::compile_diagnostics(&source, || source.grammar_start().is_none());
+    let result =
+        super::super::compile_diagnostics(&source, true, || source.grammar_start().is_none());
     assert!(result.is_none());
     assert_eq!(source.grammar_start(), Some(2));
     let mut built = false;
@@ -570,4 +574,130 @@ fn inference_error_links_to_values_and_actions_in_utf16() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn conflict_links_are_bidirectional_and_keep_the_original_quick_fix() {
+    for (rules, first, second, first_role, second_role) in [
+        (
+            "S: A 'b' | 'a' 'b';\r\n/*한😀*/ A: 'a';",
+            (3, 9, 14),
+            (2, 17, 26),
+            "Finish `A` here",
+            "Read 'b' here",
+        ),
+        (
+            "S: A | B;\r\n/*한😀*/ A: 'a';\r\n/*한😀*/ B: 'a';",
+            (3, 9, 14),
+            (4, 9, 14),
+            "1. Reduce to `A`",
+            "2. Reduce to `B`",
+        ),
+    ] {
+        let text = format!("%%\r\n%tokentype char; %start S; %optimize none;\r\n/*한😀*/ {rules}");
+        let standalone = compile_diagnostics(&Source::new(&text));
+        for enabled in [false, true] {
+            let (client, server) = Connection::memory();
+            let session = thread::spawn(move || serve(&server));
+            request(
+                &client,
+                "initialize",
+                json!({"capabilities":{"textDocument":{"publishDiagnostics":{"relatedInformation":enabled}}}}),
+            );
+            notify(&client, "initialized", json!({}));
+            open(&client, &text);
+            let diags = published(&client, Some(1));
+            assert_eq!(diags.len(), if enabled { 2 } else { 1 }, "{diags:?}");
+            let primary = &diags[0];
+            assert_eq!(primary.range, standalone[0].range);
+            assert_eq!(primary.message, standalone[0].message);
+            assert_eq!(primary.severity, standalone[0].severity);
+            assert_eq!(primary.code, standalone[0].code);
+            let allow = &standalone[0].data.as_ref().unwrap()["rustylr_allow"];
+            assert_eq!(&primary.data.as_ref().unwrap()["rustylr_allow"], allow);
+            let fixes = actions(&client, primary);
+            assert_eq!(
+                fixes[0]["edit"]["changes"][URI][0]["newText"],
+                format!("{}\r\n", allow.as_str().unwrap())
+            );
+            if enabled {
+                let range = |(line, start, end)| {
+                    lsp_types::Range::new(
+                        lsp_types::Position::new(line, start),
+                        lsp_types::Position::new(line, end),
+                    )
+                };
+                assert_eq!(primary.range, range(first));
+                assert_eq!(diags[1].range, range(second));
+                assert_eq!(diags[1].severity, Some(lsp_types::DiagnosticSeverity::HINT));
+                assert_eq!(diags[1].message, second_role);
+                assert!(diags[1].data.is_none());
+                for (d, target, role) in [
+                    (primary, second, second_role),
+                    (&diags[1], first, first_role),
+                ] {
+                    let links = d.related_information.as_ref().unwrap();
+                    assert_eq!(links.len(), 1);
+                    assert_eq!(links[0].location.uri.as_str(), URI);
+                    assert_eq!(links[0].location.range, range(target));
+                    assert_eq!(links[0].message, role);
+                }
+            } else {
+                assert!(primary.related_information.is_none());
+            }
+            change(&client, 2, json!([{"text":VALID}]));
+            assert!(published(&client, Some(2)).is_empty());
+            assert_eq!(actions(&client, primary), json!([]));
+            shutdown(&client);
+            session.join().unwrap().unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_recursive_conflict_has_no_self_link() {
+    let source = Source::document(
+        URI.parse().unwrap(),
+        "%%\n%tokentype char; %start E; E: E '+' E | 'n';".into(),
+    );
+    let diagnostics = compile_diagnostics(&source);
+    assert_eq!(diagnostics.len(), 1);
+    assert!(diagnostics[0].related_information.is_none());
+}
+
+#[test]
+fn reductions_share_backlinks_across_lookaheads_but_keep_separate_fixes() {
+    let check =
+        |text: &str| compile_diagnostics(&Source::document(URI.parse().unwrap(), text.into()));
+    let three = check(include_str!(
+        "../../../../example/diagnostics/three.rustylr"
+    ));
+    assert_eq!(three.len(), 3);
+    let links = three[0].related_information.as_ref().unwrap();
+    assert_eq!(links.len(), 2);
+    for (link, hint) in links.iter().zip(&three[1..]) {
+        assert_eq!(link.location.range, hint.range);
+        assert_eq!(link.message, hint.message);
+        let back = hint.related_information.as_ref().unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].location.range, three[0].range);
+    }
+
+    let contexts = check(include_str!(
+        "../../../../example/diagnostics/contexts.rustylr"
+    ));
+    assert_eq!(contexts.len(), 3);
+    assert_ne!(contexts[0].data, contexts[1].data);
+    assert_eq!(
+        contexts[0].related_information,
+        contexts[1].related_information
+    );
+    assert_eq!(contexts[2].related_information.as_ref().unwrap().len(), 1);
+    assert_eq!(contexts[2].message, "2. Reduce to `B`");
+
+    let order = check(include_str!(
+        "../../../../example/diagnostics/order.rustylr"
+    ));
+    assert_eq!(order.len(), 2);
+    assert!(order.iter().all(|d| d.related_information.is_none()));
 }
