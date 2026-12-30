@@ -22,6 +22,16 @@ pub(super) struct Accumulator {
 }
 
 impl Accumulator {
+    pub(super) fn description(&self) -> &'static str {
+        if self.token_count {
+            "count for Copy tokens, Vec otherwise"
+        } else if self.scalar_count() {
+            "count only"
+        } else {
+            "integer fold"
+        }
+    }
+
     // Only primitive length accumulators can skip their element updates.
     // A fold closure, a user token or an action chain must still run.
     pub(super) fn scalar_count(&self) -> bool {
@@ -473,7 +483,7 @@ fn compatible_seed(g: &Grammar, rule: &Rule, pos: usize, seed: &Expr, item: &Typ
 }
 
 impl Lists {
-    pub fn analyze(g: &Grammar) -> Self {
+    pub fn analyze(g: &Grammar, mut skipped: impl FnMut(usize, &'static str)) -> Self {
         let mut result = Self::default();
         if !g.optimize || !g.merges.is_empty() {
             return result;
@@ -498,8 +508,11 @@ impl Lists {
             }
         }
         for (root, nt) in g.nonterminals.iter().enumerate() {
-            if nt.nonterm_type == Some(PlusLeft) && nt.is_auto_generated() {
-                result.try_group(g, root, &uses);
+            if nt.nonterm_type == Some(PlusLeft) && nt.is_auto_generated() && nt.ruletype.is_some()
+            {
+                if let Err(reason) = result.try_group(g, root, &uses) {
+                    skipped(root, reason);
+                }
             }
         }
         result
@@ -510,13 +523,19 @@ impl Lists {
         g: &Grammar,
         root: usize,
         uses: &[Vec<(usize, usize, usize)>],
-    ) -> Option<()> {
-        let item = item_type(g.nonterminals[root].ruletype.as_ref()?, false)?;
+    ) -> Result<(), &'static str> {
+        let item = g.nonterminals[root]
+            .ruletype
+            .as_ref()
+            .and_then(|ty| item_type(ty, false))
+            .ok_or("unsupported list type")?;
         // Only tokens have a concrete user-defined type known to the emitted
         // parser without following arbitrary nonterminal action chains.
-        let n = name(&item)?.to_string();
-        if !primitive(&n) && syn::parse2::<Type>(g.token_typename.clone()).ok()? != item {
-            return None;
+        let n = name(&item).ok_or("unsupported item type")?.to_string();
+        if !primitive(&n)
+            && syn::parse2::<Type>(g.token_typename.clone()).as_ref().ok() != Some(&item)
+        {
+            return Err("item is neither a supported primitive nor the token type");
         }
         let mut group = vec![root];
         // Record edits locally until every use has been checked. Never
@@ -530,8 +549,15 @@ impl Lists {
             next += 1;
             let nt = &g.nonterminals[n];
             let optional = nt.nonterm_type == Some(Optional);
-            if nt.ruletype_boxed || item_type(nt.ruletype.as_ref()?, optional)? != item {
-                return None;
+            if nt.ruletype_boxed
+                || nt
+                    .ruletype
+                    .as_ref()
+                    .and_then(|ty| item_type(ty, optional))
+                    .as_ref()
+                    != Some(&item)
+            {
+                return Err("boxed or incompatible list wrapper");
             }
             for &(lhs, local, pos) in &uses[n] {
                 let parent = &g.nonterminals[lhs];
@@ -541,16 +567,20 @@ impl Lists {
                     // A unit action shared across references is attached to
                     // the same source symbol by unit elimination.
                     let action = &g.custom_reduce_actions[chain];
-                    let (arg, _) = action.input_type.as_ref()?;
+                    let (arg, _) = action
+                        .input_type
+                        .as_ref()
+                        .ok_or("action chain discards its input")?;
                     let (acc, finish) = consumer(
                         &action.body.body,
                         &format_ident!("{}", arg),
                         item.clone(),
                         optional,
                         |_, _| false,
-                    )?;
+                    )
+                    .ok_or("action chain is not a supported count or integer fold")?;
                     if acc.token_count {
-                        return None;
+                        return Err("token count inside an action chain");
                     }
                     chains.push((chain, (acc.storage_type(optional), finish)));
                     acc
@@ -590,7 +620,7 @@ impl Lists {
                                 && rule
                                     .reduce_action_contains_ident(&format!("__rustylr_data_{pos}"))
                             {
-                                return None;
+                                return Err("action also uses the positional binding");
                             }
                             // Multiple independent lists can feed the same action.
                             let key = (lhs, local);
@@ -604,24 +634,25 @@ impl Lists {
                                 item.clone(),
                                 optional,
                                 |seed, ty| compatible_seed(g, rule, pos, seed, ty),
-                            )?;
+                            )
+                            .ok_or("action is not a supported count or integer fold")?;
                             actions.insert(key, finish);
                             acc
                         }
-                        _ => return None,
+                        _ => return Err("another rule requires the list value"),
                     }
                 };
                 if let Some(old) = &plan {
                     if candidate.step != old.step
                         || candidate.seed.to_string() != old.seed.to_string()
                     {
-                        return None;
+                        return Err("list uses require different accumulators");
                     }
                 }
                 plan = Some(candidate);
             }
         }
-        let mut plan = plan?;
+        let mut plan = plan.ok_or("no count or integer fold consumes the list")?;
         if plan.token_count {
             // Retain the real elements for non-Copy tokens, including their
             // clone and drop behavior. Both storage types support push and len.
@@ -642,6 +673,6 @@ impl Lists {
         }
         self.actions.extend(actions);
         self.chains.extend(chains);
-        Some(())
+        Ok(())
     }
 }

@@ -1,7 +1,7 @@
 //! GLR normalization. Always eliminate unsafe optional self-loops, then use the
 //! validated automaton to guard optional repetition optimizations.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use rusty_lr_core::builder::{DiagnosticCollector, State};
 use rusty_lr_core::{Symbol, TerminalSymbol};
@@ -486,9 +486,11 @@ impl Grammar {
             self.try_left_recursive_repetitions(augmented_idx, &builder, &mut blocked);
             // This set controls folds attached to terminal shifts. Nonterminal
             // lists must wait for the item action and the DFS ownership check.
-            use rusty_lr_core::parser::nonterminal::NonTerminalType::{Optional, PlusLeft};
+            use rusty_lr_core::parser::nonterminal::NonTerminalType::{
+                Optional, PlusLeft, PlusRight,
+            };
             for (idx, nt) in self.nonterminals.iter().enumerate() {
-                if !blocked.contains(&idx)
+                if !blocked.contains_key(&idx)
                     && nt.is_auto_generated()
                     && !nt.is_protected()
                     && matches!(nt.nonterm_type, Some(PlusLeft | Optional))
@@ -502,6 +504,13 @@ impl Grammar {
                     self.glr_foldable.insert(idx);
                 }
             }
+            blocked.retain(|&idx, _| {
+                matches!(
+                    self.nonterminals[idx].nonterm_type,
+                    Some(PlusLeft | PlusRight)
+                )
+            });
+            self.repetition_barriers = blocked;
         }
         Ok(())
     }
@@ -510,16 +519,21 @@ impl Grammar {
         builder: &rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
         states: &[State<TerminalSymbol<TerminalClass>, usize>],
         diagnostics: &DiagnosticCollector<TerminalSymbol<TerminalClass>>,
-    ) -> BTreeSet<usize> {
+    ) -> BTreeMap<usize, &'static str> {
         // A conflicting state blocks every helper in its item set, even if a
         // different production participates in the competing actions.
-        let mut blocked = BTreeSet::new();
+        let mut blocked = BTreeMap::new();
         let lhs = |id: usize| builder.rules[id].rule.lhs;
         for state in states {
             if state.reduce_map.iter().any(|(term, reductions)| {
                 reductions.len() > 1 || state.shift_goto_map_term.contains_key(term)
             }) {
-                blocked.extend(state.ruleset.iter().map(|item| lhs(item.production_idx)));
+                for item in &state.ruleset {
+                    blocked.insert(
+                        lhs(item.production_idx),
+                        "conflicting actions in a repetition state",
+                    );
+                }
             } else if state
                 .shift_goto_map_term
                 .contains_key(&TerminalSymbol::Error)
@@ -527,13 +541,12 @@ impl Grammar {
             {
                 // Unwinding can stop here even after several more shifts. The
                 // entry state (dot zero) remains below the whole repetition.
-                blocked.extend(
-                    state
-                        .ruleset
-                        .iter()
-                        .filter(|item| item.dot > 0)
-                        .map(|item| lhs(item.production_idx)),
-                );
+                for item in state.ruleset.iter().filter(|item| item.dot > 0) {
+                    blocked.insert(
+                        lhs(item.production_idx),
+                        "error recovery inside the repetition",
+                    );
+                }
             }
         }
         // Precedence resolution can remove items before the final state scan.
@@ -542,11 +555,18 @@ impl Grammar {
             .iter()
             .chain(&diagnostics.shift_reduce_resolved_reduce)
         {
-            blocked.extend(shifts.iter().map(|item| lhs(item.production_idx)));
-            blocked.extend(reductions.keys().copied().map(lhs));
+            for id in shifts
+                .iter()
+                .map(|item| item.production_idx)
+                .chain(reductions.keys().copied())
+            {
+                blocked.insert(lhs(id), "conflict resolved by precedence");
+            }
         }
         for (_, kept, removed) in &diagnostics.reduce_reduce_resolved {
-            blocked.extend(kept.iter().chain(removed).copied().map(lhs));
+            for &id in kept.iter().chain(removed) {
+                blocked.insert(lhs(id), "conflict resolved by priority");
+            }
         }
         blocked
     }
@@ -557,15 +577,16 @@ impl Grammar {
         &mut self,
         augmented_idx: usize,
         original: &rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
-        blocked: &mut BTreeSet<usize>,
+        blocked: &mut BTreeMap<usize, &'static str>,
     ) {
         use rusty_lr_core::parser::nonterminal::NonTerminalType::{PlusLeft, PlusRight};
         let mut changed = Vec::new();
         for idx in 0..self.nonterminals.len() {
             let nt = &self.nonterminals[idx];
-            if nt.nonterm_type != Some(PlusRight)
-                || blocked.contains(&idx)
-                || nt.ruletype.is_some()
+            if nt.nonterm_type != Some(PlusRight) || blocked.contains_key(&idx) {
+                continue;
+            }
+            if nt.ruletype.is_some()
                 || !nt.is_auto_generated()
                 || nt.is_protected()
                 || nt.rules.iter().any(|r| {
@@ -575,6 +596,7 @@ impl Grammar {
                         || r.tokens.iter().any(|s| !s.reduce_action_chains.is_empty())
                 })
             {
+                blocked.insert(idx, "protected rule, value, action or precedence");
                 continue;
             }
             let [base, step] = nt.rules.as_slice() else {
@@ -590,6 +612,7 @@ impl Grammar {
                     .iter()
                     .any(|s| !matches!(s.symbol, Symbol::Terminal(TerminalSymbol::Terminal(_))))
             {
+                blocked.insert(idx, "regrouping requires at most one terminal separator");
                 continue;
             }
             if first.symbol != item.symbol || tail.symbol != Symbol::NonTerminal(idx) {
@@ -600,10 +623,15 @@ impl Grammar {
                 // Discarding a value at this use site (Item!+) does not guarantee
                 // that Item has no stored value. Reducing earlier would drop it
                 // before the next action runs. Require progress even with a separator.
-                Symbol::NonTerminal(n)
-                    if !self.retains_value(n)
-                        && matches!(original.firsts.get(&n), Some((_, false))) => {}
-                _ => continue,
+                Symbol::NonTerminal(n) if self.retains_value(n) => {
+                    blocked.insert(idx, "item retains a semantic value");
+                    continue;
+                }
+                Symbol::NonTerminal(n) if matches!(original.firsts.get(&n), Some((_, false))) => {}
+                _ => {
+                    blocked.insert(idx, "item is not guaranteed to consume input");
+                    continue;
+                }
             }
             let nt = &mut self.nonterminals[idx];
             changed.push((idx, nt.rules[0].shift_reduce_order.take()));
@@ -628,7 +656,7 @@ impl Grammar {
                 .filter(|g| self.find_glr_reduction_cycle(&g.states).is_none())
                 .map(|g| Self::blocked_repetitions(&builder, &g.states, &trial));
             if let Some(set) = &trial_blocked {
-                if changed.iter().all(|(idx, _)| !set.contains(idx)) {
+                if changed.iter().all(|(idx, _)| !set.contains_key(idx)) {
                     blocked.extend(set);
                     return;
                 }
@@ -637,10 +665,13 @@ impl Grammar {
                 if attempt == 0
                     && trial_blocked
                         .as_ref()
-                        .is_some_and(|set| !set.contains(&idx))
+                        .is_some_and(|set| !set.contains_key(&idx))
                 {
                     return true;
                 }
+                // Rejected candidates revert to right recursion, so they
+                // cannot participate in the terminal fold pass below.
+                blocked.insert(idx, "left-recursive trial failed safety checks");
                 let nt = &mut self.nonterminals[idx];
                 nt.rules[0].shift_reduce_order = order;
                 nt.rules[1].tokens.reverse();

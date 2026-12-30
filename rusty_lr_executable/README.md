@@ -89,6 +89,45 @@ In [three.rustylr](../example/diagnostics/three.rustylr), the parser has read `p
 
 </details>
 
+## Explain optimization decisions
+
+**Unreleased.** Add `--explain-optimization` to see how RustyLR stores parser tables and repeated values. Compare settings without writing a module by running
+
+```sh
+rustylr --analyze --explain-optimization src/grammar.rustylr
+rustylr --analyze --explain-optimization --optimize size src/grammar.rustylr
+```
+
+For example, this grammar uses the length of a list of characters.
+
+```rustylr
+%%
+%tokentype char;
+%start S;
+S(usize): xs='a'+ { xs.len() };
+```
+
+With default settings, the report includes
+
+```text
+Estimated lookup bytes    DirectDense 168, DenseFlat 134, SparseFlat 144
+Selected layout           DirectDense (168 <= 8192 bytes)
+Generated actions         shared packed direct tables (lossless, no conflicts or recovery)
+Packed lookup bytes       168 (actions and gotos)
+Final automaton           6 states, 0 shift chains, 2 folded shifts
+Repetitions
+  'a'+ (production 1)    left recursion, count only
+    Folded terminal shifts    2
+```
+
+**Selected layout** explains the lookup cost comparison. `DirectDense` indexes a full rectangle, `DenseFlat` stores each row from its first occupied symbol to its last, and `SparseFlat` stores only occupied entries and their keys. The generator favors direct indexing for small tables, even when another layout would use fewer bytes. `--dense-limit` sets a threshold for automatic selection. A dense layout can still win above it when the sparse alternative saves too little space. Automatic layout in `size` mode always selects `SparseFlat` and ignores the limit.
+
+**Generated actions** describes what the parser actually uses. With automatic layout selection, a single lossless set of packed tables can replace the selected arrays. If a packed entry cannot express a conflict, for example, the parser may need both sets. The packed byte count covers the action and goto arrays. All figures exclude shared metadata, optional indexes and other generated code. The final binary size also depends on the Rust compiler and target.
+
+**Repetitions** lists each shared recursive production group once, identified by its first production number in the generated module. Here the parser keeps a count and folds two reductions into terminal shifts. For nonterminal items the report counts reductions eligible for folding. A checkpoint can still require separate reductions at runtime. See [memory use for repetitions](../SYNTAX.md#memory-use-for-repetitions) for the conditions on regrouping and replacing a vector.
+
+The report goes to stdout and also works during generation or `--check`. It leaves the generated module and check result unchanged. Combining it with `--no-optimization` or omitting the grammar gives exit code `2`.
+
 ## Exit status
 
 `rustylr` exits with code `0` on success and `1` if it cannot read the grammar, build the parser or write the output file. Invalid command-line values such as `--state abc` give exit code `2`.
@@ -108,6 +147,7 @@ If the selected table has no state `N`, either state option reports the error on
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports and [recursive merge cost notes](../SYNTAX.md#recursive-merge-costs). Deny policies still apply. |
 | `-r`, `--no-conflict-resolve` | Hide reports about resolved conflicts. |
+| `--explain-optimization` | [Show table estimates, layout decisions and repetition optimizations](#explain-optimization-decisions). |
 | `--optimize LEVEL` | Override the [grammar setting](../SYNTAX.md#optimization-levels) with `none`, `balanced`, `speed` or `size`. |
 | `-o`, `--no-optimization` | Hide optimization reports. Use [`%optimize none;`](../SYNTAX.md#optimization-levels) to disable optimizations. |
 | `--layout MODE` | Choose `auto` (default), `dense` for array lookup or `sparse` for binary search. |

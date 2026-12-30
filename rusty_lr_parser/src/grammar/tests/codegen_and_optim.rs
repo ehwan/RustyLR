@@ -1022,12 +1022,18 @@ fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
     g.layout = TableLayout::Sparse;
     g.resolved_layout = g.resolve_table_layout();
     assert!(!shares_direct(&g));
+    assert!(
+        g.explain_optimization()
+            .contains("SparseFlat plus separate packed direct tables (explicit layout)")
+    );
 
     // Zero is a missing packed goto, even though the decoded layout can
     // distinguish a non-pushing transition to state zero from a miss.
     g.layout = TableLayout::Auto;
     g.states[0].shift_goto_map_nonterm = vec![(0, IntermediateShift::new(0, false))];
+    g.resolved_layout = g.resolve_table_layout();
     assert!(!shares_direct(&g));
+    assert!(g.explain_optimization().contains("goto zero would be lost"));
     for input in [
         quote! { %tokentype u8; %start S; S : S b'+' S | b'a'; },
         quote! { %tokentype u8; %start S; S : b'a' | error; },
@@ -1488,6 +1494,11 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
             Alt: 'p' 'q' %prec 'a';
         });
         assert!(resolved_entry.glr_foldable.is_empty());
+        assert!(
+            resolved_entry
+                .explain_optimization()
+                .contains("conflict resolved by precedence")
+        );
         for body in [
             quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
             quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
@@ -2025,4 +2036,104 @@ fn generated_alias_docs_describe_each_resolved_start() {
     assert!(docs("PairDfsContext").contains("[`PairContext`]"));
     assert!(docs("ParseError").contains("[`SyntaxError`]"));
     assert!(docs("SyntaxError").contains("``Mark<'`'>``"));
+}
+
+#[test]
+fn explained_packed_actions_match_emission() {
+    for (rules, why, packed, shared) in [
+        (quote!(S: 'a';), "shared packed direct tables", true, true),
+        (
+            quote!(S: S S | 'a';),
+            "separate packed direct tables (conflicting actions)",
+            true,
+            false,
+        ),
+        (
+            quote!(S: 'a' | error ';';),
+            "separate packed direct tables (error recovery)",
+            true,
+            false,
+        ),
+        (
+            quote!(S: S S | 'a' | error ';';),
+            "without packed tables (conflicting actions with error recovery)",
+            false,
+            false,
+        ),
+        (
+            quote!(%optimize none; S: 'a';),
+            "without packed tables (optimization disabled)",
+            false,
+            false,
+        ),
+    ] {
+        let g = build_full(quote!(%tokentype char; %start S; #rules));
+        let explanation = g.explain_optimization();
+        assert!(explanation.contains(why), "{rules}\n{explanation}");
+        assert_eq!(explanation.contains("Packed lookup bytes"), packed);
+        let emitted = g.emit_compiletime().to_string();
+        assert_eq!(emitted.contains("const DIRECT :"), packed, "{rules}");
+        assert_eq!(emitted.contains(":: PackedActions"), shared, "{rules}");
+        assert_eq!(emitted.contains(":: FlatActions"), !shared, "{rules}");
+    }
+}
+
+#[test]
+fn explanation_distinguishes_repetition_barriers_and_storage() {
+    for (rules, why) in [
+        (
+            quote!(S: 'a'!+ 'a';),
+            "conflicting actions in a repetition state",
+        ),
+        (
+            quote!(S: 'a'!+ error ';';),
+            "error recovery inside the repetition",
+        ),
+        (
+            quote!(S: 'a'!+ 'b' | 'a' 'a' 'c';),
+            "left-recursive trial failed safety checks",
+        ),
+        (
+            quote!(%location MyLoc; S: 'a'!+ ';';),
+            "Custom location merges disable regrouping",
+        ),
+        (
+            quote!(%optimize none; S: 'a'!+ ';';),
+            "Required normalization still runs",
+        ),
+        (
+            quote!(%merge S { lhs }; S(usize): xs='a'+ {xs.len()};),
+            "%merge disables scalar list storage",
+        ),
+        (
+            quote!(S: Item+ ';'; Item: '(' 'a' ')';),
+            "Reductions eligible for list folding    2",
+        ),
+        (quote!(S(_): 'a'+;), "another rule requires the list value"),
+        (
+            quote!(S(usize): xs='a'+ {xs.capacity()};),
+            "action is not a supported count or integer fold",
+        ),
+    ] {
+        let g = build_full(quote!(%tokentype char; %start S; #rules));
+        let text = g.explain_optimization();
+        assert!(text.contains(why), "{rules}\n{text}");
+    }
+    let fold = build_full(quote! {
+        %tokentype u8; %start S;
+        S(u8): xs=b'a'+ {xs.into_iter().fold(0u8, |a,b| a.wrapping_add(b))};
+    });
+    assert!(
+        fold.explain_optimization()
+            .contains("left recursion, integer fold")
+    );
+    let token = build_full(quote! {
+        %tokentype Token; %token item Token::Item; %start S;
+        S(usize): xs=item+ {xs.len()};
+    });
+    assert!(
+        token
+            .explain_optimization()
+            .contains("count for Copy tokens, Vec otherwise")
+    );
 }
