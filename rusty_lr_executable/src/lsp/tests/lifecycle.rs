@@ -530,6 +530,99 @@ fn list_fix_requires_the_current_publication() {
 }
 
 #[test]
+fn explicit_type_uses_current_version_and_honors_code_action_filters() {
+    for versioned in [true, false] {
+        let (client, server) = Connection::memory();
+        let session = thread::spawn(move || serve(&server));
+        let init = request(
+            &client,
+            "initialize",
+            json!({"capabilities":{"workspace":{"workspaceEdit":{"documentChanges":versioned}}}}),
+        );
+        assert_eq!(
+            init["capabilities"]["codeActionProvider"]["codeActionKinds"],
+            json!(["quickfix", "refactor.rewrite"])
+        );
+        notify(&client, "initialized", json!({}));
+        let text = "%%\r\n%tokentype char; %start S;\r\n/*😀*/ S(_): 'a' { 8 };";
+        let range = json!({"start":{"line":2,"character":9}, "end":{"line":2,"character":10}});
+        let actions = |only: Value, diagnostics: Value| {
+            request(
+                &client,
+                "textDocument/codeAction",
+                json!({"textDocument":{"uri":URI}, "range":range,
+                    "context":{"only":only,"diagnostics":diagnostics}}),
+            )
+        };
+        let check = |only, diagnostics, version, ty| {
+            let result = actions(only, diagnostics);
+            if !versioned {
+                assert_eq!(result, json!([]));
+                return;
+            }
+            assert_eq!(result.as_array().unwrap().len(), 1);
+            assert_eq!(result[0]["kind"], "refactor.rewrite");
+            assert_eq!(
+                result[0]["edit"]["documentChanges"],
+                json!([{
+                    "textDocument":{"uri":URI, "version":version},
+                    "edits":[{"newText":ty, "range":range}]
+                }])
+            );
+        };
+        open(&client, text);
+        let warnings = published(&client, Some(1));
+        assert_eq!(warnings.len(), 1);
+        check(
+            json!(["refactor"]),
+            json!(warnings),
+            1,
+            "Vec<char, $allocator>",
+        );
+        check(
+            json!(["refactor.rewrite"]),
+            json!([]),
+            1,
+            "Vec<char, $allocator>",
+        );
+        assert_eq!(actions(json!(["refactor.extract"]), json!([])), json!([]));
+        let all = actions(Value::Null, json!(warnings));
+        assert_eq!(all.as_array().unwrap().len(), if versioned { 4 } else { 3 });
+        let fixes = actions(json!(["quickfix"]), json!(warnings));
+        assert_eq!(fixes.as_array().unwrap().len(), 3);
+        assert!(
+            fixes
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|fix| fix["kind"] == "quickfix")
+        );
+
+        change(&client, 4, json!([{"text":text.replace(" { 8 }", "")}]));
+        assert!(published(&client, Some(4)).is_empty());
+        notify(
+            &client,
+            "textDocument/didSave",
+            json!({"textDocument":{"uri":URI}}),
+        );
+        assert!(published(&client, Some(4)).is_empty());
+        check(Value::Null, json!([]), 4, "char");
+        notify(
+            &client,
+            "textDocument/didClose",
+            json!({"textDocument":{"uri":URI}}),
+        );
+        published(&client, None);
+        assert!(actions(Value::Null, json!([])).is_null());
+        open(&client, &text.replace(" { 8 }", "?"));
+        published(&client, Some(1));
+        check(Value::Null, json!([]), 1, "Option<char>");
+        shutdown(&client);
+        session.join().unwrap().unwrap();
+    }
+}
+
+#[test]
 fn inference_error_links_to_values_and_actions_in_utf16() {
     let uri: lsp_types::Uri = URI.parse().unwrap();
     for (rules, primary, expected) in [
