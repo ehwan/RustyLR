@@ -43,7 +43,7 @@ function icon(name) {
 }
 for (const el of document.querySelectorAll("[data-icon]")) el.append(icon(el.dataset.icon));
 
-let trace, index, zoom, actualScale, timer;
+let trace, index, zoom, actualScale, timer, resolution;
 const grammar = $("grammar"), input = $("input"), timeline = $("timeline");
 const visible = char => ({ " ": "␣", "\t": "⇥", "\n": "↵", "\r": "␍" })[char] ?? char;
 const token = (pos = trace.steps[index].pos) =>
@@ -196,6 +196,63 @@ function grouping(node, root = true) {
   return root || node.children.length === 1 ? body : "(" + body + ")";
 }
 
+// Show the operator structure of the two actual arithmetic trees in miniature.
+function miniature(root) {
+  const tree = svg("svg", { viewBox: "0 0 50 40", "aria-hidden": true });
+  const left = root.children[0].children.length === 3;
+  const links = svg("g", { fill: "none", stroke: "#98a5b7", "stroke-width": 1.7 });
+  const dots = svg("g", { fill: "#20947d" });
+  function draw(node, x, y) {
+    if (node.children.length === 1) {
+      dots.append(svg("circle", { cx: x, cy: y, r: 3.5 }));
+      return;
+    }
+    dots.append(svg("circle", { cx: x, cy: y, r: 4.5, fill: "#e36336" }));
+    const dx = y === 6 ? 13 : 8;
+    for (const side of [-1, 1]) {
+      const childX = x + side * dx;
+      links.append(svg("line", { x1: x, y1: y, x2: childX, y2: y + 14 }));
+      draw(node.children[side + 1], childX, y + 14);
+    }
+  }
+  draw(root, left ? 29 : 21, 6);
+  tree.append(links, dots);
+  return tree;
+}
+
+function showGroupings(options) {
+  if (!options.length) return;
+  const group = $("groupings");
+  group.hidden = false;
+  const split = options[0].trace.steps.find(step => step.type === "fork");
+  for (const option of options) {
+    const selected = option.trace === trace;
+    const button = element("button", "");
+    button.setAttribute("aria-pressed", selected);
+    if (option.directive) {
+      const code = element("code", "", option.directive);
+      code.append(element("span", "", option.declaration.slice(option.directive.length)));
+      const { branches, steps } = option.trace;
+      const root = steps[branches[0].end].stack[0];
+      const result = grouping(root);
+      if (selected) {
+        const action = option.directive === "%left" ? " reduces before " : " shifts ";
+        resolution = "Equal precedence. " + option.directive + action + token(split.pos) + ".";
+      }
+      button.setAttribute("aria-label", option.declaration + " " + result);
+      button.append(miniature(root), code, element("span", "", result));
+    } else {
+      button.append(icon("fork"), element("strong", "", "Both trees"), element("span", "", "No directive"));
+    }
+    button.onclick = () => {
+      grammar.value = option.grammar;
+      run();
+      group.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    };
+    group.append(button);
+  }
+}
+
 function choiceLabel(action, split) {
   if (action.type === "shift") return "Shift " + token(split.pos);
   const rule = trace.rules[action.id];
@@ -265,7 +322,7 @@ function describe(step, n) {
     case "fork": return ["Split " + number, "On " + token() + " choose "];
     case "restore": return ["Backtrack", "Restore split " + trace.steps[fork].number + " at " + token()
       + ". Try " + choiceLabel(action, trace.steps[fork]) + "."];
-    case "accept": return ["Accept", "Branch " + (n + 1) + " matched the entire input."];
+    case "accept": return ["Accept", resolution ?? "Branch " + (n + 1) + " matched the entire input."];
     case "reject": return ["Reject", "Unexpected " + token() + ". Expected "
       + expected.map(s => s === "$" ? "EOF" : symbolLabel(s)).join(", ") + "."];
   }
@@ -345,6 +402,9 @@ function play() {
 function clearTrace(label, message) {
   stop();
   trace = null;
+  resolution = null;
+  $("groupings").hidden = true;
+  $("groupings").replaceChildren();
   zoom = null;
   statusLabel(label);
   drawTree();
@@ -365,8 +425,11 @@ function edited() {
 }
 function run() {
   edited();
+  let options;
   try {
-    trace = Playground.parse(grammar.value, input.value);
+    options = Playground.compareArithmetic(grammar.value, input.value);
+    trace = options.find(option => option.grammar === grammar.value)?.trace
+      ?? Playground.parse(grammar.value, input.value);
   } catch (error) {
     clearTrace("Error", error.message);
     return;
@@ -379,6 +442,7 @@ function run() {
     tick.style.left = 100 * i / timeline.max + "%";
     $("marks").append(tick);
   });
+  showGroupings(options);
   makePaths();
   seek((trace.branches.find(b => b.accepted) ?? trace.branches[0]).end);
 }
