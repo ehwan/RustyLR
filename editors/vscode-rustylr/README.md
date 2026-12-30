@@ -17,6 +17,7 @@ Try hovering over a symbol to see its type and definition. Use **Go to Definitio
 - **Correct a substitution.** Use **Quick Fix** on a [misspelled substitution](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#substitution-errors) to replace just the highlighted reference, such as `$Exrp` with `$Expr`.
 - **Make an inferred type explicit.** Place the cursor on `_` in `Call(_)` and choose **Refactor** to [insert the inferred result type](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#make-an-inferred-result-type-explicit).
 - **Write an action.** Completion suggests symbols, directives and bindings. Semantic highlighting distinguishes values, locations and substitutions. Inlay hints show inferred types and reduce actions.
+- **Trace a nonterminal (unreleased CLI).** Run **Show Call Hierarchy** on its name to [explore incoming and outgoing calls](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#call-hierarchy).
 - **Format the file.** Run **Format Document** to align directives, productions and action bodies.
 
 ## Extension settings

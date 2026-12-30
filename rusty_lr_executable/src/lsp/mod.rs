@@ -21,6 +21,7 @@ use lsp_types::notification::Notification as LspNotification;
 use lsp_types::request::Request as LspRequest;
 
 mod analysis;
+mod call_hierarchy;
 mod code_action;
 mod completion;
 mod diagnostics;
@@ -86,6 +87,7 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
         )),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
+        call_hierarchy_provider: Some(true.into()),
         rename_provider: Some(OneOf::Right(lsp_types::RenameOptions {
             prepare_provider: Some(true),
             work_done_progress_options: Default::default(),
@@ -244,6 +246,9 @@ fn event_loop(
                     PrepareRenameRequest::METHOD | Rename::METHOD
                 ) {
                     let response = rename::respond(req, &documents, versioned_edits);
+                    connection.sender.send(Message::Response(response))?;
+                } else if call_hierarchy::handles(&req.method) {
+                    let response = call_hierarchy::respond(req, &documents);
                     connection.sender.send(Message::Response(response))?;
                 } else if req.method == Completion::METHOD {
                     let (id, params) = match cast_request::<Completion>(req) {

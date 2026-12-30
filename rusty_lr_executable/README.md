@@ -253,6 +253,14 @@ Place the cursor on the `_` in a declaration or select a range containing one re
 
 The action requires a client supporting versioned workspace edits (`documentChanges`). The server checks the edited grammar once per requested placeholder and document revision. It skips recovered syntax, unresolved or unsupported types such as macros, and declarations used as [`$name` substitutions](../SYNTAX.md#variable-substitution) in other Rust fragments. It also skips changes that would affect another result type or require adding an action. For example, `Pair(_): 'a' 'b';` relies on [implicit tuple construction](../SYNTAX.md#result-types). Rust still checks imports and action bodies when you build the parser.
 
+### Call Hierarchy
+
+**Unreleased.** Select a nonterminal in a rule name or pattern and open **Call Hierarchy**. Incoming calls show the rules that use it. Outgoing calls show the nonterminals its alternatives use. Each entry lists every matching position in the calling rule, including uses inside groups, repetitions and the item and separator of [`$sep`](../SYNTAX.md#repetition-and-lists).
+
+For example, given `Expr: Expr '+' Term | Term;` and `Term: 'x';`, incoming calls to `Term` show `Expr` with two locations. Outgoing calls from `Expr` show the recursive call to `Expr` and both uses of `Term`. Use **Find References** to include directives and `$name` substitutions, or if your editor lacks a call hierarchy view.
+
+The hierarchy uses the open file's symbol index. It skips undefined or multiply declared names and can show rules recovered after a syntax error. Reopen the hierarchy after editing the file. Clients must return the item's `data` with each expansion so the server can reject results from an earlier revision.
+
 ### Rename Symbol
 
 Select a token, nonterminal or precedence name in an open grammar and run **Rename Symbol**. The server updates its declarations, uses in patterns, directive targets such as `%start`, `%merge`, `%allow` and `%prec`, and [`$name` substitutions](../SYNTAX.md#variable-substitution). A `%prec` that names an explicit local binding keeps that name.

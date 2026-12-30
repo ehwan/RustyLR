@@ -65,6 +65,8 @@ pub(super) fn resolve_grammar(args: &GrammarArgs) -> Option<Grammar> {
 pub(super) struct SymbolIndex {
     definitions: Vec<Option<Range<usize>>>,
     occurrences: Vec<Occurrence>,
+    // Only an unambiguous nonterminal can be a call hierarchy item.
+    rule_ends: Vec<Option<usize>>,
     pub terminals: HashSet<String>,
     pub nonterminals: HashSet<String>,
     pub patterns: PatternSpans,
@@ -89,9 +91,17 @@ pub(super) struct PatternSpans {
 struct Occurrence {
     range: Range<usize>,
     symbol: usize,
+    role: Role,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Rule,
+    Pattern,
+    Reference,
     // Local bindings and diagnostic names allow jumping to a namesake,
     // but are neither reference targets nor references.
-    lookup_only: bool,
+    LookupOnly,
 }
 
 impl SymbolIndex {
@@ -119,11 +129,26 @@ impl SymbolIndex {
         // For complete grammars the first IDs are exactly the providers
         // of $name substitutions. Precedence-only names have no Rust body.
         let providers = args.rules.len() + args.terminals.len();
-        for ident in rules.chain(terminals).chain(precedence.clone()) {
+        for (i, ident) in rules.chain(terminals).chain(precedence.clone()).enumerate() {
             let id = symbols.len();
-            symbols
-                .entry(ident.value().as_str())
-                .or_insert((id, Some(ident.location())));
+            let name = ident.value().as_str();
+            let symbol = symbols
+                .entry(name)
+                .or_insert((id, Some(ident.location())))
+                .0;
+            if symbol == id && i < args.rules.len() {
+                let end = match name {
+                    "error" | "eof" | "Augmented" => None,
+                    _ => rule_end(args, &args.rules[i]),
+                };
+                index.rule_ends.push(end);
+            } else if i < providers
+                && let Some(end) = index.rule_ends.get_mut(symbol)
+            {
+                // A second rule or a %token of the same name is ambiguous.
+                // Precedence labels, on the other hand, cannot match input.
+                *end = None;
+            }
         }
         // Navigation can tolerate recovered input and ambiguous names.
         // Renaming needs an unambiguous declaration for every reference.
@@ -139,7 +164,7 @@ impl SymbolIndex {
         // Preserve AST traversal order in Find References, including across
         // multiple declarations and nested patterns.
         let mut missing_span = false;
-        let mut record = |ident: &Located<String>, lookup_only| {
+        let mut record = |ident: &Located<String>, role| {
             if let Some(&(symbol, definition)) = symbols.get(ident.value().as_str()) {
                 let Some(range) = args.span_manager.get_byterange(&ident.location()) else {
                     missing_span = true;
@@ -152,39 +177,39 @@ impl SymbolIndex {
                 index.occurrences.push(Occurrence {
                     range,
                     symbol,
-                    lookup_only,
+                    role,
                 });
-            } else if !lookup_only {
+            } else if role != Role::LookupOnly {
                 index.rename.unresolved.insert(ident.value().clone());
             }
         };
         for (target, _) in &args.merges {
-            record(target, false);
+            record(target, Role::Reference);
         }
         for start in &args.start_rule_name {
-            record(start, false);
+            record(start, Role::Reference);
         }
         for (terminal, _) in &args.terminals {
-            record(terminal, false);
+            record(terminal, Role::Reference);
         }
         for ident in precedence {
-            record(ident, false);
+            record(ident, Role::Reference);
         }
         for (name, target) in &args.allowed_diagnostics {
-            record(name, true);
+            record(name, Role::LookupOnly);
             match target {
-                Some(AllowTarget::Ident(ident)) => record(ident, false),
+                Some(AllowTarget::Ident(ident)) => record(ident, Role::Reference),
                 Some(AllowTarget::TerminalSet(set)) => record_set(set, &mut record),
                 _ => {}
             }
         }
         let mut stack = Vec::new();
         for rule in &args.rules {
-            record(&rule.name, false);
+            record(&rule.name, Role::Rule);
             for production in &rule.rule_lines {
                 for (binding, pattern) in &production.tokens {
                     if let Some(binding) = binding {
-                        record(binding, true);
+                        record(binding, Role::LookupOnly);
                     } else if production.reduce_action.is_some()
                         && let Some(implicit) = implicit_binding(pattern)
                     {
@@ -207,7 +232,7 @@ impl SymbolIndex {
                     if let PrecDPrecArgs::Prec(IdentOrLiteral::Ident(ident)) = prec
                         && global_precedence(production, ident, &mut index.rename.prec_bindings)
                     {
-                        record(ident, false);
+                        record(ident, Role::Reference);
                     }
                 }
             }
@@ -224,7 +249,7 @@ impl SymbolIndex {
                 index.occurrences.push(Occurrence {
                     range,
                     symbol,
-                    lookup_only: false,
+                    role: Role::Reference,
                 });
             } else {
                 // The generator passes unknown $names through to Rust.
@@ -233,6 +258,38 @@ impl SymbolIndex {
         });
         index.occurrences.shrink_to_fit();
         index
+    }
+
+    pub fn rule_at(&self, offset: usize) -> Option<usize> {
+        let hit = self
+            .occurrences
+            .iter()
+            .find(|o| matches!(o.role, Role::Rule | Role::Pattern) && o.range.contains(&offset))?;
+        self.rule(hit.symbol)?;
+        Some(hit.symbol)
+    }
+
+    pub fn rule(&self, symbol: usize) -> Option<(Range<usize>, Range<usize>)> {
+        let end = (*self.rule_ends.get(symbol)?)?;
+        let name = self.definitions[symbol].clone()?;
+        Some((name.start..end, name))
+    }
+
+    /// The index records each rule before its alternatives in source order.
+    /// Reset the caller at every declaration, including ambiguous ones,
+    /// so their patterns cannot become calls from the preceding rule.
+    pub fn calls(&self) -> impl Iterator<Item = (usize, usize, Range<usize>)> {
+        let mut caller = None;
+        self.occurrences.iter().filter_map(move |o| {
+            match o.role {
+                Role::Rule => caller = self.rule(o.symbol).map(|_| o.symbol),
+                Role::Pattern if self.rule(o.symbol).is_some() => {
+                    return Some((caller?, o.symbol, o.range.clone()));
+                }
+                _ => {}
+            }
+            None
+        })
     }
 
     pub fn definition(&self, offset: usize) -> Option<Range<usize>> {
@@ -250,15 +307,38 @@ impl SymbolIndex {
         let clicked = self
             .occurrences
             .iter()
-            .find(|o| !o.lookup_only && o.range.contains(&offset))?;
+            .find(|o| o.role != Role::LookupOnly && o.range.contains(&offset))?;
         Some((
             clicked.range.clone(),
             self.occurrences
                 .iter()
-                .filter(move |o| !o.lookup_only && o.symbol == clicked.symbol)
+                .filter(move |o| o.role != Role::LookupOnly && o.symbol == clicked.symbol)
                 .map(|o| o.range.clone()),
         ))
     }
+}
+
+// RuleDefArgs omits the semicolon. Start at the last alternative and
+// inspect lexer spans while they are live. Literals and Rust blocks are
+// single tokens. Recovered groups may contain a stray semicolon.
+fn rule_end(args: &GrammarArgs, rule: &rusty_lr_parser::RuleDefArgs) -> Option<usize> {
+    let last = rule.rule_lines.last()?;
+    let rusty_lr_parser::Location::Range(_, start) = last.separator_location else {
+        return None;
+    };
+    let mut depth = 0;
+    for token in args.span_manager.spans.get(start..)? {
+        let range = token.byte_range();
+        if range.len() == 1 {
+            match token.source_text()?.as_str() {
+                "(" | "[" => depth += 1,
+                ")" | "]" => depth -= 1,
+                ";" if depth == 0 => return Some(range.end),
+                _ => {}
+            }
+        }
+    }
+    None
 }
 
 impl PatternSpans {
@@ -267,13 +347,17 @@ impl PatternSpans {
         &mut self,
         args: &GrammarArgs,
         pattern: &'a PatternArgs,
-        stack: &mut Vec<&'a PatternArgs>,
-        record: &mut impl FnMut(&Located<String>, bool),
+        stack: &mut Vec<(&'a PatternArgs, bool)>,
+        record: &mut impl FnMut(&Located<String>, Role),
     ) {
-        stack.push(pattern);
-        while let Some(pattern) = stack.pop() {
+        stack.push((pattern, false));
+        while let Some((pattern, in_set)) = stack.pop() {
+            // Both operands of set difference denote terminals, even when
+            // incomplete input contains a namesake of a nonterminal there.
+            let in_set = in_set || matches!(pattern, PatternArgs::Minus { .. });
             match pattern {
-                PatternArgs::Ident(ident) => record(ident, false),
+                PatternArgs::Ident(ident) if !in_set => record(ident, Role::Pattern),
+                PatternArgs::Ident(ident) => record(ident, Role::Reference),
                 PatternArgs::TerminalSet(set) => record_set(set, record),
                 PatternArgs::Counted { op_location, .. } => {
                     if let Some(range) = args.span_manager.get_byterange(op_location) {
@@ -290,18 +374,23 @@ impl PatternSpans {
                 }
                 _ => {}
             }
-            stack.extend(super::hover::pattern_children(pattern).into_iter().rev());
+            stack.extend(
+                super::hover::pattern_children(pattern)
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, in_set)),
+            );
         }
     }
 }
 
-fn record_set(set: &TerminalSet, record: &mut impl FnMut(&Located<String>, bool)) {
+fn record_set(set: &TerminalSet, record: &mut impl FnMut(&Located<String>, Role)) {
     for item in &set.items {
         match item {
-            TerminalSetItem::Terminal(ident) => record(ident, false),
+            TerminalSetItem::Terminal(ident) => record(ident, Role::Reference),
             TerminalSetItem::Range(first, last) => {
-                record(first, false);
-                record(last, false);
+                record(first, Role::Reference);
+                record(last, Role::Reference);
             }
             _ => {}
         }
