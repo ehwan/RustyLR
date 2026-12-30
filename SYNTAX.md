@@ -9,6 +9,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Define the input | [`%tokentype`](#token-type-must-defined), [`%token`](#token-definition-must-defined), [`%start`](#start-symbol-must-defined) |
 | Write a rule | [Productions](#production-rules), [return types and `_`](#productiontype-optional), [actions](#reduceaction-optional) |
 | Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [counted repetition](#counted-repetition), [discarding values with `!`](#discarding-values) |
+| Match whitespace and comments | [Place gaps between words and punctuation](#whitespace-and-comments) |
 | Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
 | Choose storage for generated values | [`$allocator` and `allocator`](#allocator-type-optional) |
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
@@ -277,6 +278,33 @@ Append `!` to match a pattern without keeping its value. Here the parentheses st
 ```rust
 Atom(i32) : '('! Expr ')'!;
 ```
+
+### Whitespace and comments
+
+When parsing characters directly, define a rule without a result type for whitespace and comments. Use it once at each boundary where they are allowed. Here `Gap` follows the opening parenthesis, each argument and each comma.
+
+```rust
+%%
+%tokentype char;
+%start Args;
+%deny conflicts;
+
+Args(_) : '('! Gap $sep((Arg Gap), (',' Gap)) ')'!;
+Arg(String) : text=(['a'-'z']+ | '"'! [^'"']* '"'!) { text.into_iter().collect() };
+Gap : ([' ' '\t' '\r' '\n'] | '#' [^'\n']* '\n')*;
+```
+
+In a gap, `#` starts a comment that must end with `\n`. Quoted arguments preserve spaces and `#` and have no escape sequences. To allow whitespace outside the parentheses too, use `Gap Args Gap` in a separate start rule.
+
+```rust
+let mut context = parser::ArgsContext::new(());
+let (args, _) = context.parse("(one, # second argument\n \"two # three\")")?;
+assert_eq!(args, ["one", "two # three"]);
+```
+
+The group `(Arg Gap)` forwards just the string. The [span](#location-tracking) of `Arg` excludes the gap, but its [lookahead](#advanced-glr-reduce-controls) can still be the space or `#` that starts it. The parser rejects `(a b)` at `b` because the comma is missing.
+
+The empty list `( )` has one parse. If you put `Gap $sep(Arg, ',') Gap` between the parentheses, either gap can consume the space when the [list](#repetition-and-lists) is empty. `%deny conflicts;` rejects that grammar. Without the directive, [`parse_all()`](README.md#one-result-or-many) returns two empty lists for `( )`.
 
 ## Values in reduce actions
 
