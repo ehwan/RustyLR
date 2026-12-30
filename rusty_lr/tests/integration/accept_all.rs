@@ -169,16 +169,18 @@ mod prefixes {
         let expected = [0, 0, 1, 2, 2, 3, 3];
         let mut ctx = SContext::new(Rc::default());
         assert_eq!(ctx.parse("xxx").unwrap().0, expected[0]);
-        for limit in 0..=expected.len() {
+        // One extra request also checks exhaustion after the last success.
+        for limit in 0..=expected.len() + 1 {
             let visits = Rc::new(RefCell::new(Vec::new()));
             ctx.reset(visits.clone());
             let results = ctx.parse_all("xxx").unwrap();
             assert_eq!(*visits.borrow(), [0]);
             let values: Vec<_> = results.take(limit).map(|r| r.unwrap().0).collect();
-            assert_eq!(values, expected[..limit]);
+            let count = limit.min(expected.len());
+            assert_eq!(values, expected[..count]);
             // parse_all finds path 000 even for take(0). A failed reduction
             // counts as work but does not count toward the requested limit.
-            let attempts = limit.max(1) + usize::from(limit >= 3);
+            let attempts = count.max(1) + usize::from(count >= 3);
             assert_eq!(
                 *visits.borrow(),
                 [0, 1, 2, 3, 4, 5, 6, 7][..attempts],

@@ -84,17 +84,32 @@ macro_rules! ast_bench {
         assert_eq!(returned, data);
         assert_eq!(digest(&first), case.expected[0], "{} first", case.name);
         let (mut ctx, input) = prepare();
-        let fingerprint = |(ast, returned)| {
-            assert_eq!(returned, data);
-            digest(&ast)
-        };
         let ordered: Vec<_> = ctx
             .parse_all(input)
             .unwrap()
-            .map(Result::unwrap)
-            .map(fingerprint)
+            .map(|result| {
+                let (ast, returned) = result.unwrap();
+                assert_eq!(returned, data);
+                digest(&ast)
+            })
             .collect();
         assert_eq!(ordered, case.expected, "{} enumeration", case.name);
+
+        // At an exact limit, take skips the final probe for exhaustion.
+        #[cfg(any(test, feature = "prefixes"))]
+        let prefixes = [(1, "take_1"), (2, "take_2"), (4, "take_4")]
+            .into_iter()
+            .filter(|&(limit, _)| limit <= case.expected.len());
+        #[cfg(any(test, feature = "prefixes"))]
+        for (limit, mode) in prefixes.clone() {
+            let (mut ctx, input) = prepare();
+            let mut prefix = ctx.parse_all(input).unwrap().take(limit);
+            for &expected in &case.expected[..limit] {
+                let (ast, returned) = prefix.next().unwrap().unwrap();
+                assert_eq!(returned, data);
+                assert_eq!(digest(&ast), expected, "{} {mode}", case.name);
+            }
+        }
 
         // Sample the active stack only between feeds on a separate parse.
         let (mut ctx, input) = prepare();
@@ -105,15 +120,6 @@ macro_rules! ast_bench {
         }
         assert_eq!(digest(&ctx.accept().unwrap().0), case.expected[0]);
 
-        let report = |mode: &str, ns: f64| {
-            let (states, rr, shared) = $parser::TABLE;
-            println!(
-                "{}\t{mode}\t{}\t{}\t{states}\t{rr}\t{shared}\t{peak}\t{ns:.1}",
-                case.name,
-                tokens.len(),
-                ordered.len()
-            );
-        };
         if $time {
             let first = median_ns(prepare, |(mut ctx, input)| ctx.parse(input).unwrap());
             let all = median_ns(prepare, |(mut ctx, input)| {
@@ -121,38 +127,24 @@ macro_rules! ast_bench {
                     drop(black_box(result.unwrap()));
                 }
             });
-            report("parse", first);
-            report("parse_all", all);
-        }
-
-        // Even a limit equal to the result count skips the final probe for exhaustion.
-        #[cfg(any(test, feature = "prefixes"))]
-        for limit in [1, 2, 4] {
-            if limit > case.expected.len() {
-                break;
-            }
-            let (mut ctx, input) = prepare();
-            let prefix: Vec<_> = ctx
-                .parse_all(input)
-                .unwrap()
-                .take(limit)
-                .map(Result::unwrap)
-                .map(fingerprint)
-                .collect();
-            assert_eq!(
-                prefix,
-                case.expected[..limit],
-                "{} take({limit})",
-                case.name
-            );
-
-            if $time {
+            let (states, rr, shared) = $parser::TABLE;
+            let rows = [("parse", first), ("parse_all", all)];
+            #[cfg(feature = "prefixes")]
+            let rows = rows.into_iter().chain(prefixes.map(|(limit, mode)| {
                 let ns = median_ns(prepare, |(mut ctx, input)| {
                     for result in ctx.parse_all(input).unwrap().take(limit) {
                         drop(black_box(result.unwrap()));
                     }
                 });
-                report(&format!("take_{limit}"), ns);
+                (mode, ns)
+            }));
+            for (mode, ns) in rows {
+                println!(
+                    "{}\t{mode}\t{}\t{}\t{states}\t{rr}\t{shared}\t{peak}\t{ns:.1}",
+                    case.name,
+                    tokens.len(),
+                    ordered.len()
+                );
             }
         }
     }};

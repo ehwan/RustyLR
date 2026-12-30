@@ -106,8 +106,8 @@ until drop. The untimed checks compare each prefix with the
 The real-language tests run these checks by default.
 
 Compare revisions with the same feature settings. Enabling `prefixes`
-can change code layout and the work done between cases, including for
-the original `parse` and `parse_all` rows.
+can change code layout and the work done before and between measurements,
+including for the original `parse` and `parse_all` rows.
 
 ### Additional workloads
 
