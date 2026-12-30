@@ -47,6 +47,11 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
+    /// Look up a generated Rust token in the grammar. Check the output without writing it.
+    #[arg(long, value_name = "LINE:COLUMN", value_parser = crate::locate::position,
+        requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub locate: Option<proc_macro2::LineColumn>,
+
     /// Save unresolved conflicts as a JSON baseline without generating a parser.
     #[arg(long, value_name = "FILE", group = "conflict_baseline", requires = "input_file", conflicts_with_all = ["check", "output_file"])]
     pub save_conflicts: Option<std::path::PathBuf>,
