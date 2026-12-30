@@ -131,7 +131,9 @@ pub enum ParseError {
         max: usize,
     },
 
-    /// type inference failed for NonTerminal's ruletype placeholder '_'
+    /// Inference failed at a result type declaration, normally the `(_)` group.
+    /// Use [`crate::grammar::Grammar::from_grammar_args_with_diagnostics`] for
+    /// alternative types and the dependency path to this declaration.
     TypeInferenceFailed(Location),
 
     /// Token classification is shared by every context allocator.

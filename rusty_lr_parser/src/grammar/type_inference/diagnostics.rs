@@ -10,6 +10,7 @@ enum Evidence {
     Dependency(usize),
     Valueless,
     Opaque,
+    Unknown,
 }
 
 impl Grammar {
@@ -150,7 +151,7 @@ impl Grammar {
                 helps.push("Declare the result type explicitly or supply the element type with `::core::option::Option::Some(value)`.".into());
                 "`None` has no matching typed `Some` alternative"
             } else {
-                "no alternative supplies a result type"
+                "an alternative has no known result type"
             };
             for (i, (location, evidence)) in alternatives.into_iter().enumerate() {
                 let message = match evidence {
@@ -163,6 +164,7 @@ impl Grammar {
                         format!("depends on `{}`", self.nonterminals[target].name)
                     }
                     Evidence::Valueless => "uses a symbol that carries no value".into(),
+                    Evidence::Unknown => "has no known result type".into(),
                     Evidence::Opaque => {
                         "uses a Rust action whose result RustyLR cannot determine".into()
                     }
@@ -178,7 +180,12 @@ impl Grammar {
         let name = &self.nonterminals[index].name;
         // The lexer stores the parenthesized result type as one group.
         let location = match name.location() {
-            Location::Range(_, end) if end < self.span_manager.spans.len() => {
+            Location::Range(_, end)
+                if !self.nonterminals[index].is_auto_generated()
+                    && self.span_manager.spans.get(end).is_some_and(|span| {
+                        span.source_text().is_none_or(|text| text.starts_with('('))
+                    }) =>
+            {
                 Location::Range(end, end + 1)
             }
             loc => loc,
@@ -208,8 +215,8 @@ impl Grammar {
         rule: &Rule,
         resolved: &HashMap<String, Option<TokenStream>>,
     ) -> (Location, Evidence) {
-        // The shared recognizer requests only the bindings used by the
-        // expression. A discarded or unused pattern cannot create an edge.
+        // The recognizer stops at its first unknown operand. Only bindings
+        // it actually requests can introduce a dependency.
         let missing = Cell::new(None);
         let result = production_type(rule, |i| {
             let token = rule.tokens.get(i)?;
@@ -221,8 +228,15 @@ impl Grammar {
                 if let Some(&target) = self
                     .nonterminals_index
                     .get(name.strip_prefix("__rustylr_placeholder_")?)
+                    && !self.nonterminals[target].is_auto_generated()
+                    && self.nonterminals[target]
+                        .ruletype
+                        .as_ref()
+                        .is_some_and(|ty| ty.to_string() == name)
                 {
                     missing.set(Some((token.location, Evidence::Dependency(target))));
+                } else {
+                    missing.set(Some((token.location, Evidence::Unknown)));
                 }
                 return None;
             }
@@ -234,7 +248,8 @@ impl Grammar {
         let evidence = match result {
             Some(ResultType::Value(ty, _)) => Evidence::Known(ty),
             Some(ResultType::None) => Evidence::None,
-            None => Evidence::Opaque,
+            None if matches!(rule.reduce_action, Some(ReduceAction::Custom(_))) => Evidence::Opaque,
+            None => Evidence::Unknown,
         };
         (self.result_location(rule), evidence)
     }

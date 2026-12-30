@@ -518,19 +518,31 @@ fn list_fix_requires_the_current_publication() {
 #[test]
 fn inference_error_links_to_values_and_actions_in_utf16() {
     let uri: lsp_types::Uri = URI.parse().unwrap();
-    for (rules, expected) in [
+    for (rules, primary, expected) in [
         (
             "S(_) : '('! Name ')' | Name ; Name(char): 'a';",
-            ["Name ')'", "Name"],
+            "S(_)",
+            &["Name ')'", "Name"][..],
         ),
         (
             "S(_) : 'a' 'b' | 'c' { convert($1) };",
-            ["'a' 'b'", "{ convert($1) }"],
+            "S(_)",
+            &["'a' 'b'", "{ convert($1) }"],
         ),
-        ("S(_) : A; A(_) : 'a' 'b' | 'a';", ["A", "'a' 'b'"]),
+        (
+            "S(_) : A; A(_) : 'a' 'b' | 'a';",
+            "A(_)",
+            &["A", "'a' 'b'", "'a'"],
+        ),
+        (
+            "A(_) : 'a' 'b' | 'a'; S(_) : A;",
+            "A(_)",
+            &["'a' 'b'", "'a'"],
+        ),
         (
             "%left 'x'; S(_) : 'x' %prec 'x' %dprec 2 { ($1,) } | { f() };",
-            ["{ ($1,) }", "{ f() }"],
+            "S(_)",
+            &["{ ($1,) }", "{ f() }"],
         ),
     ] {
         let text = format!("%%\r\n%tokentype char; %start S;\r\n/*🦀*/ {rules}");
@@ -541,10 +553,14 @@ fn inference_error_links_to_values_and_actions_in_utf16() {
         let slice = |range: lsp_types::Range| {
             &source.text()[source.offset(range.start)..source.offset(range.end)]
         };
-        assert_eq!(slice(diagnostic.range), "(_)");
+        let start = source.text().find(primary).unwrap() + 1;
+        assert_eq!(diagnostic.range, source.range(start..start + 3));
+        let standalone = compile_diagnostics(&Source::new(source.text()));
+        assert_eq!(standalone[0].message, diagnostic.message);
+        assert!(standalone[0].related_information.is_none());
         let related = diagnostic.related_information.as_ref().unwrap();
-        assert!(related.len() >= 2);
-        for (info, fragment) in related.iter().zip(expected) {
+        assert_eq!(related.len(), expected.len());
+        for (info, &fragment) in related.iter().zip(expected) {
             assert_eq!(info.location.uri, uri);
             assert_eq!(slice(info.location.range), fragment);
         }

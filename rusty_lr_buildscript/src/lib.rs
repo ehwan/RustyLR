@@ -880,11 +880,16 @@ impl Builder {
                             )])
                     }
 
-                    ParseError::TypeInferenceFailed(_) => self.rendered_to_codespan(
-                        &report.expect("inference errors include a report"),
-                        file_id,
-                        &span_manager,
-                    ),
+                    ParseError::TypeInferenceFailed(location) => {
+                        if let Some(report) = report {
+                            self.rendered_to_codespan(&report, file_id, &span_manager)
+                        } else {
+                            let range = span_manager.get_byterange(&location).unwrap_or(0..0);
+                            Diagnostic::error()
+                                .with_message(e.short_message())
+                                .with_labels(vec![Label::primary(file_id, range)])
+                        }
+                    }
 
                     ParseError::CircularDependency { location, path } => {
                         let range = span_manager.get_byterange(&location).unwrap_or(0..0);

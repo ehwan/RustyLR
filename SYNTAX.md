@@ -121,7 +121,7 @@ Avoid repeating a pattern that can match empty input. A cycle of reductions that
 | `Digit(char): ['0'-'9'];` | Return the matched character. |
 | `Digit(_): ['0'-'9'];` | Infer the type from the forwarded character. |
 
-A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type.
+A production that forwards one value, including an identity action like `{ $1 }`, can supply the type for `_` even when other alternatives compute a result. Rust checks those actions against the inferred type. RustyLR tries forwarding first. A type learned later from a tuple or a qualified `Some` does not restart that step.
 
 When there is no such starting type, RustyLR can also infer the result from pattern bindings, positional values, parentheses and tuples. All alternatives must agree on the same type spelling. With `_` and no action, two or more values form a tuple in input order, just as in a [pattern group](#pattern-groups). Use [`!`](#discarding-values) to exclude punctuation.
 
@@ -140,7 +140,7 @@ Entry(_) : '('! Name ')' | Name ;
 Name(char) : ['a'-'z'];
 ```
 
-To return just the name, write `'('! Name ')'!`. If the result depends on another unresolved rule, follow the reported dependency to that rule. For a cycle, give one rule a concrete type. For an action outside the supported expressions, declare the intended type so Rust can check it.
+To return just the name, write `'('! Name ')'!`. If the result depends on another unresolved rule, RustyLR follows the dependency and points to the rule that needs a type. For a cycle, give one rule a concrete type. For an action outside the supported expressions, declare the intended type so Rust can check it.
 
 <a name="reduceaction-optional"></a>
 

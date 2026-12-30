@@ -795,9 +795,8 @@ fn inference_traces_used_dependencies_and_distinguishes_missing_evidence() {
     );
     assert!(report.format_plain(false).contains("(char, char)"));
     assert!(!report.format_plain(false).contains("Other"));
-    for _ in 0..8 {
-        assert_eq!(report.labels, inference_report(chain).labels);
-    }
+    let reordered = inference_report("Other(_): Other; S(_): Name; Name(_): 'x' 'y' | 'a';");
+    assert!(reordered.title.contains("Other(_)"));
     let cycle = inference_report("S(_): A+; A(_): B; B(_): A;");
     assert!(cycle.title.contains("starting type"));
     assert!(cycle.format_plain(false).contains("A -> B -> A"));
@@ -832,4 +831,48 @@ fn inference_keeps_the_spelling_that_prevented_a_match() {
     assert!(report.labels[1].message.contains("(char, char,)"));
     assert!(report.labels[2].message.contains("(char, char)"));
     assert!(report.format_plain(false).contains("spelling"));
+}
+
+#[test]
+fn inference_only_suggests_discarding_a_matching_literal_delimiter() {
+    for (rules, hint) in [
+        ("S(_): '(' 'a' ')'! | 'a';", "'('!"),
+        ("S(_): 'a' | '['! 'a' ']';", "']'!"),
+        ("S(_): '{'! 'a' '}' | 'a';", "'}'!"),
+    ] {
+        assert!(inference_report(rules).format_plain(false).contains(hint));
+    }
+    let args = Grammar::parse_args(quote! {
+        %tokentype u8; %start S; S(_): b'('! b'a' b')' | b'a';
+    })
+    .unwrap();
+    let Err((_, Some(report))) = Grammar::from_grammar_args_with_diagnostics(args) else {
+        panic!("expected mismatched byte tuple")
+    };
+    assert!(report.format_plain(false).contains("b')'!"));
+}
+
+#[test]
+fn inference_does_not_treat_a_late_tuple_as_an_identity_seed() {
+    let report = inference_report("S(_): B | C { foo() }; B(_): 'a' 'b'; C: 'c';");
+    assert!(report.title.contains("Rust expression"));
+    assert!(report.labels[1].message.contains("(char, char)"));
+    let unqualified = inference_report("S(_): x='a' { Some(x) } | { None };");
+    assert!(unqualified.title.contains("Rust expression"));
+    assert!(!unqualified.labels[1].message.contains("returns"));
+}
+
+#[test]
+fn inference_does_not_follow_a_placeholder_like_identifier_to_a_typed_rule() {
+    let report = inference_report(
+        "S(_): 'a' 'b' | A; A(Vec<__rustylr_placeholder_B>): 'a' { make() }; B(char): 'b';",
+    );
+    assert!(
+        report
+            .title
+            .contains("an alternative has no known result type")
+    );
+    assert!(report.labels[1].message.contains("(char, char)"));
+    assert!(!report.title.contains("Rust expression"));
+    assert!(!report.format_plain(false).contains("depends on"));
 }
