@@ -74,7 +74,7 @@ Constructors that return a context directly and `reset` use Rust's standard allo
 
 Queries follow the same naming convention. For example, `context.can_accept()` returns a boolean and `context.try_can_accept()?` propagates allocation failures. Queries, debugging methods and `discard_branch()` panic on allocation failure unless you use their `try_` variants.
 
-The [call grammar](README.md#expressive-grammar-syntax) uses `$allocator` so the returned argument vector keeps the allocator you chose. Here `?` converts a construction error into `Failure::Allocation`.
+In the [call grammar](README.md#expressive-grammar-syntax), RustyLR infers `(String, Vec<String, $allocator>)` for `Call(_)`. Passing `System` to `try_new_in` makes the argument vector a `Vec<String, System>`. Here `?` converts a construction error into `Failure::Allocation`.
 
 ```rust
 use std::alloc::System;

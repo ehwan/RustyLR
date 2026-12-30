@@ -16,15 +16,11 @@ Parse `add(x,y);` into `("add", ["x", "y"])` directly from characters. The [`$se
 %tokentype char;
 %start Call;
 
-Call((String, Vec<String, $allocator>))
-    : name=Word '(' args=$sep(Word, ',') ')' ';' { (name, args) }
-    ;
-
-Word(String) : letters=Letter+ { letters.into_iter().collect() };
-Letter(char) : ['a'-'z'];
+Call(_) : name=Word '(' args=$sep(Word, ',') ')' ';' { (name, args) };
+Word(String) : letters=['a'-'z']+ { letters.into_iter().collect() };
 ```
 
-With the default allocator, `CallContext` returns the arguments as a `Vec<String>`.
+RustyLR [infers the result type](SYNTAX.md#result-types) of `Call(_)` from `(name, args)`.
 
 ```rust
 let mut context = parser::CallContext::new(());
@@ -78,7 +74,7 @@ cargo install rustylr
 cargo add rusty_lr
 ```
 
-> **Version note.** This README uses the development API. With `rusty_lr` 5.1 from crates.io, use `NameContext::new(())?` in step 4 and `CallContext::new(())?` above. To try the unreleased `source` feature, use [the CLI and runtime from the same checkout](rusty_lr_executable/README.md#upgrading-an-existing-parser).
+> **Version note.** This README uses the development API. With `rusty_lr` 5.1 from crates.io, use `NameContext::new(())?` in step 4. For tuple inference in `Call(_)` and the `source` feature, use [the CLI and runtime from the same checkout](rusty_lr_executable/README.md#upgrading-an-existing-parser).
 
 ### 2. Write the grammar
 
