@@ -96,29 +96,80 @@ into its `benchmark/examples/` directory and run the same command there.
 
 ## Comparing Two Branches / PRs
 
-1. Save a baseline on `main`:
+Use the [comparison helper](../.agents/skills/rustylr-benchmark/scripts/compare_refs.sh)
+from a checkout that contains it. Each ref supplies its own benchmark suite.
+`WORKTREE` includes local edits. Commit comparisons use temporary Git archives
+and separate Cargo targets. Run on an otherwise idle machine.
 
 ```bash
-git checkout main
-cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_main.tsv
+compare=./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh
+"$compare" main WORKTREE
+"$compare" main WORKTREE --investigate --filter calc_u8/deep_parens --output-dir /tmp/calc-trials
 ```
 
-2. Switch to the optimization branch and compare against the saved baseline:
+| Comparison | Code offsets in bytes | Pairs per offset | Instruction counts |
+| --- | --- | --- | --- |
+| Default | 0, 32 | 4 | No |
+| `--investigate` | 0, 16, 32, 48 | 8 | Separate native runs |
+| `--single` | Original Cargo builds | 1 | No |
+
+The layout comparisons target Linux x86-64 with Python 3.9+, `cc`, `nm` with
+Rust demangling, and rust-lld. Other platforms use the single comparison by
+default. Use `--single` explicitly for incompatible linkers, stripped binaries
+or older suites without identifiable parser functions. Use `--mode dfs` to
+compare first results with older revisions. `--quick` is for smoke checks only.
+
+### Reading a layout comparison
+
+Linking unrelated code can move a parser's hot loop and change its elapsed time.
+The helper relinks the benchmark binary with unused padding before the code and
+checks the parser function addresses and sizes. Offset zero retains the native
+layout. The two builds run consecutively on one allowed logical CPU and swap
+order on the next round. Each run uses the benchmark's own warmup and sample
+counts. To select a particular CPU, limit the helper's affinity with `taskset`.
+
+- Each offset reports the head's time change relative to the base. Positive
+  values mean slower. For each pair take the log of head median time divided
+  by base median time. Take the median across rounds at each offset, average
+  those log ratios across offsets and exponentiate. Speedup is the reciprocal.
+  The spread for each build is its slowest layout median divided by its
+  fastest, minus one. It includes run-to-run noise.
+- The summary reports geometric mean speedups overall and per mode. Check the
+  individual cases, state counts and peak stack depths too. Missing cases and
+  token count mismatches are listed and excluded. A change in case metadata
+  between runs of the same build invalidates the comparison.
+- Keep the native result visible. If the direction reverses across offsets,
+  rerun the case with `--investigate`. Compare a ref with itself to check
+  run-to-run noise. Inspect each build's times across offsets for layout
+  sensitivity. Repeated slowdowns across offsets merit profiling. The sweep
+  moves code together and cannot cover arbitrary function reorderings.
+
+Use `--output-dir NEW_DIR` to retain per-run TSVs, verified addresses,
+`summary.tsv` and any raw counter samples. The `ratio_*` columns are head/base
+time ratios. Spreads in the TSV are fractions. `--save PATH` keeps the first
+unshifted head run in the original benchmark TSV format. Direct Cargo commands
+still measure one layout.
 
 ```bash
-git checkout <feature-branch>
+cargo run --release -p rusty_lr_bench -- --save /tmp/rustylr_main.tsv
+# On the revision to compare
 cargo run --release -p rusty_lr_bench -- --compare /tmp/rustylr_main.tsv
 ```
 
-The comparison output prints `states`, `Δstates`, `base_med`, `curr_med`, `speedup`, `Δ%`, `Mtok/s`, `peak_stk`, plus geometric mean speedup summaries overall and per mode.
+### Investigating extra work
 
-Use the comparison helper when both refs contain their own benchmark suite.
+After timing, `--investigate` measures retired user-mode instructions on the
+unshifted binaries. It uses Linux `perf_event_open` and requires permission to
+count the child process. If counters are unavailable or multiplexed, the helper
+warns and reports timing alone. Use a filter to keep investigations short.
 
-```bash
-./.agents/skills/rustylr-benchmark/scripts/compare_refs.sh main <feature-branch> --quick
-```
-
-See [`.agents/skills/rustylr-benchmark/SKILL.md`](../.agents/skills/rustylr-benchmark/SKILL.md) for the agent skill workflow.
+For each matched case, the helper subtracts the total for 50 measured
+iterations from the total for 350 and divides by 300. It reverses the order
+on the second pass and reports the median estimate per iteration. This cancels
+most startup, verification and warmup work. Loop overhead, statistics and
+input cloning outside the timer can still contribute. More instructions can
+indicate extra work. Similar counts can coexist with real slowdowns from
+memory access or branch behavior. Neither metric alone proves a regression.
 
 ## CLI Flags
 
