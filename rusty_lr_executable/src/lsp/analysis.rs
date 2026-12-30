@@ -13,6 +13,9 @@ use std::ops::Range;
 use super::grammar;
 use super::hover;
 
+mod first_follow;
+use first_follow::FirstFollow;
+
 pub(super) struct Analysis {
     pub terminals: Vec<(Declaration, String)>,
     pub starts: Vec<Declaration>,
@@ -23,6 +26,7 @@ pub(super) struct Analysis {
     pub token_types: Vec<Range<usize>>,
     pub actions: hover::ActionTypes,
     pub types: Option<Types>,
+    first_follow: Option<FirstFollow>,
 }
 
 pub(super) struct Declaration {
@@ -96,10 +100,11 @@ impl Types {
 }
 
 impl Analysis {
-    pub fn new(args: GrammarArgs, content: &str) -> Self {
-        let types = grammar::resolve_grammar(&args)
-            .as_ref()
-            .map(|g| Types::new(&args, g));
+    pub fn new(args: GrammarArgs, content: &str, valid_args: bool) -> Self {
+        let grammar = grammar::resolve_grammar(&args);
+        let types = grammar.as_ref().map(|g| Types::new(&args, g));
+        // Partial grammars can still offer types, but not reliable sets.
+        let first_follow = grammar.filter(|_| valid_args).and_then(FirstFollow::new);
         let actions = hover::ActionTypes::new(&args, types.as_ref());
         // An explicit merge can still offer bindings on a partial grammar.
         // Index the first declaration once even when many rules have merges.
@@ -158,6 +163,7 @@ impl Analysis {
             rules,
             actions,
             types,
+            first_follow,
             merges,
             precedences,
             eof_targets,
@@ -177,6 +183,13 @@ impl Analysis {
                 .filter_map(|(_, ty)| token_stream_range(ty))
                 .collect(),
         }
+    }
+
+    pub fn grammar_sets(&self, name: &str) -> String {
+        self.first_follow
+            .as_ref()
+            .and_then(|sets| sets.describe(name))
+            .unwrap_or_default()
     }
 
     pub fn merge_bindings_at(

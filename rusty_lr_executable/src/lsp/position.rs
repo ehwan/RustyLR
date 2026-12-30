@@ -81,8 +81,12 @@ impl Source {
         self.analysis
             .get_or_init(|| {
                 let args = grammar::parse_args(self.text()).ok();
-                self.record_symbols(args.as_ref());
-                Some(Box::new(Analysis::new(args?, self.text())))
+                let symbols = self.record_symbols(args.as_ref());
+                Some(Box::new(Analysis::new(
+                    args?,
+                    self.text(),
+                    symbols.valid_args,
+                )))
             })
             .as_deref()
     }
@@ -111,9 +115,9 @@ impl Source {
             .get_or_init(|| parse().as_ref().map(SymbolIndex::new).unwrap_or_default())
     }
 
-    pub fn record_symbols(&self, args: Option<&GrammarArgs>) {
+    pub fn record_symbols(&self, args: Option<&GrammarArgs>) -> &SymbolIndex {
         self.symbols
-            .get_or_init(|| args.map(SymbolIndex::new).unwrap_or_default());
+            .get_or_init(|| args.map(SymbolIndex::new).unwrap_or_default())
     }
 
     // Edits superseded before the first position query need no line table.

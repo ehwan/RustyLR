@@ -247,6 +247,14 @@ Both commands reserve stdout for protocol messages and write logs and errors to 
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
 
+### Nonterminal hover
+
+**Unreleased.** Hover over a rule name, a start symbol or a standalone nonterminal in a production. For example, in `List: Item* ']';` and `Item: 'a';`, hovering over the definition of `Item` shows that it cannot match empty input (**Nullable**), can begin with `'a'` (**FIRST**) and can be followed by another `'a'` or the closing `']'` (**FOLLOW**). Compound patterns such as `Item*` keep their own type and syntax help.
+
+The sets describe the expanded grammar across all [start symbols](../SYNTAX.md#start-symbol-must-defined). They include reachable productions before precedence and semantic actions can rule out a parse. For the lookahead of a particular LR state, [inspect the state](../example/diagnostics/README.md#inspecting-a-conflict-state). An empty set appears as `∅`. The symbol `$` marks end of input, `error` marks recovery and `<Others>` covers input outside the declared tokens or literal ranges.
+
+The first such hover computes the sets once per revision. Each set shows up to eight entries and counts omitted entries, including long names. The server omits the section for unreachable rules, recovered or unresolved grammars, more than 125 declared tokens or literal partitions, or when expansion or propagation exceeds its work limit.
+
 ### Rename Symbol
 
 Select a token, nonterminal or precedence name in an open grammar and run **Rename Symbol**. The server updates its declarations, uses in patterns, directive targets such as `%start`, `%merge`, `%allow` and `%prec`, and [`$name` substitutions](../SYNTAX.md#variable-substitution). A `%prec` that names an explicit local binding keeps that name.

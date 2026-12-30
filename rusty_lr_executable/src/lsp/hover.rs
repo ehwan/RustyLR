@@ -199,7 +199,7 @@ fn definition_at_offset(
         if rule.declaration.range.contains(&offset) {
             return Some((
                 rule.declaration.range.clone(),
-                nonterminal_definition_documentation(grammar, content, rule),
+                nonterminal_definition_documentation(args, content, rule),
             ));
         }
     }
@@ -223,13 +223,12 @@ fn terminal_definition_documentation(
     )
 }
 
-fn nonterminal_definition_documentation(
-    grammar: Option<&Types>,
-    content: &str,
-    rule: &Rule,
-) -> String {
+fn nonterminal_definition_documentation(args: &Analysis, content: &str, rule: &Rule) -> String {
     let name = &rule.declaration.name;
-    let type_line = grammar
+    let sets = args.grammar_sets(name);
+    let type_line = args
+        .types
+        .as_ref()
         .and_then(|grammar| grammar.nonterminal_type(name))
         .and_then(|(ty, boxed)| rust_type(ty, boxed))
         .as_ref()
@@ -237,7 +236,7 @@ fn nonterminal_definition_documentation(
         .unwrap_or_else(unavailable_type_line);
     let definition = completion::rule_definition_text(content, rule);
     format!(
-        "**Non-terminal `{name}`**\n\n{type_line}\n\nDefined by production rule:\n\n{}\n\n[Production rules]({SYNTAX_URL}#production-rules)",
+        "**Non-terminal `{name}`**\n\n{type_line}{sets}\n\nDefined by production rule:\n\n{}\n\n[Production rules]({SYNTAX_URL}#production-rules)",
         definition_code_block(&definition)
     )
 }
@@ -249,6 +248,7 @@ fn start_symbol_documentation(
     start_name: &Declaration,
 ) -> String {
     let name = start_name.name.as_str();
+    let sets = args.grammar_sets(name);
     let start_definition = completion::line_text(content, start_name.range.start);
     let type_line = grammar
         .and_then(|grammar| grammar.nonterminal_type(name))
@@ -269,7 +269,7 @@ fn start_symbol_documentation(
     });
 
     format!(
-        "**Start symbol `{name}`**\n\n`%start` declares `{name}` as a start non-terminal for parser generation.\n\n{type_line}\n\nDefinition:\n\n{}{nonterminal_section}\n\n[Start symbol]({SYNTAX_URL}#start-symbol-must-defined)",
+        "**Start symbol `{name}`**\n\n`%start` declares `{name}` as a start non-terminal for parser generation.\n\n{type_line}{sets}\n\nDefinition:\n\n{}{nonterminal_section}\n\n[Start symbol]({SYNTAX_URL}#start-symbol-must-defined)",
         definition_code_block(&start_definition)
     )
 }
@@ -874,7 +874,7 @@ fn identifier_pattern_documentation(
     };
 
     let grammar = args.types.as_ref()?;
-    nonterminal_symbol_documentation(args, grammar, content, ident.value())
+    nonterminal_symbol_documentation(args, grammar, content, ident.value(), true)
         .or_else(|| terminal_symbol_documentation(args, grammar, content, ident.value()))
         .or_else(|| pattern_keyword_documentation(pattern))
 }
@@ -924,8 +924,9 @@ fn collect_symbol_documentation(
     match pattern {
         PatternArgs::Ident(ident) => {
             let name = ident.value();
-            if let Some(symbol) = nonterminal_symbol_documentation(args, grammar, content, name)
-                .filter(|_| seen_nonterminals.insert(name.clone()))
+            if let Some(symbol) =
+                nonterminal_symbol_documentation(args, grammar, content, name, false)
+                    .filter(|_| seen_nonterminals.insert(name.clone()))
             {
                 symbols.push(symbol);
             } else if let Some(symbol) = terminal_symbol_documentation(args, grammar, content, name)
@@ -985,6 +986,7 @@ fn nonterminal_symbol_documentation(
     grammar: &Types,
     content: &str,
     name: &str,
+    direct: bool,
 ) -> Option<String> {
     let rule = args
         .rules
@@ -992,9 +994,16 @@ fn nonterminal_symbol_documentation(
         .find(|rule| rule.declaration.name == name)?;
     let (ty, boxed) = grammar.nonterminal_type(name)?;
     let type_line = hover_type_line(rust_type(ty, boxed).as_ref());
+    // A compound pattern can mention many nonterminals. Keep its existing
+    // summary compact, and show sets only for a direct identifier hover.
+    let sets = if direct {
+        args.grammar_sets(name)
+    } else {
+        String::new()
+    };
     let definition = completion::rule_definition_text(content, rule);
     Some(format!(
-        "**Non-terminal `{name}`**\n\n{type_line}\n\nDefinition:\n\n{}",
+        "**Non-terminal `{name}`**\n\n{type_line}{sets}\n\nDefinition:\n\n{}",
         definition_code_block(&definition)
     ))
 }
