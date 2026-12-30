@@ -878,3 +878,159 @@ fn unversioned_substitution_actions_keep_only_current_suppression() {
     shutdown(&client);
     session.join().unwrap().unwrap();
 }
+
+#[test]
+fn interactive_requests_share_one_parse_and_type_resolution_per_revision() {
+    use super::super::{catch_lsp_panic, completion, grammar, hover, inlay_hint};
+    use lsp_types::{Position, Range};
+    let text = "%%\n%tokentype char;\n%start S;\nS(char): x='a' { x };";
+    let source = Source::new(text);
+    let binding = source.position(text.rfind("x }").unwrap());
+    let pattern = source.position(text.find("'a'").unwrap());
+    let full = Range::new(Position::default(), source.position(text.len()));
+    let counts = || {
+        (
+            grammar::REQUEST_PARSES.get(),
+            grammar::REQUEST_RESOLUTIONS.get(),
+        )
+    };
+    let (parses, resolutions) = counts();
+    let empty = Range::new(pattern, pattern);
+    assert!(inlay_hint::inlay_hints_in(&source, empty).is_empty());
+    assert_eq!(counts(), (parses, resolutions));
+    for _ in 0..2 {
+        for pos in [pattern, binding] {
+            assert!(
+                catch_lsp_panic(|| hover::hover_in(&source, pos))
+                    .unwrap()
+                    .is_some()
+            );
+            catch_lsp_panic(|| completion::completions_in(&source, pos)).unwrap();
+            let hints =
+                catch_lsp_panic(|| inlay_hint::inlay_hints_in(&source, Range::new(pos, full.end)))
+                    .unwrap();
+            assert_eq!(hints.len(), if pos == pattern { 2 } else { 0 });
+        }
+    }
+    source.symbols_with(|| panic!("reuse the interactive parse for navigation"));
+    assert_eq!(counts(), (parses + 1, resolutions + 1));
+}
+
+#[test]
+fn interactive_results_follow_edits_recovery_and_reused_client_versions() {
+    use super::super::documents::Documents;
+    use super::super::{catch_lsp_panic, completion, grammar, hover, inlay_hint};
+    use lsp_types::{
+        CompletionResponse, HoverContents, InlayHintLabel, Position, Range, TextDocumentItem, Uri,
+        VersionedTextDocumentIdentifier,
+    };
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    let mut docs = Documents::default();
+    let now = Instant::now();
+    let uri: Uri = URI.parse().unwrap();
+    let text = |ty| format!("%%\n%tokentype {ty};\n%token a A;\n%start S;\nS: x=a {{ x }};");
+    let item = |ty| TextDocumentItem::new(uri.clone(), "rustylr".into(), 1, text(ty));
+    let check = |source: &Source, ty: &str| {
+        let pos = source.position(source.text().rfind("x }").unwrap());
+        let info = catch_lsp_panic(|| hover::hover_in(source, pos))
+            .unwrap()
+            .unwrap();
+        let HoverContents::Markup(markup) = info.contents else {
+            panic!()
+        };
+        let expected = format!("x: {ty}");
+        assert!(markup.value.contains(&expected), "{}", markup.value);
+        let CompletionResponse::Array(items) =
+            catch_lsp_panic(|| completion::completions_in(source, pos)).unwrap()
+        else {
+            panic!()
+        };
+        assert!(items.iter().any(|i| i.detail.as_ref() == Some(&expected)));
+        let hints = catch_lsp_panic(|| {
+            inlay_hint::inlay_hints_in(source, Range::new(Position::default(), pos))
+        })
+        .unwrap();
+        assert!(
+            matches!(&hints[0].label, InlayHintLabel::String(name) if *name == format!(": {ty}"))
+        );
+    };
+
+    docs.open(item("Old"), now);
+    let original = docs.source(&uri).unwrap();
+    compile_diagnostics(original);
+    let parses = grammar::REQUEST_PARSES.get();
+    check(original, "Old");
+    docs.save(&uri, now);
+    docs.change(
+        VersionedTextDocumentIdentifier::new(uri.clone(), 1),
+        text("Ignored"),
+        now,
+    );
+    check(docs.source(&uri).unwrap(), "Old");
+    assert_eq!(grammar::REQUEST_PARSES.get(), parses + 1);
+
+    let previous = Arc::downgrade(&docs.get(&uri).unwrap().source);
+    for (version, suffix) in [(2, "{"), (3, "Bad:"), (4, "%start ;"), (5, "")] {
+        let id = VersionedTextDocumentIdentifier::new(uri.clone(), version);
+        docs.change(id, format!("{}\n{suffix}", text("New")), now);
+        assert!(previous.upgrade().is_none());
+        let source = docs.source(&uri).unwrap();
+        let before = grammar::REQUEST_PARSES.get();
+        if version < 4 {
+            let pos = source.position(source.text().rfind("x }").unwrap());
+            assert!(
+                catch_lsp_panic(|| hover::hover_in(source, pos))
+                    .unwrap()
+                    .is_none()
+            );
+            let hints = catch_lsp_panic(|| {
+                inlay_hint::inlay_hints_in(source, Range::new(Position::default(), pos))
+            })
+            .unwrap();
+            assert!(hints.is_empty());
+            let CompletionResponse::Array(items) =
+                catch_lsp_panic(|| completion::completions_in(source, pos)).unwrap()
+            else {
+                panic!()
+            };
+            assert!(!items.iter().any(|i| i.label == "x"));
+        } else {
+            check(source, "New");
+        }
+        assert_eq!(grammar::REQUEST_PARSES.get(), before + 1);
+    }
+    let last = Arc::downgrade(&docs.get(&uri).unwrap().source);
+    docs.close(uri.clone());
+    assert!(last.upgrade().is_none());
+    docs.open(item("End"), now);
+    check(docs.source(&uri).unwrap(), "End");
+}
+
+#[test]
+fn an_unresolved_grammar_keeps_syntax_without_repeating_type_resolution() {
+    use super::super::{catch_lsp_panic, completion, grammar, hover, inlay_hint};
+    use lsp_types::{CompletionResponse, HoverContents, Position, Range};
+
+    let text = "%%\n%tokentype char;\n%start Missing;\nS: 's';";
+    let source = Source::new(text);
+    let before = grammar::REQUEST_RESOLUTIONS.get();
+    let start = Position::new(3, 0);
+    let end = source.position(text.len());
+    let info = catch_lsp_panic(|| hover::hover_in(&source, start))
+        .unwrap()
+        .unwrap();
+    let HoverContents::Markup(doc) = info.contents else {
+        panic!()
+    };
+    assert!(doc.value.contains("Final type: unavailable"));
+    let CompletionResponse::Array(items) =
+        catch_lsp_panic(|| completion::completions_in(&source, Position::new(2, 7))).unwrap()
+    else {
+        panic!()
+    };
+    assert!(items.iter().any(|i| i.label == "S"));
+    assert!(inlay_hint::inlay_hints_in(&source, Range::new(start, end)).is_empty());
+    assert_eq!(grammar::REQUEST_RESOLUTIONS.get(), before + 1);
+}

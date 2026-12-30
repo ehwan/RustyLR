@@ -20,6 +20,7 @@ use std::time::Instant;
 use lsp_types::notification::Notification as LspNotification;
 use lsp_types::request::Request as LspRequest;
 
+mod analysis;
 mod code_action;
 mod completion;
 mod diagnostics;

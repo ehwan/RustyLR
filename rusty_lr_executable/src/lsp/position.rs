@@ -1,8 +1,9 @@
+use super::analysis::Analysis;
 use super::grammar::{self, SymbolIndex};
 use lsp_types::{Position, Range};
 use rusty_lr_parser::GrammarArgs;
 use std::ops::Range as ByteRange;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// A full document revision. Owning the text and index together keeps old
 /// diagnostic jobs isolated even if a client reuses a version after reopening.
@@ -12,6 +13,8 @@ pub(super) struct Source {
     lines: OnceLock<LineIndex>,
     grammar_start: OnceLock<usize>,
     symbols: OnceLock<SymbolIndex>,
+    analysis: OnceLock<Option<Box<Analysis>>>,
+    sep_probe: Mutex<Option<(usize, bool)>>,
 }
 
 struct LineIndex {
@@ -46,6 +49,8 @@ impl Source {
             lines: OnceLock::new(),
             grammar_start: OnceLock::new(),
             symbols: OnceLock::new(),
+            analysis: OnceLock::new(),
+            sep_probe: Mutex::new(None),
         }
     }
 
@@ -68,6 +73,31 @@ impl Source {
 
     pub fn grammar_start(&self) -> Option<usize> {
         self.grammar_start.get().copied()
+    }
+
+    /// Only interactive queries need types. Navigation and diagnostics can
+    /// populate the cheaper symbol index without starting a foreground build.
+    pub fn analysis(&self) -> Option<&Analysis> {
+        self.analysis
+            .get_or_init(|| {
+                let args = grammar::parse_args(self.text()).ok();
+                self.record_symbols(args.as_ref());
+                Some(Box::new(Analysis::new(args?, self.text())))
+            })
+            .as_deref()
+    }
+
+    /// A speculative $sep edit is a different grammar. Keep just the most
+    /// recent answer, even when parsing the document itself failed.
+    pub fn sep_option(&self, offset: usize, probe: impl FnOnce() -> bool) -> bool {
+        if let Some((position, result)) = *self.sep_probe.lock().unwrap()
+            && position == offset
+        {
+            return result;
+        }
+        let result = probe();
+        *self.sep_probe.lock().unwrap() = Some((offset, result));
+        result
     }
 
     pub fn symbols(&self) -> &SymbolIndex {

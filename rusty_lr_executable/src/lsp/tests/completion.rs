@@ -1,7 +1,7 @@
 use super::super::completion::{
     LocationType, completions, location_type_for_offset, location_type_for_rule_line,
 };
-use super::super::grammar::parse_args;
+use super::super::position::Source;
 use super::super::position::{offset_to_position, position_to_offset};
 use lsp_types::{CompletionItem, CompletionResponse, CompletionTextEdit, Documentation, Position};
 use std::collections::BTreeSet;
@@ -85,45 +85,47 @@ Expr : num {{ 0 }}
      | plus
      ;
 "#;
-    let args = parse_args(grammar).unwrap();
+    let source = Source::new(grammar);
+    let args = source.analysis().unwrap();
     let rule = &args.rules[0];
     let action_start = grammar.find("{{ 0 }}").unwrap();
     let action_end = action_start + "{{ 0 }}".len();
 
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 0, grammar.find("Expr :").unwrap() + 5),
+        location_type_for_rule_line(&rule.rule_lines[0], grammar.find("Expr :").unwrap() + 5),
         LocationType::ProductionLine
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 0, action_start - 1),
+        location_type_for_rule_line(&rule.rule_lines[0], action_start - 1),
         LocationType::ProductionLine
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 0, action_start),
+        location_type_for_rule_line(&rule.rule_lines[0], action_start),
         LocationType::ReduceAction
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 0, grammar.find('0').unwrap()),
+        location_type_for_rule_line(&rule.rule_lines[0], grammar.find('0').unwrap()),
         LocationType::ReduceAction
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 0, action_end),
+        location_type_for_rule_line(&rule.rule_lines[0], action_end),
         LocationType::Outside
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 1, grammar.find('|').unwrap()),
+        location_type_for_rule_line(&rule.rule_lines[1], grammar.find('|').unwrap()),
         LocationType::ProductionLine
     );
     assert_eq!(
-        location_type_for_rule_line(&args, grammar, rule, 1, grammar.rfind(';').unwrap()),
+        location_type_for_rule_line(&rule.rule_lines[1], grammar.rfind(';').unwrap()),
         LocationType::Outside
     );
 
     let header = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr($tokentype) : num { num };\nBad(%) : num { num };\n";
-    let h_args = parse_args(header).unwrap();
+    let source = Source::new(header);
+    let h_args = source.analysis().unwrap();
     let type_off = header.find("$tokentype").unwrap() + 1;
     assert_eq!(
-        location_type_for_offset(&h_args, header, type_off),
+        location_type_for_offset(h_args, type_off),
         LocationType::NonTerminalDefinition
     );
     let type_labels = labels(completions(header, offset_to_position(header, type_off)));
@@ -472,4 +474,53 @@ fn completes_trailing_only_in_sep_options() {
             assert_eq!(choices.len(), 1);
         }
     }
+}
+
+#[test]
+fn repeated_sep_probes_are_bounded_and_do_not_replace_document_analysis() {
+    use super::super::{catch_lsp_panic, completion::completions_in, grammar::REQUEST_PARSES};
+    let text = "%%\n%tokentype char; %start S;\nS: $sep('a', ',', +, tra);";
+    let source = Source::new(text);
+    let cursor = source.position(text.find("tra").unwrap() + 3);
+    let before = REQUEST_PARSES.get();
+    let query = || labels(catch_lsp_panic(|| completions_in(&source, cursor)).unwrap());
+    assert!(query().contains("trailing"));
+    let after = REQUEST_PARSES.get();
+    assert!(after > before);
+    assert!(query().contains("trailing"));
+    assert_eq!(REQUEST_PARSES.get(), after);
+    // The actual document has no complete trailing option.
+    assert!(source.symbols().patterns.trailing.is_empty());
+    let other = source.position(text.find("',',").unwrap());
+    assert!(!labels(completions_in(&source, other)).contains("trailing"));
+    assert!(query().contains("trailing"));
+}
+
+#[test]
+fn cached_pattern_extents_and_directives_survive_span_invalidation() {
+    use super::super::{catch_lsp_panic, completion::completions_in, hover::hover_in};
+    use lsp_types::HoverContents;
+    let rhs = "('a' 'b') ['c'-'z'] - ['e'] '0'! $sep('1', ',', +, trailing)";
+    let text = format!(
+        "// 😀\r\n%%\n%tokentype char;\n%start S;\n%left minus;\n%allow reduce_reduce_conflict($);\n%merge S {{ lhs }};\nS(i32): {rhs} {{{{ 0 }}}};"
+    );
+    let source = Source::new(&text);
+    let at = |needle: &str| source.position(text.find(needle).unwrap());
+    for (needle, expected) in [
+        ("lhs", "lhs: i32"),
+        ("minus", "%left minus;"),
+        ("$)", "End-of-input terminal"),
+        ("'1'", "Pattern `$sep('1', ',', +, trailing)`"),
+    ] {
+        let info = catch_lsp_panic(|| hover_in(&source, at(needle)))
+            .unwrap()
+            .unwrap();
+        let HoverContents::Markup(markup) = info.contents else {
+            panic!()
+        };
+        assert!(markup.value.contains(expected), "{}", markup.value);
+    }
+    let choices = items(catch_lsp_panic(|| completions_in(&source, at(rhs))).unwrap());
+    let definition = markdown_value(choices.iter().find(|i| i.label == "S").unwrap());
+    assert!(definition.contains(rhs), "{definition}");
 }
