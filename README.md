@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions. When input has several valid interpretations, take the first, explore them all or combine them in the grammar.
 
-[Get started](#your-first-parser) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
+[Get started](#your-first-parser) · [Playground](playground/README.md) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 

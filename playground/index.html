@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>RustyLR Playground</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="parser.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>
+        <svg class="logo" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="10" fill="currentColor"/>
+          <path d="M10 9v16M10 21c0-7 13 0 13-10" stroke="white" stroke-width="2.2" fill="none"/>
+          <g fill="white"><circle cx="10" cy="9" r="3.3"/><circle cx="10" cy="25" r="3.3"/><circle cx="23" cy="10" r="3.3"/></g>
+        </svg>
+        RustyLR <span>Playground</span>
+      </h1>
+      <nav>
+        <button id="help"><i data-icon="book"></i>Guide</button>
+        <a href="https://github.com/ehwan/RustyLR" aria-label="RustyLR on GitHub">
+          <i data-icon="github"></i><span>GitHub</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <noscript>Enable JavaScript to run the playground. All parsing happens in this tab.</noscript>
+
+  <main class="wrap">
+    <section class="panel editor" aria-label="Parser settings">
+      <div class="row">
+        <label for="example">Example</label>
+        <button id="reset" title="Reset this example"><i data-icon="reset"></i>Reset</button>
+      </div>
+      <div class="picker">
+        <select id="example"></select>
+        <i data-icon="down"></i>
+      </div>
+
+      <details id="source" open>
+        <summary><i data-icon="code"></i>Grammar <span>.rustylr</span><i data-icon="down"></i></summary>
+        <div class="code">
+          <pre id="lines" aria-hidden="true"></pre>
+          <div class="overlay" aria-hidden="true"><pre id="color"></pre></div>
+          <textarea id="grammar" aria-label="Grammar" wrap="off" spellcheck="false"
+            autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+        </div>
+      </details>
+
+      <div class="row input-heading">
+        <label for="input"><i data-icon="input"></i>Input</label>
+        <span id="count"></span>
+      </div>
+      <textarea id="input" rows="1" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"
+        autocorrect="off" placeholder="Empty input"></textarea>
+      <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
+      <div class="about">LR(1) simulation <b>·</b> <button id="subset">Supported syntax</button></div>
+    </section>
+
+    <section class="panel viewer" aria-labelledby="treeTitle">
+      <div class="top row">
+        <h2 id="treeTitle"><i data-icon="tree"></i>Parse tree</h2>
+        <span id="status"></span>
+        <div class="zoom">
+          <button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+          <span id="scale"></span>
+          <button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+          <button id="fit" aria-label="Fit tree" title="Fit tree"><i data-icon="fit"></i></button>
+        </div>
+      </div>
+      <div id="canvas">
+        <div id="viewport" role="region" aria-label="Parser stack and subtrees" tabindex="0">
+          <div id="tree"></div>
+        </div>
+        <div class="legend"><span>Nonterminal</span><span>Token</span></div>
+        <div id="inspect" hidden></div>
+      </div>
+      <div class="trace">
+        <div class="event">
+          <div role="status" id="message"></div>
+          <div id="tokens" role="group" aria-label="Input position"></div>
+        </div>
+        <div class="controls">
+          <button id="first" aria-label="Go to start" title="Go to start"><i data-icon="first"></i></button>
+          <button id="prev" aria-label="Previous step" title="Previous step"><i data-icon="prev"></i></button>
+          <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
+          <button id="next" aria-label="Next step" title="Next step"><i data-icon="next"></i></button>
+          <div class="track">
+            <div id="marks" aria-hidden="true"></div>
+            <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
+          </div>
+          <span id="step"></span>
+          <div class="picker">
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+            <i data-icon="down"></i>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel branches" aria-labelledby="branchTitle">
+      <div class="row">
+        <h2 id="branchTitle"><i data-icon="fork"></i>Branches <span id="total"></span></h2>
+        <div id="jump"></div>
+      </div>
+      <div id="paths"></div>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="guideTitle">
+    <form method="dialog"><button aria-label="Close guide"><i data-icon="close"></i></button></form>
+    <h2 id="guideTitle">Explore a parse</h2>
+    <p>Choose a branch to see its final tree. In <strong>Ambiguous arithmetic</strong>, reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
+    <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next character. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
+    <p>The orange node marks the top of the stack. The outlined input token is next. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
+    <h3 id="syntax">Supported syntax</h3>
+    <p>This local LR(1) simulator accepts a subset of RustyLR. Use an optional <code>%%</code> and <code>%tokentype char;</code>, one <code>%start</code>, and rules like <code>Expr : Expr '+' Expr | ['0'-'9'] ;</code>.</p>
+    <p>Use ASCII names, quoted characters, short ranges, empty alternatives and <code>//</code> comments. Spaces and line breaks in the input count. Use <code>\n</code> for a line break in a character literal. Rust code, actions, precedence directives, recovery and other patterns are unsupported.</p>
+    <p>It tries reductions in rule order before shifting and explores all branches depth first. RustyLR optimizations and action order can change the trace. Try <code>rustylr --analyze --optimize none</code> on a full grammar for comparison.</p>
+    <p>Limits include 64 input characters, 128 expanded rules, 256 states, 64 branches and 2,048 steps. Complex grammars and non-consuming cycles are rejected.</p>
+    <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
+  </dialog>
+</body>
+</html>
