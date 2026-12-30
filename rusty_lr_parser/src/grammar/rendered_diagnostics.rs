@@ -829,6 +829,32 @@ impl Grammar {
         let allow_suggestion = Some(warning.suggestion(self));
 
         match warning {
+            Warning::BindingShadow {
+                binding, previous, ..
+            } => RenderedDiagnostic {
+                level: DiagnosticLevel::Warning,
+                code,
+                title: warning.short_message(self),
+                labels: vec![
+                    DiagnosticLabel {
+                        location: binding.location(),
+                        is_primary: true,
+                        message: "name bound again here".into(),
+                    },
+                    DiagnosticLabel {
+                        location: *previous,
+                        is_primary: false,
+                        message: "previous binding here".into(),
+                    },
+                ],
+                notes: Vec::new(),
+                helps: vec![
+                    "Use distinct names or refer to patterns by position, such as `$1` and `@1`"
+                        .into(),
+                ],
+                allow_suggestion,
+                backtrace_notes: Vec::new(),
+            },
             Warning::SubstitutionTypo { name, .. } => RenderedDiagnostic {
                 level: DiagnosticLevel::Warning,
                 code,

@@ -1071,6 +1071,23 @@ impl Grammar {
                 } else {
                     None
                 };
+                // Only source bindings count. Lowering adds implicit symbol names
+                // and later renames shadowed bindings for positional access.
+                let mut bindings = HashMap::default();
+                for binding in rule.tokens.iter().filter_map(|(name, _)| name.as_ref()) {
+                    // Raw and ordinary spellings share a Rust identifier
+                    // and a generated location name. Preserve both spellings in the rule.
+                    let name = utils::ident_fragment(binding.value());
+                    if name != "_"
+                        && let Some(previous) = bindings.insert(name, binding.location())
+                    {
+                        grammar.warnings.push(Warning::BindingShadow {
+                            nonterm_name: rules.name.clone(),
+                            binding: binding.clone(),
+                            previous,
+                        });
+                    }
+                }
                 let mut tokens = Vec::with_capacity(rule.tokens.len());
                 let mut patterns = Vec::with_capacity(rule.tokens.len());
                 for (mapto, pattern) in std::mem::take(&mut rule.tokens) {

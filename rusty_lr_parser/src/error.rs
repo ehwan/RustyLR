@@ -447,6 +447,7 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
     "nonterm_unproductive",
     "unused_nonterm_data",
     "ambiguous_repetition",
+    "binding_shadow",
     "list_allocator",
     "substitution_typo",
     "unused_terminals",
@@ -465,6 +466,12 @@ pub const ALLOW_DIAGNOSTICS: &[&str] = &[
 /// and parser generation (e.g., unused symbols, cycles, etc.).
 #[derive(Debug, Clone)]
 pub enum Warning {
+    /// An alternative explicitly binds the same name more than once.
+    BindingShadow {
+        nonterm_name: Located<String>,
+        binding: Located<String>,
+        previous: Location,
+    },
     /// An unresolved substitution has one close match. Its tokens are preserved.
     SubstitutionTypo {
         name: Located<String>,
@@ -497,6 +504,7 @@ pub enum Warning {
 impl Warning {
     pub fn name(&self) -> &'static str {
         match self {
+            Warning::BindingShadow { .. } => "binding_shadow",
             Warning::SubstitutionTypo { .. } => "substitution_typo",
             Warning::ListAllocator { .. } => "list_allocator",
             Warning::AmbiguousRepetition { .. } => "ambiguous_repetition",
@@ -512,6 +520,7 @@ impl Warning {
             Warning::SubstitutionTypo { name, .. } => format!("%allow substitution_typo({name});"),
             Warning::ListAllocator { nonterm_name, .. }
             | Warning::AmbiguousRepetition { nonterm_name, .. }
+            | Warning::BindingShadow { nonterm_name, .. }
             | Warning::NonTermUnreachable { nonterm_name }
             | Warning::UnusedNonTermData { nonterm_name }
             | Warning::NonTermUnproductive { nonterm_name } => {
@@ -538,17 +547,44 @@ impl Warning {
             return TokenStream::new();
         }
         let mut output = TokenStream::new();
-        let message = format!(
+        let mut message = format!(
             "{} (to ignore, add `{}` to the grammar)",
             self.short_message(grammar),
             self.suggestion(grammar)
         );
         let locs = self.locations();
+        // Stable rustc lints have a single primary span. Include the earlier
+        // binding in the message instead of emitting a second warning.
+        if let Warning::BindingShadow { previous, .. } = self {
+            // Older supported proc_macro2 versions only expose file and
+            // line information for compiler spans through proc_macro.
+            extern crate proc_macro;
+            let span = span_manager.get_span_in_location(previous);
+            if proc_macro::is_available() {
+                let span = span.unwrap();
+                message.push_str(&format!(
+                    ". Previous binding at {}:{}:{}",
+                    span.file(),
+                    span.line(),
+                    span.column()
+                ));
+            } else {
+                let start = span.start();
+                message.push_str(&format!(
+                    ". Previous binding at {}:{}",
+                    start.line,
+                    start.column + 1
+                ));
+            }
+        }
         // These ranges are registered after parsing. Use the grammar's
         // span table and emit one warning at the first token.
         let spans = match self {
             Warning::SubstitutionTypo { .. } | Warning::ListAllocator { .. } => {
                 vec![grammar.span_manager.get_span_in_location(&locs[0])]
+            }
+            Warning::BindingShadow { binding, .. } => {
+                vec![span_manager.get_span_in_location(&binding.location())]
             }
             _ if locs.is_empty() => vec![Span::call_site()],
             _ => locs
@@ -572,6 +608,9 @@ impl Warning {
     /// Retrieves all source code locations associated with this warning.
     pub fn locations(&self) -> Vec<Location> {
         match self {
+            Warning::BindingShadow {
+                binding, previous, ..
+            } => vec![binding.location(), *previous],
             Warning::SubstitutionTypo { name, .. } => vec![name.location()],
             Warning::ListAllocator { location, .. }
             | Warning::AmbiguousRepetition { location, .. } => vec![*location],
@@ -593,6 +632,9 @@ impl Warning {
             } => format!(
                 "`{nonterm_name}` forwards `Vec<{item}, $allocator>`. Standard `Vec<{item}>` defaults to the global allocator. Use `{nonterm_name}(_)` to infer the list type."
             ),
+            Warning::BindingShadow { binding, .. } => {
+                format!("Repeated explicit binding `{binding}` in this alternative")
+            }
             Warning::AmbiguousRepetition { count, .. } => numeric_action_hint(*count),
             Warning::NonTermUnreachable { nonterm_name } => {
                 let name = nonterm_name.value();

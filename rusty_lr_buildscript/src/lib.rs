@@ -1117,16 +1117,28 @@ impl Builder {
             if grammar.is_warning_allowed(warning) {
                 continue;
             }
-            // Cargo hides build script output on successful generation,
-            // even when the unexpanded spelling will fail to compile later.
+            // Cargo hides normal build script output on successful generation.
             if !self.is_executable
                 && matches!(
                     warning,
                     rusty_lr_parser::error::Warning::SubstitutionTypo { .. }
                         | rusty_lr_parser::error::Warning::ListAllocator { .. }
+                        | rusty_lr_parser::error::Warning::BindingShadow { .. }
                 )
             {
-                self.print_summary(&build_line(&grammar.render_warning(warning)), None);
+                let mut line = build_line(&grammar.render_warning(warning));
+                if let Some(label) = diag
+                    .labels
+                    .iter()
+                    .find(|l| l.style == LabelStyle::Secondary)
+                    && let Ok(loc) = files.location(file_id, label.range.start)
+                {
+                    line.push_str(&format!(
+                        " | {} ({input_file}:{}:{})",
+                        label.message, loc.line_number, loc.column_number
+                    ));
+                }
+                self.print_summary(&line, None);
                 continue;
             }
             let diag = Self::with_extra_note(

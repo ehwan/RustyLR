@@ -412,3 +412,10 @@ fn inferred_tuple_type_reaches_hover_and_inlay_hints() {
     assert_eq!(tokens.data.iter().filter(|t| t.token_type == 4).count(), 1);
     assert_eq!(tokens.data.iter().filter(|t| t.token_type == 3).count(), 1);
 }
+
+#[test]
+fn binding_shadow_explains_the_suppression_target() {
+    let src = "%%\n%allow binding_shadow(S);\n%tokentype char; %start S; S: 'x';";
+    let help = hover_markup(src, src.find("binding_shadow").unwrap() + 2);
+    assert!(help.contains("%allow binding_shadow(Pair);") && help.contains("#named-variables"));
+}
