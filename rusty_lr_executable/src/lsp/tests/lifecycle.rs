@@ -153,6 +153,8 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     assert!(published(&client, Some(5)).is_empty());
     notify(&client, "textDocument/didSave", doc);
     assert_eq!(input.recv_timeout(TIMEOUT).unwrap().text(), VALID);
+    // An edit invalidates the publication before the next result arrives.
+    assert_eq!(actions(&client, &current[0]), json!([]));
     // Shutdown must finish even if the last job never answers.
     shutdown(&client);
     session.join().unwrap().unwrap();
@@ -570,8 +572,14 @@ fn inference_error_links_to_values_and_actions_in_utf16() {
         }
         assert!(diagnostic.data.is_none());
         assert!(
-            super::super::code_action::code_actions_in(&source, uri.clone(), Some(1), diagnostics)
-                .is_empty()
+            super::super::code_action::code_actions_in(
+                &source,
+                uri.clone(),
+                Some(1),
+                diagnostic.range,
+                diagnostics
+            )
+            .is_empty()
         );
     }
 }
@@ -700,4 +708,173 @@ fn reductions_share_backlinks_across_lookaheads_but_keep_separate_fixes() {
     ));
     assert_eq!(order.len(), 2);
     assert!(order.iter().all(|d| d.related_information.is_none()));
+}
+
+#[test]
+fn substitution_fix_edits_one_current_occurrence_and_rechecks_scope() {
+    let (client, server) = Connection::memory();
+    let session = thread::spawn(move || serve(&server));
+    request(
+        &client,
+        "initialize",
+        json!({"capabilities":{"workspace":{"workspaceEdit":{"documentChanges":true}}}}),
+    );
+    notify(&client, "initialized", json!({}));
+    let src = "%%\r\n%tokentype char; %start Expr;\r\nExpr(char): 'a' { /*🌱*/ let _: ($Exrp, $Exrp) = ($1, $1); $1 };";
+    open(&client, src);
+    let warnings = published(&client, Some(1));
+    let [first, second] = warnings.as_slice() else {
+        panic!("{warnings:?}")
+    };
+    let at = |range, diagnostics: Value| {
+        request(
+            &client,
+            "textDocument/codeAction",
+            json!({
+                "textDocument":{"uri":URI}, "range":range, "context":{"diagnostics":diagnostics}
+            }),
+        )
+    };
+    let both = lsp_types::Range::new(first.range.start, second.range.end);
+    let fixes = at(both, json!([first, second, first]));
+    assert_eq!(fixes.as_array().unwrap().len(), 3);
+    assert_ne!(fixes[0]["title"], fixes[2]["title"]);
+    assert_eq!(fixes[1]["isPreferred"], false);
+    assert_eq!(
+        fixes[1]["edit"]["documentChanges"][0]["edits"][0]["newText"],
+        "%allow substitution_typo(Exrp);\r\n"
+    );
+    for (i, warning) in [(0, first), (2, second)] {
+        assert_eq!(fixes[i]["kind"], "quickfix");
+        assert_eq!(fixes[i]["isPreferred"], true);
+        assert_eq!(fixes[i]["diagnostics"], json!([warning]));
+        assert_eq!(
+            fixes[i]["edit"]["documentChanges"],
+            json!([{
+                "textDocument":{"uri":URI,"version":1},
+                "edits":[{"range":warning.range,"newText":"$Expr"}]
+            }])
+        );
+    }
+
+    let mut echo = second.clone();
+    echo.message = "translated".into();
+    for cursor in [second.range.start, second.range.end] {
+        let fixes = at(
+            lsp_types::Range::new(cursor, cursor),
+            json!([second, first]),
+        );
+        assert_eq!(fixes.as_array().unwrap().len(), 2);
+        assert_eq!(fixes[0]["diagnostics"], json!([second]));
+    }
+    let middle =
+        lsp_types::Position::new(second.range.start.line, second.range.start.character + 2);
+    assert_eq!(
+        at(
+            lsp_types::Range::new(middle, second.range.end),
+            json!([second])
+        )[0]["isPreferred"],
+        true
+    );
+    for range in [
+        first.range,
+        lsp_types::Range::new(first.range.end, second.range.start),
+        lsp_types::Range::new(both.end, both.start),
+    ] {
+        let fixes = at(range, json!([second]));
+        assert_eq!(fixes.as_array().unwrap().len(), 1);
+        assert_eq!(fixes[0]["isPreferred"], false);
+    }
+    let fixes = at(second.range, json!([echo]));
+    assert_eq!(fixes.as_array().unwrap().len(), 2);
+    assert_eq!(fixes[0]["title"], "Replace `$Exrp` with `$Expr`");
+    let edit = &fixes[0]["edit"]["documentChanges"][0]["edits"][0];
+    let range: lsp_types::Range = serde_json::from_value(edit["range"].clone()).unwrap();
+    let start = src.rfind("$Exrp").unwrap();
+    assert_eq!(range, super::range_to_lsp_range(src, start..start + 5));
+    let mut text = src.to_owned();
+    text.replace_range(
+        super::position_to_offset(src, range.start)..super::position_to_offset(src, range.end),
+        edit["newText"].as_str().unwrap(),
+    );
+    assert!(text.contains("($Exrp, $Expr)"));
+
+    for field in ["candidate", "name"] {
+        let mut bad = echo.clone();
+        bad.data.as_mut().unwrap()["rustylr_substitution"][field] = json!("other");
+        assert_eq!(actions(&client, &bad), json!([]));
+    }
+    for field in ["rustylr_revision", "rustylr_index"] {
+        let mut bad = echo.clone();
+        bad.data.as_mut().unwrap()[field] = json!(99);
+        assert_eq!(actions(&client, &bad), json!([]));
+    }
+    let mut no_source = second.clone();
+    no_source.source = None;
+    echo.code = None;
+    for incomplete in [no_source, echo] {
+        let fixes = actions(&client, &incomplete);
+        assert_eq!(fixes.as_array().unwrap().len(), 1);
+        assert_eq!(fixes[0]["isPreferred"], false);
+    }
+    echo = second.clone();
+    echo.range = first.range;
+    assert_eq!(actions(&client, &echo), json!([]));
+
+    let recheck = |version, text: &str| {
+        change(&client, version, json!([{"text":text}]));
+        assert!(published(&client, Some(version)).is_empty());
+        notify(
+            &client,
+            "textDocument/didSave",
+            json!({"textDocument":{"uri":URI}}),
+        );
+        published(&client, Some(version))
+    };
+    let remaining = recheck(2, &text);
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].range, first.range);
+    assert_eq!(actions(&client, first), json!([]));
+    // Same unknown name and span, different provider in the new grammar.
+    let changed = recheck(3, &text.replace("Expr", "Expp"));
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].range, first.range);
+    assert_eq!(actions(&client, &remaining[0]), json!([]));
+    let fixes = actions(&client, &changed[0]);
+    let doc = &fixes[0]["edit"]["documentChanges"][0];
+    assert_eq!(doc["textDocument"]["version"], 3);
+    assert_eq!(doc["edits"][0]["newText"], "$Expp");
+    assert!(recheck(4, &text.replace("$Exrp", "$Expr")).is_empty());
+    assert_eq!(actions(&client, &changed[0]), json!([]));
+    shutdown(&client);
+    session.join().unwrap().unwrap();
+}
+
+#[test]
+fn unversioned_substitution_actions_keep_only_current_suppression() {
+    let (client, server) = Connection::memory();
+    let session = thread::spawn(move || serve(&server));
+    request(&client, "initialize", json!({"capabilities":{}}));
+    notify(&client, "initialized", json!({}));
+    let src = "%%\n%tokentype char; %start Expr; Expr: 'a' { let _: $Exrp = (); };";
+    open(&client, src);
+    let old = published(&client, Some(1)).remove(0);
+    notify(
+        &client,
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":URI}}),
+    );
+    assert!(published(&client, None).is_empty());
+    open(&client, src);
+    let current = published(&client, Some(1)).remove(0);
+    assert_eq!(actions(&client, &old), json!([]));
+    let fixes = actions(&client, &current);
+    assert_eq!(fixes.as_array().unwrap().len(), 1);
+    assert_eq!(fixes[0]["isPreferred"], false);
+    assert_eq!(
+        fixes[0]["edit"]["changes"][URI][0]["newText"],
+        "%allow substitution_typo(Exrp);\n"
+    );
+    shutdown(&client);
+    session.join().unwrap().unwrap();
 }

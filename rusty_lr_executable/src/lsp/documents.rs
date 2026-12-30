@@ -160,12 +160,22 @@ impl Document {
         requested
             .into_iter()
             .filter_map(|echo| {
-                let index = echo.data.as_ref()?.get("rustylr_index")?.as_u64()?;
+                let data = echo.data.as_ref()?;
+                let index = data.get("rustylr_index")?.as_u64()?;
                 let original = self.published.get(usize::try_from(index).ok()?)?;
-                // Match the server's data and range rather than client-rendered
-                // messages. Only the server's own suppression text is used.
-                (echo.range == original.range && echo.data == original.data)
-                    .then(|| original.clone())
+                // Only the server's copy supplies edit text. Clients may
+                // reformat messages, but a correction must identify our warning.
+                if echo.range != original.range || echo.data != original.data {
+                    return None;
+                }
+                let mut current = original.clone();
+                if (echo.code != original.code || echo.source != original.source)
+                    && let Some(serde_json::Value::Object(data)) = &mut current.data
+                {
+                    // Preserve suppression for clients that omit optional fields.
+                    data.remove("rustylr_substitution");
+                }
+                Some(current)
             })
             .collect()
     }

@@ -490,12 +490,105 @@ fn substitution_typo_highlights_the_reference_and_respects_allow() {
     assert!(warning.message.contains("Did you mean `$Expr`?"));
     assert_eq!(
         warning.data,
-        Some(json!({ "rustylr_allow": "%allow substitution_typo(Exrp);" }))
+        Some(json!({
+            "rustylr_allow": "%allow substitution_typo(Exrp);",
+            "rustylr_substitution": {"name":"Exrp", "candidate":"Expr"}
+        }))
     );
     for clean in [
         src.replace("%%", "%%\r\n%allow substitution_typo(Exrp);"),
         src.replace("($Exrp,)", "($Expr,)"),
     ] {
         assert!(super::diagnostics::compile_and_get_diagnostics(&clean).is_empty());
+    }
+}
+
+#[test]
+fn substitution_fixes_require_a_unique_candidate_and_exact_versioned_text() {
+    use super::diagnostics::compile_and_get_diagnostics;
+    let uri: lsp_types::Uri = "file:///typo.rustylr".parse().unwrap();
+    let src = "%%\r\n%tokentype char; %start 模块型;\r\n模块型(char): 'a' { /*🌱*/ let _: $模块名 = $1; $1 };";
+    let warnings = compile_and_get_diagnostics(src);
+    assert_eq!(warnings.len(), 1);
+    let fixes = |source: &str, version, warnings| {
+        code_actions(source, uri.clone(), version, warnings)
+            .into_iter()
+            .map(|fix| {
+                let CodeActionOrCommand::CodeAction(action) = fix else {
+                    panic!()
+                };
+                (action.title, action.is_preferred)
+            })
+            .collect::<Vec<_>>()
+    };
+    let allow = (
+        "Insert `%allow substitution_typo(模块名);`".into(),
+        Some(false),
+    );
+    let actions = fixes(src, Some(5), warnings.clone());
+    assert_eq!(
+        actions[0],
+        ("Replace `$模块名` with `$模块型`".into(), Some(true))
+    );
+    assert_eq!(fixes(src, None, warnings.clone()), [allow.clone()]);
+    let stale = src.replace("$模块名", "$模块图");
+    assert_eq!(fixes(&stale, Some(6), warnings), [allow.clone()]);
+    let comment = src.replace("$模块名", "$ /*keep*/ 模块名");
+    assert_eq!(
+        fixes(&comment, Some(7), compile_and_get_diagnostics(&comment)),
+        [allow]
+    );
+    let mixed = format!("{src}\r\n%start S; S: 'b'{{8}};");
+    let actions = fixes(&mixed, Some(8), compile_and_get_diagnostics(&mixed));
+    assert_eq!(actions.len(), 5, "{actions:?}");
+    assert_eq!(actions.iter().filter(|(_, p)| *p == Some(true)).count(), 2);
+
+    let excluded = r#"%%
+        %tokentype char; %start Expr; %start Expp;
+        Expr: 'a' {
+            m!($Epxr); let _ = "$Epxr"; /* $Epxr */
+            let _: $Exrp = (); let _: $unknown = ();
+        };
+        Expp: 'b';
+    "#;
+    assert!(compile_and_get_diagnostics(excluded).is_empty());
+}
+
+#[test]
+fn substitution_fixes_check_dependencies_without_changing_warnings() {
+    use super::diagnostics::compile_and_get_diagnostics;
+    let uri: lsp_types::Uri = "file:///types.rustylr".parse().unwrap();
+    // The token type is resolved first, before Expr can enter the active stack.
+    for src in [
+        "%% %tokentype $A; %token t T; %start A; %start Expr; A($Exrp): t; Expr($A): t;",
+        "%% %tokentype $A; %token t T; %start A; %start Expr; Expr($A): t; A($Exrp): t;",
+        "%% %tokentype $A; %start A; %token t T::T; A($userdtaa): t; %userdata Vec<T,$allocator>;",
+        "%% %tokentype $moduleprefix; %moduleprefix $eror; %start A; %token t T; A: t;",
+    ] {
+        let diagnostics = compile_and_get_diagnostics(src);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert_eq!(diagnostics[0].severity, Some(DiagnosticSeverity::WARNING));
+        let data = diagnostics[0].data.as_ref().unwrap();
+        assert!(data.get("rustylr_substitution").is_none());
+        assert!(data.get("rustylr_allow").is_some());
+        let actions = code_actions(src, uri.clone(), Some(1), diagnostics);
+        let [CodeActionOrCommand::CodeAction(allow)] = actions.as_slice() else {
+            panic!("{actions:?}")
+        };
+        assert!(allow.title.starts_with("Insert `%allow substitution_typo"));
+    }
+    for src in [
+        "%% %tokentype char; %start A; A($eror): 'a' { let _: $A = $A; };",
+        "%% %tokentype char; %start A; A(char): 'a'; %merge A { let _: $eror = (); left };",
+        "%% %tokentype $A; %token t T; %start A; A($eror): t;",
+        "%% %tokentype char; %error Vec<T,$allocator>; %start A; A($eror): 'a';",
+    ] {
+        let warnings = compile_and_get_diagnostics(src);
+        assert_eq!(warnings.len(), 1);
+        let actions = code_actions(src, uri.clone(), Some(1), warnings);
+        let CodeActionOrCommand::CodeAction(fix) = &actions[0] else {
+            panic!()
+        };
+        assert_eq!(fix.title, "Replace `$eror` with `$error`");
     }
 }
