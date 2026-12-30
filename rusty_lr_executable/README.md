@@ -41,13 +41,46 @@ Both commands imply `--analyze` and skip parser generation. Use the same CLI ver
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Saved successfully, or no new conflicts. Resolved conflicts pass. |
-| `1` | A new conflict, a grammar or state error, a failed write, or a missing, unreadable, invalid or unsupported baseline. |
+| `0` | Saved successfully, or no new conflicts or newly confirmed ambiguities being tracked. Resolved conflicts pass. |
+| `1` | A new conflict, a newly confirmed ambiguity with tracking enabled, a grammar or state error, a failed write, or a missing, unreadable, invalid or unsupported baseline. |
 | `2` | Invalid arguments, including a missing grammar, both baseline options together, or a baseline option with `--check` or a parser output path. |
 
-The baseline records each distinct **conflict kind, lookahead and pair of productions** after optimization and [diagnostic suppression](../SYNTAX.md#diagnostic-suppression). Three competing reductions give three pairs. Repeated occurrences of the same pair on the same lookahead count once, even across states. Reduction order, file locations, state numbers, example traces and ambiguity evidence do not affect identity. A change in ambiguity alone can still fail [`%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression).
+The baseline records each distinct **conflict kind, lookahead and pair of productions** after optimization and [diagnostic suppression](../SYNTAX.md#diagnostic-suppression). Three competing reductions give three pairs. Repeated occurrences of the same pair on the same lookahead count once, even across states. Reduction order, file locations, state numbers, example traces and ambiguity evidence do not affect identity. By default a change in ambiguity alone passes the comparison. [`%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression) rejects even a previously known ambiguity.
 
 `-c` hides ordinary reports and leaves the comparison active. A denied conflict stops analysis before saving or comparing. A conflict resolved by precedence or hidden by `%allow` drops out of the baseline. The check never updates the file. After reviewing a change, rerun `--save-conflicts` and commit the diff, including removals so that CI catches a recurrence.
+
+### Track newly confirmed ambiguities
+
+Add `--track-ambiguity` to **both** commands to catch a new confirmation for an existing pair. For example, save the following grammar as `g.rustylr`.
+
+```rustylr
+%%
+%tokentype char;
+%start S;
+S: A 'b' 'x' | B 'b' 'y';
+A: 'p' 'q';
+B: 'p' 'q';
+```
+
+```sh
+rustylr --track-ambiguity --save-conflicts conflicts.json g.rustylr
+# Change the final 'y' to 'x' in S, then run the check.
+rustylr -c --track-ambiguity --check-conflicts conflicts.json g.rustylr
+```
+
+Originally, two tokens of lookahead suffice to distinguish the reductions on `'b'`. After the edit, both branches accept `pqbx`. The check exits with code `1` and prints
+
+```text
+Newly confirmed ambiguity: reduce/reduce on 'b': A -> 'p' 'q' and B -> 'p' 'q'
+Newly confirmed ambiguities in existing conflicts: 1
+Conflicts: 0 new, 0 resolved, 1 existing
+```
+
+The default save writes version 1. Tracking writes version 2 with the same conflict list and a separate `confirmed_ambiguities` list. To upgrade, save the **original** grammar again with tracking enabled. A tracked check rejects version 1 because it has no evidence. Without the flag, either version checks only for new conflicts.
+
+RustyLR records each pair and lookahead confirmed by replay, even when [the report shows only a sample](../example/diagnostics/README.md#conflict-severity-and-suppression). If several productions share a shift, RustyLR continues the bounded search with a separate replay budget. Each replay must identify the production that consumed the token. In a shift/reduce group, two reductions can also be ambiguous with each other. That evidence names the two reductions and leaves the shift/reduce count unchanged. The `%allow shift_reduce_conflict` directive governs all examples in that group.
+
+The search is bounded. Missing evidence can mean the search was inconclusive or skipped a pair. Reordering rules can change which pairs fit within the search limits. A later confirmation can therefore fail CI even for an ambiguity that was already possible. Losing a confirmation passes the check. A different example for the same confirmed pair and lookahead also passes.
 
 ## Upgrading an existing parser
 
@@ -102,6 +135,7 @@ If the selected table has no state `N`, either state option reports the error on
 | `--check` | [Compare the generated module](#check-a-generated-parser-in-ci) with the existing file without writing it. |
 | `--save-conflicts FILE` | Save a [conflict baseline](#check-for-new-conflicts-in-ci) without generating code. |
 | `--check-conflicts FILE` | Check for new conflicts without updating the baseline or generating code. |
+| `--track-ambiguity` | With either baseline option, [track newly confirmed ambiguities](#track-newly-confirmed-ambiguities) in existing conflicts. |
 | `--analyze` | Check the grammar and skip code generation. |
 | `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
 | `--state N` | Print state `N` in the final table after compression. |
