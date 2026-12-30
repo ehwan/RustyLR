@@ -35,7 +35,7 @@ from pathlib import Path
 
 MSRV = "1.101"
 MSRV_CARGO = ["cargo", f"+{MSRV}.0"]
-BISON_MANIFEST = "benchmark/bison/Cargo.toml"
+COMPARISON_MANIFESTS = ("benchmark/bison/Cargo.toml", "benchmark/lalrpop/Cargo.toml")
 REAL_MANIFEST = "benchmark/real/Cargo.toml"
 
 # The publishing order of packages based on internal dependencies
@@ -58,7 +58,7 @@ PUBLISH_ORDER = [
 def workspace_packages(root_dir):
     # Cargo knows the workspace boundaries. In particular, don't bump third-party
     # manifests under benchmark/real/sources when the fixtures are installed.
-    for manifest in ("Cargo.toml", BISON_MANIFEST, REAL_MANIFEST):
+    for manifest in ("Cargo.toml", *COMPARISON_MANIFESTS, REAL_MANIFEST):
         metadata = subprocess.check_output(
             MSRV_CARGO + ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
             cwd=root_dir,
@@ -345,12 +345,12 @@ def run_bump(root_dir):
             package_map,
         )
                 
-    # The main workspace never resolves this separate, tracked lockfile.
-    # Let Cargo update local versions without compiling the C fixtures.
-    subprocess.run(
-        MSRV_CARGO + ["tree", "--manifest-path", BISON_MANIFEST, "--depth", "0"],
-        cwd=root_dir, check=True,
-    )
+    # Refresh local versions in each independent lockfile without building parsers.
+    for manifest in COMPARISON_MANIFESTS:
+        subprocess.run(
+            MSRV_CARGO + ["tree", "--manifest-path", manifest, "--depth", "0"],
+            cwd=root_dir, check=True,
+        )
 
     sync_real_lock(root_dir, {name: info["new_version"] for name, info in package_map.items()}, check=False)
 
@@ -486,8 +486,9 @@ def run_msrv(root_dir):
     def cargo(*args):
         subprocess.run([*MSRV_CARGO, *args], cwd=root_dir, check=True)
 
-    # Resolve the tracked lockfile without requiring Bison on release machines.
-    cargo("tree", "--locked", "--manifest-path", BISON_MANIFEST, "--depth", "0")
+    # Check both lockfiles without requiring Bison on release machines.
+    for manifest in COMPARISON_MANIFESTS:
+        cargo("tree", "--locked", "--manifest-path", manifest, "--depth", "0")
     # Isolate optional features before workspace feature unification can hide errors.
     cargo("test", "-p", "rusty_lr", "--features", "derive")
     cargo(

@@ -70,6 +70,7 @@ pub(super) struct SymbolIndex {
     pub terminals: HashSet<String>,
     pub nonterminals: HashSet<String>,
     pub patterns: PatternSpans,
+    pub outline: Vec<super::document_symbol::Declaration>,
     pub rename: RenameInfo,
 }
 
@@ -105,8 +106,11 @@ enum Role {
 }
 
 impl SymbolIndex {
-    pub fn new(args: &GrammarArgs) -> Self {
-        let mut index = Self::default();
+    pub fn new(args: &GrammarArgs, text: &str) -> Self {
+        let mut index = Self {
+            outline: super::document_symbol::collect(args, text),
+            ..Self::default()
+        };
         let mut symbols = HashMap::new();
         // The first declaration wins, with rules before tokens and precedence
         // last. The recovery symbol can be referenced without a declaration.

@@ -150,6 +150,8 @@ echo "Testing rusty_lr with derive"
 run_tests -p rusty_lr --features derive
 echo "Testing source reports without std"
 run_tests -p rusty_lr --no-default-features --features derive,source --test source_report --test allocator
+echo "Testing token repair queries without std"
+run_tests -p rusty_lr --no-default-features --features derive,repair --test repairs --test allocator --example repair
 echo "Testing the macro example"
 run_tests -p glr
 

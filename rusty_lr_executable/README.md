@@ -62,6 +62,22 @@ Use the same CLI build and options locally and in CI. RustyLR generates the comp
 
 A match exits with code `0`. A difference, a missing or unreadable file, or a generation error exits with code `1`. Omitting the grammar or combining `--check` with `--analyze` exits with code `2`. You can still inspect a state or suppress conflict reports with `-c`. Compile and test the parser against your runtime separately.
 
+## Locate a Rust error in the grammar
+
+**Unreleased.** When the compiler reports an error in a CLI-generated parser, pass the line and column of the first character of the Rust token to `--locate`. For example, if `cargo check --message-format=short` reports an unknown name at `src/parser.rs:346:17`, run
+
+```sh
+rustylr --locate 346:17 src/grammar.rustylr src/parser.rs
+```
+
+The last line of stdout gives the token's origin, for example `src/grammar.rustylr:6:29`. Lines and columns start at one. Columns count Unicode scalar values, including one per tab. Use the same generation options, including `--no-format` if applicable. Like [`--check`](#check-a-generated-parser-in-ci), this command compares the entire module with the current grammar's output without writing files. If you regenerated the parser since the error, run the compiler again. An old position can refer to a different token in the new module.
+
+The lookup traces individual identifiers and literals, including those in [reduce actions](../SYNTAX.md#reduce-actions) and types. It checks the original grammar span and verifies that changing just that token in memory changes only the requested occurrence in the rendered Rust. A type copied through `$tokentype` can point to its declaration. If the substitution used for verification also changes the formatting, the lookup fails.
+
+The lookup skips generated names for `$1` or `@1`, lifetimes, macro invocations and arguments, attributes and Rust above `%%`. Keep the compiler diagnostic for context, especially for macro expansions or errors on generated code such as `__res`.
+
+Success exits with code `0`. A stale or missing module, a generation failure or a position with no verified origin gives `1`. Invalid coordinates, a missing grammar or combining `--locate` with analysis or conflict baseline commands gives `2`.
+
 ## Check for new conflicts in CI
 
 With `rustylr` 2.2 or later, you can check for new conflicts. If your grammar has intentional conflicts, save them once and commit the JSON file alongside the grammar. In CI, run only the second command.
@@ -143,7 +159,7 @@ rustylr --analyze src/grammar.rustylr
 rustylr --analyze src/grammar.rustylr --state 0
 ```
 
-Choose one state option per invocation. Both options also generate the parser unless you pass `--analyze`. All state numbers in a listing refer to the selected table. Keep the same grammar and `--optimize` setting when following a diagnostic. See [how to inspect a conflict state](../example/diagnostics/README.md#inspecting-a-conflict-state) for a worked example.
+Choose one state option per invocation. The state options follow the selected generation, check or analysis mode. All state numbers in a listing refer to the selected table. Keep the same grammar and `--optimize` setting when following a diagnostic. See [how to inspect a conflict state](../example/diagnostics/README.md#inspecting-a-conflict-state) for a worked example.
 
 An unresolved conflict normally produces a [diagnostic](../example/diagnostics/README.md#reading-conflict-diagnostics). To make the command fail on conflicts in CI, add [`%deny conflicts;` or `%deny ambiguity;`](../SYNTAX.md#diagnostic-suppression) to the grammar. Both checks also run during generation.
 
@@ -206,6 +222,7 @@ If the selected table has no state `N`, either state option reports the error on
 | Option | Effect |
 | --- | --- |
 | `--check` | [Compare the generated module](#check-a-generated-parser-in-ci) with the existing file without writing it. |
+| `--locate LINE:COLUMN` | [Find the grammar location](#locate-a-rust-error-in-the-grammar) of a generated Rust token without writing files. |
 | `--save-conflicts FILE` | Save a [conflict baseline](#check-for-new-conflicts-in-ci) without generating code. |
 | `--check-conflicts FILE` | Check for new conflicts without updating the baseline or generating code. |
 | `--track-ambiguity` | With either baseline option, [track newly confirmed ambiguities](#track-newly-confirmed-ambiguities) in existing conflicts. |
@@ -235,7 +252,7 @@ The server uses full document synchronization. Navigation and completion use the
 
 If you edit, close or reopen a file during a check, the worker can skip the remaining compiler stages and move on to the next ready file. A stage already in progress, such as building the LR table, runs to completion.
 
-Go to Definition, Find References, Rename Symbol and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
+Go to Definition, Find References, Rename Symbol, [Document Symbols](#document-symbols) and semantic highlighting share symbol names and byte ranges for the current document revision. A request can build this index before the background check runs. Each edit or reopen starts with a fresh index, even if the client reuses a version number.
 
 Hover, inlay hints and completion share grammar and type information for the same revision. The first of these requests can also populate the symbol index. The server computes results for the requested cursor position or range, including when only part of a grammar can be parsed.
 
@@ -246,6 +263,14 @@ Editor positions use zero-based lines and UTF-16 code units. For example, in `í•
 Both commands reserve stdout for protocol messages and write logs and errors to stderr. For a clean exit (code `0`), send a `shutdown` request, wait for the response and send an `exit` notification. The server reports an error and exits with code `1` if stdin closes before initialization finishes, the client disconnects before shutdown completes, or the client sends `exit` without first requesting `shutdown`.
 
 For VS Code, install [RustyLR LSP](https://marketplace.visualstudio.com/items?itemName=ehwan.rustylr-lsp). It starts the server for `*.rustylr` and `rustylr.rs` files. See [extension settings](../editors/vscode-rustylr/README.md#extension-settings) for custom executable paths and file patterns.
+
+### Document Symbols
+
+**Unreleased.** Use your editor's outline to jump to a `%start`, `%token`, rule or `%merge` declaration in the open file. For example, expand `Expr: Expr '+' Term | Term;` to jump directly to `1. Expr '+' Term` or `2. Term`. Rules with one alternative appear once. The outline uses `Îµ` for an empty alternative.
+
+The server returns declarations in source order, including repeated names. During edits it shows the declarations the parser recovers. If the file cannot be tokenized or parsed, the outline is empty until parsing succeeds again.
+
+Clients that advertise `textDocument.documentSymbol.hierarchicalDocumentSymbolSupport` receive nested symbols from `textDocument/documentSymbol`. Other clients receive a flat list with the rule name in each alternative's `containerName`.
 
 ### Make an inferred result type explicit
 

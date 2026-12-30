@@ -92,7 +92,7 @@ fn delayed_results_cannot_overwrite_a_change_or_reopened_document() {
     let (jobs, input) = bounded(1);
     let (output, results) = bounded(1);
     let worker = Worker::new(jobs, results);
-    let session = thread::spawn(move || event_loop(&server, worker, false));
+    let session = thread::spawn(move || event_loop(&server, worker, false, false));
     let doc = json!({"textDocument":{"uri":URI}});
     let definition = || {
         request(
@@ -1136,4 +1136,159 @@ fn an_unresolved_grammar_keeps_syntax_without_repeating_type_resolution() {
     assert!(items.iter().any(|i| i.label == "S"));
     assert!(inlay_hint::inlay_hints_in(&source, Range::new(start, end)).is_empty());
     assert_eq!(grammar::REQUEST_RESOLUTIONS.get(), before + 1);
+}
+
+#[test]
+fn document_symbols_negotiate_hierarchy_and_track_the_open_document() {
+    for hierarchical in [true, false] {
+        let (client, server) = Connection::memory();
+        let session = thread::spawn(move || serve(&server));
+        let capabilities = if hierarchical {
+            json!({"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true}}})
+        } else {
+            json!({})
+        };
+        let init = request(&client, "initialize", json!({"capabilities":capabilities}));
+        assert_eq!(init["capabilities"]["documentSymbolProvider"], true);
+        notify(&client, "initialized", json!({}));
+        let doc = json!({"textDocument":{"uri":URI}});
+        let outline = || request(&client, "textDocument/documentSymbol", doc.clone());
+        open(
+            &client,
+            "%%\r\n%tokentype char;\r\n/*😀*/ %start 식;\r\n식: '😀' | 'x';",
+        );
+        assert!(published(&client, Some(1)).is_empty());
+        let items = outline();
+        assert_eq!(items[0]["name"], "%start 식");
+        assert_eq!(items[1]["name"], "식");
+        let start = json!({"start":{"line":2,"character":14},"end":{"line":2,"character":15}});
+        let second = json!({"start":{"line":3,"character":10},"end":{"line":3,"character":13}});
+        if hierarchical {
+            assert_eq!(items.as_array().unwrap().len(), 2);
+            assert_eq!(items[0]["selectionRange"], start);
+            assert_eq!(items[1]["children"][1]["selectionRange"], second);
+            assert_eq!(items[1]["children"][1]["name"], "2. 'x'");
+        } else {
+            assert_eq!(items.as_array().unwrap().len(), 4);
+            assert_eq!(items[0]["location"], json!({"uri":URI,"range":start}));
+            assert_eq!(items[3]["location"], json!({"uri":URI,"range":second}));
+            assert_eq!(items[3]["name"], "2. 'x'");
+            assert_eq!(items[3]["containerName"], "식");
+        }
+        change(
+            &client,
+            2,
+            json!([{"text":"%%\n%start ;\n%merge Missing;\nS: 'a';"}]),
+        );
+        assert!(!published(&client, Some(2)).is_empty());
+        let items = outline();
+        assert_eq!(items[0]["name"], "%merge Missing");
+        assert_eq!(items[1]["name"], "S");
+        change(&client, 3, json!([{"text":"%%\nS: ("}]));
+        assert!(published(&client, Some(3)).is_empty());
+        assert!(!published(&client, Some(3)).is_empty());
+        assert_eq!(outline(), json!([]));
+        notify(&client, "textDocument/didClose", doc.clone());
+        assert!(published(&client, None).is_empty());
+        assert!(outline().is_null());
+        open(&client, VALID);
+        assert!(published(&client, Some(1)).is_empty());
+        assert_eq!(outline()[0]["name"], "%start S");
+        shutdown(&client);
+        session.join().unwrap().unwrap();
+    }
+}
+
+#[test]
+fn document_symbols_use_the_shared_index_without_resolving_types() {
+    use super::super::{document_symbol, grammar};
+    use lsp_types::DocumentSymbolResponse;
+    let src = r#"const TEXT: &str = "%% %token fake X;";
+%%
+%tokentype Token;
+% /* ; */ token a Token::Value(";");
+%start S;
+S(i32): item=(a | ';') // trailing comment
+        { let s = "; |"; 1 }
+      | { 2 + 2 }
+      | a /* ; */ %prec ';'
+      | a
+         "x  y";
+%merge S { let t = lhs; t };
+%start T;
+T: S;
+S: a;
+%token a Token::Other;
+%merge S;
+"#;
+    let source = Source::new(src);
+    let parses = grammar::REQUEST_PARSES.get();
+    let resolutions = grammar::REQUEST_RESOLUTIONS.get();
+    let outline = || document_symbol::symbols(&source, URI.parse().unwrap(), true);
+    let DocumentSymbolResponse::Nested(items) = outline() else {
+        panic!()
+    };
+    source.symbols_with(|| panic!("outline should populate the navigation index"));
+    assert_eq!(outline(), DocumentSymbolResponse::Nested(items.clone()));
+    assert_eq!(grammar::REQUEST_PARSES.get(), parses + 1);
+    assert_eq!(grammar::REQUEST_RESOLUTIONS.get(), resolutions);
+    let names = items.iter().map(|s| s.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "%token a", "%start S", "S", "%merge S", "%start T", "T", "S", "%token a", "%merge S"
+        ]
+    );
+    let text = |range: lsp_types::Range| &src[source.offset(range.start)..source.offset(range.end)];
+    assert_eq!(
+        text(items[0].range),
+        r#"% /* ; */ token a Token::Value(";");"#
+    );
+    assert_eq!(text(items[0].selection_range), "a");
+    assert_eq!(
+        text(items[2].range),
+        &src[src.find("S(i32)").unwrap()..src.find("\n%merge").unwrap()]
+    );
+    assert_eq!(text(items[3].range), "%merge S { let t = lhs; t };");
+    assert_eq!(text(items[6].range), "S: a;");
+    assert!(items[6].children.is_none());
+    let children = items[2].children.as_ref().unwrap();
+    assert_eq!(children.len(), 4);
+    assert_eq!(children[0].name, "1. item=(a | ';')");
+    assert_eq!(
+        text(children[0].range),
+        r#": item=(a | ';') // trailing comment
+        { let s = "; |"; 1 }"#
+    );
+    assert_eq!(text(children[0].selection_range), "item=(a | ';')");
+    assert_eq!(children[1].name, "2. ε");
+    assert_eq!(text(children[1].selection_range), "|");
+    assert_eq!(text(children[2].range), "| a /* ; */ %prec ';'");
+    assert_eq!(children[3].name, r#"4. a "x  y""#);
+    for child in children {
+        assert!(items[2].range.start <= child.range.start && child.range.end <= items[2].range.end);
+        assert!(
+            child.range.start <= child.selection_range.start
+                && child.selection_range.end <= child.range.end
+        );
+    }
+}
+
+#[test]
+fn document_symbols_bound_recovered_alternatives_at_top_level_pipes() {
+    use super::super::document_symbol;
+    let src = "%% S: a | (x ; z) | x= | a <<< | b; T: a;";
+    let source = Source::new(src);
+    let lsp_types::DocumentSymbolResponse::Nested(items) =
+        document_symbol::symbols(&source, URI.parse().unwrap(), true)
+    else {
+        panic!()
+    };
+    let text = |range: lsp_types::Range| &src[source.offset(range.start)..source.offset(range.end)];
+    assert_eq!(text(items[0].range), "S: a | (x ; z) | x= | a <<< | b;");
+    let children = items[0].children.as_ref().unwrap();
+    assert_eq!(children[1].name, "2. (x ; z)");
+    assert_eq!(children[2].name, "3. x=");
+    assert_eq!(text(children[3].range), "| a <<<");
+    assert_eq!(items[1].name, "T");
 }

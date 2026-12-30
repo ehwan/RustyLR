@@ -12,6 +12,7 @@ Try hovering over a symbol to see its type and definition. Use **Go to Definitio
 
 ## Working with a grammar
 
+- **Browse the grammar (unreleased CLI).** Expand a rule in **Outline** to jump to an alternative, or press **Ctrl+Shift+O** (**Cmd+Shift+O** on macOS) and type a name to [find a declaration](https://github.com/ehwan/RustyLR/blob/main/rusty_lr_executable/README.md#document-symbols).
 - **Read a conflict.** Diagnostics show competing actions, examples and the order the parser tries them. [Check what the report means](https://github.com/ehwan/RustyLR/blob/main/example/diagnostics/README.md#reading-conflict-diagnostics) before using a quick fix to add `%allow`.
 - **Resolve a numeric block.** On an [ambiguous repetition](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#counted-repetition) warning, use **Quick Fix** to choose a numeric reduce action or an explicit repetition count.
 - **Correct a substitution.** Use **Quick Fix** on a [misspelled substitution](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#substitution-errors) to replace just the highlighted reference, such as `$Exrp` with `$Expr`.

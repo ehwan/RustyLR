@@ -8,8 +8,8 @@ use lsp_types::{
         DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, DidSaveTextDocument, Exit,
     },
     request::{
-        CodeActionRequest, Completion, Formatting, GotoDefinition, HoverRequest, InlayHintRequest,
-        PrepareRenameRequest, Rename, SemanticTokensFullRequest,
+        CodeActionRequest, Completion, DocumentSymbolRequest, Formatting, GotoDefinition,
+        HoverRequest, InlayHintRequest, PrepareRenameRequest, Rename, SemanticTokensFullRequest,
     },
 };
 use std::error::Error;
@@ -25,6 +25,7 @@ mod call_hierarchy;
 mod code_action;
 mod completion;
 mod diagnostics;
+mod document_symbol;
 mod documents;
 mod explicit_type;
 mod formatter;
@@ -75,7 +76,6 @@ pub fn run() -> Result<(), ServerError> {
 }
 
 fn serve(connection: &Connection) -> Result<(), ServerError> {
-    // Advertise full document sync and definition provider capabilities
     let server_capabilities = serde_json::to_value(&ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Options(
             TextDocumentSyncOptions {
@@ -85,6 +85,7 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
                 ..Default::default()
             },
         )),
+        document_symbol_provider: Some(OneOf::Left(true)),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
         call_hierarchy_provider: Some(true.into()),
@@ -155,17 +156,27 @@ fn serve(connection: &Connection) -> Result<(), ServerError> {
         .pointer("/capabilities/textDocument/publishDiagnostics/relatedInformation")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let hierarchical_symbols = init
+        .pointer("/capabilities/textDocument/documentSymbol/hierarchicalDocumentSymbolSupport")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     drop(init);
 
     eprintln!("RustyLR LSP server initialized successfully.");
 
-    event_loop(connection, Worker::spawn(conflict_links)?, versioned_edits)
+    event_loop(
+        connection,
+        Worker::spawn(conflict_links)?,
+        versioned_edits,
+        hierarchical_symbols,
+    )
 }
 
 fn event_loop(
     connection: &Connection,
     worker: Worker,
     versioned_edits: bool,
+    hierarchical_symbols: bool,
 ) -> Result<(), ServerError> {
     let mut documents = Documents::default();
     let mut semantic_tokens_enabled = true;
@@ -181,7 +192,10 @@ fn event_loop(
                     return Ok(());
                 }
 
-                if req.method == GotoDefinition::METHOD {
+                if req.method == DocumentSymbolRequest::METHOD {
+                    let response = document_symbol::respond(req, &documents, hierarchical_symbols);
+                    connection.sender.send(Message::Response(response))?;
+                } else if req.method == GotoDefinition::METHOD {
                     let (id, params) = match cast_request::<GotoDefinition>(req) {
                         Ok(res) => res,
                         Err(e) => {

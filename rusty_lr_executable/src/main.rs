@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 mod arg;
 mod conflicts;
+mod locate;
 mod lsp;
 mod output;
 
@@ -125,18 +126,39 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         "Generated Codes End"
     );
     let path = Path::new(&args.output_file);
-    if !args.check {
+    if !args.check && args.locate.is_none() {
         return output::write(path, output_string.as_bytes())
             .map_err(|e| eprintln!("Error writing output file: {}: {e}", args.output_file));
     }
+    let omit = match (args.check, args.locate) {
+        (true, Some(_)) => "--check and --locate",
+        (_, Some(_)) => "--locate",
+        _ => "--check",
+    };
     match output::matches(path, output_string.as_bytes()) {
-        Ok(true) => return Ok(()),
+        Ok(true) => {
+            if let Some(at) = args.locate {
+                let Some(origin) =
+                    locate::lookup(&out, &output_string, &generated_code, args.no_format, at)
+                else {
+                    eprintln!(
+                        "No exact grammar location for {}:{}:{}",
+                        path.display(),
+                        at.line,
+                        at.column + 1
+                    );
+                    return Err(());
+                };
+                println!("{}:{}:{}", input_file, origin.line, origin.column + 1);
+            }
+            return Ok(());
+        }
         Ok(false) => eprintln!(
-            "Output file is out of date: {}. Regenerate it without --check.",
+            "Output file is out of date: {}. Regenerate it without {omit}.",
             path.display()
         ),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => eprintln!(
-            "Output file is missing: {}. Generate it without --check.",
+            "Output file is missing: {}. Generate it without {omit}.",
             path.display()
         ),
         Err(e) => eprintln!("Error reading output file: {}: {e}", path.display()),
