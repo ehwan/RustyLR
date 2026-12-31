@@ -268,3 +268,61 @@ mod unwind {
         assert_eq!(c.parse_with_locations(input).unwrap().0, 7..8);
     }
 }
+
+mod recovered_span {
+    use std::ops::Range;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %start S;
+        %start M;
+        %allow reduce_reduce_conflict('p');
+        %merge M {
+            assert_eq!(lhs, rhs);
+            (lhs.0, lhs.1, lhs.2+rhs.2)
+        };
+        M((Range<usize>, Range<usize>, u8)): A 'p' Group { (Group, @Group, 1) }
+                                         | B 'p' Group { (Group, @Group, 1) };
+        A: ;
+        B: ;
+        S((Range<usize>, Range<usize>)): 'p' Group { (Group, @Group) };
+        Group(Range<usize>): error 'x' { @error };
+    }
+
+    #[test]
+    fn only_discarded_input_extends_a_recovery_span() {
+        for (discarded, error, group) in [
+            (vec![], 2..2, 11..12),
+            (vec![7..8], 7..8, 7..12),
+            (vec![5..5, 7..8], 5..8, 5..12),
+        ] {
+            let mut input = vec![('p', 1..2)];
+            input.extend(discarded.into_iter().map(|span| ('?', span)));
+            input.push(('x', 11..12));
+            for split in 0..=input.len() {
+                let mut ctx = SContext::new(());
+                ctx.feed_many_with_locations(input[..split].iter().cloned())
+                    .unwrap();
+                ctx.debug_check();
+                let value = ctx
+                    .parse_with_locations(input[split..].iter().cloned())
+                    .unwrap()
+                    .0;
+                assert_eq!(value, (error.clone(), group.clone()));
+
+                // A and B park two recovery attempts. Replaying the second
+                // for the merge must produce the same two spans.
+                let mut ctx = MContext::new(());
+                ctx.feed_many_with_locations(input[..split].iter().cloned())
+                    .unwrap();
+                ctx.debug_check();
+                let merged = ctx
+                    .parse_with_locations(input[split..].iter().cloned())
+                    .unwrap()
+                    .0;
+                assert_eq!(merged, (error.clone(), group.clone(), 2));
+            }
+        }
+    }
+}

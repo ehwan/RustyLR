@@ -83,6 +83,14 @@ struct ActiveBranch<UserData> {
 type RecoveryFailures<D> =
     Option<Vec<ActiveBranch<<D as SemanticValue>::UserData>, <D as SemanticValue>::Allocator>>;
 
+// A recovery can shift before consuming any input. A token with a
+// zero-width span is still covered, so its location cannot encode this bit.
+#[derive(Clone)]
+enum RecoverySpan<L> {
+    Insertion,
+    Covered(L),
+}
+
 #[derive(Clone)]
 struct BufferedInput<Term, TermClass, Location> {
     term: TerminalSymbol<Term>,
@@ -110,7 +118,7 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     PendingErrorActions {
         remaining_reduces: ArrayVec<usize, MAX_REDUCE_RULES>,
         pending_shift: Option<ShiftTarget<StateIndex>>,
-        error_location: Location,
+        error_location: RecoverySpan<Location>,
     },
 }
 
@@ -208,7 +216,7 @@ enum ResumePlan<UserData, StateIndex, Location> {
     ErrorAction {
         branch: ActiveBranch<UserData>,
         entry: StepEntry<StateIndex>,
-        error_location: Location,
+        error_location: RecoverySpan<Location>,
     },
 }
 
@@ -1776,7 +1784,7 @@ impl<
         node: NodeId,
         userdata: Data::UserData,
         input_index: usize,
-        error_location: Option<&Data::Location>,
+        error_location: Option<&RecoverySpan<Data::Location>>,
     ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
     where
         Data::UserData: Clone,
@@ -1843,7 +1851,7 @@ impl<
         input_index: usize,
         mut entry: StepEntry<StateIndex>,
         class: P::TermClass,
-        error_location: Option<&Data::Location>,
+        error_location: Option<&RecoverySpan<Data::Location>>,
         feedable_flag: &mut bool,
         errors: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
@@ -2401,6 +2409,57 @@ impl<
         }))
     }
 
+    // Ordinary execution and a merge probe must mark the same inserted
+    // slot. Like an empty production it is readable but has no extent.
+    fn shift_error(
+        &mut self,
+        node: NodeId,
+        target: ShiftTarget<StateIndex>,
+        offset: u16,
+        fold: FoldAction,
+        span: RecoverySpan<Data::Location>,
+    ) -> AllocResult<NodeId>
+    where
+        P::Term: Clone,
+    {
+        let inserted = matches!(span, RecoverySpan::Insertion);
+        let location = match span {
+            RecoverySpan::Covered(location) => location,
+            RecoverySpan::Insertion if Data::ELIDE_NOOP_LOCATION_STACK => {
+                Data::Location::empty_after(None)
+            }
+            RecoverySpan::Insertion => {
+                Data::Location::empty_after(self.pool.location_iter(node).next())
+            }
+        };
+        let node = self.shift_node_for_terminal(
+            node,
+            fold,
+            target,
+            offset,
+            Some(TerminalSymbol::Error),
+            location,
+        )?;
+        if inserted && !Data::ELIDE_NOOP_LOCATION_STACK {
+            let top = self.pool.node_mut(node);
+            top.empty_locations
+                .push_checked(top.location_stack.len() - 1)?;
+        }
+        Ok(node)
+    }
+
+    fn absorb_token(top: &mut Node<Data, StateIndex>, location: &Data::Location) {
+        debug_assert!(top.is_exclusive());
+        let index = top.location_stack.len() - 1;
+        let span = &mut top.location_stack[index];
+        if top.empty_locations.last() == Some(&index) {
+            top.empty_locations.pop();
+            *span = location.clone();
+        } else {
+            *span = span.join(location);
+        }
+    }
+
     /// Run a single-token DFS step for `TerminalSymbol::Error` during panic-mode recovery at
     /// `input_index`. Any branch points encountered while shifting `error` are saved as
     /// `CheckpointKind::PendingErrorActions`.
@@ -2409,7 +2468,7 @@ impl<
         node: NodeId,
         userdata: Data::UserData,
         input_index: usize,
-        error_location: Data::Location,
+        error_location: RecoverySpan<Data::Location>,
         entry: StepEntry<StateIndex>,
         errors: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
@@ -2438,14 +2497,8 @@ impl<
             Err(failure) => return Ok(failure),
         };
 
-        let shift_node = self.shift_node_for_terminal(
-            node,
-            fold,
-            shift_target,
-            next_sub_offset,
-            Some(TerminalSymbol::Error),
-            error_location,
-        )?;
+        let shift_node =
+            self.shift_error(node, shift_target, next_sub_offset, fold, error_location)?;
         Ok(StepOutcome::Shifted(ActiveBranch {
             node: shift_node,
             userdata,
@@ -2645,14 +2698,7 @@ impl<
                         &self.input_buffer[buf_pos].location
                     };
 
-                    debug_assert!(self.pool.node(branch.node).is_exclusive());
-                    let span = self
-                        .pool
-                        .node_mut(branch.node)
-                        .location_stack
-                        .last_mut()
-                        .unwrap();
-                    *span = span.join(loc_ref);
+                    Self::absorb_token(self.pool.node_mut(branch.node), loc_ref);
                 }
 
                 // If we were at the front of `input_buffer` with no checkpoints left, drop the absorbed token.
@@ -2688,7 +2734,13 @@ impl<
         mut branch: ActiveBranch<Data::UserData>,
         pos: usize,
         failures: &mut RecoveryFailures<Data>,
-    ) -> AllocResult<Option<(ActiveBranch<Data::UserData>, Data::Location, usize)>> {
+    ) -> AllocResult<
+        Option<(
+            ActiveBranch<Data::UserData>,
+            RecoverySpan<Data::Location>,
+            usize,
+        )>,
+    > {
         let Some((target, len, popped, plan)) = self.find_panic_unwind_target(branch.node)? else {
             if pos == self.next_input_index
                 && let Some(held) = failures
@@ -2709,8 +2761,8 @@ impl<
                 self.pool.release_node_recursive(failed.node);
             }
         }
-        let location = if Data::ELIDE_NOOP_LOCATION_STACK {
-            Data::Location::empty_after(None)
+        let location = if Data::ELIDE_NOOP_LOCATION_STACK || popped == 0 {
+            RecoverySpan::Insertion
         } else {
             // Count every unwound stack slot before filtering empty derivations.
             let spans = self.pool.node_iter(branch.node).flat_map(|node| {
@@ -2725,9 +2777,8 @@ impl<
                             .then_some(span)
                     })
             });
-            crate::location::joined(spans.take(popped).flatten()).unwrap_or_else(|| {
-                Data::Location::empty_after(self.pool.location_iter(branch.node).next())
-            })
+            crate::location::joined(spans.take(popped).flatten())
+                .map_or(RecoverySpan::Insertion, RecoverySpan::Covered)
         };
         branch.node = self.unwind_node_preserving_shared(branch.node, target, len)?;
         Ok(Some((branch, location, plan)))

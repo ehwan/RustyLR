@@ -46,7 +46,7 @@ enum Cursor<I, A: alloc::alloc::Allocator> {
 struct Replay<U, I, L, A: alloc::alloc::Allocator> {
     branch: ActiveBranch<U>,
     pos: usize,
-    error: Option<L>,
+    error: Option<RecoverySpan<L>>,
     // Number of higher priority checkpoints. All edits are to the right
     // of this gap, including those made by nested frames.
     gap: usize,
@@ -154,7 +154,7 @@ where
         &mut self,
         branch: &ActiveBranch<Data::UserData>,
         pos: usize,
-        error: Option<&Data::Location>,
+        error: Option<&RecoverySpan<Data::Location>>,
         earlier: usize,
         mut gap: usize,
         mut choices: &[Action<I>],
@@ -564,7 +564,7 @@ where
         end: usize,
         shift_only_prefix: &mut usize,
         class: P::TermClass,
-        error: Option<&Data::Location>,
+        error: Option<&RecoverySpan<Data::Location>>,
         errors: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
             Data::Allocator,
@@ -708,33 +708,26 @@ where
                 )?;
                 match options[selected] {
                     Action::Shift(target, offset, fold) => {
-                        let (term, loc) = if let Some(loc) = job.error.take() {
-                            (TerminalSymbol::Error, loc)
+                        job.branch.node = if let Some(span) = job.error.take() {
+                            self.shift_error(job.branch.node, target, offset, fold, span)?
                         } else {
                             let input = &self.input_buffer[job.pos - self.buffer_start_index];
                             job.pos += 1;
-                            (input.term.clone(), input.location.clone())
+                            self.shift_node_for_terminal(
+                                job.branch.node,
+                                fold,
+                                target,
+                                offset,
+                                Some(input.term.clone()),
+                                input.location.clone(),
+                            )?
                         };
-                        job.branch.node = self.shift_node_for_terminal(
-                            job.branch.node,
-                            fold,
-                            target,
-                            offset,
-                            Some(term),
-                            loc,
-                        )?;
                     }
                     Action::Absorb => {
                         if !Data::ELIDE_NOOP_LOCATION_STACK {
                             let loc =
                                 &self.input_buffer[job.pos - self.buffer_start_index].location;
-                            let span = self
-                                .pool
-                                .node_mut(job.branch.node)
-                                .location_stack
-                                .last_mut()
-                                .unwrap();
-                            *span = span.join(loc);
+                            Self::absorb_token(self.pool.node_mut(job.branch.node), loc);
                         }
                         job.pos += 1;
                     }

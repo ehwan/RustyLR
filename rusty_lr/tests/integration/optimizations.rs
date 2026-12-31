@@ -3174,13 +3174,13 @@ mod unit_location {
                 end: 5
             }
         );
-        // Nothing was popped. Absorb the two unexpected tokens into
-        // the error span, starting immediately after the prefix.
+        // Nothing was popped. The first skipped token starts the
+        // recovery span, leaving out the gap after the prefix.
         assert_eq!(
             parse("caa;"),
             TraceLoc {
                 tokens: vec![1, 2],
-                start: 5,
+                start: 13,
                 end: 25
             }
         );

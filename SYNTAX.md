@@ -660,7 +660,9 @@ Empty: ;
 
 With `%location std::ops::Range<usize>;`, give `p` the span `1..2` and `x` the span `7..8`. The action for `A` sees `2..2` for `@e` and `&(7..8)` for `@$`. The parent receives `7..8`. Whitespace skipped by a lexer can produce a gap like this.
 
-Every token supplied by the caller contributes, even a synthetic token at `5..5`. RustyLR tracks empty derivations separately, so custom locations need no width test. The [recovery symbol](#panic-mode-error-recovery) contributes its recovery span, including the insertion point when no symbols were unwound or skipped.
+Every token supplied by the caller contributes, even a synthetic token at `5..5`. RustyLR tracks empty derivations separately, so custom locations need no width test. The [recovery symbol](#panic-mode-error-recovery) covers the input discarded by unwinding and skipping tokens. Until any input is discarded, `@error` gives the insertion point and the symbol contributes no extent to its parent.
+
+For `A: error 'x';` after a token ending at `2`, let `x` start at `11` and end at `12`. Inserting `error` immediately before `x` gives `@error` the span `2..2` and `A` the span `11..12`. Skipping an unexpected token at `7..8` first gives `@error` the span `7..8` and `A` the span `7..12`.
 
 #### Borrowing text from the source
 

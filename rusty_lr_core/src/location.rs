@@ -3,8 +3,9 @@
 /// A production consuming no symbols of the input has a location of
 /// its own (see [`empty_after`](Self::empty_after)). Such children do not
 /// extend a parent's span. A shifted token always participates, even if
-/// its span has zero width. A recovery `error` symbol also contributes
-/// its recovery span, including the insertion point when empty.
+/// its span has zero width. A recovery `error` symbol covers only the
+/// discarded input. An insertion has its own position and contributes
+/// no extent until it absorbs a token.
 ///
 /// The parser forwards a single child's location unchanged. It may regroup
 /// adjacent spans, omit unneeded locations and reuse earlier results. Both
