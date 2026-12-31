@@ -1,0 +1,77 @@
+/* The textarea and its visible lines share the same unwrapped grid. */
+.code pre, #grammar { line-height: 26px }
+#color { width: max-content; min-width: 100%; pointer-events: none }
+.code.plainText #grammar { color: #214781 }
+.code.plainText .overlay { visibility: hidden }
+#color mark.target { background: #ffead7; color: #733712; box-shadow: none }
+#lines .activeLine { background: #ffe1cf; color: #872b0b; border-radius: 3px }
+#findRule, #insertToken, #ruleSource { color: #2c5187; font-size: 13px; padding-inline: 6px }
+#sourceTools { gap: 3px }
+#source[open] summary #lineCount { display: none }
+#source[open] summary { padding-right: 142px }
+#source[open] summary > i:last-child { position: absolute; right: 0 }
+#reset.modified::before {
+  content: ""; display: inline-block; flex: none; width: 7px; height: 7px;
+  background: var(--accent); border-radius: 50%;
+}
+#reset.undo { color: #244f8f; background: #edf3fd; white-space: nowrap }
+.about { gap: 5px; font-size: 12px; flex-wrap: wrap }
+.about span:not(:empty) + span::before { content: "·"; margin-right: 5px }
+.input-heading { gap: 4px; flex-wrap: wrap }
+#insertToken { min-height: 24px; border: 1px solid #d1dcec; font-size: 12px }
+#findDialog { width: min(540px, 96%); padding: clamp(16px, 3vw, 26px) }
+#findDialog h2 { font-size: 19px }
+#findTerm {
+  display: block; margin-top: 19px; height: 41px; width: 100%; min-width: 0; padding-inline: 11px;
+  font-size: 16px; color: var(--ink); background: white; border: 1px solid #bbc7da; border-radius: 8px;
+}
+#findSummary { font-size: 13px; line-height: 1.5; color: #516280; overflow-wrap: anywhere }
+#findResults { overflow: auto; max-height: min(420px, 48dvh); margin-inline: -5px }
+#findResults button {
+  display: grid; width: 100%; grid-template-columns: 65px minmax(0,1fr) auto;
+  gap: 7px; min-height: 40px; padding: 7px; text-align: left; border-radius: 6px;
+  color: #4f6080; font-size: 13px; border-bottom: 1px solid var(--line);
+}
+#findResults code { color: #244878; background: transparent; white-space: pre; overflow: hidden; text-overflow: ellipsis }
+#findResults button:focus-visible { outline-offset: -3px }
+#findResults .more { display: flex; color: #234880 }
+#editorDivider { display: none }
+@media (min-width: 1140px) {
+  main.wrap { position: relative; --base-width: clamp(310px, 26vw, 385px); grid-template-columns: var(--editor-width, var(--base-width)) minmax(0, 1fr) }
+  #editorDivider {
+    display: grid; place-items: center; position: absolute; width: 12px; inset-block: 10px;
+    left: calc(var(--editor-width, var(--base-width)) + 3px); cursor: col-resize; touch-action: none; border-radius: 6px;
+  }
+  #editorDivider::before { content: ""; width: 3px; height: 42px; background: #c4cedc; border-radius: 4px }
+  #editorDivider:is(:hover, :active, :focus-visible)::before { background: #5273aa }
+  main:has(> #statePanel[open]:not(:modal)) #editorDivider { display: none }
+  @media (max-height: 800px) {
+    #editorDivider { left: var(--editor-width, var(--base-width)) }
+  }
+}
+@media (max-width: 780px) {
+  .code pre, #grammar { line-height: 30px }
+  #sourceTools { right: 26px }
+  .editor .about { justify-content: space-between; font-size: 12px }
+  .editor .about span + span::before { content: none }
+}
+@media (max-width: 510px) {
+  #reset.undo { font-size: 12px; width: auto; padding-inline: 6px }
+  #reset.undo i { display: none }
+  .editor:has(#reset.undo) > .picker { margin-right: 90px }
+  #reset.modified { gap: 3px }
+  #insertToken { padding: 2px 6px; min-height: 28px }
+  .editor #entry:not([hidden]) + .input-heading { margin-top: 0 }
+}
+@media (max-width: 360px), (min-width: 781px) and (max-width: 940px) {
+  #sourceTools svg { display: none }
+  #source[open] summary { padding-right: 126px }
+  #sourceTools { right: 20px }
+  #findRule, #diagram { padding-inline: 4px; font-size: 12px }
+  .about { font-size: 11px; gap: 3px }
+  .about #subset { font-size: 12px }
+}
+@media (forced-colors: active) {
+  #editorDivider::before { background: ButtonText }
+  #reset.modified::before { border: 1px solid ButtonText }
+}

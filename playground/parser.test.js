@@ -5,6 +5,8 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const Playground = require("./parser.js");
 const Dependencies = require("./dependencies.js");
+const Editor = require("./editor.js");
+const { Bindings } = require("./bindings.js");
 const { choiceStep, tracks } = Playground;
 const examples = require("./guided.json");
 require("./engine.wasm.js");
@@ -13,6 +15,43 @@ const parse = (...args) => RustyLR.parse(...args);
 const diagram = source => RustyLR.diagram(source);
 const compareArithmetic = (source, input) => Playground.compareArithmetic(source, input, RustyLR);
 const fixture = path => readFileSync(resolve(__dirname, "..", path), "utf8");
+
+test("grammar line windows preserve UTF-16 offsets, blank lines and trailing newlines", () => {
+  const source = "한😀\n\nZ\n";
+  const positions = Editor.lineIndex(source);
+  assert.deepEqual(positions, [0,4,5,7]);
+  assert.deepEqual([0,3,4,5,6,7].map(i => Editor.lineAt(positions, i)), [0,0,1,2,2,3]);
+  assert.deepEqual(Editor.lineIndex(""), [0]);
+  const long = "A\n".repeat(20000), starts = Editor.lineIndex(long);
+  const view = Editor.windowFor(starts, long.length, 19990 * 26, 260, 26);
+  assert.equal(view.last, starts.length);
+  assert.equal(view.to, long.length);
+  assert.ok(view.first < 19990 && view.last - view.first < 40);
+});
+
+test("declaration spans skip Rust text and refer to exact UTF-8 source positions", async () => {
+  const source = '// 😀\nconst SAMPLE:&str = "%token fake text;"; %%\n' +
+    '%tokentype Tok; %token id Tok::Id;\n%start 문법;\n문법: id { "%start bad;" };';
+  const sites = await RustyLR.outline(source);
+  const offsets = Bindings.offsets(source);
+  assert.deepEqual(sites.map(s => [s.kind, source.slice(...offsets(...s.range))]),
+    [["%start", "문법"], ["Rule", "문법"], ["%token", "id"]]);
+  for (const file of ["rusty_lr_parser/src/parser/parser.rustylr", "example/calculator/src/parser.rustylr"]) {
+    const grammar = fixture(file), positions = Bindings.offsets(grammar);
+    const rows = await RustyLR.outline(grammar);
+    assert.ok(rows.some(s => s.kind === "%start"));
+    for (const row of rows) assert.equal(grammar.slice(...positions(...row.range)), row.name);
+  }
+});
+
+test("Reset compares normalized line endings and the original start rule", () => {
+  const entry = {grammar:"A\r\nB", input:"x\r\ny", defaultStart:"A"};
+  const original = {grammar:"A\nB", input:"x\ny", start:"A"};
+  assert.equal(Editor.modified(entry, original), false);
+  assert.equal(Editor.modified(entry, {...original, start:"B"}), true);
+  assert.equal(Editor.modified(entry, {...original, input:""}), true);
+  assert.equal(Editor.modified(entry, {...original, grammar:"A"}), true);
+});
 
 async function roots(grammar, input) {
   const { steps, branches } = await parse(grammar, input);

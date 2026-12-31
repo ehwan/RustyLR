@@ -97,19 +97,7 @@ const Inspector = (() => {
     $("bindSource").hidden = !pinned?.marks.length;
     $("bindHint").textContent = pinned ? pinned.label + " pinned · Esc or tap again to clear"
       : row ? row.label + " · Select to pin" : selected ? "Hover or focus to preview · Select to pin" : "";
-    highlight(row?.marks);
-    if (reveal && $("source").open) {
-      const marks = [...$("color").querySelectorAll("mark")];
-      const mark = marks[0];
-      if (mark) {
-        const bottom = marks.at(-1).offsetTop + 24;
-        if (mark.offsetTop < grammar.scrollTop || bottom > grammar.scrollTop + grammar.clientHeight)
-          grammar.scrollTop = mark.offsetTop - Math.min(48, Math.max(0, grammar.clientHeight - bottom + mark.offsetTop));
-        if (mark.offsetLeft < grammar.scrollLeft || mark.offsetLeft + mark.offsetWidth > grammar.scrollLeft + grammar.clientWidth)
-          grammar.scrollLeft = mark.offsetLeft - 12;
-        scrollEditor();
-      }
-    }
+    highlight(row?.marks, reveal && $("source").open);
     markInput(row, reveal);
     paintTree(reveal);
     if (selected) {

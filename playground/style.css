@@ -156,9 +156,9 @@ summary span { font: 12px var(--mono) }
   overflow: hidden;
   font-variant-ligatures: none;
 }
-#lines { text-align: right; width: 35px; color: #5f6b7d; user-select: none }
-.overlay { position: absolute; inset: 0 0 0 35px; overflow: hidden }
-#grammar { left: 35px; right: 0 }
+#lines { text-align: right; width: var(--gutter, 35px); color: #5f6b7d; user-select: none }
+.overlay { position: absolute; inset: 0 0 0 var(--gutter, 35px); overflow: hidden }
+#grammar { left: var(--gutter, 35px); right: 0 }
 #color, #lines { bottom: auto }
 #color { color: #214781 }
 #grammar { resize: none; overflow: auto; color: transparent; caret-color: var(--ink); outline: none }
@@ -526,8 +526,9 @@ dialog a { font-weight: 600; color: #a93813 }
   .event { flex-direction: column; align-items: start; gap: 6px; margin: 0 }
   .viewer { height: clamp(440px, 100svh - 391px, 620px) }
   .editor:not(:has(details[open])) details { grid-column: 1; border-bottom: none; grid-row: 3 }
-  .editor:not(:has(details[open])) .input-heading { position: absolute; clip-path: inset(50%) }
-  .editor:not(:has(details[open])) .about { grid-row: 3; grid-column: 2; margin: 0; justify-content: end; font-size: 0 }
+  .editor:not(:has(details[open])) .input-heading { grid-row: 3; grid-column: 2; justify-content: end }
+  .editor:not(:has(details[open])) .input-heading :is(label, #count) { position: absolute; clip-path: inset(50%) }
+  .editor:not(:has(details[open])) .about { margin: -6px 0 0; justify-content: space-between }
   .editor:not(:has(details[open])) #subset { font-size: 13px }
   .editor:not(:has(details[open])) #input { grid-column: 1; grid-row: 2 }
   .editor:not(:has(details[open])) #run { grid-column: 2; grid-row: 2 }
@@ -864,10 +865,13 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 #reports .warning { background: var(--peach); color: #a93813 }
 #reports .error { background: #ffe5ea; color: #ac2140 }
 #reports .help { background: var(--mint); color: var(--green) }
-#diagram {
+#sourceTools {
+  display: flex;
   position: absolute;
   top: 11px;
   right: 32px;
+}
+#diagram, #findRule {
   gap: 6px;
   padding: 0 7px;
   color: #a93813;
@@ -1065,7 +1069,7 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #source[open] summary span { display: none }
 }
 @media (max-width: 780px) {
-  #diagram { top: 2px }
+  #sourceTools { top: 2px }
   #railroad, #statePanel, #analysis { padding: 14px; max-width: 96% }
   #stateButton { right: 6px }
   .fileRow { gap: 8px }
