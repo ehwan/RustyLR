@@ -76,6 +76,16 @@ Select **Include the full grammar in the URL** only when you want anyone with th
 
 Choose **Analyze** to check the grammar without test input. The report shows the parser algorithm, state count, warnings and conflict explanations. Select a line number to jump to the corresponding source. Enter any state number in the displayed range and choose **Inspect** to see its productions and transitions, even if your input never reaches it.
 
+### Compare lookahead
+
+Choose **Compare lookahead** in an unresolved conflict or follow a [Lookahead link from the CLI](../rusty_lr_executable/README.md#open-a-result-in-the-playground). Choose an action pair to see the two rows side by side. **Inspect analysis state** opens the cell's table row before compression. **Compare production backtraces** shows each action's LR items from the diagnostic. The dot marks a position in a production.
+
+- **k ≤ N** is an upper bound for this pair in this cell across incoming stacks. Column 1 is the conflict token. The example shows one stack prefix and the terminals the branches can share. The next terminals are representative possibilities. They can lead to dead ends.
+- **No fixed bound** means the analyzer proved that both branches can read arbitrarily long common prefixes and still finish. Adjust **Shared tokens** to expand the two repeating patterns. The endings may differ. A repeated block in the input before the conflict describes the entry stack separately.
+- **Unknown** includes the reason the search stopped. A limit leaves the bound and ambiguity undecided. Other pairs in the same diagnostic can have different results.
+
+The CLI command `rustylr playground grammar.rustylr --analyze --json` returns the same evidence at `none`. A diagnostic with these examples has a `lookahead` array. Its one-based `number` matches the displayed case. `selection` contains the analysis state, terminal class key and ordered action IDs for this build. `result.kind` is `bounded`, `unbounded` or `unknown`. Re-run analysis after editing a grammar. The [scope limits](#scope) apply to all views.
+
 ## Compare optimizations
 
 Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `speed` or `size`. The selected levels override `%optimize` for this comparison. **Inspect step** on either **All paths** track changes the main tree to that table and step.
@@ -83,6 +93,8 @@ Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `spee
 ### Replay the same input
 
 Choose **Input replay** or enter `replay balanced` in the CLI. Each column walks its own table on the same input and start symbol. **Play** advances both, **Feed** runs until either side shifts, backtracks or ends a branch, and the arrow buttons move one frame at a time. Scrub the slider or select a nearby frame in the log.
+
+Use **Jump to event** to select a decision, fold or branch outcome in either column. Open **Compare token-by-token and batch decisions** to run the other input modes on demand. Each row lists the decisions in the selected optimized table. Choosing an event loads that mode's actual frame with both table columns. For example, `2pbcy` in [multiple.rustylr](../example/diagnostics/multiple.rustylr) reaches Restore at frame 9 with one token at a time and Prune at frame 4 with batch input. Frame numbers belong to their own mode. The viewer checks both operations, including held steps, when reopening a saved frame.
 
 Try **Backtracking** with `aby`. Switch input modes and compare the left column. The summary counts the entire traversal, including failed branches. Choosing a mode restarts the comparison and leaves the main tree and Context unchanged.
 

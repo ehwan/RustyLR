@@ -10,7 +10,7 @@ mod dependencies;
 // terminal with no children. Source labels exclude the Rust reduce action.
 #[derive(Serialize)]
 pub struct Diagram {
-    start: String,
+    pub(crate) start: String,
     starts: Vec<String>,
     mode: &'static str,
     definitions: Vec<(String, Vec<Vec<Value>>)>,

@@ -29,7 +29,17 @@ rustylr playground example/diagnostics/multiple.rustylr 2pbcy --replay balanced 
 
 Open each link before the next command. The first stops at the second plus in `1n+n+n`. Select either branch to compare the accepted trees. A diagnostic receives a case link only when both paths can be reproduced on the same complete input. Incomplete examples, unsupported rewrites and the [Playground limits](../playground/README.md#scope) can prevent replay. The compiler still reports the conflict.
 
-The [state options](#check-a-grammar) preserve the optimization level and distinguish the table before compression from the final table. `--explain-optimization` can open a comparison with `none` for an optimized build. This compares the Playground's grammar tables with the selected optimization level. CLI layout overrides and code generation decisions remain in the text report. A `playground` invocation opens its initial operation. Use [Share](../playground/README.md#save-or-link-a-view) in the browser to save a later position.
+For a warning about an unreachable rule, **Rule dependencies** opens the [direct dependency graph](../playground/README.md#follow-rule-dependencies) for the written rule, including rules removed by optimization. The graph initially selects the first declared start. Use **From** to check another start. Other warnings and failed builds retain their text diagnostics.
+
+**Lookahead N** opens [the two actions](../playground/README.md#compare-lookahead) for example N, even when there is no complete input to replay. The viewer rebuilds the grammar at the selected optimization level and matches the state before compression, terminal class and ordered action IDs. If the match fails, review the current report. Example numbers restart in each diagnostic.
+
+```sh
+rustylr --analyze --compact-lookahead example/diagnostics/grouped.rustylr
+```
+
+The default report retains the complete explanation. With `--compact-lookahead`, a linked group with finite bounds and complete search coverage keeps the source labels, action order, optimization level, analysis states, per-pair bounds and suppression hint. Mixed, uncertain, LALR merge and unlinked reports keep the usual text. Use [the cache settings](#cache-and-privacy) to control link creation.
+
+The [state options](#check-a-grammar) preserve the optimization level and distinguish the table before compression from the final table. `--explain-optimization` can open a comparison with `none` for an optimized build. This compares the Playground's grammar tables with the selected optimization level. CLI layout overrides and code generation decisions remain in the text report. In a [debug session](#debug-a-grammar-interactively), enter `link` to print the current position. Use [Share](../playground/README.md#save-or-link-a-view) in the browser to save it.
 
 ### Cache and privacy
 
@@ -171,6 +181,8 @@ cargo run -q -p rustylr -- playground example/diagnostics/multiple.rustylr '2pbc
 | `branches`, `branch N` | List all paths or jump to a branch result. |
 | `choose N` | Follow a numbered action at the current fork. |
 | `context` | Compare the current stack with [all paths for the prefix](../playground/README.md#compare-paths-in-context). Use the printed `goto` commands to visit paths and pending restores. |
+| `events` | List forks, restores, rejected branches and matches. Each entry includes a `goto` command and a local link when enabled. |
+| `link`, `link context` | Open the current step or its Context in the local viewer by following the printed URL. |
 | `replay [LEVEL] [MODE]` | [Replay the same input](../playground/README.md#replay-the-same-input) on two tables. Enter `quit` to return to the original step. |
 | `optimization [LEVEL]` | [Compare LR tables](../playground/README.md#compare-optimizations) at `none` and `balanced` (default), `speed` or `size`. |
 | `state [N]`, `state N LEVEL` | Inspect the current state, an unoptimized LR state or state N in the selected table. |
@@ -179,6 +191,8 @@ cargo run -q -p rustylr -- playground example/diagnostics/multiple.rustylr '2pbc
 | `help`, `quit` | List commands or leave the session. |
 
 Steps, branches and choices start at 1. State numbers and token positions start at 0. Use `--start NAME` for grammars with several start symbols. See [input formats and limits](../playground/README.md#open-a-project-grammar). The alias `rustylr debug` accepts the same options.
+
+For example, run `rustylr playground example/diagnostics/multiple.rustylr 2pbcy`. Enter `goto 7` and `link context` to open the current stack and the alternatives after four tokens. Enter `replay balanced batch`, then `events`. Follow the Prune link or enter `goto 4` and `link`. All positions in this session use one [cached document](#cache-and-privacy), including nested replays. Their URL suffixes identify steps or frames without embedding the grammar or input. Opening a CLI step preserves the terminal's syntax walk with recovery off. Running the parser again in the browser enables [browser recovery](../playground/README.md#follow-error-recovery) on the unoptimized table.
 
 Use `--json` for the recorded session. Its indices are zero-based. For each step, `contexts[step.pos]` lists the steps and expected tokens for the prefix. The step's `restores` list points to later restore steps.
 
@@ -195,7 +209,7 @@ rustylr playground example/diagnostics/multiple.rustylr 2pbcy --replay size
 
 Choose an [input mode](../playground/README.md#replay-the-same-input) with `--mode paths` (default), `--mode incremental`, `--mode batch` or `--mode first`. In a session, try `replay balanced batch`. In any planning mode the JSON report adds `planning`, a `pruned` count per column, rule indices on reductions and a zero-based `blocked_at` token index on each `Prune` step. An index equal to the input length denotes EOF. A [list fold](../playground/README.md#list-folding) after an item reduction has `kind` set to `Fold` and the production ID in `fold`. A fold attached to a terminal shift keeps `kind` set to `Shift`.
 
-In replay, use Enter, `back`, `feed`, `goto FRAME`, `end` or `play`. The last command prints all remaining frames. Frame numbers start at 1. With `--json`, each `frames` pair indexes `before.steps` and `after.steps` from zero. Repeated indices hold a column. Each column's stack points into its own `symbols` array. The `stops` array contains the zero-based frames where Feed pauses.
+In replay, use Enter, `back`, `feed`, `goto FRAME`, `end` or `play`. The last command prints all remaining frames. Use `events` to find decisions, folds and branch outcomes in either column. A held operation appears only when first reached. Use `link` to print a link to either an event or an ordinary frame. Frame numbers start at 1. With `--json`, each `frames` pair indexes `before.steps` and `after.steps` from zero. Repeated indices hold a column. Each column's stack points into its own `symbols` array. The `stops` array contains the zero-based frames where Feed pauses.
 
 Use `--optimization LEVEL` without input to compare tables. Add `--state N` to print just state N from the selected table. Both accept `--json`.
 
@@ -296,6 +310,7 @@ Use [`--playground-links auto|always|never`](#cache-and-privacy) to control brow
 | `--track-ambiguity` | With either baseline option, [track newly confirmed ambiguities](#track-newly-confirmed-ambiguities) in existing conflicts. |
 | `--analyze` | Check the grammar and skip code generation. |
 | `--analysis-state N` | Print state `N` before table compression, as numbered in lookahead reports. |
+| `--compact-lookahead` | [Shorten linked finite lookahead reports](#open-a-result-in-the-playground) during generation or analysis. |
 | `--state N` | Print state `N` in the final table after compression. |
 | `-b`, `--no-backtrace` | Omit production backtraces from conflict reports. |
 | `-c`, `--no-conflict` | Hide conflict reports and [recursive merge cost notes](../SYNTAX.md#recursive-merge-costs). Deny policies still apply. |

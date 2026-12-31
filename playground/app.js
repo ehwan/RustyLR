@@ -1076,6 +1076,7 @@ function showReport({ level, message, line }) {
   item.append(row, element("h3", "", title));
   if (details.length) item.append(element("pre", "", details.join("\n").trim()));
   $("reports").append(item);
+  return row;
 }
 
 function comparisonTable(parent, level, heading, rows) {
@@ -1244,6 +1245,11 @@ function drawReplay(at, animate = false) {
   const { frames, before, after } = replayData;
   frame = Math.max(0, Math.min(at, frames.length - 1));
   replayTime.value = frame;
+  $("eventPicker").value = String(frame);
+  if ($("eventPicker").selectedIndex < 0) $("eventPicker").selectedIndex = 0;
+  const paths = $("modePaths");
+  paths.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  paths.querySelector('[data-frame="' + replayData.planning?.mode + '-' + frame + '"]')?.setAttribute("aria-current", "step");
   $("replayFrame").textContent = (frame + 1) + " / " + frames.length;
   replayTime.setAttribute("aria-valuetext", "Frame " + $("replayFrame").textContent);
   $("replayFirst").disabled = $("replayPrev").disabled = frame === 0;
@@ -1298,8 +1304,75 @@ $("replayPlay").onclick = () => playReplay(false);
 $("replayFeed").onclick = () => { pauseReplay(); playReplay(true); };
 replayTime.oninput = () => seekReplay(Number(replayTime.value));
 
+$("eventPicker").onchange = e => {
+  if (e.target.value) seekReplay(+e.target.value);
+};
+
+function isDecision(op) {
+  return ["Fork","Prune","Restore","Reject","Accept"].includes(op.kind);
+}
+
+// Build the alternate input mode only on request. Each button retains the
+// actual aligned frame for its own replay, even when the other column holds.
+$("modeEvents").ontoggle = async () => {
+  const paths = $("modePaths");
+  if (!$("modeEvents").open || !replayData || paths.hasChildNodes()) return;
+  const request = analysisRequest, current = replayData;
+  const level = current.after.level;
+  paths.textContent = "Comparing decisions…";
+  try {
+    const rows = [];
+    for (const mode of ["incremental","batch"]) {
+      const data = mode === current.planning?.mode ? current :
+        await engine().replay(grammar.value, input.value, level, current.start, mode);
+      if (request !== analysisRequest || !analysis.open) return;
+      const row = element("div", "modePath");
+      row.append(element("strong", "", mode === "batch" ? "Batch" : "Token by token"));
+      for (const [at, [, i]] of data.frames.entries()) {
+        const op = data.after.steps[i];
+        if (!at || data.frames[at-1][1] === i || !isDecision(op)) continue;
+        const button = element("button", ["Prune","Restore","Reject"].includes(op.kind) ? "change" : "");
+        button.dataset.frame = mode + "-" + at;
+        button.append(element("small", "", "Frame " + (at+1)), element("span", "", op.kind));
+        const label = op.kind + " " + op.detail + " at token " + op.pos;
+        button.title = label;
+        button.setAttribute("aria-label", mode + " frame " + (at+1) + ", " + label);
+        if (data === replayData && frame === at) button.setAttribute("aria-current", "step");
+        button.onclick = () => {
+          pauseReplay();
+          $("replayMode").value = mode;
+          if (data !== replayData) renderReplay(data);
+          seekReplay(at);
+        };
+        row.append(button);
+      }
+      rows.push(row);
+    }
+    paths.replaceChildren("Decisions in the " + level + " table. Select a frame to switch modes.", ...rows);
+  } catch (error) {
+    if (request === analysisRequest) paths.textContent = error.message;
+  }
+};
+
 function renderReplay(data) {
   replayData = data;
+  const events = $("eventPicker");
+  events.replaceChildren(new Option("Select a frame", ""));
+  for (const [at, indices] of data.frames.entries()) {
+    const labels = [];
+    for (const [col, track] of [data.before, data.after].entries()) {
+      const i = indices[col], op = track.steps[i];
+      if (at && data.frames[at-1][col] !== i &&
+          (isDecision(op) || op.fold != null))
+        labels.push({level:track.level, text:op.kind + " " + op.detail + " @" + op.pos});
+    }
+    if (labels.length) {
+      const text = labels.length === 2 && labels[0].text === labels[1].text
+        ? "Both · " + labels[0].text
+        : labels.map(label => label.level + " · " + label.text).join("  /  ");
+      events.add(new Option("Frame " + (at+1) + "  /  " + text, String(at)));
+    }
+  }
   const plan = data.planning;
   const policy = !plan ? "Each column follows its own LR table."
     : plan.mode === "incremental" ? "Plan reductions with the current token only."
@@ -1364,13 +1437,28 @@ $("certificateFile").onchange = e => {
 };
 $("certificateLevel").onchange = () => { if (artifact) inspectCertificate(); };
 
-let analysisLevel = "none", beforeCompression = false;
-async function showAnalysis(compare, replay = false, certificate = false, table = "none", pre = false) {
+let analysisLevel = "none", beforeCompression = false, selectedPair;
+function setInspector(pre, state, count) {
+  beforeCompression = pre;
+  $("analysisState").hidden = true;
+  $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
+  $("stateRange").textContent = pre ? "Before compression" : "0–" + (count - 1);
+  if (pre) $("stateNumber").removeAttribute("max");
+  else $("stateNumber").max = count - 1;
+  $("stateNumber").value = state;
+}
+
+async function showAnalysis(compare, replay = false, certificate = false, table = "none", pre = false, pair) {
+  selectedPair = null;
+  $("lookahead").hidden = true;
+  $("lookahead").replaceChildren();
   analysisLevel = table;
   beforeCompression = pre;
   $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
   pauseReplay();
   replayData = null;
+  $("modeEvents").open = false;
+  $("modePaths").replaceChildren();
   $("replay").hidden = true;
   $("compareInput").setAttribute("aria-pressed", replay);
   $("compareTables").setAttribute("aria-pressed", !replay && !certificate);
@@ -1409,15 +1497,35 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
     const count = diagnostics.length;
     $("analysisSummary").textContent = algorithm + " · " + states + " states · " + (table === "none" ? "Unoptimized" : table) + " · "
       + (count ? count + (count === 1 ? " diagnostic" : " diagnostics") : "No diagnostics");
-    $("stateNumber").max = states - 1;
-    $("stateNumber").value = trace?.level ? 0 : trace?.steps[index]?.state ?? 0;
-    $("stateRange").textContent = "0–" + (states - 1);
+    const initialState = trace?.steps[index]?.state ?? 0;
+    setInspector(pre, initialState, states);
     $("inspectState").hidden = false;
-    if (pre) {
-      $("stateNumber").removeAttribute("max");
-      $("stateRange").textContent = "Before compression";
+    let match;
+    if (pair) {
+      try { match = PlaygroundLinks.findPair(diagnostics, pair); }
+      catch (error) { $("analysisSummary").textContent = error.message; }
     }
-    diagnostics.forEach(showReport);
+    for (const report of diagnostics) {
+      const row = showReport(report);
+      if (!report.lookahead?.length) continue;
+      const button = element("button", "", "Compare lookahead");
+      const showPair = first => compareLookahead(report, first, current => {
+        selectedPair = current;
+        setInspector(true, current.selection.state);
+      }, () => {
+        $("inspectState").requestSubmit();
+        $("analysisState").focus();
+        $("inspectState").scrollIntoView({block:"nearest"});
+      }, () => {
+        selectedPair = null;
+        $("lookahead").hidden = true;
+        setInspector(pre, initialState, states);
+        button.focus();
+      });
+      button.onclick = () => showPair(report.lookahead[0]);
+      row.append(button);
+      if (report === match?.report) showPair(match.pair);
+    }
   } catch (error) {
     if (request !== analysisRequest || !analysis.open) return;
     $("analysisSummary").textContent = replay ? "Could not replay this input." : "Could not build the grammar.";
@@ -1743,7 +1851,7 @@ function edited(event) {
 const treeLevel = $("treeLevel");
 treeLevel.onchange = () => run();
 
-async function run(initialStart) {
+async function run(initialStart, recovery = true) {
   const request = ++revision;
   selection++;
   const source = grammar.value, text = input.value;
@@ -1760,13 +1868,14 @@ async function run(initialStart) {
       if (initialStart && !model.starts.includes(initialStart))
         throw Error("Unknown start symbol “" + initialStart + "”.");
     }
-    const parse = (source, text, start) => runtime.recover(source, text, start, treeLevel.value);
+    const parse = (source, text, start) => (recovery ? runtime.recover : runtime.parse)(source, text, start, treeLevel.value);
     options = await Playground.compareArithmetic(source, text, { parse });
     if (request !== revision) return;
     const result = options.find(option => option.grammar === source)?.trace
       ?? await parse(source, text, startRule.value || undefined);
     if (request !== revision) return;
-    trace = Recovery.prepare(result, source, recoveryCases);
+    trace = Recovery.prepare(result, source, recovery ? recoveryCases : []);
+    if (!recovery) trace.recovery = false;
     treeLevel.options[0].textContent = treeLevel.value === "grammar" ? "Auto · " + (trace.level ?? "none") : "Auto";
     Inspector.load();
     configureInput(trace, trace.start);
@@ -1827,7 +1936,7 @@ async function loadExample(reset = false) {
   }
   highlight();
   configureInput(null);
-  if (!active.file || example.input || active.parse) return run(active.draft ? undefined : example.start);
+  if (!active.file || example.input || active.parse) return run(active.draft ? undefined : example.start, example.recovery);
 
   clearTrace("Opening", "Reading grammar…");
   try {

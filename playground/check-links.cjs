@@ -12,8 +12,12 @@ const cli = path.join(root, "target/debug/rustylr");
 const dir = fs.mkdtempSync(path.join(root, "target/links-"));
 
 function reports(...args) {
+  return session("", ...args);
+}
+
+function session(input, ...args) {
   const output = execFileSync(cli, ["--playground-links", "always", ...args], {
-    cwd: root, encoding:"utf8", env:{...process.env, RUSTYLR_REPORT_DIR:dir}
+    cwd: root, input, encoding:"utf8", env:{...process.env, RUSTYLR_REPORT_DIR:dir}
   });
   return output.match(/file:\/\/\/\S+/g) ?? [];
 }
@@ -37,6 +41,53 @@ async function check(browser) {
       await choice.click();
       assert.equal(await choice.getAttribute("aria-pressed"), "true");
     }
+    const grouped = reports("--analyze", "example/diagnostics/grouped.rustylr");
+    await p.goto(grouped[2]);
+    await p.waitForSelector(".pairVerdict");
+    assert.match(await p.innerText(".pairChoices [aria-pressed=true]"), /Reduce B . Reduce C/);
+    await p.click(".pairChoices button:first-child");
+    assert.match(await p.innerText(".pairVerdict"), /k ≤ 3/);
+    await p.click(".pairTraces summary");
+    assert.match(await p.innerText(".pairTraces"), /S -> • A /);
+    await p.click(".pairState");
+    await p.waitForFunction(() => document.querySelector("#analysisState").textContent.includes("Analysis state 2"));
+
+    await p.click(".pairBack");
+    assert.equal(await p.isVisible("#lookahead"),false);
+    assert.ok(await p.getAttribute("#stateNumber","max"));
+    assert.equal(await p.evaluate(() => document.activeElement.textContent), "Compare lookahead");
+
+    const source = path.join(dir,"custom.rustylr");
+    fs.writeFileSync(source, "%% %tokentype char; %start Root; %start Other; Root: 'a'; Other: 'x'; Lost: Leaf; Leaf: 'z';");
+    const [lost] = reports(source, path.join(dir,"custom.rs"));
+    await p.goto(lost);
+    await p.waitForSelector('#graphModes [data-view=near][aria-pressed=true]');
+    assert.equal(await p.inputValue("#railRule"), "Lost");
+    assert.match(await p.innerText("#graphPanel"), /Unreachable from Root/);
+
+    const positions = session("goto 7\nlink context\nreplay balanced batch\nevents\nquit\nquit\n",
+      "playground", grammar, "2pbcy");
+    await p.goto(positions.find(s => s.includes("/context/7/")));
+    await p.waitForSelector("#statePanel[open]");
+    assert.equal(await p.inputValue("#timeline"), "6");
+    await p.goto(positions.find(s => s.includes("/batch/4/")));
+    await p.waitForFunction(() => document.querySelector("#replayTime").value === "3");
+    await p.click("#modeEvents summary");
+    await p.click('[data-frame="incremental-8"]');
+    assert.equal(await p.inputValue("#replayMode"), "incremental");
+    assert.match(await p.innerText("#replayTracks"), /Restore/);
+
+    // Browser recovery would accept this input. The linked CLI step rejected it.
+    fs.writeFileSync(source, "%% %tokentype char; %start S; S: 'a' 'b' | 'a' error 'b';");
+    const reject = session("events\nquit\n","playground",source,"a?b").find(s => s.includes("/reject."));
+    await p.goto(reject);
+    await p.waitForFunction(n => document.querySelector("#timeline").value === String(n-1),
+      Number(reject.split("/step/")[1].split("/")[0]));
+    await p.click("header .shareView");
+    await p.waitForFunction(() => document.querySelector("#viewUrl").value.includes("recovery"));
+    assert.equal(links.decode((await p.inputValue("#viewUrl")).split("#")[1]).target.recovery, false);
+    await p.keyboard.press("Escape");
+
     const cases = reports("example/diagnostics/three.rustylr", path.join(dir, "out.rs"));
     assert.equal(cases.length, 3);
     for (const [i, pair] of [[0, [1,2]], [1, [1,3]], [2, [2,3]]]) {

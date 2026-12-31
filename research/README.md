@@ -4,6 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
+| [Opening CLI diagnostics in the Playground](#opening-cli-diagnostics-in-the-playground) | Select a pair by its cell and ordered actions. A replay needs both aligned operations. |
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
 | [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
@@ -17,6 +18,16 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+
+## Opening CLI diagnostics in the Playground
+
+**2027-01-01.** The [offline viewer](../rusty_lr_executable/README.md#open-a-result-in-the-playground) can now reopen a diagnostic without embedding an input in the URL. In [grouped](../example/diagnostics/grouped.rustylr), state 2 on b has three pairs with different bounds. A state alone lost the selection. In [pruned](../example/diagnostics/pruned.rustylr), both branches reject pbct despite t appearing in a representative next set. Keep [pair evidence](../playground/README.md#compare-lookahead) separate from complete inputs. A source dependency graph can show a rule that optimization already deleted.
+
+After the offline viewer landed in `55a9423e`, running `rustylr --analyze --playground-links always` at each tracked grammar's own optimization level yielded 38 lookahead links across 13 of 34 files. The [viewer](../playground/links.js) matched all 38 against fresh WASM results, including 16 finite bounds, one unbounded witness and 21 unknown results. The fixtures deliberately exercise search limits, so these counts say little about real-world frequency.
+
+The [position tests](../playground/links.test.js) reject an in-range frame with a changed blocking token or held column. Browser recovery can insert steps before a CLI rejection, so [offline navigation](../playground/check-links.cjs) restores the terminal's recovery policy. A new invocation still replaces the previous document.
+
+With local links forced on, the [grouped](../example/diagnostics/grouped.rustylr) analysis had 40 lines before terminal wrapping, 27 with `-b` and 22 with `--compact-lookahead`. On [multiple](../example/diagnostics/multiple.rustylr) the same settings gave 100, 67 and 90. Compact mode intentionally keeps uncertain evidence. For a reduction cycle and a denied conflict the source diagram could open while analysis failed. A diagram alone cannot establish the runtime cycle or explain a denial. An undefined symbol blocked both views. Can a source location stay precise when several optimized productions share a label?
 
 ## Inspecting bindings in the Playground
 

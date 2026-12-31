@@ -11,7 +11,7 @@ use clap::ValueEnum;
 
 const HELP: &str =
     "Enter/step | feed | back | goto STEP | run | end | branches | branch N | choose N
-tree | context | state [N [LEVEL]] | next STATE | break STATE (toggle)
+tree | context | link [context] | events | state [N [LEVEL]] | next STATE | break STATE (toggle)
 optimization [balanced|speed|size] | replay [LEVEL] [paths|incremental|batch|first] | diagram [RULE] | help | quit";
 
 #[derive(serde::Deserialize)]
@@ -63,22 +63,15 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
         return Err("Keep the grammar within 1 MiB.".into());
     }
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
-    let link = |target: PlaygroundTarget| {
-        if links
-            && !args.json
-            && let Some(name) = args.grammar.as_deref()
-        {
-            browser::show(
-                if args.sample {
-                    Source::Sample(name)
-                } else {
-                    Source::Path(name)
-                },
-                source,
-                target,
-            );
-        }
+    let origin = || {
+        let name = args.grammar.as_deref()?;
+        (links && !args.json).then_some(if args.sample {
+            Source::Sample(name)
+        } else {
+            Source::Path(name)
+        })
     };
+    let link = |target| browser::show(origin()?, source, target);
     if let Some(path) = &args.inspect_certificate {
         use playground::certificate;
         // Like --verify-certificate, reject pipes before a read can block.
@@ -116,7 +109,11 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
             print_json(&model)
         } else {
             alternatives(&model, args.rule.as_deref())?;
-            link(PlaygroundTarget::Diagram { rule: args.rule });
+            link(PlaygroundTarget::Diagram {
+                rule: args.rule,
+                graph: None,
+                start: None,
+            });
             Ok(())
         };
     }
@@ -131,13 +128,13 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
         if args.json {
             return print_json(&data);
         }
-        link(PlaygroundTarget::Replay {
+        let url = link(PlaygroundTarget::Replay {
             start: data.start.clone(),
             input: args.input.unwrap_or_default(),
             level,
             mode: args.mode.unwrap_or_default(),
         });
-        return replay(&data, &mut io::stdin().lock().lines());
+        return replay(&data, &mut io::stdin().lock().lines(), url.as_deref());
     }
     if let Some(index) = args.state {
         let state = Project::inspect(
@@ -171,6 +168,19 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
         if args.json {
             return print_json(&analysis);
         }
+        let base = origin().and_then(|file| {
+            let mut targets = vec![PlaygroundTarget::Analyze {
+                level: "none".into(),
+            }];
+            for pair in analysis.diagnostics.iter().flat_map(|r| &r.lookahead) {
+                targets.push(PlaygroundTarget::Lookahead {
+                    level: "none".into(),
+                    selection: pair.selection.clone(),
+                });
+            }
+            browser::publish(file, source, &targets)
+        });
+        let mut slot = 1;
         println!(
             "{} | {} states | --optimize none",
             analysis.algorithm, analysis.states
@@ -181,17 +191,23 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
                 .map(|n| format!(" at line {n}"))
                 .unwrap_or_default();
             println!("{}{}: {}", report.level, at, report.message);
+            if let Some(base) = &base {
+                for pair in report.lookahead {
+                    slot += 1;
+                    println!("  Lookahead {}  {base}/{slot}", pair.number);
+                }
+            }
         }
-        link(PlaygroundTarget::Analyze {
-            level: "none".into(),
-        });
+        if let Some(base) = base {
+            println!("Review diagnostics in Playground: {base}/1");
+        }
         return Ok(());
     }
     let trace = project.parse(args.input.as_deref().unwrap_or(""), args.start.as_deref())?;
     if args.json {
         return print_json(&trace);
     }
-    link(PlaygroundTarget::Parse {
+    let url = link(PlaygroundTarget::Parse {
         start: trace.start.clone(),
         input: args.input.clone().unwrap_or_default(),
         conflict: None,
@@ -201,6 +217,7 @@ pub fn run(mut args: PlaygroundArgs, links: bool) -> Result<(), String> {
         &trace,
         source,
         args.input.as_deref().unwrap_or(""),
+        url.as_deref(),
     )
 }
 
@@ -381,9 +398,22 @@ fn optimization(report: &Comparison) {
     );
 }
 
+fn print_position(url: Option<&str>, label: &str, suffix: impl FnOnce() -> String) {
+    match url {
+        Some(url) => println!("{label} in Playground: {url}/{}", suffix()),
+        None => println!(
+            "No local Playground document. Check the cache and --playground-links setting."
+        ),
+    }
+}
+
+const REPLAY_HELP: &str =
+    "Enter/step | back | feed | play | goto FRAME | end | events | link | quit";
+
 fn replay(
     data: &playground::replay::Replay,
     commands: &mut impl Iterator<Item = io::Result<String>>,
+    url: Option<&str>,
 ) -> Result<(), String> {
     let tracks = [&data.before, &data.after];
     let last = data.frames.len() - 1;
@@ -417,7 +447,7 @@ fn replay(
             .map_or_else(String::new, |n| format!(" · Prune {n}"));
         println!("{}{cuts}", summary(t));
     }
-    println!("Enter/step | back | feed | play | goto FRAME | end | quit");
+    println!("{REPLAY_HELP}");
     let mut at = 0;
     let mut play_until = 0;
     loop {
@@ -497,8 +527,42 @@ fn replay(
                 Some(n) => at = n - 1,
                 None => println!("Unknown frame."),
             },
+            ["link"] => print_position(url, &format!("Frame {}", at + 1), || {
+                browser::position::frame(data, at)
+            }),
+            ["events"] => {
+                use playground::replay::Kind;
+                for (i, frame) in data.frames.iter().enumerate() {
+                    let mut labels = Vec::new();
+                    for (side, track) in tracks.iter().enumerate() {
+                        let op = &track.steps[frame[side]];
+                        if i > 0
+                            && frame[side] != data.frames[i - 1][side]
+                            && (matches!(
+                                op.kind,
+                                Kind::Fork
+                                    | Kind::Prune
+                                    | Kind::Reject
+                                    | Kind::Restore
+                                    | Kind::Accept
+                            ) || op.fold.is_some())
+                        {
+                            labels.push(format!(
+                                "{} {:?} {} @{}",
+                                track.level, op.kind, op.detail, op.pos
+                            ));
+                        }
+                    }
+                    if !labels.is_empty() {
+                        println!("goto {} | {}", i + 1, labels.join(" | "));
+                        if url.is_some() {
+                            print_position(url, "  Frame", || browser::position::frame(data, i));
+                        }
+                    }
+                }
+            }
             ["quit"] => return Ok(()),
-            _ => println!("Enter/step | back | feed | play | goto FRAME | end | quit"),
+            _ => println!("{REPLAY_HELP}"),
         }
     }
 }
@@ -520,7 +584,13 @@ fn tree(trace: &Trace, roots: &[usize], level: usize) {
     }
 }
 
-fn explore(project: &Project, trace: &Trace, source: &str, input: &str) -> Result<(), String> {
+fn explore(
+    project: &Project,
+    trace: &Trace,
+    source: &str,
+    input: &str,
+    url: Option<&str>,
+) -> Result<(), String> {
     println!(
         "Syntax only | start {} | {} | --optimize none",
         trace.start, trace.mode
@@ -584,6 +654,31 @@ fn explore(project: &Project, trace: &Trace, source: &str, input: &str) -> Resul
                     .unwrap_or(last);
             }
             ["context"] => context(trace, at),
+            ["link"] | ["link", "context"] => {
+                print_position(url, &format!("Step {}", at + 1), || {
+                    browser::position::step(trace, at, words.len() == 2)
+                });
+            }
+            ["events"] => {
+                for (i, step) in steps.iter().enumerate() {
+                    let label = match step.event {
+                        Event::Fork { .. } => "Fork",
+                        Event::Restore { .. } => "Restore",
+                        Event::Reject => "Reject",
+                        Event::Accept => "Accept",
+                        _ => continue,
+                    };
+                    println!(
+                        "goto {} | {label} | branch {} | token {}",
+                        i + 1,
+                        step.branch + 1,
+                        step.pos
+                    );
+                    if url.is_some() {
+                        print_position(url, "  Step", || browser::position::step(trace, i, false));
+                    }
+                }
+            }
             ["replay"] | ["replay", _] | ["replay", _, _] => {
                 let level = words.get(1).copied().unwrap_or("balanced");
                 let mode = words.get(2).copied().unwrap_or("paths");
@@ -591,7 +686,7 @@ fn explore(project: &Project, trace: &Trace, source: &str, input: &str) -> Resul
                     Project::replay(source, input, Some(&trace.start), level, mode)
                 });
                 match result {
-                    Ok(data) => replay(&data, &mut commands)?,
+                    Ok(data) => replay(&data, &mut commands, url)?,
                     Err(error) => println!("{error}"),
                 }
             }

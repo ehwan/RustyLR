@@ -1,5 +1,5 @@
-//! Keep a case only if both verified action prefixes
-//! survive in two accepting paths through the shared Playground.
+//! Only ambiguities need a replay with two accepting paths. Lookahead
+//! examples point to the analyzer's evidence without constructing an input.
 use super::{Conflict, PlaygroundTarget};
 use crate::playground::{Action, Event, Project, Trace};
 use rusty_lr_core::{Symbol, TerminalSymbol as T, builder::ConflictCounterexample};
@@ -11,6 +11,7 @@ pub(crate) fn collect(
     info: &Info,
     content: &str,
     project: &OnceCell<Option<Project>>,
+    level: &str,
 ) -> Vec<(usize, PlaygroundTarget)> {
     let samples = match info {
         Info::ShiftReduceConflictGLR {
@@ -25,6 +26,15 @@ pub(crate) fn collect(
         .iter()
         .enumerate()
         .filter_map(|(i, sample)| {
+            if let Some(selection) = crate::playground::lookahead::selection(sample) {
+                return Some((
+                    i + 1,
+                    PlaygroundTarget::Lookahead {
+                        level: level.into(),
+                        selection,
+                    },
+                ));
+            }
             let ConflictCounterexample::Ambiguous {
                 replay: Some(replay),
                 ..

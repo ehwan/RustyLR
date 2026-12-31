@@ -177,6 +177,10 @@ pub struct GenerateArgs {
     #[arg(short = 'b', long, default_value = "false")]
     pub no_backtrace: bool,
 
+    /// Summarize fully bounded lookahead groups when local Playground links are available.
+    #[arg(long, requires = "input_file")]
+    pub compact_lookahead: bool,
+
     /// Set generated parser table layout representation (auto: optimal choice based on table size, dense: O(1) array, sparse: binary search)
     #[arg(long, value_enum, default_value_t = TableLayoutArg::Auto)]
     pub layout: TableLayoutArg,
