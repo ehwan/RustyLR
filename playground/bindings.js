@@ -202,7 +202,7 @@ const Bindings = (() => {
     }
     return { inspect };
   }
-  return { model, origin, entries, inputRange };
+  return { model, origin, entries, inputRange, offsets };
 })();
 
 if (typeof module !== "undefined") module.exports = { Bindings, BindingExamples };

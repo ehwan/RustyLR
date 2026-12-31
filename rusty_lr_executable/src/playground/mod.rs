@@ -248,6 +248,36 @@ pub fn json(value: &impl Serialize) -> Result<Vec<u8>, String> {
     serde_json::to_vec(value).map_err(|e| e.to_string())
 }
 
+// Use the same token spans as diagnostics, even when Rust in the prelude
+// or an action contains strings that look like declarations. No LR table
+// is needed to jump to a rule in an incomplete project.
+#[cfg(target_arch = "wasm32")]
+fn outline(source: &str) -> Result<Vec<u8>, String> {
+    let args = arguments(source)?;
+    #[derive(Serialize)]
+    struct Site<'a> {
+        kind: &'static str,
+        name: &'a str,
+        range: [usize; 2],
+    }
+    let starts = args.start_rule_name.iter().map(|s| ("%start", s));
+    let rules = args.rules.iter().map(|rule| ("Rule", &rule.name));
+    let tokens = args.terminals.iter().map(|(name, _)| ("%token", name));
+    let sites: Vec<_> = starts
+        .chain(rules)
+        .chain(tokens)
+        .filter_map(|(kind, name)| {
+            let span = args.span_manager.get_byterange(&name.location())?;
+            Some(Site {
+                kind,
+                name: name.value(),
+                range: [span.start, span.end],
+            })
+        })
+        .collect();
+    json(&sites)
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn request(bytes: &[u8]) -> Vec<u8> {
     #[derive(Deserialize)]
@@ -277,6 +307,9 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             level: Option<String>,
         },
         Diagram {
+            source: String,
+        },
+        Outline {
             source: String,
         },
         Replay {
@@ -329,6 +362,7 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             json(&Project::build_table(arguments(&source)?, level)?.analysis())
         }
         Request::Diagram { source } => json(&diagram(&source)?),
+        Request::Outline { source } => outline(&source),
         Request::Replay {
             source,
             input,

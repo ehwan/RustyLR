@@ -137,6 +137,7 @@
     raw({op: "certificate", source, document, level});
   const parse = (source, input, start, level = "none") => traceFor(source, input, start, level, false);
   const recover = (source, input, start, level = "none") => traceFor(source, input, start, level, true);
-  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, state, analyze, optimization, samples, replay};
+  const outline = source => raw({op:"outline", source});
+  globalThis.RustyLR = {recover, certificate, raw, parse, diagram, outline, state, analyze, optimization, samples, replay};
   if (typeof module !== "undefined") module.exports = globalThis.RustyLR;
 })();

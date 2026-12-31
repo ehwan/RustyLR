@@ -60,43 +60,6 @@ const symbolLabel = s => s.startsWith("'") ? "'" + visible(s.slice(1, -1)) + "'"
 const expectedLabel = s => s === "eof" || s === "$" ? "EOF" : symbolLabel(s);
 const production = rule => rule.lhs + " → " + (rule.rhs.map(symbolLabel).join(" ") || "ε");
 
-function scrollEditor() {
-  // A textarea has an extra line box after a final newline. Translate the
-  // overlay directly so its own scroll bounds cannot clamp that last line.
-  $("lines").style.transform = "translateY(" + -grammar.scrollTop + "px)";
-  $("color").style.transform = "translate(" + -grammar.scrollLeft + "px," + -grammar.scrollTop + "px)";
-}
-function highlight(marks = []) {
-  const value = grammar.value;
-  if (value.length > 4096 && !marks.length) {
-    $("lines").textContent = "";
-    $("color").textContent = value;
-    scrollEditor();
-    return;
-  }
-  const lineCount = value.split("\n").length;
-  $("lines").textContent = Array.from({ length: lineCount }, (_, n) => n + 1).join("\n");
-  const pieces = value.length > 4096 ? [value] : value.split(/(\/\/[^\n]*|%%|%\w+|'(?:\\.|[^'\\\n])*')/g);
-  $("color").replaceChildren();
-  let offset = 0;
-  const ordered = marks.slice().sort((a, b) => a.range[0] - b.range[0]);
-  pieces.forEach((piece, i) => {
-    const style = piece[0] === "%" ? "directive" : piece[0] === "/" ? "comment" : "literal";
-    const end = offset + piece.length;
-    const plain = text => $("color").append(i % 2 ? element("span", style, text) : text);
-    for (const { range: [a, b], kind } of ordered) {
-      if (a >= end) break;
-      if (b <= offset) continue;
-      if (a > offset) plain(value.slice(offset, a));
-      $("color").append(element("mark", kind, value.slice(Math.max(a, offset), Math.min(end, b))));
-      offset = Math.min(end, b);
-    }
-    if (offset < end) plain(value.slice(offset, end));
-    offset = end;
-  });
-  scrollEditor();
-}
-
 // Reserve disjoint intervals so even asymmetric subtrees cannot overlap.
 const collapsed = new Set();
 const gap = () => Inspector.open() ? (viewWidth <= 580 ? 8 : 14) : viewWidth <= 540 ? 16 : 44;
@@ -797,6 +760,8 @@ function showDiagram(model, message = "", filename = "") {
   // The diagram picker can preview a different file from the editor.
   // Share only once the editor contains the previewed grammar.
   railroad.querySelector(".shareView").hidden = !model || !!filename;
+  $("ruleSource").hidden = !model || !!filename;
+  $("ruleSource").onclick = () => GrammarEditor.showRule(picker.value, railroad);
   $("useFile").hidden = !model || !filename;
   $("useFile").onclick = null;
   $("railFile").textContent = filename || active?.file || "or drop a file to preview it";
@@ -1015,6 +980,7 @@ function showGroupings(options) {
     button.onclick = async () => {
       grammar.value = option.grammar;
       highlight();
+      GrammarEditor.status(true);
       if (!await run()) return;
       group.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
     };
@@ -1204,15 +1170,6 @@ function statusLabel(label, kind = "") {
 
 const analysis = $("analysis");
 let analysisRequest = 0;
-function selectLine(line) {
-  $("source").open = true;
-  grammar.focus();
-  const lines = grammar.value.split("\n");
-  const before = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
-  grammar.setSelectionRange(before, before + (lines[line - 1]?.length ?? 0));
-  grammar.scrollTop = (line - 3) * parseFloat(getComputedStyle(grammar).lineHeight);
-  scrollEditor();
-}
 function showReport({ level, message, line }) {
   const item = element("article");
   const row = element("div", "row");
@@ -1967,6 +1924,7 @@ function inputInfo() {
     : mode === "tokens" ? (input.value.match(/\S+/g) ?? []).length : [...input.value].length;
   input.style.height = input.value.includes("\n") ? "82px" : "";
   $("count").textContent = mode ? length + " " + units + (length === 1 ? "" : "s") : "";
+  GrammarEditor.status();
 }
 
 function configureInput(model, start) {
@@ -1976,6 +1934,7 @@ function configureInput(model, start) {
   for (const name of starts) startRule.add(new Option(name));
   if (starts.includes(start)) startRule.value = start;
   if (model) selectedStart = startRule.value;
+  if (model && active) active.defaultStart ??= starts[0];
   $("entry").hidden = starts.length < 2;
   $("inputLabel").textContent = mode === "tokens" ? "Token names" : mode === "u8" ? "UTF-8 input" : "Input";
   input.placeholder = mode === "tokens" ? "Space-separated names" : mode === "u8" ? "UTF-8 text" : "Empty input";
@@ -1990,6 +1949,7 @@ function edited(event) {
     selectedStart = startRule.value || selectedStart;
     configureInput(null);
   } else inputInfo();
+  GrammarEditor.status(true);
   clearTrace("Edited", "Run the parser to update the trace.");
 }
 
@@ -2060,9 +2020,7 @@ function addExample(name, example) {
 async function loadExample(reset = false) {
   selection++;
   const request = ++revision;
-  if (active && !reset) {
-    active.draft = { grammar: grammar.value, input: input.value, start: startRule.value || selectedStart };
-  }
+  if (active && !reset && active !== entries[examplePicker.selectedIndex]) active.draft = GrammarEditor.draft();
   active = entries[examplePicker.selectedIndex];
   if (!active) return;
   $("bindingToggle").setAttribute("aria-expanded", BindingExamples.includes(active));
@@ -2132,19 +2090,19 @@ async function addSamples() {
   }
 }
 examplePicker.onchange = () => loadExample();
-$("reset").onclick = () => { if (active) loadExample(true); };
 $("saveGrammar").onclick = saveGrammar;
 startRule.onchange = () => {
   selectedStart = startRule.value;
   if (active) active.diagramRule = selectedStart;
+  GrammarEditor.status(true);
   run();
 };
 grammar.oninput = input.oninput = edited;
-grammar.onscroll = scrollEditor;
+GrammarEditor.setup();
 $("run").onclick = () => run();
 if (/Mac/.test(navigator.platform)) document.querySelector("kbd").textContent = "⌘ ↵";
 document.addEventListener("keydown", event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog:modal")) return;
+  if (event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || document.querySelector("dialog:modal")) return;
   const key = event.key.toLowerCase();
   if (!["enter", "s", "o"].includes(key)) return;
   event.preventDefault();

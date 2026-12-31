@@ -34,7 +34,9 @@ The browser models syntax only. A real token and a missing action on every path 
 
 Choose **Open .rustylr** or drop one UTF-8 file onto the page. The editor opens the source even if the grammar has errors. On small screens, use the folder icon.
 
-Try the [calculator](../example/calculator/src/parser.rustylr). Enter `num plus num star num` and choose **Run parser**. Use the selector above the editor to switch between examples and opened files. Each keeps its own edits and input until you close or reload the tab. **Reset** restores the selected original. **Save copy** downloads the current grammar without changing the original file.
+Try the [calculator](../example/calculator/src/parser.rustylr). Enter `num plus num star num` or choose **Insert token** to add names at the cursor. Choose **Run parser**. Switch between examples and opened files with the selector above the editor. Each keeps its own edits and input until you close or reload the tab. A dot beside **Reset** indicates a change. **Undo reset** restores the previous draft until you make another edit to that entry. **Save copy** downloads only the grammar. Use [Share](#save-or-link-a-view) to include the input and position.
+
+Open **Grammar → Go to** or press **Ctrl+G** in the editor to find a rule, `%start`, `%token` or line number. Arrow keys and Enter select a match. Line numbers still work when the grammar is invalid. Large files highlight the visible lines. For exceptionally long lines, the editor falls back to plain text and keeps line numbers. On wide screens, drag the divider or focus it and use the arrow keys. Double-click it to reset the width.
 
 Use **Ctrl+O** to open a file, **Ctrl+S** to download a copy and **Ctrl+Enter** to run. On macOS, use **Command** instead of **Ctrl**.
 
@@ -195,7 +197,7 @@ Below the paths, inspect LR items and transitions. **Next visit** jumps to the n
 
 ## Read a railroad diagram
 
-Expand **Grammar** and choose **Diagram → Railroad** to see the current rules before parsing. Underlined names open the referenced rule. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
+Expand **Grammar** and choose **Diagram → Railroad** to see the current rules before parsing. Underlined names open the referenced rule. **Go to source** selects the current rule in the editor. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
 
 Follow a track from the left dot to the right. Each row is an alternative. Groups can contain nested choices. The return arrow shows repetition, including the separator for [lists](../SYNTAX.md#repetition-and-lists). The text below shows the patterns from the rule.
 
@@ -261,6 +263,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Run `node playground/check-editor.cjs` for large files, source navigation, keyboard insertion and Reset. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.

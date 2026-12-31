@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="bindings.css">
   <link rel="stylesheet" href="trace.css">
   <link rel="stylesheet" href="inspection.css">
+  <link rel="stylesheet" href="editor.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -22,6 +23,7 @@
   <script defer src="lookahead.js"></script>
   <script defer src="trace.js"></script>
   <script defer src="inspection.js"></script>
+  <script defer src="editor.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -39,7 +41,7 @@
         <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
           <i data-icon="open"></i><span>Open .rustylr</span>
         </button>
-        <button id="saveGrammar" aria-label="Save copy of the grammar" title="Download the current .rustylr file">
+        <button id="saveGrammar" aria-label="Save copy of the grammar" title="Download the grammar only. Share includes the current input.">
           <i data-icon="save"></i><span>Save copy</span>
         </button>
         <button id="analyze" aria-label="Analyze grammar" aria-haspopup="dialog" title="Check the grammar and inspect LR states">
@@ -74,10 +76,10 @@
   <noscript>Enable JavaScript to run the playground. All parsing happens in this tab.</noscript>
 
   <main class="wrap">
-    <section class="panel editor" aria-label="Parser settings">
+    <section class="panel editor" id="settings" aria-label="Parser settings">
       <div class="row">
         <label for="example" id="sourceLabel">Example</label>
-        <button id="reset" title="Restore the original grammar and input"><i data-icon="reset"></i>Reset</button>
+        <button id="reset" title="Restore the original grammar and input"><i data-icon="reset"></i><span>Reset</span></button>
       </div>
       <div class="picker">
         <select id="example"></select>
@@ -85,8 +87,11 @@
       </div>
 
       <details id="source" open>
-        <summary><i data-icon="code"></i>Grammar <span>.rustylr</span><i data-icon="down"></i></summary>
-        <button id="diagram" aria-haspopup="dialog" title="Open the railroad diagram and dependency graph"><i data-icon="rail"></i>Diagram</button>
+        <summary><i data-icon="code"></i>Grammar <span id="lineCount"></span><i data-icon="down"></i></summary>
+        <div id="sourceTools">
+          <button id="findRule" aria-haspopup="dialog" title="Find a declaration or go to line (Ctrl+G)">Go to</button>
+          <button id="diagram" aria-haspopup="dialog" title="Open the railroad diagram and dependency graph"><i data-icon="rail"></i>Diagram</button>
+        </div>
         <div class="code">
           <pre id="lines" aria-hidden="true"></pre>
           <div class="overlay" aria-hidden="true"><pre id="color"></pre></div>
@@ -104,6 +109,7 @@
       </div>
       <div class="row input-heading">
         <label for="input"><i data-icon="input"></i><span id="inputLabel">Input</span></label>
+        <button id="insertToken" aria-haspopup="dialog" hidden>Insert token</button>
         <span id="count"></span>
       </div>
       <div class="inputWrap">
@@ -112,8 +118,10 @@
           autocorrect="off" placeholder="Empty input"></textarea>
       </div>
       <button id="run"><i data-icon="play"></i>Run parser<kbd>Ctrl ↵</kbd></button>
-      <div class="about">Rust actions off <b>·</b> <button id="subset">Input guide</button></div>
+      <div class="about"><span id="inputMode"></span><span>Rust actions off</span><button id="subset">Input guide</button></div>
     </section>
+    <div id="editorDivider" role="separator" aria-orientation="vertical" aria-label="Grammar pane width"
+      aria-controls="settings" tabindex="0" title="Drag or use arrow keys to resize. Double-click to reset."></div>
 
     <section class="panel viewer" aria-labelledby="treeTitle">
       <div class="top row">
@@ -238,6 +246,14 @@
       <div id="paths"></div>
     </section>
   </main>
+
+  <dialog id="findDialog" aria-labelledby="findTitle">
+    <form method="dialog"><button aria-label="Close search"><i data-icon="close"></i></button></form>
+    <h2 id="findTitle">Go to</h2>
+    <input id="findTerm" type="search" aria-labelledby="findTitle" spellcheck="false" autocomplete="off">
+    <p id="findSummary" role="status"></p>
+    <div id="findResults" role="group" aria-label="Matches"></div>
+  </dialog>
 
   <dialog id="events" aria-labelledby="eventsTitle">
     <form method="dialog"><button aria-label="Close trace navigator"><i data-icon="close"></i></button></form>
@@ -468,6 +484,7 @@
         </div>
         <label for="railRule">Rule</label>
         <div class="picker"><select id="railRule" autofocus></select><i data-icon="down"></i></div>
+        <button id="ruleSource" hidden>Go to source</button>
         <label for="graphStart" hidden>From</label>
         <div class="picker" hidden><select id="graphStart"></select><i data-icon="down"></i></div>
       </div>
