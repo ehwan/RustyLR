@@ -262,7 +262,21 @@ Comment(Vec<char, $allocator>) : "/*" body=.*? "*/" { body };
 
 In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T, $allocator>>`.
 
-If greedy and lazy preferences compete on the same token in one state, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
+The same choice applies to an optional prefix, even when RustyLR expands it to avoid an infinite sequence of empty reductions.
+
+```rust
+Expr : 't' | '!' 't' | '!'? Expr '&' Expr;
+```
+
+On `!t&t`, `'!'?` tries to consume `!` as the optional prefix first. With `'!'??` the parser first tries to leave it for the atom `'!' 't'`. Both readings remain available. When two readings take the same prefix, its quantifier gives no preference between groupings of `&`. Use [operator precedence](#operator-precedence) to choose an associativity.
+
+The local preference also applies if the atom starts with an empty reduction. For example, replacing `'!' 't'` with `Empty '!' 't'` and adding `Empty: ;` gives the same first reading. A recursive prefix such as `E?` in `E: 't' | E? E '&' E;` can reach the same choice again before reading anything. In that case RustyLR expands both alternatives without making an empty decision at each recursive level. The quantifier imposes no order on those nesting depths.
+
+The optional item itself can also start with an empty reduction. For example, `Prefix: Empty '!';` can still make the same greedy or lazy choice as `'!'`. RustyLR first checks all expanded choices together against the ordinary productions. It can then leave a choice implicit if the item can match empty input or start with `error`, if a separate decision could introduce a cycle, or if it would change which actions survive precedence or `%dprec`. The conflict can arise several tokens after the prefix. RustyLR also leaves the choice implicit when the split could give [recovery](#panic-mode-error-recovery) two copies of a failed prefix. For example, in `Line: Expr ';' | error ';';`, `!;` should yield just one recovered line.
+
+Unrelated conflicts, even within the same start symbol, leave the preference intact. For instance, adding `%start Sum; %left '+'; Sum: 'n' | Sum '+' Sum;` to the example above leaves both readings of `!t&t` in the same order.
+
+An internal decision added for a simple prefix never participates in `%dprec` pruning. A preference already present at a shift/reduce conflict takes priority over one introduced by expansion. Among competing preferences of the same kind on the same token, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
 
 ### Terminal sets
 
@@ -803,6 +817,19 @@ Name:    'x' %dprec 1;
 ```
 
 Both reductions match `x` at EOF. Here only `Keyword` survives. Unlike [greedy and lazy quantifiers](#greedy-and-lazy-quantifiers), priority removes the lower-ranked alternative during generation.
+
+### How ties are explored
+
+The parser makes each choice at the current state and input token. After precedence and priority have removed alternatives, [greedy and lazy preferences](#greedy-and-lazy-quantifiers) apply. With no preference, it tries reductions before shifting. Among tied reductions, the current builder uses production order in the generated grammar.
+
+```rust
+S(char) : 'x' 'y' { 'X' } | A 'y' { 'B' } | 'x' 'y' { 'Y' };
+A : 'x'!;
+```
+
+With `%optimize none;` on `xy`, reducing `'x'` to `A` leads to `'B'` first. Shifting `'y'` instead leaves two competing reductions, which yield `'X'` then `'Y'`. The first and third alternatives share that shift. Similarly, with `S : A | B;` and both `A` and `B` matching `'x'`, the reductions for `A` and `B` compete before either alternative of `S` can reduce. In `E : E '&' E | 't';` the default reduction tries `(t&t)&t` before `t&(t&t)`.
+
+These examples describe the current search. [Result order](RUNTIME.md#result-order) is reproducible for the same generated parser. Inlining and other rewrites can change the order of ties across builds. Use explicit precedence for a required grouping or select from `parse_all()`.
 
 ## Diagnostic suppression
 

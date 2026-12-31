@@ -6,7 +6,6 @@
 use rusty_lr_core::Symbol;
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
-use std::collections::BTreeSet;
 
 use super::Grammar;
 use super::TerminalClass;
@@ -86,88 +85,94 @@ impl Grammar {
         &self,
         states: &mut [IntermediateState<TerminalSymbol<TerminalClass>, usize>],
     ) {
-        // Identify states that only perform a single reduction of a single-token rule.
-        // These are candidates for optimization.
-        let mut reduce_states: Vec<_> = Vec::with_capacity(states.len());
-        for state in states.iter() {
-            if !state.shift_goto_map_term.is_empty() || !state.shift_goto_map_nonterm.is_empty() {
-                // this state is not a reduce state
-                reduce_states.push(None);
-                continue;
-            }
+        // A bypass must simulate one forced reduction. Resolve the whole
+        // chain against the original gotos of the predecessor. Reading an
+        // already redirected goto loses intervening payload decisions.
+        let candidates: Vec<_> = states
+            .iter()
+            .map(|s| {
+                if !s.shift_goto_map_term.is_empty() || !s.shift_goto_map_nonterm.is_empty() {
+                    return None;
+                }
+                let [id] = s.reduce_map.first()?.1.as_slice() else {
+                    return None;
+                };
+                if !s.reduce_map.iter().all(|(_, ids)| ids.as_slice() == [*id]) {
+                    return None;
+                }
+                let (lhs, rule) = self.rule_id_to_indices(*id)?;
+                let p = &self.nonterminals[lhs].rules[rule];
+                let [child] = p.tokens.as_slice() else {
+                    return None;
+                };
+                Some((
+                    lhs,
+                    child.symbol,
+                    self.reduce_only_state_bypass_push(lhs, p)?,
+                ))
+            })
+            .collect();
 
-            let rules = state
-                .reduce_map
+        let mut changes = Vec::new();
+        for i in 0..states.len() {
+            let row = &states[i];
+            let edges = row
+                .shift_goto_map_term
                 .iter()
-                .map(|(_, r)| r)
-                .collect::<BTreeSet<_>>();
-
-            if rules.len() != 1 {
-                reduce_states.push(None);
-                continue;
-            }
-            let rule_set = rules.into_iter().next().unwrap();
-            if rule_set.len() != 1 {
-                reduce_states.push(None);
-                continue;
-            }
-            let rule = rule_set[0];
-            let (nonterm, local_rule_id) = self.get_rule_by_id(rule).unwrap();
-            if nonterm.rules[local_rule_id].tokens.len() != 1 {
-                reduce_states.push(None);
-                continue;
-            }
-
-            let nonterm_idx = self.nonterminals_index[nonterm.name.value().as_str()];
-            reduce_states.push(Some((nonterm_idx, local_rule_id)));
-        }
-
-        // Iteratively optimize the state machine by bypassing the reduce-only states identified above.
-        // This continues until no more optimizations can be made.
-        loop {
-            let mut changed = false;
-
-            for state in states.iter_mut() {
-                // Optimize shift-on-terminal transitions.
-                for (_, next_state) in &mut state.shift_goto_map_term {
-                    if let Some((nonterm_idx, rule_local_id)) = reduce_states[next_state.state] {
-                        let rule = &self.nonterminals[nonterm_idx].rules[rule_local_id];
-                        if let Some(push) = self.reduce_only_state_bypass_push(nonterm_idx, rule) {
-                            let idx = state
-                                .shift_goto_map_nonterm
-                                .iter()
-                                .position(|(nt, _)| *nt == nonterm_idx)
-                                .unwrap();
-                            let ns = state.shift_goto_map_nonterm[idx].1;
-                            next_state.state = ns.state;
-                            next_state.push = push;
-                            changed = true;
-                        }
-                    }
+                .map(|&(t, e)| (Symbol::Terminal(t), e))
+                .chain(
+                    row.shift_goto_map_nonterm
+                        .iter()
+                        .map(|&(n, e)| (Symbol::NonTerminal(n), e)),
+                );
+            for (slot, (mut symbol, original)) in edges.enumerate() {
+                // Recovery can still extend the shifted error's location.
+                if matches!(symbol, Symbol::Terminal(TerminalSymbol::Error)) {
+                    continue;
                 }
-
-                // Optimize shift-on-nonterminal transitions.
-                for i in 0..state.shift_goto_map_nonterm.len() {
-                    let next_state = state.shift_goto_map_nonterm[i].1;
-                    if let Some((nonterm_idx, rule_local_id)) = reduce_states[next_state.state] {
-                        let rule = &self.nonterminals[nonterm_idx].rules[rule_local_id];
-                        if let Some(push) = self.reduce_only_state_bypass_push(nonterm_idx, rule) {
-                            let idx = state
-                                .shift_goto_map_nonterm
-                                .iter()
-                                .position(|(nt, _)| *nt == nonterm_idx)
-                                .unwrap();
-                            let ns = state.shift_goto_map_nonterm[idx].1;
-                            state.shift_goto_map_nonterm[i].1.state = ns.state;
-                            state.shift_goto_map_nonterm[i].1.push = push;
-                            changed = true;
-                        }
+                let mut edge = original;
+                for _ in 0..self.nonterminals.len() {
+                    let Some((lhs, child, forward)) = candidates[edge.state] else {
+                        break;
+                    };
+                    if child != symbol || (forward && !edge.push) {
+                        break;
                     }
+                    let Ok(j) = row
+                        .shift_goto_map_nonterm
+                        .binary_search_by_key(&lhs, |&(n, _)| n)
+                    else {
+                        break;
+                    };
+                    let parent = row.shift_goto_map_nonterm[j].1;
+                    // An eager reduction must not enable an action that
+                    // the old reduce-only state would have refused.
+                    let lookaheads = &states[edge.state].reduce_map;
+                    let next = &states[parent.state];
+                    if !next
+                        .shift_goto_map_term
+                        .iter()
+                        .map(|(t, _)| t)
+                        .chain(next.reduce_map.iter().map(|(t, _)| t))
+                        .all(|t| lookaheads.binary_search_by_key(t, |(k, _)| *k).is_ok())
+                    {
+                        break;
+                    }
+                    edge.state = parent.state;
+                    edge.push = forward && parent.push;
+                    symbol = Symbol::NonTerminal(lhs);
+                }
+                if edge != original {
+                    changes.push((slot, edge));
                 }
             }
-
-            if !changed {
-                break;
+            let row = &mut states[i];
+            for (slot, edge) in changes.drain(..) {
+                if let Some((_, dst)) = row.shift_goto_map_term.get_mut(slot) {
+                    *dst = edge;
+                } else {
+                    row.shift_goto_map_nonterm[slot - row.shift_goto_map_term.len()].1 = edge;
+                }
             }
         }
     }

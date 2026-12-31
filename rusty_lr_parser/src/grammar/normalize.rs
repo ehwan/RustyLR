@@ -1,9 +1,12 @@
 //! GLR normalization. Always eliminate unsafe optional self-loops, then use the
 //! validated automaton to guard optional repetition optimizations.
 
+mod choices;
+
 use std::collections::BTreeMap;
 
 use rusty_lr_core::builder::{DiagnosticCollector, State};
+use rusty_lr_core::production::ShiftReduceOrder;
 use rusty_lr_core::{Symbol, TerminalSymbol};
 
 use super::{Grammar, TerminalClass};
@@ -102,16 +105,134 @@ impl Grammar {
         // Keep this close to the generated grammar comment format so the diagnostic explains the
         // exact table-level rewrite without exposing internal rule ids.
         let lhs = self.nonterm_pretty_name(nonterm_idx);
-        if tokens.is_empty() {
+        // Earlier expansions can leave several internal take markers.
+        let rhs = tokens
+            .iter()
+            .filter_map(|token| match token.symbol {
+                Symbol::NonTerminal(id) if Self::take_order(&self.nonterminals[id]).is_some() => {
+                    None
+                }
+                _ => Some(self.mapped_symbol_pretty_name(token)),
+            })
+            .collect::<Vec<_>>();
+        if rhs.is_empty() {
             format!("{lhs} ->")
         } else {
-            let rhs = tokens
-                .iter()
-                .map(|token| self.mapped_symbol_pretty_name(token))
-                .collect::<Vec<_>>()
-                .join(" ");
-            format!("{lhs} -> {rhs}")
+            format!("{lhs} -> {}", rhs.join(" "))
         }
+    }
+
+    // Once the empty alternative is expanded into the parent there is no
+    // longer a reduction for "skip". Put a zero-width marker before the
+    // present branch instead. Reducing now means "take", so reverse the
+    // shift/reduce preference. The next symbol must still be consumed.
+    fn optional_marker(&mut self, optional: usize) -> usize {
+        use rusty_lr_core::parser::nonterminal::NonTerminalType;
+        use rusty_lr_core::production::ShiftReduceOrder::{ReduceFirst, ShiftFirst};
+        let index = self.nonterminals.len();
+        let nt = &self.nonterminals[optional];
+        let mut name = format!("__RustyLRTake{index}");
+        while self.nonterminals_index.contains_key(&name) {
+            name.push('_');
+        }
+        let mut marker = nt
+            .rules
+            .iter()
+            .find(|rule| rule.tokens.is_empty())
+            .unwrap()
+            .clone();
+        marker.shift_reduce_order = Some(match marker.shift_reduce_order {
+            Some(ShiftFirst) => ReduceFirst,
+            Some(ReduceFirst) => ShiftFirst,
+            None => unreachable!("generated optional has no preference"),
+        });
+        marker.reduce_action = None;
+        self.nonterminals_index.insert(name.clone(), index);
+        self.nonterminals.push(super::NonTerminalInfo {
+            name: super::Located::new(name, nt.name.location()),
+            pretty_name: format!("take({})", nt.pretty_name),
+            ruletype: None,
+            ruletype_boxed: false,
+            rules: vec![marker],
+            root_location: nt.root_location,
+            protected: false,
+            nonterm_type: Some(NonTerminalType::Group),
+        });
+        index
+    }
+
+    // An empty prefix inside the item is fine if the item eventually
+    // consumes a token. Reject a left corner that can return to this same
+    // decision before that shift. Conflicts are checked on the trial table.
+    fn can_mark_take(&self, optional: usize, item: &MappedSymbol) -> bool {
+        let Symbol::NonTerminal(root) = item.symbol else {
+            return matches!(item.symbol, Symbol::Terminal(TerminalSymbol::Terminal(_)));
+        };
+        let nullable = self.derivable(false);
+        if nullable[root] {
+            return false;
+        }
+        let mut pending = vec![root];
+        let mut seen = vec![false; self.nonterminals.len()];
+        while let Some(id) = pending.pop() {
+            if id == optional {
+                return false;
+            }
+            if std::mem::replace(&mut seen[id], true) {
+                continue;
+            }
+            for rule in &self.nonterminals[id].rules {
+                for token in &rule.tokens {
+                    match token.symbol {
+                        Symbol::Terminal(TerminalSymbol::Terminal(_)) => break,
+                        Symbol::Terminal(_) => return false,
+                        Symbol::NonTerminal(n) => {
+                            pending.push(n);
+                            if !nullable[n] {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    pub(super) fn take_order(nt: &super::NonTerminalInfo) -> Option<ShiftReduceOrder> {
+        use rusty_lr_core::parser::nonterminal::NonTerminalType;
+        let [rule] = nt.rules.as_slice() else {
+            return None;
+        };
+        if nt.nonterm_type == Some(NonTerminalType::Group)
+            && rule.tokens.is_empty()
+            && nt.name.value().starts_with("__RustyLRTake")
+        {
+            rule.shift_reduce_order
+        } else {
+            None
+        }
+    }
+
+    // The other path can start with a reduction instead of a shift, e.g.
+    // N -> ε in E -> N '!' 't'. Keep all alternatives and their existing
+    // order within each rank. The builder has already resolved precedence.
+    pub(super) fn reduction_rank(&self, rule: usize) -> u8 {
+        let prod = &self.builder.rules[rule];
+        match Self::take_order(&self.nonterminals[prod.rule.lhs]) {
+            Some(ShiftReduceOrder::ReduceFirst) => 1,
+            Some(ShiftReduceOrder::ShiftFirst) => 3,
+            None if prod.shift_reduce_order == Some(ShiftReduceOrder::ReduceFirst) => 0,
+            None => 2,
+        }
+    }
+
+    // Only rank cells containing a marker. Other cells use production
+    // order, including when they have a native shift/reduce preference.
+    pub(super) fn has_take(&self, mut rules: impl Iterator<Item = usize>) -> bool {
+        rules.any(|id| {
+            Self::take_order(&self.nonterminals[self.builder.rules[id].rule.lhs]).is_some()
+        })
     }
 
     fn expand_optional_occurrences(&mut self, optional_idx: usize) -> bool {
@@ -124,8 +245,12 @@ impl Grammar {
             return false;
         };
 
+        let count = self.nonterminals.len();
+        let marker = self
+            .can_mark_take(optional_idx, &present_token)
+            .then(|| self.optional_marker(optional_idx));
         let mut changed = false;
-        for nonterm_idx in 0..self.nonterminals.len() {
+        for nonterm_idx in 0..count {
             if nonterm_idx == optional_idx {
                 continue;
             }
@@ -166,15 +291,21 @@ impl Grammar {
                         continue;
                     }
 
-                    // Split the occurrence into its absent branch and its present branch.  The
-                    // parent action does not observe the optional value, so the present branch
-                    // carries only the underlying grammar symbol.
+                    // The synthetic marker contributes no location extent.
                     let mut present = present_token.clone();
                     present.mapto = None;
                     present.location = token.location;
 
                     let mut present_variants = variants.clone();
                     for variant in &mut present_variants {
+                        if let Some(marker) = marker {
+                            variant.tokens.push(MappedSymbol {
+                                symbol: Symbol::NonTerminal(marker),
+                                mapto: None,
+                                location: token.location,
+                                reduce_action_chains: Vec::new(),
+                            });
+                        }
                         variant.tokens.push(present.clone());
                     }
                     variants.extend(present_variants);
@@ -203,6 +334,13 @@ impl Grammar {
             self.nonterminals[nonterm_idx].rules = new_rules;
         }
 
+        if !changed {
+            if marker.is_some() {
+                let unused = self.nonterminals.pop().unwrap();
+                self.nonterminals_index.remove(unused.name.value());
+            }
+            return false;
+        }
         let still_referenced = self.nonterminals.iter().any(|nonterm| {
             nonterm.rules.iter().any(|rule| {
                 rule.tokens
@@ -210,7 +348,7 @@ impl Grammar {
                     .any(|token| token.symbol == Symbol::NonTerminal(optional_idx))
             })
         });
-        if changed && !still_referenced {
+        if !still_referenced {
             // Once every occurrence has been structurally expanded, the generated helper has no
             // remaining parser role and can be left empty for the normal cleanup path.
             self.nonterminals[optional_idx].rules.clear();
@@ -417,18 +555,15 @@ impl Grammar {
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
         // A rewrite can reveal another nullable self-loop through a different optional helper, so
         // iterate to a fixed point while bounding the pass against accidental expansion churn.
-        for _ in 0..self.nonterminals.len() {
-            let mut builder = self.create_builder_from_current_rules();
-            let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-            let mut collector = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
-            let states = if self.lalr {
-                builder.build_lalr(augmented_idx, &mut collector)
-            } else {
-                builder.build(augmented_idx, &mut collector)
-            }
-            .map_err(|err| self.table_error(err))?
-            .states;
-
+        let first_marker = self.nonterminals.len();
+        let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
+        let mut plain = None;
+        for _ in 0..first_marker {
+            let table = self.optional_table(
+                augmented_idx,
+                (self.nonterminals.len() > first_marker).then_some(first_marker),
+            )?;
+            let states = &table.states;
             let mut rewrite_target = None;
             'states: for (state_idx, state) in states.iter().enumerate() {
                 for reduce_rules in state.reduce_map.values() {
@@ -457,6 +592,7 @@ impl Grammar {
             }
 
             let Some(optional_idx) = rewrite_target else {
+                plain = Some(table);
                 break;
             };
             if !self.expand_optional_occurrences(optional_idx) {
@@ -464,17 +600,24 @@ impl Grammar {
             }
         }
 
-        let mut builder = self.create_builder_from_current_rules();
-        let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-        let mut collector = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
-        let states = if self.lalr {
-            builder.build_lalr(augmented_idx, &mut collector)
+        // A marker is only a search preference. It cannot rescue a cycle
+        // or change the actions permitted by precedence or priority.
+        let plain = match plain {
+            Some(table) => table,
+            None => {
+                self.discard_takes(first_marker);
+                self.optional_table(augmented_idx, None)?
+            }
+        };
+        let choices::Table {
+            builder,
+            states,
+            collector,
+        } = if self.nonterminals.len() > first_marker {
+            self.select_takes(augmented_idx, first_marker, plain)?
         } else {
-            builder.build(augmented_idx, &mut collector)
-        }
-        .map_err(|err| self.table_error(err))?
-        .states;
-
+            plain
+        };
         if let Some(err) = self.find_glr_reduction_cycle(&states) {
             return Err(err);
         }

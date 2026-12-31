@@ -40,15 +40,17 @@ mod terminal_merge;
 mod unit_elim;
 
 impl Grammar {
-    fn ruletype_key(ruletype: &TokenStream, boxed: bool) -> (String, bool) {
-        (
-            ruletype
-                .to_string()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect(),
-            boxed,
-        )
+    pub(super) fn ruletype_key(ruletype: &TokenStream, boxed: bool) -> (String, bool) {
+        // Token boundaries and whitespace inside literals are significant.
+        // TokenStream renders a generic argument boundary as either
+        // "> ," or ">,". Ignore that spacing outside literals and macros.
+        let ty = ruletype.to_string();
+        let ty = if ty.contains(['"', '!']) {
+            ty
+        } else {
+            ty.replace("> ,", ">,")
+        };
+        (ty, boxed)
     }
 
     fn symbol_data_key(

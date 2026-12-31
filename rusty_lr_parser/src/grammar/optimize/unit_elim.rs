@@ -45,6 +45,29 @@ impl Grammar {
             }
         }
 
+        // When an optional is followed by a nonterminal, reducing it can
+        // expose the same optional again. Normalization may then splice its
+        // present child into the parent. Keep the action on that child so a
+        // later sibling or recovery cannot run before a potential rejection.
+        for (id, nt) in self.nonterminals.iter().enumerate() {
+            if nt.nonterm_type
+                == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::Optional)
+                && kernels.get(&Symbol::NonTerminal(id)).is_some_and(|uses| {
+                    uses.iter()
+                        .any(|(next, _)| matches!(next, Symbol::NonTerminal(_)))
+                })
+            {
+                for r in &nt.rules {
+                    if let Some(item) = r.tokens.first()
+                        && let Symbol::NonTerminal(child) = item.symbol
+                        && let Some(c) = &mut candidates[child]
+                    {
+                        c.can_defer_action = false;
+                    }
+                }
+            }
+        }
+
         for mut pending in kernels.into_values() {
             // Count distinct items expecting each symbol. Closure adds a
             // production at dot zero only once, even with several callers.

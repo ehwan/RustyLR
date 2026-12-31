@@ -1645,6 +1645,9 @@ impl Grammar {
                                 |r: usize| self.nonterm_pretty_name(self.builder.rules[r].rule.lhs);
                             format!("{} before {}", lhs(*a), lhs(*b))
                         }
+                        _ if self.has_take(reduce_rules.iter().map(|&(id, _)| id)) => {
+                            "optional preference first".into()
+                        }
                         _ => "earlier rule first".into(),
                     };
                     let title = Self::conflict_summary(

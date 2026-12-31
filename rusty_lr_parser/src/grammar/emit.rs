@@ -1499,13 +1499,9 @@ impl Grammar {
         // variant name for each non-terminal
         let mut variant_names_for_nonterm = Vec::with_capacity(self.nonterminals.len());
 
-        fn remove_whitespaces(s: String) -> String {
-            s.chars().filter(|c| !c.is_whitespace()).collect()
-        }
-
-        // Map containing (<RuleType as ToString>, variant_name).
-        // This maps each rule type to its enum variant name (e.g. __variant0, __variant1), merging identical types.
-        let mut ruletype_variant_map: rusty_lr_core::hash::HashMap<String, Ident> =
+        // Sharing a stack variant and bypassing an identity reduction
+        // must agree on the Rust type, including literals and boxing.
+        let mut ruletype_variant_map: rusty_lr_core::hash::HashMap<(String, bool), Ident> =
             Default::default();
 
         // (variant_name, TokenStream for typename, is_boxed) sorted in insertion order
@@ -1520,11 +1516,7 @@ impl Grammar {
         if self.terminal_classes.iter().any(|c| c.data_used) {
             terminal_data_used = true;
             let terminal_boxed = self.is_tokentype_boxed;
-            let key = format!(
-                "{}_boxed:{}",
-                remove_whitespaces(self.token_typename.to_string()),
-                terminal_boxed
-            );
+            let key = Self::ruletype_key(&self.token_typename, terminal_boxed);
             ruletype_variant_map.insert(key, terminal_variant_name.clone());
             variant_names_in_order.push((
                 terminal_variant_name.clone(),
@@ -1543,11 +1535,7 @@ impl Grammar {
             match storage.cloned() {
                 Some(ruletype_stream) => {
                     let cur_len = ruletype_variant_map.len();
-                    let key = format!(
-                        "{}_boxed:{}",
-                        remove_whitespaces(ruletype_stream.to_string()),
-                        nonterm.ruletype_boxed
-                    );
+                    let key = Self::ruletype_key(&ruletype_stream, nonterm.ruletype_boxed);
                     let variant_name = ruletype_variant_map
                         .entry(key)
                         .or_insert_with(|| {

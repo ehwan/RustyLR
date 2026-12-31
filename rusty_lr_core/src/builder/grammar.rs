@@ -63,6 +63,10 @@ pub struct Grammar<Term, NonTerm> {
     /// set of production rules
     pub rules: Vec<Rule<Term, NonTerm>>,
 
+    // A synthetic optional take stands for a path that used to start
+    // with a shift. It must not participate in rule-priority pruning.
+    optional_takes: BTreeSet<usize>,
+
     /// FIRST terminals and nullability for each nonterminal with productions,
     /// including those unreachable from the augmented start.
     pub firsts: HashMap<NonTerm, (BTreeSet<Term>, bool)>,
@@ -92,6 +96,7 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
     pub fn new() -> Self {
         Grammar {
             rules: Vec::new(),
+            optional_takes: BTreeSet::new(),
             firsts: Default::default(),
             rules_map: Default::default(),
             expand_cache: Default::default(),
@@ -144,26 +149,67 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         index
     }
 
-    /// Resolve the shift/reduce exploration order for a set of reduce rules on the same `(state, term)`.
-    ///
-    /// Conservative aggregation when multiple reduce rules coexist with a shift:
-    /// - Any explicit `ReduceFirst` wins (preserving explicit lazy rules).
-    /// - Otherwise, any explicit `ShiftFirst` selects `ShiftFirst`.
-    /// - Otherwise, default to `ReduceFirst`.
+    /// Add the empty decision before a present item during optional expansion.
+    #[doc(hidden)]
+    pub fn add_optional_take(&mut self, lhs: NonTerm, order: ShiftReduceOrder)
+    where
+        NonTerm: Copy + Hash + Eq,
+    {
+        let id = self.add_rule_with_shift_reduce_order(
+            lhs,
+            Vec::new(),
+            Precedence::None,
+            0,
+            Some(order),
+        );
+        self.optional_takes.insert(id);
+    }
+
+    // Apply %dprec only to real reductions, in both LR and LALR tables.
+    // Diagnostics name the winners and losers of that comparison only.
+    fn apply_priority(
+        &self,
+        rules: &mut BTreeSet<usize>,
+    ) -> Option<(usize, BTreeSet<usize>, BTreeSet<usize>)> {
+        if rules.len() < 2 {
+            return None;
+        }
+        let priority = rules
+            .difference(&self.optional_takes)
+            .map(|&id| self.rules[id].priority)
+            .max()?;
+        let deleted: BTreeSet<_> = rules
+            .difference(&self.optional_takes)
+            .filter(|&&id| self.rules[id].priority != priority)
+            .copied()
+            .collect();
+        if deleted.is_empty() {
+            return None;
+        }
+        rules.retain(|id| !deleted.contains(id));
+        let kept = rules.difference(&self.optional_takes).copied().collect();
+        Some((priority, kept, deleted))
+    }
+
+    // A synthetic take must not reverse a pre-existing shift/reduce
+    // preference on the same token. Within each group ReduceFirst wins.
     fn resolve_shift_reduce_order(&self, reduce_rules: &BTreeSet<usize>) -> ShiftReduceOrder {
-        let mut has_shift_first = false;
-        for &rule_idx in reduce_rules {
-            match self.rules[rule_idx].shift_reduce_order {
-                Some(ShiftReduceOrder::ReduceFirst) => return ShiftReduceOrder::ReduceFirst,
-                Some(ShiftReduceOrder::ShiftFirst) => has_shift_first = true,
-                None => {}
+        let mut regular = None;
+        let mut take = None;
+        for &id in reduce_rules {
+            let Some(order) = self.rules[id].shift_reduce_order else {
+                continue;
+            };
+            let pref = if self.optional_takes.contains(&id) {
+                &mut take
+            } else {
+                &mut regular
+            };
+            if pref.is_none() || order == ShiftReduceOrder::ReduceFirst {
+                *pref = Some(order);
             }
         }
-        if has_shift_first {
-            ShiftReduceOrder::ShiftFirst
-        } else {
-            ShiftReduceOrder::ReduceFirst
-        }
+        regular.or(take).unwrap_or(ShiftReduceOrder::ReduceFirst)
     }
 
     fn populate_shift_reduce_orders(&self, states: &mut [State<TerminalSymbol<Term>, NonTerm>])
@@ -1112,40 +1158,20 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
         for (state_id, state) in states.iter_mut().enumerate() {
             // check reduce/reduce conflicts resolving by its priority
             for (&term, reduce_rules) in state.reduce_map.iter_mut() {
-                if reduce_rules.len() <= 1 {
+                let Some((max_priority, kept_rules, deleted_rules)) =
+                    self.apply_priority(reduce_rules)
+                else {
                     continue;
-                }
-
-                let max_priority = reduce_rules
-                    .iter()
-                    .map(|&rule| self.rules[rule].priority)
-                    .max()
-                    .unwrap();
-
-                let deleted_rules: BTreeSet<usize> = reduce_rules
-                    .iter()
-                    .filter(|&&rule| self.rules[rule].priority != max_priority)
-                    .copied()
-                    .collect();
-                if deleted_rules.is_empty() {
-                    continue;
-                }
-                reduce_rules.retain(|rule| self.rules[*rule].priority == max_priority);
-
+                };
                 if diags.enabled {
                     lalr_resolved_sites.push(ResolvedSite::ReduceReduce {
                         state_id,
                         term,
-                        kept_rules: reduce_rules.clone(),
+                        kept_rules: kept_rules.clone(),
                         deleted_rules: deleted_rules.clone(),
                     });
                 }
-                diags.add_reduce_reduce_resolved(
-                    term,
-                    max_priority,
-                    reduce_rules.clone(),
-                    deleted_rules,
-                );
+                diags.add_reduce_reduce_resolved(term, max_priority, kept_rules, deleted_rules);
             }
 
             // check shift/reduce conflicts resolving
@@ -1353,41 +1379,19 @@ impl<Term, NonTerm> Grammar<TerminalSymbol<Term>, NonTerm> {
 
         // remove reduce/reduce conflicts by its priority
         for (&term, reduce_rules) in reduce_map.iter_mut() {
-            if reduce_rules.len() <= 1 {
+            let Some((max_priority, kept_rules, deleted_rules)) = self.apply_priority(reduce_rules)
+            else {
                 continue;
-            }
-
-            // check if all rules have priority, and max priority
-            let max_priority = reduce_rules
-                .iter()
-                .map(|&rule| self.rules[rule].priority)
-                .max()
-                .unwrap();
-
-            let deleted_rules: BTreeSet<_> = reduce_rules
-                .iter()
-                .filter(|&&rule| self.rules[rule].priority != max_priority)
-                .copied()
-                .collect();
-            if deleted_rules.is_empty() {
-                continue;
-            }
-            reduce_rules.retain(|rule| self.rules[*rule].priority == max_priority);
-
+            };
             if diags.enabled {
                 resolved_sites.push(ResolvedSite::ReduceReduce {
                     state_id,
                     term,
-                    kept_rules: reduce_rules.clone(),
+                    kept_rules: kept_rules.clone(),
                     deleted_rules: deleted_rules.clone(),
                 });
             }
-            diags.add_reduce_reduce_resolved(
-                term,
-                max_priority,
-                reduce_rules.clone(),
-                deleted_rules,
-            );
+            diags.add_reduce_reduce_resolved(term, max_priority, kept_rules, deleted_rules);
         }
 
         // check shift/reduce conflicts

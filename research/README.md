@@ -13,7 +13,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
-| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) also found distinct locations for the same merged token interval. |
+| [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
 
 ## Parameterized grammar patterns
 
@@ -111,6 +111,81 @@ The [contract review](optimization-contracts.md) documents the result order, syn
 In the [pattern folding tests](../rusty_lr/tests/integration/optimizations.rs), the optimized parser can group a letter into `Letter+` while the reference still awaits the semicolon. Compare the ordered subtrees under pending repetition and optional wrappers at every incomplete prefix. Compare the entire displayed stack at accepting prefixes. A lost terminal or a changed user subtree remains a regression.
 
 **2026-12-31, after `e283c2e4`.** The [target action contract](optimization-contracts.md#target-contract-for-synthesized-values) moves required results into semantic values. Recovering an outer JSON object can discard a child's diagnostic. The contract for retaining that information is still open.
+
+**2026-12-31, after `4076dc37`.** Recovery can discard a diagnostic carried
+by a discarded semantic value. An optimization check
+also exposed a chain `C → 't'`, `A → C`, `B → A!`. Looking up an already
+redirected goto kept a value after the final discard. Follow the original
+gotos and check the resulting payload bit for the whole chain. This was a
+storage mismatch. No change to the accepted language was established.
+
+Mandatory expansion of `'!'? Expr '&' Expr` used to give the same first
+result for greedy and lazy on `!t&t` when `'!' 't'` was also an atom.
+[The input split tests](../rusty_lr/tests/integration/contracts.rs) distinguish
+both readings and their locations. Preserve the local choice before taking
+the item, including when the other reading starts with an empty reduction.
+
+Always inserting a marker for the present alternative created a new
+zero-input cycle in `E: 't' | P? E '&' E; P: E ';';`. The prefix can return
+to the identical decision before consuming a token. Check left corners
+through nullable prefixes and retain the ordinary two productions in that
+case. Treating the marker like a user reduction also let `N: %dprec 1;`
+remove the prefix from `E: 't' | N '!' 't' | '!'? E '&' E;`, rejecting
+`!!t&t`. Keep that internal choice outside rule priority and preserve
+the original shift preference when a second quantifier competes.
+An empty left corner must still compete with other reductions. Checking
+only the first shift missed a later conflict in
+`E: Low 't' | '!' High 't' 'x' | '!'? E '&' E; High: %dprec 1; Low: ;`.
+The marker separated the two paths through `!` and let `!t&t` succeed.
+Disabling every marker whenever either table resolved a conflict kept
+that rejection, but adding an independent `Sum` with `%left '+';` then
+changed the first reading of `!t&t` in a lazy expression grammar.
+
+Compare the ordinary and proposed tables along the same production paths.
+Pair the entry states for each nonterminal with its caller's lookahead.
+Advance only the proposed state at a marker. Check shifts along the
+right-hand side and the final reduction on the caller's lookahead. A
+comparison of whole rows would mix actions from different callers.
+A goto alone is insufficient. In `Root`, `High` removes the only way
+to complete `Low` on `!`. Following that goto on `!` would make an
+unreachable conflict in `Nested` suppress the preference in `Safe`.
+Resume callers only after the child completes in both tables on the
+required token. Reuse completed calls to handle left recursion. Walk
+only productions with a finite yield and derive FIRST from those rules.
+The actual table still includes the effects of priority on live rules.
+
+In `Line: Expr ';' | error ';';`, splitting the shift of `!` made `!;`
+return a recovered line twice. Both failed stacks unwound to the same
+recovery point. Trace stack edges in both directions from states that
+can shift or reduce on `error`. Keep the original decision if either
+an ancestor or a continuation sharing that first token can recover.
+A recovery alternative beginning with a different token can still
+coexist with a preferred prefix. This guard is conservative. It does
+not establish equivalence of arbitrary recovery histories.
+Compare all decisions together first. In the `Pair` fixture, moving just
+one of the two paths through `Atom` would hide the conflict on `x`.
+The same optional in the same state also has a conflict on `q` where a
+marker must be omitted. Neither the helper ID nor the set of preceding
+states is enough to group decisions safely.
+
+Identify a changed action by the original state, terminal, and production
+for a reduction. Bisect prefixes of the enabled occurrences to find a
+single step at which that change appears. Keep the other decisions and
+recheck the entire table. This search needs a passing and a failing
+endpoint. It does not assume that adding more markers always fails.
+See [the local ordering rule](../SYNTAX.md#greedy-and-lazy-quantifiers).
+
+As an independent check, enumerate trees with one to four leaves. Use
+`t` and `!t` as leaves, then combine every ordered pair of smaller trees
+with `&`, with or without a leading `!`. The semantic action distinguishes
+the atoms and grouping and ignores optional prefixes. For all 120 strings,
+the multiset of successful values agreed with all 714 derivations in each
+of four parsers (greedy and lazy, each in unoptimized LR and optimized
+LALR). Repeat with a second start symbol for `Sum` and with a common
+start that also reaches an unsafe occurrence of the same optional. Across
+1,920 parses, adding these rules preserved the expression order. Every
+two-chunk split preserved each parser's own result order.
+A proof relating the supplied LR contexts to the source grammar remains open.
 
 ## Maintaining this log
 
