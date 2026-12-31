@@ -9,6 +9,7 @@
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
+  <script defer src="dependencies.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -58,7 +59,7 @@
 
       <details id="source" open>
         <summary><i data-icon="code"></i>Grammar <span>.rustylr</span><i data-icon="down"></i></summary>
-        <button id="diagram" aria-haspopup="dialog" title="Open railroad diagram"><i data-icon="rail"></i>Diagram</button>
+        <button id="diagram" aria-haspopup="dialog" title="Open the railroad diagram and dependency graph"><i data-icon="rail"></i>Diagram</button>
         <div class="code">
           <pre id="lines" aria-hidden="true"></pre>
           <div class="overlay" aria-hidden="true"><pre id="color"></pre></div>
@@ -255,6 +256,7 @@
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
     <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
     <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
+    <p>Switch to <strong>Dependency graph</strong> to follow references between rules. Choose <strong>Examples → JSON</strong> and select <code>Value</code> to see how objects and arrays lead back to it. Switch back to <strong>Railroad</strong> to read the same rule. Both views work with your own files.</p>
     <p>Choose <strong>Open .rustylr</strong> or drop a file into the editor. Switch between files and examples with the selector. Edits stay in this tab until you reload or close it. <strong>Save copy</strong> downloads the current grammar. The original file stays unchanged.</p>
     <p>Choose <strong>Analyze</strong> to check the grammar without any input. Follow a line number to its rule or inspect an LR state by number. To preview a file before importing it, open <strong>Diagram</strong> and choose <strong>Open .rustylr</strong>.</p>
     <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. The main tree keeps its original position.</p>
@@ -271,25 +273,57 @@
 
   <dialog id="railroad" aria-labelledby="railTitle" aria-describedby="railIntro railError">
     <form method="dialog"><button aria-label="Close diagram"><i data-icon="close"></i></button></form>
-    <h2 id="railTitle"><i data-icon="rail"></i>Railroad diagram</h2>
+    <h2 id="railTitle"><i data-icon="rail"></i>Grammar diagrams</h2>
     <p id="railIntro">Read the alternatives from left to right. The parse tree shows one branch for your input.</p>
     <div class="fileRow">
       <button id="openAnother"><i data-icon="open"></i>Open .rustylr</button>
       <span id="railFile" role="status"></span>
+      <span id="graphStats" hidden></span>
       <button id="useFile" hidden>Use in parser</button>
     </div>
     <p id="railError" role="alert" hidden></p>
     <div id="railContent">
-      <div class="row">
-        <label for="railRule">Rule</label>
-        <div class="picker">
-          <select id="railRule" autofocus></select>
-          <i data-icon="down"></i>
+      <div class="row" id="diagramControls">
+        <div id="diagramMode" role="group" aria-label="Diagram type">
+          <button id="showRail" aria-pressed="true"><i data-icon="rail"></i>Railroad</button>
+          <button id="showGraph" aria-pressed="false"><i data-icon="tree"></i>Dependency graph</button>
         </div>
+        <label for="railRule">Rule</label>
+        <div class="picker"><select id="railRule" autofocus></select><i data-icon="down"></i></div>
+        <label for="graphStart" hidden>From</label>
+        <div class="picker" hidden><select id="graphStart"></select><i data-icon="down"></i></div>
       </div>
-      <div id="railView" tabindex="0" role="region" aria-label="Grammar paths"></div>
-      <p id="railHint"></p>
-      <pre id="railSource"></pre>
+      <div id="railPanel">
+        <div id="railView" tabindex="0" role="region" aria-label="Grammar paths"></div>
+        <p id="railHint"></p>
+        <pre id="railSource"></pre>
+      </div>
+      <div id="graphPanel" hidden>
+        <div id="graphBoard">
+          <div id="graphTools">
+            <div id="graphModes" role="group" aria-label="Graph view">
+              <button data-view="path" aria-pressed="true">Selected path</button>
+              <button data-view="near">Direct</button>
+              <button data-view="all">All rules</button>
+              <button data-view="fold" title="Collapse strongly connected components">Fold SCCs</button>
+              <button data-view="left">Left recursion</button>
+            </div>
+            <div class="zoom">
+              <button id="graphMinus" aria-label="Zoom out"><i data-icon="minus"></i></button>
+              <button id="graphFit" aria-label="Fit graph" title="Fit graph"><i data-icon="fit"></i></button>
+              <button id="graphPlus" aria-label="Zoom in"><i data-icon="plus"></i></button>
+            </div>
+          </div>
+          <div id="graphView" role="region" aria-label="Rule dependencies" tabindex="0"></div>
+          <div id="graphKey">
+            <span class="route">Start path</span><span class="cycle">Recursion</span>
+            <span class="left">Left recursion</span><span class="link">Reference</span>
+            <span id="graphCount"></span>
+          </div>
+          <p id="graphHint"></p>
+        </div>
+        <section id="ruleInfo" aria-label="Selected rule" tabindex="0"></section>
+      </div>
     </div>
   </dialog>
 </body>

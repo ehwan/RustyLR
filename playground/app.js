@@ -363,7 +363,7 @@ function drawTracks(name, model) {
       link.onclick = () => {
         picker.value = symbol;
         picker.focus();
-        drawTracks(symbol, model);
+        picker.onchange();
       };
       return link;
     }
@@ -424,12 +424,217 @@ function drawTracks(name, model) {
   view.scrollLeft = view.scrollTop = 0;
 }
 
+// The diagram's rule picker is the only selection. The graph and the
+// railroad both navigate through it, including when previewing a local file.
+function drawDependencies(model, graph, selected, choose) {
+  const { names, calls, left } = graph;
+  const { references, helpers, nullable, roots } = model.dependencies;
+  const mode = $("graphModes").querySelector('[aria-pressed=true]').dataset.view;
+  const view = Dependencies.view(graph, names.indexOf($("graphStart").value), selected, mode);
+  const { members, route, cycle, leftCycle } = view;
+  const info = $("ruleInfo");
+  const direct = calls.out[selected].has(selected), leftDirect = left.out[selected].has(selected);
+  const tags = element("div", "ruleTags");
+  if (direct) tags.append(element("span", "cycle", "Direct recursion"));
+  if (cycle.length) tags.append(element("span", "cycle", "Indirect recursion"));
+  if (leftDirect) tags.append(element("span", "left", "Direct left recursion"));
+  if (leftCycle.length) tags.append(element("span", "left", "Indirect left recursion"));
+  if (!leftDirect && !leftCycle.length)
+    tags.append(element("span", "", direct || cycle.length ? "No left recursion" : "Nonrecursive"));
+  if (nullable[selected]) tags.append(element("span", "", "Nullable (ε)"));
+  info.replaceChildren(element("h3", "", names[selected]), tags);
+
+  function rule(id, label = names[id]) {
+    const button = element("button", "", label);
+    button.onclick = () => choose(id);
+    return button;
+  }
+
+  function list(title, ids, arrows = false) {
+    const row = element("div", "ruleList");
+    for (const id of ids) {
+      if (arrows && row.childElementCount) row.append(" → ");
+      row.append(rule(id));
+    }
+    if (row.childElementCount) info.append(element("h4", "", title), row);
+  }
+
+  if (route.length) list("Shortest path from start", route, true);
+  else info.append(element("p", "", "Unreachable from " + $("graphStart").value + "."));
+  if (cycle.length) list("Indirect cycle", cycle, true);
+  if (leftCycle.length && leftCycle.join() !== cycle.join())
+    list("Left-recursive cycle", leftCycle, true);
+  if (mode === "fold" && members.length > 1) list("Inside this component", members);
+
+  // Link the exact occurrence, not a name also found in an alias, comment,
+  // terminal, or precedence label. Use text nodes for all file contents.
+  info.append(element("h4", "", "Alternatives"));
+  let skipped = false, corners = false;
+  for (const [i, label] of model.sources.get(names[selected]).entries()) {
+    const line = element("div", "ruleLine");
+    let offset = 0;
+    for (const { target, start, end, left } of references[selected][i]) {
+      const button = rule(target, label.slice(start, end));
+      line.append(label.slice(offset, start), button);
+      if (left === null) {
+        skipped = true;
+        button.className = "unused";
+        button.title = "Zero repetitions";
+      } else if (left) {
+        corners = true;
+        button.className = "corner";
+        button.title = "Can be reached before consuming a token";
+      }
+      offset = end;
+    }
+    line.append(label.slice(offset) || (!label ? "ε" : ""));
+    info.append(line);
+  }
+  if (corners) info.append(element("p", "", "Underlined calls can come before the first token."));
+  if (skipped) info.append(element("p", "", "Crossed-out calls repeat zero times and add no edge."));
+  list("Referenced by", calls.incoming[selected]);
+  list("References", calls.out[selected]);
+  const internal = new Set(roots[selected]);
+  for (const id of internal) for (const child of helpers[id].children) internal.add(child);
+  if (internal.size) {
+    const details = element("details");
+    details.append(element("summary", "", "Generated helpers (" + internal.size + ")"),
+      element("p", "", "Only written rules appear on the graph. These helpers implement patterns."));
+    for (const id of internal) {
+      const { pattern, children } = helpers[id];
+      details.append(element("div", "ruleLine", "#" + (id + 1) + " " + pattern
+        + (children.includes(id) ? " · self-reference" : "")));
+    }
+    info.append(details);
+  }
+  info.scrollTop = 0;
+
+  const hints = {
+    path: members.length > 1 ? "The start path and all rules in the selected rule’s recursive component."
+      : "The start path and the rules referenced by the selected rule.",
+    near: "Incoming arrows show callers. Outgoing arrows show the rules used here.",
+    all: "Every source rule, including rules unreachable from this start.",
+    fold: "Each strongly connected component (SCC) is one node. Select a group to see its internal paths.",
+    left: graph.edges.some(e => e.leftRecursive)
+      ? "Only calls possible before the first token. Purple cycles show left recursion, which LR permits."
+      : "Only calls possible before the first token. No left recursion in this grammar.",
+  };
+  $("graphHint").textContent = hints[mode];
+  $("graphCount").textContent = view.nodes.size + (mode === "fold" ? (view.nodes.size === 1 ? " component" : " components")
+    : " of " + names.length + (names.length === 1 ? " rule" : " rules"))
+    + " · " + view.edges.length + (view.edges.length === 1 ? " edge" : " edges");
+  drawNetwork(graph, view, choose);
+}
+
+let fitNetwork;
+// Zooming may add a scrollbar. Only refit when the viewport itself changes.
+new ResizeObserver(() => fitNetwork?.()).observe($("graphView"), { box: "border-box" });
+
+function drawNetwork(graph, view, choose) {
+  fitNetwork = null;
+  const box = $("graphView");
+  const { calls, left, names } = graph;
+  // Keep an oversized view from blocking the tab. Analysis and the rule
+  // picker are still complete, and other views may be much smaller.
+  if (view.nodes.size > 500 || view.edges.length > 1500) {
+    box.replaceChildren(element("p", "", "This view exceeds 500 nodes or 1,500 edges. Try Direct or Fold SCCs."));
+    for (const button of $("graphTools").querySelectorAll(".zoom button")) button.disabled = true;
+    return;
+  }
+  for (const button of $("graphTools").querySelectorAll(".zoom button")) button.disabled = false;
+
+  const folded = id => view.mode === "fold" && calls.group[id].length > 1;
+  const labels = new Map();
+  const metrics = document.createElement("canvas").getContext("2d");
+  if (metrics) metrics.font = "600 15px " + getComputedStyle(box).getPropertyValue("--mono");
+  let width = 110;
+  for (const id of view.nodes) {
+    const extra = folded(id) ? " +" + (calls.group[id].length - 1) : "";
+    const name = names[folded(id) && id === view.selected ? $("railRule").selectedIndex : id];
+    const chars = Array.from(name);
+    const label = (chars.length > 23 ? chars.slice(0, 22).join("") + "…" : name) + extra;
+    labels.set(id, label);
+    // A fallback font for a Unicode identifier can be wider than the
+    // monospace font's ASCII advance. Measure once per node, not per edge.
+    width = Math.max(width, Math.ceil(metrics?.measureText(label).width ?? label.length * 15) + 34);
+  }
+  const layout = Dependencies.layout(view, width);
+  const canvas = svg("svg", { viewBox: "0 0 " + layout.width + " " + layout.height });
+  const defs = svg("defs", {});
+  for (const type of ["route", "left", "cycle", "link"]) {
+    const marker = svg("marker", { id: "arrow-" + type, markerWidth: 11, markerHeight: 11,
+      refX: 10, refY: 5, markerUnits: "userSpaceOnUse", orient: "auto" });
+    marker.append(svg("path", { d: "M0 0 10 5 0 10 2 5Z", class: type }));
+    defs.append(marker);
+  }
+  canvas.append(defs);
+  for (const { from, to, type } of view.edges) {
+    const arrow = svg("path", { d: layout.line({ from, to }), class: type,
+      "marker-end": "url(#arrow-" + type + ")" });
+    const title = svg("title", {});
+    title.textContent = labels.get(from) + " → " + labels.get(to);
+    arrow.append(title);
+    canvas.append(arrow);
+  }
+  for (const [id, { x, y }] of layout.points) {
+    const active = id === view.selected;
+    const title = svg("title", {});
+    title.textContent = folded(id) ? "Expand " + calls.group[id].map(n => names[n]).join(", ") : names[id];
+    if (id === view.start) title.textContent += " (start)";
+    const tint = left.group[id].length > 1 || left.out[id].has(id) ? "left"
+      : view.mode !== "left" && (calls.group[id].length > 1 || calls.out[id].has(id)) ? "cycle" : "";
+    const node = svg("g", { transform: "translate(" + x + " " + y + ")", tabindex: 0,
+      role: "button", "aria-label": title.textContent, "aria-pressed": active,
+      class: folded(id) ? "component" : id === view.start ? "entry" : tint });
+    const text = svg("text", { "text-anchor": "middle", y: 5 });
+    text.textContent = labels.get(id);
+    node.append(title, svg("rect", { x: -width/2, y: -22, width, height: 44, rx: 9 }), text);
+    node.onclick = () => choose(active && folded(id) ? $("railRule").selectedIndex : id, folded(id));
+    node.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        node.onclick();
+        box.querySelector('[aria-pressed=true]')?.focus();
+      }
+    };
+    canvas.append(node);
+  }
+  box.replaceChildren(canvas);
+
+  function resize(scale) {
+    const ratio = Math.min(box.offsetWidth / layout.width, box.offsetHeight / layout.height, 1.25);
+    const size = Math.min(3, Math.max(.01, scale ?? ratio));
+    canvas.setAttribute("width", layout.width * size);
+    canvas.setAttribute("height", layout.height * size);
+    const { x, y } = layout.points.get(view.selected);
+    box.scrollTo(x * size - box.clientWidth / 2, y * size - box.clientHeight / 2);
+    $("graphMinus").onclick = () => resize(size / 1.25);
+    $("graphPlus").onclick = () => resize(size * 1.25);
+    $("graphFit").onclick = () => resize();
+  }
+  fitNetwork = () => {
+    if (!box.offsetWidth) return;
+    if (view.mode === "all" || view.mode === "fold") resize();
+    else resize(Math.max(.78, Math.min(1.25, box.offsetWidth / layout.width, box.offsetHeight / layout.height)));
+  };
+  fitNetwork();
+}
+
 const railroad = $("railroad");
 function showDiagram(model, message = "", filename = "") {
   stop();
   const picker = $("railRule");
+  const from = $("graphStart");
+  const graphTab = $("showGraph"), railTab = $("showRail");
   picker.replaceChildren();
-  picker.onchange = null;
+  from.replaceChildren();
+  fitNetwork = null;
+  picker.onchange = from.onchange = graphTab.onclick = railTab.onclick = null;
+  $("graphModes").onclick = null;
+  $("graphStats").hidden = true;
+  $("graphView").replaceChildren();
+  $("ruleInfo").replaceChildren();
+  for (const id of ["graphPlus", "graphMinus", "graphFit"]) $(id).onclick = null;
   $("railView").replaceChildren();
   $("railSource").textContent = "";
   $("railError").textContent = message;
@@ -437,23 +642,71 @@ function showDiagram(model, message = "", filename = "") {
   $("railContent").hidden = !model;
   $("useFile").hidden = !model || !filename;
   $("useFile").onclick = null;
-  $("railFile").textContent = filename || "or drop a file anywhere";
-  $("railIntro").textContent = filename
-    ? "Grammar paths only. Rust actions are skipped. Your file stays in this tab."
-    : "Read the alternatives from left to right. The parse tree shows one branch for your input.";
+  $("railFile").textContent = filename || active?.file || "or drop a file to preview it";
+  $("railIntro").textContent = "Rust actions are skipped. Your file stays in this tab.";
   if (model) {
+    let graph;
+    const preferred = !filename && (startRule.value || selectedStart);
+    for (const name of model.starts) from.add(new Option(name));
+    from.value = model.starts.includes(preferred) ? preferred : model.start;
+    const saved = !filename && active?.diagramRule;
+    const starts = new Set(model.starts);
     for (const name of model.definitions.keys()) {
-      const start = model.starts.includes(name) && (filename || model.starts.length > 1);
+      const start = starts.has(name) && (filename || model.starts.length > 1);
       picker.add(new Option(start ? name + "  ·  start" : name, name));
     }
-    picker.value = model.start;
-    picker.onchange = () => drawTracks(picker.value, model);
+    picker.value = model.definitions.has(saved) ? saved : from.value;
+    const setMode = mode => {
+      for (const button of $("graphModes").children)
+        button.setAttribute("aria-pressed", button.dataset.view === mode);
+    };
+    function choose(id, expand) {
+      if (expand) setMode("path");
+      picker.selectedIndex = id;
+      picker.focus({ preventScroll: true });
+      picker.onchange();
+    }
+    picker.onchange = () => {
+      if (!filename && active) active.diagramRule = picker.value;
+      if ($("graphPanel").hidden) return drawTracks(picker.value, model);
+      if (!graph) {
+        graph = Dependencies.graph(model);
+        const direct = graph.calls.out.filter((out, i) => out.has(i)).length;
+        const indirect = graph.calls.group.filter(group => group.length > 1).length;
+        const left = graph.left.group.filter((group, i) => group.length > 1 || graph.left.out[i].has(i)).length;
+        $("graphStats").textContent = "Recursive rules · " + direct + " direct · " + indirect
+          + " indirect · " + left + " left-recursive";
+      }
+      drawDependencies(model, graph, picker.selectedIndex, choose);
+    };
+    from.onchange = picker.onchange;
+    $("graphModes").onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      setMode(button.dataset.view);
+      picker.onchange();
+    };
+    function switchDiagram(network) {
+      railTab.setAttribute("aria-pressed", !network);
+      graphTab.setAttribute("aria-pressed", network);
+      $("graphPanel").hidden = $("graphStats").hidden = !network;
+      $("railPanel").hidden = network;
+      from.parentElement.hidden = from.labels[0].hidden = !network || model.starts.length < 2;
+      $("railIntro").textContent = network
+        ? "A → B means rule A references B. Select a node to follow it or switch to Railroad to read its alternatives."
+        : "Read the alternatives from left to right. The parse tree shows one branch for your input.";
+      if (filename) $("railIntro").textContent += " Your file stays in this tab.";
+      picker.onchange();
+    }
+    graphTab.onclick = () => switchDiagram(true);
+    railTab.onclick = () => switchDiagram(false);
+    setMode("path");
   }
   for (const other of [$("guide"), $("statePanel"), $("analysis")]) if (other.open) other.close();
   if (!railroad.open) railroad.showModal();
   else (model ? picker : $("openAnother")).focus();
   // Reset scroll offsets once the viewport has a layout box.
-  picker.onchange?.();
+  if (model) (graphTab.getAttribute("aria-pressed") === "true" ? graphTab : railTab).onclick();
   railroad.scrollTop = 0;
 }
 
@@ -483,9 +736,10 @@ async function openDiagram(files) {
     if (file) {
       $("useFile").onclick = () => {
         const rule = $("railRule").value;
-        const start = model.starts.includes(rule) ? rule : model.start;
+        const start = model.starts.includes(rule) ? rule : $("graphStart").value;
         railroad.close();
-        addExample(file.name, { grammar: source, starts: model.starts, mode: model.mode, start, file: file.name });
+        addExample(file.name, { grammar: source, starts: model.starts, mode: model.mode, start,
+          diagramRule: rule, file: file.name });
         input.focus();
       };
     } else {
@@ -1390,7 +1644,10 @@ async function loadExample(reset = false) {
   }
   active = entries[examplePicker.selectedIndex];
   if (!active) return;
-  if (reset) delete active.draft;
+  if (reset) {
+    delete active.draft;
+    delete active.diagramRule;
+  }
   const example = active.draft ?? active;
   selectedStart = example.start;
   $("sourceLabel").textContent = active.file ? "File" : active.path ? active.group : "Example";
@@ -1445,6 +1702,7 @@ $("reset").onclick = () => { if (active) loadExample(true); };
 $("saveGrammar").onclick = saveGrammar;
 startRule.onchange = () => {
   selectedStart = startRule.value;
+  if (active) active.diagramRule = selectedStart;
   run();
 };
 grammar.oninput = input.oninput = edited;

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const Playground = require("./parser.js");
+const Dependencies = require("./dependencies.js");
 const { choiceStep, tracks } = Playground;
 const examples = require("./guided.json");
 require("./engine.wasm.js");
@@ -328,6 +329,91 @@ test("file diagrams keep pattern structure and ignore Rust punctuation", async (
   assert(large.definitions.has(large.start));
   const bootstrap = await diagram(fixture("rusty_lr_parser/src/parser/parser.rustylr"));
   assert(bootstrap.definitions.has("Pattern"));
+});
+
+test("the graph preserves individual written sites, including repeated and unused calls", async () => {
+  const source = "const MARK: &str = \"%%\";\r\n%%\r\n%tokentype char;\r\n%start Root;\r\n"
+    + "Root: ignored=Root{0} ('🦀' /* Item */ Item | Item) Item { panic!() };\r\nItem: 'x';";
+  const model = await diagram(await Playground.readFile([new File([source], "project.rustylr")]));
+  const graph = Dependencies.graph(model);
+  const [rhs] = model.sources.get("Root");
+  const [sites] = model.dependencies.references[0];
+  assert.deepEqual(sites.map(site => [rhs.slice(site.start, site.end), site.left]),
+    [["Root", null], ["Item", false], ["Item", true], ["Item", false]]);
+  assert.deepEqual(graph.names, ["Root", "Item"]);
+  assert.deepEqual(graph.edges, [{ from: 0, to: 1, corner: true, recursive: false, leftRecursive: false }]);
+  assert.equal(graph.calls.out[0].has(0), false);
+});
+
+test("left recursion needs a cycle of left corners, allowing nullable prefixes", async () => {
+  for (const [prefix, nullable] of [["", true], ["'q'", false]]) {
+    const model = await diagram("%start A; A: N B | 'a'; N: " + prefix + "; B: A 'x' | 'b';");
+    const graph = Dependencies.graph(model);
+    assert.equal(model.dependencies.nullable[1], nullable);
+    const view = Dependencies.view(graph, 0, 0, "path");
+    assert.deepEqual(view.cycle, [0, 2, 0]);
+    assert.deepEqual(view.leftCycle, nullable ? [0, 2, 0] : []);
+    assert.equal(graph.edges.filter(e => e.leftRecursive).length, nullable ? 2 : 0);
+  }
+  const model = await diagram("%start A; A: A '+' A | 'x';");
+  assert.deepEqual(model.dependencies.references[0][0].map(s => s.left), [true, false]);
+  const graph = Dependencies.graph(model);
+  assert.equal(graph.edges[0].leftRecursive, true);
+  assert.deepEqual(Dependencies.view(graph, 0, 0, "path").cycle, []);
+});
+
+test("a file can use several starts, a nonterminal separator and unreachable rules", async () => {
+  const model = await diagram("%start First; %start Second; First: 'f'; Second: $sep(Item, Sep, *); "
+    + "Item: 'i'; Sep: ','; constructor: 'c';");
+  const graph = Dependencies.graph(model);
+  assert.deepEqual([...graph.calls.out[1]], [2, 3]);
+  assert.deepEqual([...graph.left.out[1]], [2]);
+  assert.deepEqual(Dependencies.view(graph, 0, 2, "path").route, []);
+  assert.deepEqual(Dependencies.view(graph, 1, 2, "path").route, [1, 2]);
+  assert.deepEqual([...Dependencies.view(graph, 1, 4, "path").nodes], [4]);
+  assert.equal(Dependencies.view(graph, 1, 4, "all").nodes.size, 5);
+  assert.equal(graph.calls.out[1].has(1), false);
+  assert(model.dependencies.helpers.some((h, i) => h.children.includes(i)));
+});
+
+test("source graph views retain the measured JSON, bootstrap and DSL cycles", async () => {
+  for (const [file, selected, nodes, edges, folded, left] of [
+    ["example/json/src/parser.rustylr", "Value", 22, 33, 16, 0],
+    ["rusty_lr_parser/src/parser/parser.rustylr", "Grammar", 18, 23, 17, 4],
+    ["benchmark/grammars/large_dsl_sparse.rustylr", "Expr", 39, 65, 32, 3],
+  ]) {
+    const model = await diagram(fixture(file));
+    const graph = Dependencies.graph(model);
+    const start = graph.names.indexOf(model.start), id = graph.names.indexOf(selected);
+    assert.equal(graph.names.length, nodes);
+    assert.equal(graph.edges.length, edges);
+    assert.equal(graph.edges.filter(e => e.leftRecursive).length, left);
+    for (const [from, alternatives] of model.dependencies.references.entries()) {
+      const labels = model.sources.get(graph.names[from]);
+      for (const [i, sites] of alternatives.entries())
+        for (const site of sites) assert.equal(labels[i].slice(site.start, site.end), graph.names[site.target]);
+    }
+    for (const mode of ["path", "near", "all", "fold", "left"]) {
+      const view = Dependencies.view(graph, start, id, mode);
+      const layout = Dependencies.layout(view, 140);
+      assert.equal(layout.points.size, view.nodes.size);
+      assert.equal(new Set([...layout.points.values()].map(p => p.x + "," + p.y)).size, view.nodes.size);
+      assert(view.nodes.has(view.selected));
+      assert(view.cycle.length > 2);
+      for (const edge of view.edges) {
+        assert(!/NaN|undefined/.test(layout.line(edge)));
+        if (mode === "near") assert(edge.from === id || edge.to === id);
+        if (mode === "fold") assert.notEqual(edge.from, edge.to);
+        if (mode === "left") assert(graph.left.out[edge.from].has(edge.to));
+      }
+      if (mode === "fold") assert.equal(view.nodes.size, folded);
+      if (mode === "path") {
+        assert.equal(view.nodes.size, selected === "Grammar" ? 7 : 8);
+        assert(view.route.every(n => view.nodes.has(n)));
+        assert(view.members.every(n => view.nodes.has(n)));
+      }
+    }
+  }
 });
 
 test("file picker and drops accept exactly one bounded UTF-8 grammar", async () => {

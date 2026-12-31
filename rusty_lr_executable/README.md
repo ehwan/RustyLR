@@ -189,6 +189,8 @@ rustylr playground example/calculator/src/parser.rustylr --inspect-certificate t
 
 Use `--analyze`, `--diagram` or `--state N` without input for the [analysis report](../playground/README.md#analyze-a-grammar), written alternatives or an LR state. All three support `--json`.
 
+`--diagram --json` also returns the [dependency graph](../playground/README.md#follow-rule-dependencies) data. Under `dependencies`, `references` follows the order of rules and alternatives in `sources`. Each site gives a zero-based target rule index and a half-open UTF-16 range within that alternative. The `left` flag marks calls possible before consuming a token. A null flag marks zero repetitions. `nullable` follows rule order. Each rule's `roots` and each helper's `children` index the separate `helpers` array.
+
 **Acceptance covers syntax only.** Rejected paths are inspectable results, so even a session with no accepting branch exits successfully. Grammar, input configuration and analysis errors return a nonzero status. To see a live parser with Rust actions and user data, try the [runtime example](../RUNTIME.md#stepping-through-a-live-parser).
 
 ## Check a grammar
