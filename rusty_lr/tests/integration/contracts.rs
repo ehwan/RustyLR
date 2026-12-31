@@ -345,6 +345,10 @@ macro_rules! expanded_choice {
                 %tokentype char;
                 %location Range<usize>;
                 %start E;
+                // Unrelated operator resolution must not suppress this choice.
+                %start Sum;
+                %left '+';
+                Sum: 'n' | Sum '+' Sum;
                 %allow shift_reduce_conflict;
                 %allow reduce_reduce_conflict;
                 E((bool, Range<usize>, Range<usize>))
@@ -447,6 +451,13 @@ macro_rules! precedence_before_expansion {
                 %start E;
                 %start F;
                 %start Shared;
+                %start Root;
+                %start Pair;
+                %start Prefix;
+                %start Finite;
+                %start Line;
+                %start Separate;
+                %allow nonterm_unproductive(Never);
                 %allow shift_reduce_conflict;
                 %allow reduce_reduce_conflict;
                 %left '!';
@@ -458,7 +469,44 @@ macro_rules! precedence_before_expansion {
                 Empty: ;
                 High: %dprec 1;
                 // The competing reductions meet only after shifting '!'.
-                Shared: Empty 't' | '!' High 't' 'x' | '!'? Shared '&' Shared;
+                Shared: Empty 't' | '!' High 't' 'x' | '!'?? Shared '&' Shared;
+                // The same lazy prefix also occurs in a safe production,
+                // reachable from the very same start as the unsafe one.
+                Root(bool): 'a' s=Safe { s } | 'b' Shared { false }
+                    | 'c' Low Nested { false } | 'c' High '!' 'z' { false };
+                // On '!' the reduction of Empty loses to High. Thus Low
+                // cannot complete and N cannot compete with Safe here.
+                Low: Empty;
+                Nested: Safe | N '!' 'q';
+                Safe(bool): 't' { false } | '!' 't' { true }
+                    | '!'?? left=Safe '&' right=Safe { left || right };
+                // On 'x' the choices in Pair and Tail must move together
+                // to keep High and Empty in conflict. Tail also occurs
+                // after 'c'. On 'q' only the unmarked path is safe.
+                Pair(bool): 'a' v=Tail { v } | 'c' v=Tail { v }
+                    | 'a' '!'?? v=Atom Empty 'x' { !v }
+                    | 'a' '!'?? Empty 'q' 'y' { false }
+                    | 'a' '!'?? v=Atom 'p' { !v }
+                    | 'a' '!' High 'q' 'x' { false };
+                Tail(bool): '!'?? v=Atom High 'x' 'p' { !v };
+                Atom(bool): 't' { true } | '!' 't' { false };
+                // Both interpretations of '!' could otherwise unwind to
+                // the very same error action and recover the line twice.
+                Line(char): InLine ';' { InLine } | error ';' { 'r' };
+                InLine(char): 't' { 't' } | '!' 't' { 'A' }
+                    | '!'?? a=InLine '&' InLine { a.to_ascii_lowercase() };
+                Separate(bool): Safe ';' { Safe } | Empty 'r' error ';' { false };
+                // With optimization off, Never remains in the table. Its
+                // dead alternative must not contribute 'q' to FIRST(End).
+                Finite(bool): 't' { false } | '!' 't' { true }
+                    | '!'?? l=Finite '&' r=Finite { l || r }
+                    | Empty End { false } | '!' High 'q' Never { false };
+                End: 'w' | 'q' Never;
+                Never: 't' Never;
+                // Here P can reduce Empty before it shifts '~', but it
+                // cannot return to the decision without consuming '~'.
+                Prefix(bool): 't' { false } | '~' 't' { true }
+                    | P?? left=Prefix '&' right=Prefix { left || right };
             }
             #[test]
             fn precedence_still_sees_the_original_actions() {
@@ -466,9 +514,57 @@ macro_rules! precedence_before_expansion {
                 assert!(EContext::new().parse("!!t&t").is_err());
                 assert!(SharedContext::new().parse("!t&t").is_err());
                 SharedContext::new().parse("!tx").unwrap();
+                for s in ["b!t&t", "c!t&t", "c!q"] {
+                    assert!(RootContext::new().parse(s).is_err(), "{s}");
+                }
+                for s in ["ct&t", "c!z"] {
+                    assert!(!RootContext::new().parse(s).unwrap(), "{s}");
+                }
+                let input = "a!t&t";
+                assert!(RootContext::new().parse(input).unwrap());
+                for cut in 0..=input.len() {
+                    let mut c = RootContext::new();
+                    c.feed_many(&input[..cut]).unwrap();
+                    let all: Vec<_> = c.parse_all(&input[cut..]).unwrap()
+                        .map(Result::unwrap).collect();
+                    assert_eq!(all, [true, false], "split {cut}");
+                }
                 let readings: Vec<_> = FContext::new().parse_all("~t&t").unwrap()
                     .map(Result::unwrap).collect();
                 assert_eq!(readings.len(), 1);
+            }
+
+            #[test]
+            fn preserve_recovery_multiplicity_without_disabling_other_choices() {
+                let s = "!;";
+                for i in 0..=s.len() {
+                    let mut c = LineContext::new();
+                    c.feed_many(&s[..i]).unwrap();
+                    let all: Vec<_> = c.parse_all(&s[i..]).unwrap()
+                        .map(Result::unwrap).collect();
+                    assert_eq!(all, ['r']);
+                }
+                assert!(SeparateContext::new().parse("!t&t;").unwrap());
+                assert!(!SeparateContext::new().parse("r?;").unwrap());
+            }
+
+            #[test]
+            fn shared_decisions_move_together() {
+                for s in ["a!txp", "c!txp", "a!tp"] {
+                    let actual: Vec<_> = PairContext::new().parse_all(s).unwrap()
+                        .map(Result::unwrap).collect();
+                    assert_eq!(actual, [true, false], "{s}");
+                }
+                for s in ["a!tx", "a!qy"] {
+                    assert!(PairContext::new().parse(s).is_err(), "{s}");
+                }
+                assert!(!PairContext::new().parse("a!qx").unwrap());
+                assert!(FiniteContext::new().parse("!t&t").unwrap());
+                assert!(FiniteContext::new().parse("!qtt").is_err());
+                assert!(!FiniteContext::new().parse("!w&t").unwrap());
+                let actual: Vec<_> = PrefixContext::new().parse_all("~t&t").unwrap()
+                    .map(Result::unwrap).collect();
+                assert_eq!(actual, [true, false]);
             }
         }
     };

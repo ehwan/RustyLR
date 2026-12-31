@@ -1,6 +1,8 @@
 //! GLR normalization. Always eliminate unsafe optional self-loops, then use the
 //! validated automaton to guard optional repetition optimizations.
 
+mod choices;
+
 use std::collections::BTreeMap;
 
 use rusty_lr_core::builder::{DiagnosticCollector, State};
@@ -104,9 +106,15 @@ impl Grammar {
         // exact table-level rewrite without exposing internal rule ids.
         let lhs = self.nonterm_pretty_name(nonterm_idx);
         // Earlier expansions can leave several internal take markers.
-        let rhs = tokens.iter().filter(|t| {
-            !matches!(t.symbol, Symbol::NonTerminal(id) if Self::take_order(&self.nonterminals[id]).is_some())
-        }).map(|token| self.mapped_symbol_pretty_name(token)).collect::<Vec<_>>();
+        let rhs = tokens
+            .iter()
+            .filter_map(|token| match token.symbol {
+                Symbol::NonTerminal(id) if Self::take_order(&self.nonterminals[id]).is_some() => {
+                    None
+                }
+                _ => Some(self.mapped_symbol_pretty_name(token)),
+            })
+            .collect::<Vec<_>>();
         if rhs.is_empty() {
             format!("{lhs} ->")
         } else {
@@ -153,25 +161,37 @@ impl Grammar {
         index
     }
 
-    // A take marker represents a path starting with a shift. Hiding
-    // an initial reduction behind a marker could change %dprec, and
-    // a nullable left corner can even re-enter the same optional.
-    fn can_mark_take(&self, item: &MappedSymbol) -> bool {
-        let mut pending = vec![item.symbol];
+    // An empty prefix inside the item is fine if the item eventually
+    // consumes a token. Reject a left corner that can return to this same
+    // decision before that shift. Conflicts are checked on the trial table.
+    fn can_mark_take(&self, optional: usize, item: &MappedSymbol) -> bool {
+        let Symbol::NonTerminal(root) = item.symbol else {
+            return matches!(item.symbol, Symbol::Terminal(TerminalSymbol::Terminal(_)));
+        };
+        let nullable = self.derivable(false);
+        if nullable[root] {
+            return false;
+        }
+        let mut pending = vec![root];
         let mut seen = vec![false; self.nonterminals.len()];
-        while let Some(symbol) = pending.pop() {
-            match symbol {
-                Symbol::Terminal(TerminalSymbol::Terminal(_)) => {}
-                Symbol::Terminal(_) => return false,
-                Symbol::NonTerminal(id) => {
-                    if std::mem::replace(&mut seen[id], true) {
-                        continue;
-                    }
-                    for rule in &self.nonterminals[id].rules {
-                        let Some(first) = rule.tokens.first() else {
-                            return false;
-                        };
-                        pending.push(first.symbol);
+        while let Some(id) = pending.pop() {
+            if id == optional {
+                return false;
+            }
+            if std::mem::replace(&mut seen[id], true) {
+                continue;
+            }
+            for rule in &self.nonterminals[id].rules {
+                for token in &rule.tokens {
+                    match token.symbol {
+                        Symbol::Terminal(TerminalSymbol::Terminal(_)) => break,
+                        Symbol::Terminal(_) => return false,
+                        Symbol::NonTerminal(n) => {
+                            pending.push(n);
+                            if !nullable[n] {
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -227,7 +247,7 @@ impl Grammar {
 
         let count = self.nonterminals.len();
         let marker = self
-            .can_mark_take(&present_token)
+            .can_mark_take(optional_idx, &present_token)
             .then(|| self.optional_marker(optional_idx));
         let mut changed = false;
         for nonterm_idx in 0..count {
@@ -532,54 +552,18 @@ impl Grammar {
         self.reduction_cycle(states)
     }
 
-    fn resolved_priority(d: &DiagnosticCollector<TerminalSymbol<TerminalClass>, usize>) -> bool {
-        !d.reduce_reduce_resolved.is_empty()
-            || !d.shift_reduce_resolved_shift.is_empty()
-            || !d.shift_reduce_resolved_reduce.is_empty()
-    }
-
-    fn discard_take_markers(&mut self, first: usize) {
-        for nt in self.nonterminals.drain(first..) {
-            debug_assert!(Self::take_order(&nt).is_some());
-            self.nonterminals_index.remove(nt.name.value());
-        }
-        for nt in &mut self.nonterminals {
-            for rule in &mut nt.rules {
-                rule.tokens.retain(
-                    |token| !matches!(token.symbol, Symbol::NonTerminal(id) if id >= first),
-                );
-            }
-        }
-    }
-
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
         // A rewrite can reveal another nullable self-loop through a different optional helper, so
         // iterate to a fixed point while bounding the pass against accidental expansion churn.
         let first_marker = self.nonterminals.len();
-        let mut allow_markers = false;
+        let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
+        let mut plain = None;
         for _ in 0..first_marker {
-            let mut builder = self.create_builder_from_current_rules();
-            // Establish the mandatory expansion without splitting shared
-            // shifts. Defer every marker until we know which actions the
-            // original table removes, even several tokens past a choice.
-            // Leaving the definitions unreachable keeps production IDs stable.
-            if self.nonterminals.len() > first_marker {
-                for rule in &mut builder.rules {
-                    rule.rule
-                        .rhs
-                        .retain(|s| !matches!(*s, Symbol::NonTerminal(id) if id >= first_marker));
-                }
-            }
-            let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-            let mut collector = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
-            let states = if self.lalr {
-                builder.build_lalr(augmented_idx, &mut collector)
-            } else {
-                builder.build(augmented_idx, &mut collector)
-            }
-            .map_err(|err| self.table_error(err))?
-            .states;
-
+            let table = self.optional_table(
+                augmented_idx,
+                (self.nonterminals.len() > first_marker).then_some(first_marker),
+            )?;
+            let states = &table.states;
             let mut rewrite_target = None;
             'states: for (state_idx, state) in states.iter().enumerate() {
                 for reduce_rules in state.reduce_map.values() {
@@ -608,7 +592,7 @@ impl Grammar {
             }
 
             let Some(optional_idx) = rewrite_target else {
-                allow_markers = !Self::resolved_priority(&collector);
+                plain = Some(table);
                 break;
             };
             if !self.expand_optional_occurrences(optional_idx) {
@@ -616,36 +600,24 @@ impl Grammar {
             }
         }
 
-        // Only a completed ordinary expansion can authorize the trial.
-        // A failed rewrite or an exhausted pass budget cannot.
-        if !allow_markers && self.nonterminals.len() > first_marker {
-            self.discard_take_markers(first_marker);
-        }
-
-        let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
-        let (builder, states, collector) = loop {
-            let mut builder = self.create_builder_from_current_rules();
-            let mut collector = DiagnosticCollector::metadata_only();
-            let states = if self.lalr {
-                builder.build_lalr(augmented_idx, &mut collector)
-            } else {
-                builder.build(augmented_idx, &mut collector)
+        // A marker is only a search preference. It cannot rescue a cycle
+        // or change the actions permitted by precedence or priority.
+        let plain = match plain {
+            Some(table) => table,
+            None => {
+                self.discard_takes(first_marker);
+                self.optional_table(augmented_idx, None)?
             }
-            .map_err(|err| self.table_error(err))?
-            .states;
-
-            // Also reject a speculative split that introduced a resolution
-            // or a reduction cycle. Retry at most once, without the markers.
-            if self.nonterminals.len() > first_marker
-                && (Self::resolved_priority(&collector)
-                    || self.find_glr_reduction_cycle(&states).is_some())
-            {
-                self.discard_take_markers(first_marker);
-                continue;
-            }
-            break (builder, states, collector);
         };
-
+        let choices::Table {
+            builder,
+            states,
+            collector,
+        } = if self.nonterminals.len() > first_marker {
+            self.select_takes(augmented_idx, first_marker, plain)?
+        } else {
+            plain
+        };
         if let Some(err) = self.find_glr_reduction_cycle(&states) {
             return Err(err);
         }
