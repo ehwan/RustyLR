@@ -262,6 +262,8 @@ Comment(Vec<char, $allocator>) : "/*" body=.*? "*/" { body };
 
 In `/*a*//*b*/`, the lazy body tries the closing delimiter after `a` first. The rest of the grammar determines whether that choice succeeds. Parentheses change the meaning of a suffix. `P*?` is a lazy repetition, while `(P*)?` is an optional repetition with type `Option<Vec<T, $allocator>>`.
 
+Nested optionals keep their separate choices. For example, in `S: ('x'?)? 'y';`, the input `y` can skip the outer optional or take it and skip the inner one. Both successes appear in `parse_all()` even when the value of the optional is unused. The input `xy` has just one reading. See the [result order guarantee](RUNTIME.md#result-order).
+
 The same choice applies to an optional prefix, even when RustyLR expands it to avoid an infinite sequence of empty reductions.
 
 ```rust

@@ -571,3 +571,78 @@ macro_rules! precedence_before_expansion {
 }
 precedence_before_expansion!(priorities_lr, [%optimize none;]);
 precedence_before_expansion!(priorities_lalr, [%lalr;]);
+
+// The same P? occurs alone and inside each longer prefix. The value of
+// P is dead, so liveness may remove OptionSome before normalization.
+mod nested_optional_multiplicity {
+    macro_rules! check {
+        ($mode:ident, $($opts:tt)*) => {
+            mod $mode {
+                rusty_lr::lr1! {
+                    %tokentype char;
+                    %start E;
+                    %allow shift_reduce_conflict;
+                    %allow reduce_reduce_conflict;
+                    %allow optional_expanded;
+                    %allow unused_nonterm_data;
+                    $($opts)*
+                    P(u8): '!' {{ 1 }} | E {{ 2 }};
+                    E: 't' | P? E 'a' | (P?)? E 'b'
+                        | ((P?)?)? E 'c' | (((P?)?)?)? E 'd';
+                }
+
+                #[test]
+                fn preserve_each_empty_derivation() {
+                    // Each nested level can be the first absent choice.
+                    // Consuming '!' instead requires all levels present.
+                    for (depth, suffix) in (1..).zip(['a', 'b', 'c', 'd']) {
+                        for (prefix, count) in [("t", depth), ("!t", 1)] {
+                            let input = format!("{prefix}{suffix}");
+                            let actual = EContext::new()
+                                .parse_all(input.as_str())
+                                .unwrap()
+                                .map(Result::unwrap)
+                                .count();
+                            assert_eq!(actual, count, "{input}");
+                        }
+                    }
+                    let count = EContext::new().parse_all("tbd").unwrap().map(Result::unwrap).count();
+                    assert_eq!(count, 2 * 4);
+                }
+            }
+        };
+    }
+
+    check!(lr,);
+    check!(lalr, %lalr;);
+    check!(baseline, %optimize none;);
+}
+
+mod nested_optional_rejection {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %error &'static str;
+        %start E;
+        %allow reduce_reduce_conflict;
+        %allow shift_reduce_conflict;
+        %allow optional_expanded;
+        E: 't' | ((P?)?)? E 'x';
+        P: '!' { Err("bad prefix")? };
+    }
+
+    #[test]
+    fn reject_before_shifting_the_sibling() {
+        let mut c = EContext::new();
+        c.feed('!').unwrap();
+        let error = c.feed('t').unwrap_err();
+        assert!(
+            error
+                .as_syntax()
+                .unwrap()
+                .branch_errors
+                .iter()
+                .any(|branch| { branch.reduce_action_error() == Some(&"bad prefix") })
+        );
+        assert!(EContext::new().parse("!tx").is_err());
+    }
+}

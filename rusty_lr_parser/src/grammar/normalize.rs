@@ -6,6 +6,7 @@ mod choices;
 use std::collections::BTreeMap;
 
 use rusty_lr_core::builder::{DiagnosticCollector, State};
+use rusty_lr_core::parser::nonterminal::NonTerminalType::Optional;
 use rusty_lr_core::production::ShiftReduceOrder;
 use rusty_lr_core::{Symbol, TerminalSymbol};
 
@@ -245,13 +246,22 @@ impl Grammar {
             return false;
         };
 
+        // Unit elimination normally keeps this action on its own symbol.
+        // Never let an unexpected delayed action run after a later sibling.
+        if !present_token.reduce_action_chains.is_empty() {
+            return false;
+        }
+
         let count = self.nonterminals.len();
         let marker = self
             .can_mark_take(optional_idx, &present_token)
             .then(|| self.optional_marker(optional_idx));
         let mut changed = false;
         for nonterm_idx in 0..count {
-            if nonterm_idx == optional_idx {
+            // A nested optional must retain one present rule and one
+            // absent rule. Inlining a shared P? into (P?)? here would
+            // make ε | P | ε. The next expansion would lose a success.
+            if self.nonterminals[nonterm_idx].nonterm_type == Some(Optional) {
                 continue;
             }
 
@@ -553,12 +563,19 @@ impl Grammar {
     }
 
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
-        // A rewrite can reveal another nullable self-loop through a different optional helper, so
-        // iterate to a fixed point while bounding the pass against accidental expansion churn.
         let first_marker = self.nonterminals.len();
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut plain = None;
-        for _ in 0..first_marker {
+        // Each expansion handles all eligible uses outside optional
+        // definitions. It can expose one inner optional, including one
+        // already expanded elsewhere. Each of n initial helpers can thus
+        // start a chain of at most n expansions. Allow one final LR build.
+        let optionals = self
+            .nonterminals
+            .iter()
+            .filter(|nt| nt.nonterm_type == Some(Optional))
+            .count();
+        for _ in 0..=optionals.saturating_mul(optionals) {
             let table = self.optional_table(
                 augmented_idx,
                 (self.nonterminals.len() > first_marker).then_some(first_marker),

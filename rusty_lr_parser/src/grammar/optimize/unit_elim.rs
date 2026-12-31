@@ -45,26 +45,45 @@ impl Grammar {
             }
         }
 
-        // When an optional is followed by a nonterminal, reducing it can
-        // expose the same optional again. Normalization may then splice its
-        // present child into the parent. Keep the action on that child so a
-        // later sibling or recovery cannot run before a potential rejection.
-        for (id, nt) in self.nonterminals.iter().enumerate() {
+        // A prefix before a nonterminal can expose a recursive optional.
+        // Normalization splices the present child into the caller. Follow
+        // nested optionals and transparent aliases so this cannot move a
+        // rejection past a sibling or its recovery point.
+        let mut prefixes = Vec::new();
+        for (&symbol, uses) in &kernels {
+            if let Symbol::NonTerminal(id) = symbol
+                && uses
+                    .iter()
+                    .any(|(next, _)| matches!(next, Symbol::NonTerminal(_)))
+            {
+                prefixes.push(id);
+            }
+        }
+        let mut seen = vec![false; self.nonterminals.len()];
+        while let Some(id) = prefixes.pop() {
+            if std::mem::replace(&mut seen[id], true) {
+                continue;
+            }
+            let nt = &self.nonterminals[id];
             if nt.nonterm_type
                 == Some(rusty_lr_core::parser::nonterminal::NonTerminalType::Optional)
-                && kernels.get(&Symbol::NonTerminal(id)).is_some_and(|uses| {
-                    uses.iter()
-                        .any(|(next, _)| matches!(next, Symbol::NonTerminal(_)))
-                })
             {
-                for r in &nt.rules {
-                    if let Some(item) = r.tokens.first()
+                for rule in &nt.rules {
+                    if let Some(item) = rule.tokens.first()
                         && let Symbol::NonTerminal(child) = item.symbol
-                        && let Some(c) = &mut candidates[child]
                     {
-                        c.can_defer_action = false;
+                        if let Some(c) = &mut candidates[child] {
+                            c.can_defer_action = false;
+                        }
+                        prefixes.push(child);
                     }
                 }
+            } else if let Some(c) = &candidates[id]
+                && c.custom_action.is_none()
+                && c.pre_chains.is_empty()
+                && let Symbol::NonTerminal(child) = c.totoken
+            {
+                prefixes.push(child);
             }
         }
 
