@@ -270,7 +270,9 @@ Expr : 't' | '!' 't' | '!'? Expr '&' Expr;
 
 On `!t&t`, `'!'?` tries to consume `!` as the optional prefix first. With `'!'??` the parser first tries to leave it for the atom `'!' 't'`. Both readings remain available. When two readings take the same prefix, its quantifier gives no preference between groupings of `&`. Use [operator precedence](#operator-precedence) to choose an associativity.
 
-If greedy and lazy preferences compete on the same token in one state, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
+The local preference also applies if the atom starts with an empty reduction. For example, replacing `'!' 't'` with `Empty '!' 't'` and adding `Empty: ;` gives the same first reading. A recursive prefix such as `E?` in `E: 't' | E? E '&' E;` can reach the same choice again before reading anything. In that case RustyLR expands both alternatives without making an empty decision at each recursive level. The quantifier imposes no order on those nesting depths.
+
+RustyLR also uses the two ordinary productions when an item can start with an empty reduction. A separate decision can split a shared shift and prevent two later reductions from competing. If the original or proposed table resolves a conflict by precedence or `%dprec`, RustyLR keeps ordinary expansion throughout the grammar. Expanded occurrences then have no separate greedy or lazy decision. An internal decision added for a simple prefix never participates in `%dprec` pruning. A preference already present at a shift/reduce conflict takes priority over one introduced by expansion. Among competing preferences of the same kind on the same token, the parser tries the reduction first. See [memory use for repetitions](#memory-use-for-repetitions) for long lists.
 
 ### Terminal sets
 
@@ -814,7 +816,7 @@ Both reductions match `x` at EOF. Here only `Keyword` survives. Unlike [greedy a
 
 ### How ties are explored
 
-The parser makes each choice at the current state and input token. After precedence and priority have removed alternatives, [greedy and lazy preferences](#greedy-and-lazy-quantifiers) apply. With no preference, it tries reductions before shifting. The current builder lists competing reductions in production order in the generated grammar.
+The parser makes each choice at the current state and input token. After precedence and priority have removed alternatives, [greedy and lazy preferences](#greedy-and-lazy-quantifiers) apply. With no preference, it tries reductions before shifting. Among tied reductions, the current builder uses production order in the generated grammar.
 
 ```rust
 S(char) : 'x' 'y' { 'X' } | A 'y' { 'B' } | 'x' 'y' { 'Y' };

@@ -123,7 +123,24 @@ Mandatory expansion of `'!'? Expr '&' Expr` used to give the same first
 result for greedy and lazy on `!t&t` when `'!' 't'` was also an atom.
 [The input split tests](../rusty_lr/tests/integration/contracts.rs) distinguish
 both readings and their locations. Preserve the local choice before taking
-the item.
+the item, including when the other reading starts with an empty reduction.
+
+Always inserting a marker for the present alternative created a new
+zero-input cycle in `E: 't' | P? E '&' E; P: E ';';`. The prefix can return
+to the identical decision before consuming a token. Check left corners
+through nullable prefixes and retain the ordinary two productions in that
+case. Treating the marker like a user reduction also let `N: %dprec 1;`
+remove the prefix from `E: 't' | N '!' 't' | '!'? E '&' E;`, rejecting
+`!!t&t`. Keep that internal choice outside rule priority and preserve
+the original shift preference when a second quantifier competes.
+An empty left corner must still compete with other reductions. Checking
+only the first shift missed a later conflict in
+`E: Low 't' | '!' High 't' 'x' | '!'? E '&' E; High: %dprec 1; Low: ;`.
+The marker separated the two paths through `!` and let `!t&t` succeed.
+Check the ordinary expansion first and keep it if either table resolves a
+conflict by priority or precedence. This conservative check can suppress an
+independent choice in a different part of the grammar.
+See [the local ordering rule](../SYNTAX.md#greedy-and-lazy-quantifiers).
 
 As an independent check, enumerate trees with one to four leaves. Use
 `t` and `!t` as leaves, then combine every ordered pair of smaller trees

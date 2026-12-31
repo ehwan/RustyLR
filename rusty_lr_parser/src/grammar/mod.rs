@@ -267,6 +267,10 @@ impl Grammar {
         grammar.set_precedence_types(self.precedence_types.iter().map(|op| *op.value()).collect());
 
         for (nonterm_id, nonterm) in self.nonterminals.iter().enumerate() {
+            if let Some(order) = Self::take_order(nonterm) {
+                grammar.add_optional_take(nonterm_id, order);
+                continue;
+            }
             for rule in nonterm.rules.iter() {
                 let tokens = rule
                     .tokens
@@ -490,7 +494,14 @@ impl Grammar {
                 unreachable!("Error building grammar: {:?}", err);
             }
         };
-        let states: Vec<_> = states.into_iter().map(Into::into).collect();
+        let mut states: Vec<IntermediateState<_, _>> = states.into_iter().map(Into::into).collect();
+        for state in &mut states {
+            for (_, ids) in &mut state.reduce_map {
+                if ids.len() > 1 && self.has_take(ids.iter().copied()) {
+                    ids.sort_by_key(|&id| self.reduction_rank(id));
+                }
+            }
+        }
 
         // Compression can merge states with different lookahead bounds or
         // absorb a state into a shift chain. Capture its original context here.
@@ -656,6 +667,10 @@ impl Grammar {
                 r_rules.push((reduce_rule, r_backtrace));
             }
 
+            // Match the order shown in conflict reports to the generated row.
+            if self.has_take(r_rules.iter().map(|&(id, _)| id)) {
+                r_rules.sort_by_key(|&(id, _)| self.reduction_rank(id));
+            }
             let evidence = &collector.reduce_evidence[reduce_rules];
             if let Some(groups) = &mut confirmed
                 && let Some(terms) = self

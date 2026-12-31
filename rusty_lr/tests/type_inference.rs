@@ -21,3 +21,27 @@ fn inferred_values_survive_lowering() {
     assert_eq!(xs, ['x', 'y']);
     assert_eq!(n, Some(('a', 'b')));
 }
+
+mod storage {
+    macro_rules! width {
+        ("a b") => {
+            [u8; 3]
+        };
+        ("ab") => {
+            [u8; 2]
+        };
+    }
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Sizes;
+        Sizes((usize, usize)): a=A b=B { (a.len(), b.len()) };
+        A(width!("a b")): 'x' 'y' { [1; 3] };
+        B(width!("ab")): 'x' 'y' { [2; 2] };
+    }
+
+    #[test]
+    fn distinct_literals_in_type_macros_need_distinct_variants() {
+        assert_eq!(SizesContext::new().parse("xyxy").unwrap(), (3, 2));
+    }
+}

@@ -40,7 +40,7 @@ mod terminal_merge;
 mod unit_elim;
 
 impl Grammar {
-    fn ruletype_key(ruletype: &TokenStream, boxed: bool) -> (String, bool) {
+    pub(super) fn ruletype_key(ruletype: &TokenStream, boxed: bool) -> (String, bool) {
         // Token boundaries and whitespace inside literals are significant.
         // TokenStream renders a generic argument boundary as either
         // "> ," or ">,". Ignore that spacing outside literals and macros.

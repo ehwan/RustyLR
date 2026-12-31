@@ -350,15 +350,26 @@ macro_rules! expanded_choice {
                 E((bool, Range<usize>, Range<usize>))
                     : 't' { (false, @0.clone(), @0.clone()) }
                     | '!' 't' { (true, @0.clone(), @0.clone()) }
+                    | Empty '!' 't' { (true, @0.clone(), @0.clone()) }
                     | '!' $($optional)+ l=E '&' E { (l.0, @l, @0.clone()) };
+                // Explicit priority may select this production over another
+                // ordinary reduction, but must never prune a prefix choice.
+                Empty: %dprec 1;
             }
 
             #[test]
             fn preference_survives_expansion() {
+                // Only taking the first prefix accepts this input.
+                EContext::new().parse("!!t&t").unwrap();
                 let input = [('!', 1..2), ('t', 5..6), ('&', 8..9), ('t', 9..10)];
                 let atom = (true, 1..6, 1..10);
                 let present = (false, 5..6, 1..10);
-                let expected = if $first { [atom, present] } else { [present, atom] };
+                // One atom shifts immediately. The other first reduces Empty.
+                let expected = if $first {
+                    [atom.clone(), atom, present]
+                } else {
+                    [present, atom.clone(), atom]
+                };
                 assert_eq!(EContext::new().parse_with_locations(input.clone()).unwrap(), expected[0]);
                 for i in 0..=input.len() {
                     let mut c = EContext::new();
@@ -373,4 +384,94 @@ macro_rules! expanded_choice {
 }
 
 expanded_choice!(expanded_greedy, [], [?], false);
-expanded_choice!(expanded_lazy, [%optimize none; %lalr;], [??], true);
+expanded_choice!(expanded_lazy, [%optimize none; %lalr; %left '!';], [??], true);
+
+mod recursive_optional {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %start Direct;
+        %start Indirect;
+        %allow shift_reduce_conflict;
+        %allow reduce_reduce_conflict;
+        Direct: 't' | Direct? Direct '&' Direct;
+        Indirect: 't' | Prefix?? Indirect '&' Indirect;
+        Prefix: Indirect ';';
+    }
+
+    #[test]
+    fn a_recursive_item_can_start_with_the_same_choice() {
+        for input in ["t&t", "tt&t"] {
+            DirectContext::new().parse(input).unwrap();
+        }
+        for input in ["t&t", "t;t&t"] {
+            IndirectContext::new().parse(input).unwrap();
+        }
+    }
+}
+
+mod competing_optionals {
+    rusty_lr::lr1! {
+        %tokentype char;
+        %optimize none;
+        %start S;
+        %start Lazy;
+        %allow shift_reduce_conflict;
+        %allow reduce_reduce_conflict;
+        Lazy(u8): prefix=Pre?? F { prefix.is_some() as u8 } | F {{ 2 }};
+        F: 't' | '!'? F '&' F;
+        S(bool): prefix=Pre? E { prefix.is_some() } | E ';' { false };
+        Pre(char): '!';
+        E: 't' | '!' 't' | '!'? E '&' E;
+    }
+
+    #[test]
+    fn expansion_does_not_reverse_an_existing_greedy_choice() {
+        let values = SContext::new()
+            .parse_all("!t")
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>();
+        assert_eq!(values, [true, false]);
+        assert_eq!(LazyContext::new().parse("!t&t").unwrap(), 0);
+    }
+}
+
+// Compare both LR constructions. If the marker hid the shift from
+// precedence resolution, the second spelling would start to succeed.
+macro_rules! precedence_before_expansion {
+    ($name:ident, [$($mode:tt)*]) => {
+        mod $name {
+            rusty_lr::lr1! {
+                $($mode)*
+                %tokentype char;
+                %start E;
+                %start F;
+                %start Shared;
+                %allow shift_reduce_conflict;
+                %allow reduce_reduce_conflict;
+                %left '!';
+                %left '&';
+                E: 't' | N '!' 't' | '!'? E '&' E;
+                N: %prec '&';
+                F: 't' | High '~' 't' | P? F '&' F;
+                P: Empty '~';
+                Empty: ;
+                High: %dprec 1;
+                // The competing reductions meet only after shifting '!'.
+                Shared: Empty 't' | '!' High 't' 'x' | '!'? Shared '&' Shared;
+            }
+            #[test]
+            fn precedence_still_sees_the_original_actions() {
+                EContext::new().parse("!t&t").unwrap();
+                assert!(EContext::new().parse("!!t&t").is_err());
+                assert!(SharedContext::new().parse("!t&t").is_err());
+                SharedContext::new().parse("!tx").unwrap();
+                let readings: Vec<_> = FContext::new().parse_all("~t&t").unwrap()
+                    .map(Result::unwrap).collect();
+                assert_eq!(readings.len(), 1);
+            }
+        }
+    };
+}
+precedence_before_expansion!(priorities_lr, [%optimize none;]);
+precedence_before_expansion!(priorities_lalr, [%lalr;]);
