@@ -50,7 +50,7 @@ impl Variant {
 /// Layouts measured on the compilation target for one allocator type.
 ///
 /// [Display](fmt::Display) lists payloads from largest to smallest by stored size.
-/// The report excludes heap contents, user data and the state and location stacks.
+/// The report excludes heap contents and the state and location stacks.
 #[derive(Clone, Copy, Debug)]
 pub struct Report {
     /// One element of the ordinary semantic value stack, including padding.

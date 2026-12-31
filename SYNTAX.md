@@ -364,6 +364,8 @@ Count patterns from 1, including punctuation. In `Expr '+' Expr`, the operands a
 Expr(i32) : Expr '+' Expr { $1 + $3 };
 ```
 
+<a name="userdata-type-optional"></a>
+
 ### Passing information to a parent
 
 For each production, compute a value or return `Err` from the child values, their locations and the location of the reduction. To carry a declaration across statements, make the preceding statements an explicit child.

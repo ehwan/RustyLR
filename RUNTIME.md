@@ -168,7 +168,7 @@ Semantic value slot: 264 bytes (alignment 8)
        4      4       4       8  %tokentype (char)
 ```
 
-Each row groups the symbols sharing a variant after optimization. Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 24 bytes. Regenerate and compare the first line to see the actual change. State and location stacks, user data and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
+Each row groups the symbols sharing a variant after optimization. Changing only `Big` to `Big(box [u8; 256])` leaves `Other` inline. Changing both to [`box`](SYNTAX.md#memory-optimization-with-box) reduced this parser's slot to 24 bytes. Regenerate and compare the first line to see the actual change. State and location stacks and heap allocations are separate. The report flags parsers that can also store payloads in separate typed columns.
 
 You can enforce your own byte budget even when cross-compiling. For example, `const _: () = assert!(parser::Parser::value_sizes().slot.size() <= 64);` checks the default allocator at compile time. The report works with `no_std` and requires no input.
 

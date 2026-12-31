@@ -274,13 +274,18 @@ mod recovered_span {
         %start M;
         %allow reduce_reduce_conflict('p');
         %merge M {
-            assert_eq!(lhs, rhs);
-            (lhs.0, lhs.1, lhs.2+rhs.2)
+            assert_eq!(lhs.0, rhs.0);
+            assert_eq!(lhs.1, rhs.1);
+            (lhs.0, lhs.1, format!("({}{})", lhs.2, rhs.2))
         };
-        M((Range<usize>, Range<usize>, u8)): A 'p' Group { (Group, @Group, 1) }
-                                         | B 'p' Group { (Group, @Group, 1) };
+        M((Range<usize>, Range<usize>, String))
+            : A 'p' Group { (Group, @Group, "a".into()) }
+            | B 'p' Group { (Group, @Group, "b".into()) }
+            | C 'p' Group { (Group, @Group, "c".into()) }
+            ;
         A: ;
         B: ;
+        C: ;
         S((Range<usize>, Range<usize>)): 'p' Group { (Group, @Group) };
         Group(Range<usize>): error 'x' { @error };
     }
@@ -295,6 +300,7 @@ mod recovered_span {
             let mut input = vec![('p', 1..2)];
             input.extend(discarded.into_iter().map(|span| ('?', span)));
             input.push(('x', 11..12));
+            let mut whole = None;
             for split in 0..=input.len() {
                 let mut ctx = SContext::new();
                 ctx.feed_many_with_locations(input[..split].iter().cloned())
@@ -305,16 +311,24 @@ mod recovered_span {
                     .unwrap();
                 assert_eq!(value, (error.clone(), group.clone()));
 
-                // A and B park two recovery attempts. Replaying the second
-                // for the merge must produce the same two spans.
+                // Check both the spans and the fold during recovery replay.
+                // Split zero supplies the reference without specifying a tie order.
                 let mut ctx = MContext::new();
                 ctx.feed_many_with_locations(input[..split].iter().cloned())
                     .unwrap();
                 ctx.debug_check();
-                let merged = ctx
+                let (err_span, group_span, fold) = ctx
                     .parse_with_locations(input[split..].iter().cloned())
                     .unwrap();
-                assert_eq!(merged, (error.clone(), group.clone(), 2));
+                assert_eq!((err_span, group_span), (error.clone(), group.clone()));
+                let mut leaves: Vec<_> = fold.chars().filter(char::is_ascii_lowercase).collect();
+                leaves.sort_unstable();
+                assert_eq!(leaves, ['a', 'b', 'c']);
+                assert_eq!(
+                    whole.get_or_insert_with(|| fold.clone()),
+                    &fold,
+                    "split {split}"
+                );
             }
         }
     }
