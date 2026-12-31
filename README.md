@@ -49,12 +49,6 @@ RustyLR explores alternatives depth first, finding [one result or many](#one-res
 
 ![Animation of the parser restoring CP2, replaying two buffered tokens and accepting the input](images/glr_dfs.svg)
 
-## Playground
-
-[Open the Playground](https://ehwan.github.io/RustyLR/) to step through `2+3*4` and switch between its two trees. Try your own `.rustylr` file. The parser runs in your browser and skips Rust actions. [Playground guide](playground/README.md)
-
-[![RustyLR Playground showing the two groupings of 2+3*4 and the tree for (2+3)*4](playground/preview.png)](https://ehwan.github.io/RustyLR/)
-
 <a name="keeping-two-readings-in-one-subtree"></a>
 
 ## Selective merging
@@ -218,6 +212,12 @@ If no branch can process a token, an [`error` production](SYNTAX.md#panic-mode-e
 - [Conflict diagnostics and example grammars](example/diagnostics/README.md)
 - [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)
 - [Lua 5.4 parser](https://github.com/ehwan/lua_rust/blob/main/parser/src/parser.rs) and [C parser](https://github.com/ehwan/C-language-Parser-In-Rust/blob/3ba286acd37e8e540f74f3aca2857fe7e3bfcfe9/src/ast/parser.rustylr)
+
+## Playground
+
+[Open the Playground](https://ehwan.github.io/RustyLR/) to step through `2+3*4` and switch between its two trees. Try your own `.rustylr` file. The parser runs in your browser and skips Rust actions. [Playground guide](playground/README.md)
+
+[![RustyLR Playground showing the two groupings of 2+3*4 and the tree for (2+3)*4](playground/preview.png)](https://ehwan.github.io/RustyLR/)
 
 ## Contributing
 
