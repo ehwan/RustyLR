@@ -128,6 +128,11 @@ impl Grammar {
             // A valueless rule discards the tail expression, but return
             // and ? inside it still target the action's Result.
             let evaluate = super::action_result(body, result.as_ref(), error);
+            let check = if result.is_some() {
+                quote!(let _ = #evaluate?;)
+            } else {
+                quote!(#evaluate?;)
+            };
             checks.extend(quote! {
                 #[allow(dead_code)]
                 fn #method(
@@ -137,7 +142,7 @@ impl Grammar {
                     allocator: __RustyLRAllocator,
                 ) -> Result<(), #error> {
                     #aliases
-                    let _ = #evaluate?;
+                    #check
                     Ok(())
                 }
             });

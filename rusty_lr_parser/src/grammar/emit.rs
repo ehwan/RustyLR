@@ -1657,7 +1657,7 @@ impl Grammar {
                 // Match an ordinary untyped reduction: discard its expression
                 // but propagate a rejection from the action.
                 let result = action_result(body, None, reduce_error_typename);
-                (quote!(()), quote! { let _ = #result?; Ok(()) })
+                (quote!(()), quote! { #result?; Ok(()) })
             };
 
             fn_reduce_for_each_rule_stream.extend(quote! {
@@ -2684,10 +2684,14 @@ impl Grammar {
                     } else {
                         let push_empty = (!reuse_slot)
                             .then(|| quote! { __data_stack.push_value(Self::Empty)?; });
-                        let evaluate = rule
-                            .reduce_action
-                            .as_ref()
-                            .map(|_| quote!(let _ = #reduce_action_body;));
+                        // Keep must_use diagnostics on untyped action tails.
+                        // A discarded *typed* result is intentionally unused.
+                        let evaluate = rule.reduce_action.as_ref().map(|action| match action {
+                            ReduceAction::Custom(a) if a.discarded_type.is_none() => {
+                                quote!(#reduce_action_body;)
+                            }
+                            _ => quote!(let _ = #reduce_action_body;),
+                        });
                         fn_reduce_for_each_rule_stream.extend(quote! {
                             #[doc = #rule_debug_str]
                             #[inline]

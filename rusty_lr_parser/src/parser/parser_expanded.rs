@@ -5002,7 +5002,7 @@ impl<
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("TokenDef-Ident");
@@ -5070,7 +5070,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5133,7 +5133,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5203,7 +5203,7 @@ impl<
         let mut Action = Self::__take__variant2::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else { unreachable!() };
                 data.merges
@@ -5268,7 +5268,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5333,7 +5333,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("StartDef-Ident");
@@ -5399,7 +5399,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5464,7 +5464,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.token_typename
                     .push((Location::from(__rustylr_location_tokentype), RustCode));
@@ -5518,7 +5518,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5583,7 +5583,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.userdata_typename
                     .push((Location::from(__rustylr_location_userdata), RustCode));
@@ -5637,7 +5637,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5702,7 +5702,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -5764,7 +5764,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5829,7 +5829,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -5891,7 +5891,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5956,7 +5956,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -6018,7 +6018,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6083,7 +6083,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_typename
                     .push((Location::from(__rustylr_location_errortype), RustCode));
@@ -6137,7 +6137,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6202,7 +6202,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.module_prefix
                     .push((Location::from(__rustylr_location_moduleprefix), RustCode));
@@ -6256,7 +6256,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6305,7 +6305,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 3);
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.lalr = true;
             })
@@ -6362,7 +6362,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6427,7 +6427,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("OptimizeDef-Ident")
@@ -6499,7 +6499,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6565,7 +6565,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.location_typename
                     .push((Location::from(__rustylr_location_location), RustCode));
@@ -6619,7 +6619,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6684,7 +6684,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else { unreachable!("DenyDef-Ident") };
                 match ident.to_string().as_str() {
@@ -6755,7 +6755,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6821,7 +6821,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("AllowDef-Ident");
@@ -6906,7 +6906,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("AllowDef-Ident");
@@ -6988,7 +6988,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 4);
         }
         __data_stack.truncate(__data_stack.len() - 7);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7051,7 +7051,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7111,7 +7111,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("unknown directive")
@@ -7182,7 +7182,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7219,7 +7219,7 @@ impl<
         }
         let __rustylr_allocator = *__data_stack.allocator();
         let mut Rule = Self::__take__variant1::<true>(__data_stack);
-        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.rules.push(Rule);
             })

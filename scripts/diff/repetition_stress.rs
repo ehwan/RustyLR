@@ -1003,7 +1003,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 3);
         }
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 *data += 1;
             })

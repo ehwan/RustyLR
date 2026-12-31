@@ -111,7 +111,7 @@ pub trait SemanticValue: Sized {
     /// Combine two alternatives at the same boundary, moving both values
     /// and both branches' user data. Both alternatives cover the same token
     /// interval. The location belongs to the first participating branch.
-    /// A leading empty production can extend a span into a gap between tokens.
+    /// Empty productions do not extend the span of a nonempty alternative.
     fn merge(
         _lhs: Self::NonTerm,
         _left: (Self, Self::UserData),

@@ -709,6 +709,8 @@ Quotient(i32) : a=Term '/' b=Term {
 };
 ```
 
+Use `validate(value)?` or `return Err(...)` to reject a branch. An untyped action such as `{ validate(value) }` discards its final expression. Rust warns about the unused `Result`. A typed production can deliberately return a `Result` as its semantic value.
+
 Returning `Err` rejects the current branch. Other actions, including a competing shift, remain available.
 
 #### Showing the source of an error

@@ -577,7 +577,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 2);
-        let _ = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 data.push(__rustylr_location_error.clone());
             })
