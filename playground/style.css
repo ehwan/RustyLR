@@ -1112,3 +1112,15 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
   #focusErrors { margin-right: 1px }
   #ranges strong { display: none }
 }
+
+/* Keep the stack visible when both the inspector and recovery history
+   need vertical space. Let the page grow for wrapped rows on phones. */
+.viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) #canvas { min-height: 235px }
+@media (min-width: 781px) {
+  main.wrap:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) {
+    grid-template-rows: minmax(clamp(760px, 100dvh - 282px, 930px), max-content) auto
+  }
+}
+@media (max-width: 780px) {
+  .viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) { height: auto }
+}

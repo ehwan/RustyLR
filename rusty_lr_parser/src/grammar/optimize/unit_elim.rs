@@ -320,6 +320,9 @@ impl Grammar {
             return false;
         }
 
+        #[cfg(feature = "playground-bindings")]
+        self.inline_lists(&nonterm_replace);
+
         // Replace all occurrences of eliminated non-terminals in remaining rules.
         for (nt_idx, nonterm) in self.nonterminals.iter_mut().enumerate() {
             if nonterm_replace.contains_key(&nt_idx) {

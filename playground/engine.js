@@ -56,13 +56,47 @@
     }
   }
 
-  async function traceFor(op, source, input, start) {
-    const trace = await raw({op, source, input, start});
+  async function traceFor(source, input, start, level, recovery) {
+    const trace = await raw({op: "bindings", source, input, start, level, recovery});
     // Resolve arena indices once. Rewinding to a fork restores the same
     // forest and choice objects the UI used when it first saw the fork.
     const node = id => trace.nodes[id];
-    for (const item of trace.nodes) {
-      if (item.children) item.children = item.children.map(node);
+    // Resolve inlined uses at the parent, never on a shared child. Two
+    // restored branches can bind the same prefix through different aliases.
+    function decorate(item, meta, owner = item) {
+      if (meta?.alternatives) {
+        const matches = meta.alternatives.filter(alt => alt.guards.every(([i, positions]) => {
+          const child = item.children[i];
+          return child && !child.children && positions.includes(child.from);
+        }));
+        meta = item.source = matches.length === 1 ? matches[0].origin : {};
+      }
+      if (!meta?.inline) return;
+      item.children = item.children.map((child, i) => {
+        for (const [label, source] of (meta.inline[i] ?? []).slice().reverse()) {
+          child = { label, source, from: child.from, to: child.to, depth: child.depth + 1,
+            step: owner.step, inline: true, children: [child] };
+          decorate(child, source, owner);
+        }
+        return child;
+      });
+    }
+    for (const [i, item] of trace.nodes.entries()) {
+      if (item.children) {
+        item.children = item.children.map(node);
+        const step = trace.steps[item.step];
+        decorate(item, trace.origins[step.rule ?? step.fold]);
+      }
+      // Forced unary wrappers have no event or state of their own. Keep
+      // the real step and stack symbol, plus the exact rule for selection.
+      for (const id of trace.bypasses?.[i] ?? []) {
+        const child = node(i);
+        trace.nodes[i] = {
+          label: trace.rules[id].lhs, state: item.state, from: item.from, to: item.to,
+          step: item.step, depth: child.depth + 1, children: [child], bypass: id, stackLabel: item.label,
+        };
+        decorate(node(i), trace.origins[id]);
+      }
     }
     for (const step of trace.steps) {
       const topId = step.stack.at(-1);
@@ -101,8 +135,8 @@
     raw({op: "replay", source, input, level, start, mode});
   const certificate = (source, document, level) =>
     raw({op: "certificate", source, document, level});
-  const parse = (source, input, start) => traceFor("parse", source, input, start);
-  const recover = (source, input, start) => traceFor("recovery", source, input, start);
+  const parse = (source, input, start, level = "none") => traceFor(source, input, start, level, false);
+  const recover = (source, input, start, level = "none") => traceFor(source, input, start, level, true);
   globalThis.RustyLR = {recover, certificate, raw, parse, diagram, state, analyze, optimization, samples, replay};
   if (typeof module !== "undefined") module.exports = globalThis.RustyLR;
 })();

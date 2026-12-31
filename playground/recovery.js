@@ -52,7 +52,7 @@ const Recovery = (() => {
     data.attempts = [];
     data.decisions = [];
     data.results = [];
-    const preset = examples.find(sample =>
+    const preset = !data.level && examples.find(sample =>
       sample.grammar === source && sample.input === data.chars.join(""));
     data.actionExample = Boolean(preset?.nativeReject);
     data.native = preset?.native;
@@ -328,7 +328,14 @@ const Recovery = (() => {
     const panel = $("coverage"), frame = step.repair;
     panel.replaceChildren();
     panel.hidden = false;
-    if (step.type === "decision" || step.phase === "hold" && step.group != null) {
+    if (trace.recovery_unavailable && step.type === "reject") {
+      const retry = element("button", "", "Use the none table");
+      retry.onclick = () => {
+        treeLevel.value = "none";
+        run();
+      };
+      panel.append(element("strong", "", "Recovery off"), "Optimized traces skip panic recovery.", retry);
+    } else if (step.type === "decision" || step.phase === "hold" && step.group != null) {
       const group = trace.steps[step.group];
       panel.append(element("strong", "", "NoAction"), "Token " + group.pos + " · " +
         (step.type === "decision" ? "All alternatives exhausted" : "Stack saved without unwinding"));

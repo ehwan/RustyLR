@@ -4,6 +4,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 
 | Previous approach | Outcome |
 |---|---|
+| [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
 | [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
@@ -16,6 +17,12 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 | [Verifying LR table transformations](#verifying-lr-table-transformations) | Integrated. Comparing final sizes alone missed skipped minimization. Three table passes have replayable maps. A separate check covers value elimination. |
 | [Preserving semantics during optimization](#preserving-semantics-during-optimization) | Inlining changed the accepted language. A [contract review](optimization-contracts.md) found distinct locations for a merged token interval. Certificate replay caught an incorrect payload flag after a chain of unit reductions. |
+
+## Inspecting bindings in the Playground
+
+**2027-01-01 · [Playground bindings](../playground/README.md#inspect-bindings).** Matching by input span confused two parses of `xxx` with different splits. Vector actions also disappear for valueless items. For `S: xs=$sep(A, ','); A: 'a';` on `a,a`, optimization folds both items and bypasses the start reduction. Track the branch and production occurrence, carry item roles through optional expansion and list rotation, and record forced reductions on the transition that skipped them.
+
+A representative production alone mislabeled `(A|B)+` on `abba` after terminal merging. Retain original terminal identities on generated groups and project source slots through subsequent rewrites. [Regression tests](../playground/bindings.test.js) compare all three optimized walks with All paths replay. The other replay modes can prune choices or stop early. Their event indices cannot be reused directly. Measure the cost of retaining snapshots before extending this to more requests.
 
 ## Playground error recovery
 

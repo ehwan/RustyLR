@@ -9,6 +9,7 @@ function element(tag, className, text) {
 }
 
 const icons = {
+  bindings: "M8 4H4v16h4M16 4h4v16h-4M9 10h6M9 14h6",
   book: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
   github: "M9 22v-3c-4 1-4-2-6-3m12 6v-4q0-2-1-2c4-.5 7-2 7-7q0-2-2-4 1-2 0-4l-4 2q-3-1-6 0L5 1Q4 3 5 5 3 7 3 9c0 5 3 6.5 7 7q-1 0-1 3",
   reset: "M3 5v6h6M3 11a9 9 0 1 1 2 7",
@@ -64,9 +65,9 @@ function scrollEditor() {
   $("lines").style.transform = "translateY(" + -grammar.scrollTop + "px)";
   $("color").style.transform = "translate(" + -grammar.scrollLeft + "px," + -grammar.scrollTop + "px)";
 }
-function highlight() {
+function highlight(marks = []) {
   const value = grammar.value;
-  if (value.length > 4096) {
+  if (value.length > 4096 && !marks.length) {
     $("lines").textContent = "";
     $("color").textContent = value;
     scrollEditor();
@@ -74,23 +75,37 @@ function highlight() {
   }
   const lineCount = value.split("\n").length;
   $("lines").textContent = Array.from({ length: lineCount }, (_, n) => n + 1).join("\n");
-  const pieces = value.split(/(\/\/[^\n]*|%%|%\w+|'(?:\\.|[^'\\\n])*')/g);
+  const pieces = value.length > 4096 ? [value] : value.split(/(\/\/[^\n]*|%%|%\w+|'(?:\\.|[^'\\\n])*')/g);
   $("color").replaceChildren();
+  let offset = 0;
+  const ordered = marks.slice().sort((a, b) => a.range[0] - b.range[0]);
   pieces.forEach((piece, i) => {
     const style = piece[0] === "%" ? "directive" : piece[0] === "/" ? "comment" : "literal";
-    $("color").append(i % 2 ? element("span", style, piece) : piece);
+    const end = offset + piece.length;
+    const plain = text => $("color").append(i % 2 ? element("span", style, text) : text);
+    for (const { range: [a, b], kind } of ordered) {
+      if (a >= end) break;
+      if (b <= offset) continue;
+      if (a > offset) plain(value.slice(offset, a));
+      $("color").append(element("mark", kind, value.slice(Math.max(a, offset), Math.min(end, b))));
+      offset = Math.min(end, b);
+    }
+    if (offset < end) plain(value.slice(offset, end));
+    offset = end;
   });
   scrollEditor();
 }
 
 // Reserve disjoint intervals so even asymmetric subtrees cannot overlap.
-const space = items => items.reduce((sum, c) => sum + c.span + 44, -44);
+const gap = () => Inspector.open() ? (viewWidth <= 580 ? 8 : 14) : 44;
+const space = items => items.reduce((sum, c) => sum + c.span + gap(), -gap());
 function measure(node, focus = false, skipped = false) {
   const all = node.children ?? [];
-  const shown = focus ? Recovery.paths(node) : all;
+  const shown = focus ? Recovery.paths(node) : Inspector.children(node);
   const children = shown.map(child => measure(child, focus, focus && !all.includes(child)));
   const depth = children.length ? 1 + Math.max(...children.map(child => child.depth)) : 0;
-  const width = node.children ? Math.max(74, node.label.length * 11 + 28) : Math.max(42, visible(node.label).length * 11 + 22);
+  const label = Inspector.label(node);
+  const width = node.children ? Math.max(74, label.length * 11 + 28) : Math.max(Inspector.open() ? 36 : 42, label.length * 11 + 22);
   const span = Math.max(width, space(children));
   const first = children[0], last = children.at(-1);
   // Center the parent over the outer child nodes, even if one subtree
@@ -100,15 +115,19 @@ function measure(node, focus = false, skipped = false) {
   return { node, width, span, children, center, depth, skipped };
 }
 
-function inspect(node) {
+function inspect(node, discarded = false) {
   $("inspect").hidden = !node;
   for (const [i, chip] of [...$("tokens").children].entries()) {
     chip.classList.toggle("selected", Boolean(node && i >= node.from && i < node.to));
   }
   if (!node) return;
   const step = trace.steps[node.step];
-  $("inspect").textContent = (node.binding ? "Synthetic error · @error " + Recovery.range(node) : step.rule ? production(step.rule) : "Shift " + token(node.from))
-    + "  ·  Step " + (node.step + 1) + "  ·  Select to jump";
+  $("inspect").textContent = (node.binding ? "Synthetic error · @error " + Recovery.range(node)
+    : node.inline ? "Inlined " + node.label
+    : node.bypass != null ? "Bypass " + production(trace.rules[node.bypass])
+    : step.fold != null && node.children ? "Fold " + production(trace.rules[step.fold])
+    : step.rule ? production(step.rule) : "Shift " + token(node.from))
+    + "  ·  Step " + (node.step + 1) + (!discarded && Inspector.canSelect(node) ? "  ·  Select to inspect" : "  ·  Select to jump");
 }
 
 // The Rust trace reuses the same node objects across steps. Match by identity
@@ -130,7 +149,7 @@ function beforeStep(step, reverse) {
   // animation on rewind would incorrectly send a synthetic symbol back.
   if (phase) return { nodes, phase, reverse };
   if (reverse) return { nodes, undo: step.stack.at(-1), scale: actualScale };
-  const input = step.type === "shift" && center($("tokens").children[step.stack.at(-1).from]);
+  const input = step.type === "shift" && center($("tokens").children[step.pos - 1]);
   return { nodes, input };
 }
 
@@ -187,7 +206,7 @@ function animateStep(top, before) {
   const current = placed.get(top).button;
   if (top.children) {
     // Draw the new edges from the previous stack roots up to the parent.
-    for (const child of top.children) {
+    for (const child of Inspector.children(top)) {
       const { button, line } = placed.get(child);
       button.animate([{ boxShadow: "0 0 0 5px #f48e52" }, { boxShadow: "0 0 0 4px #f9bb9480" }], { duration });
       line.setAttribute("pathLength", 1);
@@ -222,17 +241,24 @@ function showStackChange(step) {
   if (bar.hidden) return;
   const top = step.stack.at(-1);
   bar.replaceChildren();
-  if (top.children) {
-    bar.append("Stack");
-    if (!top.children.length) bar.append("ε");
-    for (const child of top.children) {
-      bar.append(element("code", child.children ? "" : "leaf", visible(child.label)));
+  // Source aliases can wrap the result. The stack change must show
+  // the symbols consumed by this table, including the final fold token.
+  const folded = step.fold != null;
+  const production = folded ? trace.rules[step.fold] : step.rule;
+  if (production) {
+    const width = production.rhs.length - Number(folded);
+    const previous = trace.steps[index - 1].stack;
+    bar.append(folded ? "Stack + input" : "Stack");
+    if (!production.rhs.length) bar.append("ε");
+    for (const node of previous.slice(previous.length - width)) {
+      bar.append(element("code", node.children ? "" : "leaf", visible(node.stackLabel ?? node.label)));
     }
+    if (folded) bar.append(element("code", "leaf", visible(trace.chars[step.pos - 1])));
     bar.append("→");
   } else {
-    bar.append("Input", element("code", "leaf", visible(top.label)), "→ Stack");
+    bar.append("Input", element("code", "leaf", visible(trace.chars[step.pos - 1])), "→ Stack");
   }
-  bar.append(element("code", "result", visible(top.label)));
+  bar.append(element("code", "result", visible(top.stackLabel ?? top.label)));
   bar.scrollLeft = bar.scrollWidth;
 }
 
@@ -264,12 +290,12 @@ function drawTree(before, follow) {
   const live = Math.max(space(forest), repair ? 50 : 0) + 48;
   const history = ghosts.length ? Math.max(126, space(ghosts) + 46) : 0;
   const width = live + (history ? history + 36 : 0);
-  const level = focus ? 74 : 90;
-  const height = Math.max(...[...forest, ...ghosts].map(t => t.depth)) * level + (repair ? 132 : 78);
+  const pitch = focus ? 74 : Inspector.open() ? 72 : 90;
+  const height = Math.max(...[...forest, ...ghosts].map(t => t.depth)) * pitch + (repair ? 132 : 78);
   const fit = Math.min(1, clientWidth / width, clientHeight / height);
   // Auto-size short traces for reading. Explicit Fit can shrink further to
   // show a complete overview. Manual zoom remains stable across steps.
-  const scale = zoom === "fit" ? fit : zoom ?? Math.max(focus ? .44 : .55, fit);
+  const scale = zoom === "fit" ? fit : zoom ?? Math.max(Inspector.open() ? .43 : focus ? .44 : .55, fit);
   const ratio = zoom && actualScale ? scale / actualScale : 1;
   actualScale = scale;
   $("minus").disabled = scale <= Math.min(.4, fit);
@@ -291,23 +317,24 @@ function drawTree(before, follow) {
       let x = left + center;
       if (items.length === 3 && items[1].node === node && !node.children && parentX !== undefined) {
         const [a, , b] = items;
-        const low = left - 44 - a.span + a.center + (a.width + width) / 2 + 18;
-        const high = left + span + 44 + b.center - (b.width + width) / 2 - 18;
+        const low = left - gap() - a.span + a.center + (a.width + width) / 2 + Math.min(18, gap());
+        const high = left + span + gap() + b.center - (b.width + width) / 2 - Math.min(18, gap());
         x = Math.max(low, Math.min(parentX, high));
       }
       let line;
       if (parentX !== undefined) {
-        const mid = y - level / 2;
-        line = svg("path", { d: "M " + parentX + " " + (y - level)
+        const mid = y - pitch / 2;
+        line = svg("path", { d: "M " + parentX + " " + (y - pitch)
           + " C " + parentX + " " + (mid + 22) + " " + x + " " + (mid - 22) + " " + x + " " + y });
         if (ghost) line.classList.add("lost");
         else if (active?.children?.includes(node)) line.classList.add("hot");
         if (skipped) line.classList.add("skipped");
         edges.append(line);
       }
-      const label = node.children ? node.label : visible(node.label);
+      const label = Inspector.label(node);
       const btn = element("button", "node" + (node.children ? "" : " leaf")
         + (node === active ? " current" : ""), label);
+      if (node.inline || node.bypass != null) btn.classList.add("substituted");
       if (skipped) btn.title = "Dotted edge · Intermediate symbols hidden";
       if (ghost) btn.classList.add("lost");
       if (node.binding && (!ghost || trace.steps[index].ranges.some(row => row.node === node))) {
@@ -321,9 +348,9 @@ function drawTree(before, follow) {
       btn.style.width = width + "px";
       btn.setAttribute("aria-label", (ghost ? "Discarded " : "") +
         (node.binding ? "Synthetic " : node.children ? "Nonterminal " : "Token ") + label
-        + ", positions [" + node.from + ", " + node.to + "), jump to step " + (node.step + 1));
+        + ", positions [" + node.from + ", " + node.to + "), " + (!ghost && Inspector.canSelect(node) ? "inspect at step " : "jump to step ") + (node.step + 1));
       function preview(selected) {
-        inspect(selected ? node : null);
+        inspect(selected ? node : null, ghost);
         for (const { line } of placed.values()) line?.classList.remove("traced");
         function mark(part) {
           placed.get(part)?.line?.classList.add("traced");
@@ -333,10 +360,15 @@ function drawTree(before, follow) {
       }
       btn.onpointerenter = btn.onfocus = () => preview(true);
       btn.onpointerleave = btn.onblur = () => preview(false);
-      btn.onclick = () => jumpTo(node.step);
+      btn.onclick = () => {
+        if (ghost || !Inspector.canSelect(node)) return jumpTo(node.step);
+        stop();
+        preview(false);
+        Inspector.select(node);
+      };
       diagram.append(btn);
-      place(children, left + (span - space(children)) / 2, y + level, x, ghost);
-      left += span + 44;
+      place(children, left + (span - space(children)) / 2, y + pitch, x, ghost);
+      left += span + gap();
     }
   }
   const y = repair ? 58 : 39;
@@ -348,7 +380,7 @@ function drawTree(before, follow) {
     const box = element("div", "discarded");
     box.style.left = left + "px";
     box.style.width = history + "px";
-    box.style.height = (focus ? 124 : 102) + level * Math.max(...ghosts.map(n => n.depth)) + "px";
+    box.style.height = (focus ? 124 : 102) + pitch * Math.max(...ghosts.map(n => n.depth)) + "px";
     box.append(element("span", "", "Discarded"));
     diagram.prepend(box);
     place(ghosts, left + (history - space(ghosts)) / 2, y, undefined, true);
@@ -367,6 +399,7 @@ function drawTree(before, follow) {
   // Focused paths can omit operands of a reduction. Animate moves only
   // with the full operand set or a non-reducing recovery step.
   if (before && (!focus || before.phase)) animateStep(active, before);
+  Inspector.paintTree();
 }
 
 // Each path enters 32px below its top. Nested choices and loops can make
@@ -846,7 +879,8 @@ function grouping(node, root = true) {
   if (!node.children) return visible(node.label);
   if (!node.children.length) return "ε";
   const body = node.children.map(child => grouping(child, false)).join(trace.mode === "tokens" ? " " : "");
-  return root || node.children.length === 1 ? body : "(" + body + ")";
+  // Avoid grouping each letter of a word around an internal list append.
+  return root || node.children.length === 1 || Bindings.origin(trace, node)?.generated ? body : "(" + body + ")";
 }
 
 // Show the operator structure of the two actual arithmetic trees in miniature.
@@ -989,7 +1023,10 @@ function describe(step, n) {
   const { type, pos, rule, expected, fork, action, number } = step;
   switch (type) {
     case "start": return ["Start", "Next token is " + token() + "."];
-    case "shift": return ["Shift", "Read " + token(pos - 1) + " onto the stack."];
+    case "shift":
+      if (step.fold != null) return ["Shift + fold", token(pos - 1) + " · " + production(trace.rules[step.fold])];
+      if (step.chain) return ["Shift", token(pos - 1) + " · Chain " + step.chain.join("/")];
+      return ["Shift", "Read " + token(pos - 1) + " onto the stack."];
     case "reduce": return ["Reduce", production(rule)];
     case "fork": return ["Split " + number, "On " + (step.on_error != null ? "synthetic error" : token()) + " choose "];
     case "restore": return ["Backtrack", "Restore split " + trace.steps[fork].number + " at " + (trace.steps[fork].on_error != null ? "synthetic error" : token())
@@ -1055,7 +1092,7 @@ function comparisonTable(parent, level, heading, rows) {
 
 function renderComparison({ level, before, after, rules, decisions }) {
   const summary = $("tableSummary"), changes = $("tableChanges");
-  $("analysisSummary").textContent = "Final LR tables · Playback stays at none. Entry counts can differ from runtime event counts.";
+  $("analysisSummary").textContent = "Final LR tables · Entry counts can differ from runtime event counts.";
   comparisonTable(summary, level, "Table", [
     ["Productions", "rules"], ["States", "states"], ["Shift entries", "shifts"],
     ["Reduce entries", "reductions"], ["Shift chains", "chains"], ["Folded shifts", "folded_shifts"],
@@ -1134,6 +1171,20 @@ function replayColumn(track, side, animate) {
   const panel = element("article", held ? "held" : "");
   const heading = element("div", "row");
   heading.append(element("strong", "", track.level), element("span", "", "Step " + (index + 1) + " / " + track.steps.length));
+  if (!replayData.planning) {
+    const inspect = element("button", "inspectReplay", "Inspect step");
+    inspect.setAttribute("aria-label", "Inspect step " + (index + 1) + " on the " + track.level + " table");
+    inspect.onclick = async () => {
+      analysis.close();
+      $("treeLevel").value = track.level;
+      $("bindingToggle").setAttribute("aria-expanded", "true");
+      if (await run()) {
+        jumpTo(index);
+        timeline.focus();
+      }
+    };
+    heading.append(inspect);
+  }
   const count = (n, name) => n + " " + name + (n === 1 ? "" : "s");
   const totals = element("div", "totals", count(track.shifts, "shift") + " · " + count(track.reductions, "reduction")
     + " · " + count(track.restores, "restore") + (track.folds ? " · " + count(track.folds, "fold") : "") + (track.pruned != null ? " · " + track.pruned + " pruned" : "")
@@ -1346,7 +1397,7 @@ async function showAnalysis(compare, replay = false, certificate = false) {
     $("analysisSummary").textContent = algorithm + " · " + states + " states · Unoptimized · "
       + (count ? count + (count === 1 ? " diagnostic" : " diagnostics") : "No diagnostics");
     $("stateNumber").max = states - 1;
-    $("stateNumber").value = trace?.steps[index]?.state ?? 0;
+    $("stateNumber").value = trace?.level ? 0 : trace?.steps[index]?.state ?? 0;
     $("stateRange").textContent = "0–" + (states - 1);
     $("inspectState").hidden = false;
     diagnostics.forEach(showReport);
@@ -1398,7 +1449,7 @@ function markTimeline() {
 function showContext(step) {
   const prefix = trace.contexts[step.pos];
   const labels = tokens => tokens.map(expectedLabel).join(", ") || "None";
-  $("stackSymbols").textContent = step.stack.map(node => visible(node.label) + "@" + node.state).join(" ") || "Empty";
+  $("stackSymbols").textContent = step.stack.map(node => visible(node.stackLabel ?? node.label) + "@" + node.state).join(" ") || "Empty";
   $("expected").textContent = labels(step.expected);
   $("prefixLabel").textContent = (trace.blocked >= 0 ? "Traced paths after " : "All paths after ") + step.pos + (step.pos === 1 ? " token" : " tokens");
   $("prefixExpected").textContent = labels(prefix.expected);
@@ -1436,7 +1487,7 @@ $("stateButton").onclick = async () => {
   const here = trace.steps[index];
   const { state, checkpoints } = here;
   const next = trace.steps.findIndex((step, i) => i > index && step.state === state);
-  $("stateTitle").textContent = "Context · State " + state;
+  $("stateTitle").textContent = "Context · State " + state + (trace.level ? " · " + trace.level : "");
   $("stateStep").textContent = "Branch " + ((tokenRoute?.branch ?? here.branch) + 1) + " · Step " + (index + 1) + " · Lookahead " + token() + " · "
     + checkpoints + (checkpoints === 1 ? " checkpoint" : " checkpoints");
   showContext(here);
@@ -1457,7 +1508,7 @@ $("stateButton").onclick = async () => {
   statePanel.scrollTop = 0;
   let details;
   try {
-    details = await engine().state(grammar.value, state);
+    details = await engine().state(grammar.value, state, trace.level);
   } catch (error) {
     details = error.message;
   }
@@ -1541,6 +1592,7 @@ function render(forward = false, undo) {
   }
   tokens.scrollLeft = tokens.children[step.pos].offsetLeft - tokens.firstChild.offsetLeft - tokens.clientWidth / 2;
   showBranch(n);
+  Inspector.follow(step, n);
   drawTree(before, forward || !!undo);
 }
 
@@ -1613,6 +1665,7 @@ function startPlayback() {
 
 function clearTrace(label, message) {
   stop();
+  Inspector.reset();
   trace = tokenRoute = null;
   breakpoints.clear();
   $("stateButton").hidden = true;
@@ -1668,6 +1721,9 @@ function edited(event) {
   clearTrace("Edited", "Run the parser to update the trace.");
 }
 
+const treeLevel = $("treeLevel");
+treeLevel.onchange = () => run();
+
 async function run(initialStart) {
   const request = ++revision;
   selection++;
@@ -1685,12 +1741,15 @@ async function run(initialStart) {
       if (initialStart && !model.starts.includes(initialStart))
         throw Error("Unknown start symbol “" + initialStart + "”.");
     }
-    options = await Playground.compareArithmetic(source, text, runtime);
+    const parse = (source, text, start) => runtime.recover(source, text, start, treeLevel.value);
+    options = await Playground.compareArithmetic(source, text, { parse });
     if (request !== revision) return;
     const result = options.find(option => option.grammar === source)?.trace
-      ?? await runtime.recover(source, text, startRule.value || undefined);
+      ?? await parse(source, text, startRule.value || undefined);
     if (request !== revision) return;
     trace = Recovery.prepare(result, source, recoveryCases);
+    treeLevel.options[0].textContent = treeLevel.value === "grammar" ? "Auto · " + (trace.level ?? "none") : "Auto";
+    Inspector.load();
     configureInput(trace, trace.start);
   } catch (error) {
     if (request === revision) clearTrace("Error", error.message);
@@ -1728,6 +1787,7 @@ async function loadExample(reset = false) {
   }
   active = entries[examplePicker.selectedIndex];
   if (!active) return;
+  if (BindingExamples.includes(active)) $("bindingToggle").setAttribute("aria-expanded", "true");
   if (reset) {
     delete active.draft;
     delete active.diagramRule;
@@ -1773,9 +1833,9 @@ function saveGrammar() {
 $("source").open = !matchMedia("(max-width: 780px)").matches;
 async function addSamples() {
   const samples = await engine().samples();
-  const guided = samples.findIndex(entry => entry.group !== "Guided");
+  const afterGuided = samples.findIndex(entry => entry.group !== "Guided");
   recoveryCases.push(...recoveryExamples(samples.find(sample => sample.id === "json").grammar));
-  samples.splice(guided < 0 ? samples.length : guided, 0, ...recoveryCases);
+  samples.splice(afterGuided < 0 ? samples.length : afterGuided, 0, ...BindingExamples, ...recoveryCases);
   let group;
   for (const entry of samples) {
     if (group?.label !== entry.group) {
@@ -1846,8 +1906,17 @@ $("help").onclick = $("subset").onclick = event => {
   guide.showModal();
   guide.scrollTop = event.currentTarget === $("subset") ? $("syntax").offsetTop : 0;
 };
+Inspector.setup();
 clearTrace("Opening", "Loading examples…");
 addSamples().then(() => {
   // A file can be opened while the WASM module is loading.
-  if (!active && !revision) loadExample();
+  if (!active && !revision) {
+    if (location.hash === "#bindings") {
+      examplePicker.value = "bindings/no-values";
+      treeLevel.value = "grammar";
+    } else if (location.hash === "#call") {
+      examplePicker.value = "bindings/0";
+    }
+    loadExample();
+  }
 }).catch(error => { if (!active) clearTrace("Error", error.message); });

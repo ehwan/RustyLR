@@ -299,6 +299,8 @@ fn pattern_desugaring_structured_actions_and_ident_lookup() {
         prec: None,
         dprec: None,
         shift_reduce_order: None,
+        #[cfg(feature = "playground-bindings")]
+        syntax: Default::default(),
         is_used: true,
     };
     let vp = make_rule(

@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 rusty_lr_core = { path = "../../rusty_lr_core", features = ["builder"] }
-rusty_lr_parser = { path = "../../rusty_lr_parser", features = ["certificate-data"] }
+rusty_lr_parser = { path = "../../rusty_lr_parser", features = ["certificate-data", "playground-bindings"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

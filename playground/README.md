@@ -12,7 +12,7 @@ Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmark
 
 ## Follow error recovery
 
-Select **Error recovery → Block recovery**. The [recovery production](../SYNTAX.md#panic-mode-error-recovery) lets the parser finish `{a??}`. Choose **First error** and step forward, or use the buttons above the tree.
+Use the default **none** table and select **Error recovery → Block recovery**. The [recovery production](../SYNTAX.md#panic-mode-error-recovery) lets the parser finish `{a??}`. Choose **First error** and step forward, or use the buttons above the tree.
 
 | Step | What changes |
 | --- | --- |
@@ -22,13 +22,13 @@ Select **Error recovery → Block recovery**. The [recovery production](../SYNTA
 | Retry and Absorb | The retry fails. Absorbing the first `?` extends the range to `1..3`. The next `?` triggers a second recovery. |
 | Resume | The closing brace shifts normally. `@error` covers `1..4`, or `a??`. |
 
-Select a discarded node to revisit its creation. Click the violet `@error` range to see its last update. **Feed** counts a shift or an absorption as one input token. The half-open ranges count Unicode scalar values for `char`, bytes for `u8` and token names for other token types.
+Select a discarded node to revisit its creation. Click the violet `@error` range to see its last update. At the final reduction, open **Bindings** to compare the synthetic symbol with the range of the entire block. **Feed** counts a shift or an absorption as one input token. The half-open ranges count Unicode scalar values for `char`, bytes for `u8` and token names for other token types.
 
 Try **Another branch survives** with `aby`. A sibling can shift `y`, so recovery is unnecessary. In **Duplicate recoveries** with `ab?y`, both branches block. Select **All blocked** to see the saved stacks, then follow each candidate. Two results remain separate even when the resulting trees are identical. **Context** links to pending alternatives.
 
 Compare **JSON · Inner error discarded** and **JSON · Both errors retained**. Select a discarded range to visit the outer unwind that removed it. **Error paths** keeps the stack roots and productions containing error symbols. Dotted edges skip intermediate symbols. Toggle it off to see the complete tree.
 
-The browser models syntax only. A real token and a missing action on every path reaching it are required for recovery. EOF cannot trigger it. A Rust action returning `Err` rejects that branch. The browser never evaluates those actions. Recorded results refer to specific unedited examples. Recovery involving `%merge` can remain **Unresolved**. Ordinary CLI traces and **Optimize → Input replay** skip recovery.
+The browser models syntax only. A real token and a missing action on every path reaching it are required for recovery. EOF cannot trigger it. A Rust action returning `Err` rejects that branch. The browser never evaluates those actions. Recorded results refer to specific unedited examples. Recovery involving `%merge` can remain **Unresolved**. Optimized trees, ordinary CLI traces and **Optimize → Input replay** skip recovery. When a table compresses or bypasses stack transitions, choose **none** to replay the full unwind.
 
 ## Open a project grammar
 
@@ -46,13 +46,31 @@ For grammars with multiple start symbols, select one in **Start**. When importin
 | `u8` | Text encoded as UTF-8 bytes |
 | Custom type | Whitespace-separated `%token` names, without Rust values or payloads. Use `<Others>` for the fallback class. |
 
+## Inspect bindings
+
+Open [Function call](https://ehwan.github.io/RustyLR/#call) or choose **Binding inspector → Function call**. With your own grammar, open **Bindings** beside **Context**. Select a nonterminal or move to a reduction. The panel follows the chosen branch, even when two parses cover the same input. Closing the panel restores the full tree and click-to-step navigation.
+
+![The second argument links the written binding and reference to the matched subtree and input.](bindings.png)
+
+Hover over a row or focus it with the keyboard. Click, tap or press Enter to pin the match. Press Escape to clear it. Use the arrow keys to move between rows. On a phone, select **Show in grammar** to reveal a pinned declaration. **All positions** includes unnamed patterns.
+
+For `hello(foo,bar);`, `name` covers `0..5`, `args` covers `6..13` and `@$` covers the entire match at `0..15`. Choose `args[0]` or `args[1]` to inspect `foo` at `6..9` or `bar` at `10..13`. The comma belongs to the list. These indices navigate syntax matches. They do not introduce variables in a Rust action.
+
+- Ranges count Unicode scalars for `char`, UTF-8 bytes for `u8` and input token names for custom types. Each range excludes its end. The token strip shows individual bytes when a match splits a character.
+- Source links include declarations and direct references in simple expressions, tuples and arrays. Complex Rust expressions and ambiguous source mappings can leave links unavailable. The panel displays matched text. It cannot determine Rust values or custom locations.
+- Try [List without values](https://ehwan.github.io/RustyLR/#bindings) with `a,a`. Both items are available even though neither rule has a result type. In **Empty item or empty list**, compare two branches at `0..0`. One matches a single empty item, the other matches no items.
+
+**Table** reruns the input and clears the old selection. The initial arithmetic example uses `none`, as does the CLI tree. **Auto** follows [`%optimize`](../SYNTAX.md#optimization-levels) and defaults to `balanced`. An explicit choice overrides the directive in the tree without editing the grammar.
+
+On optimized tables, **Fold** joins an item during a shift. **Bypass** identifies a forced reduction skipped by a transition. **Inlined** identifies a rule substituted at its use site. The latter two have dashed outlines. Their step links open the real event containing the match. No extra reduction is added to the timeline.
+
 ## Analyze a grammar
 
 Choose **Analyze** to check the grammar without test input. The report shows the parser algorithm, state count, warnings and conflict explanations. Select a line number to jump to the corresponding source. Enter any state number in the displayed range and choose **Inspect** to see its productions and transitions, even if your input never reaches it.
 
 ## Compare optimizations
 
-Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `speed` or `size`. The selected levels override `%optimize` for this comparison. The main tree stays at its current step with `none`.
+Choose **Optimize**. Compare the final LR table at `none` with `balanced`, `speed` or `size`. The selected levels override `%optimize` for this comparison. **Inspect step** on either **All paths** track changes the main tree to that table and step.
 
 ### Replay the same input
 
@@ -173,11 +191,11 @@ The graph describes the grammar before precedence, Rust actions or an input choo
 
 ## Scope
 
-The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The main tree uses unoptimized LR tables with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions and `%merge` actions are inactive. The main tree models [panic recovery](#follow-error-recovery). Context describes the syntax paths explored. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
+The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The tree uses the selected LR table with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions and `%merge` actions are inactive. The unoptimized tree models [panic recovery](#follow-error-recovery). Context describes the syntax paths explored. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
 
 Full files use `%%` and `%tokentype`. A fragment without `%%`, `%tokentype` or `%token` defaults to `char`.
 
-The file limit is 1 MiB with up to 64 nested token groups in the grammar body. The viewer builds the trace up front so you can revisit branches. Trace limits include 256 input tokens, 2,048 steps, 64 branches, 160 stack entries and 64 tree levels. The step and branch limits apply independently to each replay column. Generated Rust parsers [explore alternatives on demand](../README.md#lazy-backtracking).
+The file limit is 1 MiB with up to 64 nested token groups in the grammar body. The viewer builds the trace up front so you can revisit branches. Trace limits include 256 input tokens, 2,048 steps, 64 branches, 160 stack entries and 64 tree levels at `none`. The optimized trace permits up to 320 levels to retain folded items. The step and branch limits apply independently to each replay column. Generated Rust parsers [explore alternatives on demand](../README.md#lazy-backtracking).
 
 Expected token searches stop after 200,000 stack visits per session. The browser runs each request in a fresh worker with a 15-second timeout and 256 MiB of WebAssembly memory. If analysis hits a limit, try a smaller grammar or input.
 
@@ -189,7 +207,7 @@ The [WASM adapter](wasm/src/lib.rs) compiles the [shared Rust module](../rusty_l
 rustup target add wasm32-unknown-unknown
 python3 playground/build_wasm.py
 cargo build -p rustylr
-node --test playground/parser.test.js playground/parity.test.js playground/recovery.test.js
+node --test playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js
 ```
 
 The WASM build refreshes the [sample catalog](../rusty_lr_executable/src/playground/samples.json) from [guided examples](guided.json) and `git ls-files "*.rustylr"`. New tracked grammars appear on rebuild. Add a suggested input in [build_samples.py](build_samples.py) and a start symbol if needed. For a native-only update, run `python3 playground/build_samples.py` before building the CLI. Use `--check` to detect stale sources. Opening a private file in the browser never adds it to the catalog.
@@ -200,6 +218,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/parser.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.

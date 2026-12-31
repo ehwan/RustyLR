@@ -267,7 +267,6 @@ impl Grammar {
 
             let old_rules = std::mem::take(&mut self.nonterminals[nonterm_idx].rules);
             let mut new_rules = Vec::with_capacity(old_rules.len());
-
             for rule in old_rules {
                 if !rule
                     .tokens
@@ -282,6 +281,10 @@ impl Grammar {
                     tokens: Vec::with_capacity(rule.tokens.len()),
                     ..rule.clone()
                 }];
+                #[cfg(feature = "playground-bindings")]
+                variants[0]
+                    .syntax
+                    .prepare_optional(self, &rule, optional_idx);
                 let mut expanded_this_rule = false;
                 let mut can_keep_expanding = true;
 
@@ -317,6 +320,11 @@ impl Grammar {
                             });
                         }
                         variant.tokens.push(present.clone());
+                    }
+                    #[cfg(feature = "playground-bindings")]
+                    for (absent, taken) in variants.iter_mut().zip(&mut present_variants) {
+                        absent.syntax.expand(token.symbol, None);
+                        taken.syntax.expand(token.symbol, Some(present.symbol));
                     }
                     variants.extend(present_variants);
                     expanded_this_rule = true;
@@ -821,6 +829,8 @@ impl Grammar {
             let nt = &mut self.nonterminals[idx];
             changed.push((idx, nt.rules[0].shift_reduce_order.take()));
             nt.rules[1].tokens.reverse();
+            #[cfg(feature = "playground-bindings")]
+            nt.rules[1].syntax.reverse();
             nt.nonterm_type = Some(PlusLeft);
         }
         // Removing a candidate can change which items share a state. Recheck
@@ -860,6 +870,8 @@ impl Grammar {
                 let nt = &mut self.nonterminals[idx];
                 nt.rules[0].shift_reduce_order = order;
                 nt.rules[1].tokens.reverse();
+                #[cfg(feature = "playground-bindings")]
+                nt.rules[1].syntax.reverse();
                 nt.nonterm_type = Some(PlusRight);
                 false
             });

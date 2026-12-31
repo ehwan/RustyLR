@@ -251,3 +251,32 @@ test("Recorded example outcomes match the ordered syntax projections", async () 
     assert.deepEqual(values, t.native, sample.id);
   }
 });
+
+test("Binding inspection follows the current error node and keeps optimized traces separate", async () => {
+  const { Bindings } = require("./bindings.js");
+  const { grammar, input } = recoveryCases.find(s => s.id === "recovery/block");
+  const t = await engine.recover(grammar, input);
+  const root = t.steps.at(-1).stack[0];
+  const model = Bindings.model(t, grammar, input);
+  const row = model.inspect(root).rows.find(r => r.node?.binding);
+  assert.equal(row.node, root.children[1]);
+  assert.equal(row.span, "1..4");
+  assert.equal(row.raw, "a??");
+  // vec! is opaque to the inspector. A direct location expression also
+  // links to its action reference.
+  assert.deepEqual(row.marks.map(m => grammar.slice(...m.range)), ["error"]);
+  const direct = recoveryCases.find(s => s.id === "recovery/subtree");
+  const other = await engine.recover(direct.grammar, direct.input);
+  const bound = Bindings.model(other, direct.grammar, direct.input)
+    .inspect(other.steps.at(-1).stack[0]).rows.find(r => r.node?.binding);
+  assert.equal(bound.raw, "abc?");
+  assert.deepEqual(bound.marks.map(m => direct.grammar.slice(...m.range)), ["error", "@error"]);
+  for (const level of ["balanced", "speed", "size"]) {
+    const {recovery_unavailable, ...optimized} = await engine.recover(grammar, input, undefined, level);
+    assert.equal(recovery_unavailable, true);
+    assert.deepEqual(optimized, await engine.parse(grammar, input, undefined, level));
+  }
+  const explicit = recoveryCases.find(s => s.id === "recovery/duplicates");
+  const auto = await engine.recover(explicit.grammar, explicit.input, undefined, "grammar");
+  assert.equal(auto.branches.filter(b => b.accepted).length, 2);
+});
