@@ -479,9 +479,10 @@ impl Grammar {
             return Err(err);
         }
 
-        // Regrouping changes the order of location merges. The default
-        // location and integer ranges tolerate this, but a custom merge may not.
-        if self.optimize && !self.custom_location {
+        // Regrouping preserves source order and Location::join is associative.
+        // Only rotate nonempty cores. Moving an empty base across an item
+        // could move its start across a gap between tokens.
+        if self.optimize {
             let mut blocked = Self::blocked_repetitions(&builder, &states, &collector);
             self.try_left_recursive_repetitions(augmented_idx, &builder, &mut blocked);
             // This set controls folds attached to terminal shifts. Nonterminal

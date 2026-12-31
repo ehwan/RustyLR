@@ -25,16 +25,21 @@ pub use static_tables::{
 
 /// Serialized rows used to build the deterministic interpreter at compile time.
 #[doc(hidden)]
-pub struct SerializedRows {
-    pub rule_names: &'static [u32],
-    pub rule_lengths: &'static [u32],
-    pub shift_term_data: &'static [u32],
-    pub shift_term_offsets: &'static [u32],
-    pub shift_term_folds: &'static [u32],
-    pub shift_nonterm_data: &'static [u32],
-    pub shift_nonterm_offsets: &'static [u32],
-    pub reduce_data: &'static [u32],
-    pub reduce_offsets: &'static [u32],
+pub type SerializedRows = BorrowedRows<'static>;
+
+/// The generator can run the very same packing code on its borrowed rows
+/// to export the words for certification without leaking the buffers.
+#[doc(hidden)]
+pub struct BorrowedRows<'a> {
+    pub rule_names: &'a [u32],
+    pub rule_lengths: &'a [u32],
+    pub shift_term_data: &'a [u32],
+    pub shift_term_offsets: &'a [u32],
+    pub shift_term_folds: &'a [u32],
+    pub shift_nonterm_data: &'a [u32],
+    pub shift_nonterm_offsets: &'a [u32],
+    pub reduce_data: &'a [u32],
+    pub reduce_offsets: &'a [u32],
 }
 
 /// Dense views of the forced actions of bounded grammars. The generator checks
@@ -49,7 +54,7 @@ pub struct DirectTables {
     pub folds: &'static [u32],
 }
 
-impl SerializedRows {
+impl BorrowedRows<'_> {
     // The low 15 bits hold the destination and bit 15 requests its value.
     const fn target(raw: u32) -> u16 {
         ((raw >> 15) & 0x7fff | (raw >> 31) << 15) as u16
@@ -57,6 +62,12 @@ impl SerializedRows {
 
     pub const fn actions<const N: usize>(&self, width: usize) -> [u32; N] {
         let mut result = [0; N];
+        self.write_actions(width, &mut result);
+        result
+    }
+
+    /// Write into a zeroed buffer with one row of `width` words per state.
+    pub const fn write_actions(&self, width: usize, result: &mut [u32]) {
         let mut state = 0;
         let mut fold = 0;
         while state + 1 < self.shift_term_offsets.len() {
@@ -94,11 +105,16 @@ impl SerializedRows {
             }
             state += 1;
         }
-        result
     }
 
     pub const fn gotos<const N: usize>(&self, width: usize) -> [u16; N] {
         let mut result = [0; N];
+        self.write_gotos(width, &mut result);
+        result
+    }
+
+    /// Write into a zeroed buffer with one row of `width` words per state.
+    pub const fn write_gotos(&self, width: usize, result: &mut [u16]) {
         let mut state = 0;
         while state + 1 < self.shift_nonterm_offsets.len() {
             let mut i = self.shift_nonterm_offsets[state] as usize;
@@ -109,7 +125,6 @@ impl SerializedRows {
             }
             state += 1;
         }
-        result
     }
 }
 
@@ -2212,7 +2227,6 @@ mod tests {
         use std::sync::OnceLock;
 
         use crate::DefaultLocation;
-        use crate::TerminalSymbol;
         use crate::parser::Parser;
         use crate::parser::nondeterministic::DfsContext;
         use crate::parser::semantic_value::SemanticValue;
@@ -2247,9 +2261,8 @@ mod tests {
                 location_stack: &mut Vec<Self::Location>,
                 _push_data: bool,
                 rule_index: usize,
-                _lookahead: &TerminalSymbol<Self::Term>,
                 _userdata: &mut Self::UserData,
-                _location0: &mut Self::Location,
+                _location0: &Self::Location,
             ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
                 assert_eq!(rule_index, 0);
                 let c = data_stack.pop().unwrap();

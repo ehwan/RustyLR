@@ -1275,9 +1275,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1287,12 +1286,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut items = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1305,9 +1301,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1327,7 +1322,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut q = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ q.wrapping_add(11) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1340,9 +1335,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1362,7 +1356,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ins = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ ins.wrapping_add(13) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1375,9 +1369,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1397,7 +1390,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut upd = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ upd.wrapping_add(17) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1410,9 +1403,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1432,7 +1424,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut del = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ del.wrapping_add(19) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1445,9 +1437,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1467,7 +1458,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ddl = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ ddl.wrapping_add(23) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1480,9 +1471,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1502,7 +1492,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut idx = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ idx.wrapping_add(29) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1515,9 +1505,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1527,12 +1516,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut f = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ f.wrapping_add(31) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1545,9 +1531,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1557,12 +1542,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut s = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ s.wrapping_add(37) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1575,9 +1557,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1587,12 +1568,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ e.wrapping_add(41) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1605,9 +1583,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1661,7 +1638,7 @@ impl<
         let mut projs = Self::__take__variant1::<false>(__data_stack);
         let mut dist = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let p = { projs.wrapping_add(0u64) };
                 (dist.is_some() as u64)
@@ -1684,9 +1661,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1696,11 +1672,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1713,9 +1686,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1735,7 +1707,7 @@ impl<
         let mut alias = Self::__take__variant2::<false>(__data_stack);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let a = match alias {
                     Some(DslToken::Ident(id)) => id as u64,
@@ -1754,9 +1726,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1780,7 +1751,7 @@ impl<
         let mut joins = Self::__take__variant1::<false>(__data_stack);
         let mut tbl = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ joins.wrapping_add(tbl) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1793,9 +1764,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1815,7 +1785,7 @@ impl<
         let mut alias = Self::__take__variant2::<false>(__data_stack);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let a = match alias {
@@ -1835,9 +1805,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1870,7 +1839,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 2);
         let mut sub = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(aid) = alias else { unreachable!() };
                 sub.wrapping_add(aid as u64)
@@ -1886,9 +1855,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1918,7 +1886,7 @@ impl<
         let mut tbl = Self::__take__variant1::<false>(__data_stack);
         let mut kind = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ kind.wrapping_add(tbl).wrapping_add(cond) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1931,9 +1899,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1943,11 +1910,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1960,9 +1924,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1981,7 +1944,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1994,9 +1957,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2015,7 +1977,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 3 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2028,9 +1990,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2053,7 +2014,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 4 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2066,9 +2027,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2087,7 +2047,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 5 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2100,9 +2060,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2125,7 +2084,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 6 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2138,9 +2097,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2159,7 +2117,7 @@ impl<
         }
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cond.wrapping_add(101) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2172,9 +2130,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2198,7 +2155,7 @@ impl<
         let mut cols = Self::__take__variant1::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cols.wrapping_add(202u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2211,9 +2168,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2232,7 +2188,7 @@ impl<
         }
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cond.wrapping_add(303) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2245,9 +2201,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2271,7 +2226,7 @@ impl<
         let mut items = Self::__take__variant1::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(404u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2284,9 +2239,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2306,7 +2260,7 @@ impl<
         let mut dir = Self::__take__variant3::<false>(__data_stack);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ e.wrapping_add(dir.unwrap_or(0)) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2319,9 +2273,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2331,11 +2284,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2348,9 +2298,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2360,11 +2309,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2377,9 +2323,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2403,7 +2348,7 @@ impl<
         let mut off = Self::__take__variant2::<false>(__data_stack);
         let mut lim = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Int(l) = lim else { unreachable!() };
                 let o = match off {
@@ -2423,9 +2368,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2464,7 +2408,7 @@ impl<
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = tbl else { unreachable!() };
                 let c = cols.map_or(0u64, |v| { v.len() as u64 });
@@ -2482,9 +2426,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2508,7 +2451,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut vals = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ vals.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2521,9 +2464,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2557,7 +2499,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = tbl else { unreachable!() };
                 let a = { assigns.wrapping_add(0u64) };
@@ -2574,9 +2516,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2601,7 +2542,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut col = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = col else { unreachable!() };
                 (id as u64).wrapping_add(val)
@@ -2617,9 +2558,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2648,7 +2588,7 @@ impl<
         let mut tbl = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = tbl else { unreachable!() };
                 (id as u64).wrapping_add(w.unwrap_or(0))
@@ -2664,9 +2604,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2705,7 +2644,7 @@ impl<
         let mut name = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let c = { cols.wrapping_add(0u64) };
@@ -2722,9 +2661,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2749,7 +2687,7 @@ impl<
         let mut ty = Self::__take__variant1::<false>(__data_stack);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let c = { cons.wrapping_add(0u64) };
@@ -2766,9 +2704,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2787,7 +2724,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2800,9 +2737,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2822,7 +2758,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2835,9 +2771,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2848,12 +2783,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 3 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2866,9 +2798,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2887,7 +2818,7 @@ impl<
         }
         let mut e = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ e.wrapping_add(4) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -2900,9 +2831,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2956,7 +2886,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut u = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(nid) = name else { unreachable!() };
                 let DslToken::Ident(tid) = tbl else { unreachable!() };
@@ -2976,9 +2906,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3022,7 +2951,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let p = { params.wrapping_add(0u64) };
@@ -3042,9 +2971,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3074,7 +3002,7 @@ impl<
         let mut name = Self::__take__terminals::<false>(__data_stack);
         let mut m = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 (m.is_some() as u64).wrapping_add(id as u64).wrapping_add(ty)
@@ -3090,9 +3018,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3126,7 +3053,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let f = { fields.wrapping_add(0u64) };
@@ -3143,9 +3070,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3170,7 +3096,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 (id as u64).wrapping_add(ty)
@@ -3186,9 +3112,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3222,7 +3147,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let v = { vars.wrapping_add(0u64) };
@@ -3239,9 +3164,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3261,7 +3185,7 @@ impl<
         let mut payload = Self::__take__variant3::<false>(__data_stack);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 let p = payload.map_or(0u64, |vs| { vs.wrapping_add(0u64) });
@@ -3278,9 +3202,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3290,12 +3213,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 id as u64
@@ -3311,9 +3231,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3347,7 +3266,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut inner = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Int(n) = len else { unreachable!() };
                 inner.wrapping_add(n)
@@ -3363,9 +3282,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3389,7 +3307,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut elems = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ elems.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3402,9 +3320,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3428,7 +3345,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut stmts = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ stmts })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3441,9 +3358,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3487,7 +3403,7 @@ impl<
         let mut name = Self::__take__terminals::<false>(__data_stack);
         let mut m = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 (m.is_some() as u64)
@@ -3506,9 +3422,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3537,7 +3452,7 @@ impl<
         let mut then_b = Self::__take__variant1::<false>(__data_stack);
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cond.wrapping_add(then_b).wrapping_add(else_b.unwrap_or(0)) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3550,9 +3465,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3576,7 +3490,7 @@ impl<
         let mut body = Self::__take__variant1::<false>(__data_stack);
         let mut cond = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ cond.wrapping_add(body).wrapping_add(19) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3589,9 +3503,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3625,7 +3538,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut var = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = var else { unreachable!() };
                 (id as u64).wrapping_add(iter).wrapping_add(body)
@@ -3641,9 +3554,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3677,7 +3589,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut scrut = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let a = { arms.wrapping_add(0u64) };
                 scrut.wrapping_add(a)
@@ -3693,9 +3605,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3719,7 +3630,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut val = Self::__take__variant3::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ val.unwrap_or(0).wrapping_add(47) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3732,9 +3643,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3754,7 +3664,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ e.wrapping_add(7) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3767,9 +3677,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3794,7 +3703,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut pat = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ pat.wrapping_add(body) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3807,9 +3716,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3819,12 +3727,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 id as u64
@@ -3840,9 +3745,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3852,12 +3756,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Int(v) = n else { unreachable!() };
                 v
@@ -3873,9 +3774,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3900,7 +3800,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut p1 = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ p1.wrapping_add(p2) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3913,9 +3813,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3940,7 +3839,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(1) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3953,9 +3852,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -3980,7 +3878,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(2) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -3993,9 +3891,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4020,7 +3917,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(3) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4033,9 +3930,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4060,7 +3956,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(4) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4073,9 +3969,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4100,7 +3995,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(5) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4113,9 +4008,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4140,7 +4034,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(6) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4153,9 +4047,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4180,7 +4073,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(7) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4193,9 +4086,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4220,7 +4112,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b).wrapping_add(8) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4233,9 +4125,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4260,7 +4151,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_add(b) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4273,9 +4164,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4300,7 +4190,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_sub(b) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4313,9 +4203,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4340,7 +4229,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ a.wrapping_mul(b) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4353,9 +4242,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4380,7 +4268,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ if b == 0 { a } else { a / b } })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4393,9 +4281,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4420,7 +4307,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ if b == 0 { a } else { a % b } })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4433,9 +4320,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4456,7 +4342,7 @@ impl<
         let mut e = Self::__take__variant1::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ !e })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4469,9 +4355,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4501,7 +4386,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ e.wrapping_add(n.is_some() as u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4514,9 +4399,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4550,7 +4434,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 2);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(e) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4563,9 +4447,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4594,7 +4477,7 @@ impl<
         let mut els = Self::__take__variant3::<false>(__data_stack);
         let mut whens = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ whens.wrapping_add(els.unwrap_or(0)) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4607,9 +4490,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4638,7 +4520,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut c = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ c.wrapping_add(v) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4651,9 +4533,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4678,7 +4559,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = field else { unreachable!() };
                 base.wrapping_mul(7).wrapping_add(id as u64)
@@ -4694,9 +4575,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4726,7 +4606,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ base.wrapping_add(idx).wrapping_add(3) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4739,9 +4619,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4771,7 +4650,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut base = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ args.wrapping_add(base) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4784,9 +4663,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4796,12 +4674,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Ident(id) = name else { unreachable!() };
                 id as u64
@@ -4817,9 +4692,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4829,12 +4703,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Int(v) = n else { unreachable!() };
                 v
@@ -4850,9 +4721,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4862,12 +4732,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut s = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let DslToken::Str(v) = s else { unreachable!() };
                 v as u64
@@ -4883,9 +4750,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4895,11 +4761,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4912,9 +4775,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4924,11 +4786,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 0 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4941,9 +4800,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -4953,11 +4811,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 2 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -4970,9 +4825,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5006,9 +4860,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5032,7 +4885,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut elems = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ elems.wrapping_add(5u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -5045,9 +4898,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5057,9 +4909,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -5077,9 +4926,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5120,9 +4968,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5137,9 +4984,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5183,9 +5029,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5195,9 +5040,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5210,9 +5052,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5227,9 +5068,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5239,9 +5079,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5254,9 +5091,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5271,9 +5107,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5283,9 +5118,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5298,9 +5130,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5315,9 +5146,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5327,9 +5157,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5342,9 +5169,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5359,9 +5185,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5371,9 +5196,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5386,9 +5208,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5403,9 +5224,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5415,9 +5235,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5430,9 +5247,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5447,9 +5263,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5478,9 +5293,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5490,9 +5304,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5505,9 +5316,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5522,9 +5332,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5563,9 +5372,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5580,9 +5388,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5626,9 +5433,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5672,9 +5478,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5684,9 +5489,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5699,9 +5501,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5716,9 +5517,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5747,9 +5547,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5759,9 +5558,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5774,9 +5570,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5791,9 +5586,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5827,9 +5621,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5839,9 +5632,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant4::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -5854,9 +5644,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -5871,9 +5660,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5917,9 +5705,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -5963,9 +5750,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6009,9 +5795,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6050,9 +5835,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6067,9 +5851,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6084,9 +5867,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6130,9 +5912,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6147,9 +5928,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6178,9 +5958,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6190,9 +5969,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6205,9 +5981,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6222,9 +5997,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6239,9 +6013,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6285,9 +6058,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6302,9 +6074,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6348,9 +6119,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6394,9 +6164,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6430,9 +6199,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6442,9 +6210,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6457,9 +6222,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6474,9 +6238,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6486,9 +6249,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -6504,9 +6264,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6547,9 +6306,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6564,9 +6322,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6595,9 +6352,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6607,9 +6363,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6622,9 +6375,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6639,9 +6391,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6670,9 +6421,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6682,9 +6432,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6697,9 +6444,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6714,9 +6460,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6760,9 +6505,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6772,9 +6516,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6787,9 +6528,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6804,9 +6544,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6821,9 +6560,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6862,9 +6600,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6893,9 +6630,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -6905,9 +6641,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -6920,9 +6653,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -6937,9 +6669,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<DslToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -7035,6 +6766,7 @@ impl<
     type UserData = ();
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -7051,9 +6783,8 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
@@ -7061,7 +6792,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7071,7 +6801,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7081,7 +6810,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7091,7 +6819,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7101,7 +6828,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7111,7 +6837,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7121,7 +6846,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7131,7 +6855,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7141,7 +6864,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7151,7 +6873,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7161,7 +6882,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7171,7 +6891,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7181,7 +6900,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7191,7 +6909,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7201,7 +6918,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7211,7 +6927,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7221,7 +6936,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7231,7 +6945,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7241,7 +6954,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7251,7 +6963,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7261,7 +6972,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7271,7 +6981,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7281,7 +6990,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7291,7 +6999,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7301,7 +7008,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7311,7 +7017,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7321,7 +7026,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7331,7 +7035,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7341,7 +7044,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7351,7 +7053,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7361,7 +7062,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7371,7 +7071,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7381,7 +7080,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7391,7 +7089,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7401,7 +7098,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7411,7 +7107,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7421,7 +7116,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7431,7 +7125,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7441,7 +7134,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7451,7 +7143,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7461,7 +7152,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7471,7 +7161,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7481,7 +7170,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7491,7 +7179,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7501,7 +7188,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7511,7 +7197,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7521,7 +7206,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7531,7 +7215,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7541,7 +7224,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7551,7 +7233,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7561,7 +7242,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7571,7 +7251,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7581,7 +7260,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7591,7 +7269,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7601,7 +7278,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7611,7 +7287,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7621,7 +7296,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7631,7 +7305,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7641,7 +7314,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7651,7 +7323,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7661,7 +7332,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7671,7 +7341,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7681,7 +7350,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7691,7 +7359,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7701,7 +7368,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7711,7 +7377,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7721,7 +7386,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7731,7 +7395,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7741,7 +7404,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7751,7 +7413,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7761,7 +7422,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7771,7 +7431,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7781,7 +7440,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7791,7 +7449,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7801,7 +7458,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7811,7 +7467,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7821,7 +7476,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7831,7 +7485,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7841,7 +7494,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7851,7 +7503,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7861,7 +7512,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7871,7 +7521,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7881,7 +7530,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7891,7 +7539,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7901,7 +7548,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7911,7 +7557,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7921,7 +7566,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7931,7 +7575,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7941,7 +7584,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7951,7 +7593,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7961,7 +7602,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7971,7 +7611,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7981,7 +7620,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -7991,7 +7629,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8001,7 +7638,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8011,7 +7647,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8021,7 +7656,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8031,7 +7665,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8041,7 +7674,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8051,7 +7683,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8061,7 +7692,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8071,7 +7701,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8081,7 +7710,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8091,7 +7719,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8101,7 +7728,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8111,7 +7737,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8121,7 +7746,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8131,7 +7755,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8141,7 +7764,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8151,7 +7773,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8161,7 +7782,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8171,7 +7791,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8181,7 +7800,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8191,7 +7809,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8201,7 +7818,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8211,7 +7827,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8221,7 +7836,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8231,7 +7845,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8241,7 +7854,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8251,7 +7863,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8261,7 +7872,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8271,7 +7881,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8281,7 +7890,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8291,7 +7899,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8301,7 +7908,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8311,7 +7917,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8321,7 +7926,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8331,7 +7935,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8341,7 +7944,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8351,7 +7953,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8361,7 +7962,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8371,7 +7971,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8381,7 +7980,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8391,7 +7989,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8401,7 +7998,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8411,7 +8007,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8421,7 +8016,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8431,7 +8025,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8441,7 +8034,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8451,7 +8043,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8461,7 +8052,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8471,7 +8061,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8481,7 +8070,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8491,7 +8079,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8501,7 +8088,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8511,7 +8097,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8521,7 +8106,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8531,7 +8115,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8541,7 +8124,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8551,7 +8133,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8561,7 +8142,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8571,7 +8151,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8581,7 +8160,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8591,7 +8169,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8601,7 +8178,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8611,7 +8187,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8621,7 +8196,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8631,7 +8205,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8641,7 +8214,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8651,7 +8223,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8661,7 +8232,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8671,9 +8241,6 @@ impl<
             | 144usize | 145usize | 147usize | 148usize | 150usize | 154usize | 156usize
             | 163usize | 165usize | 167usize | 169usize | 170usize | 172usize | 178usize
             | 186usize | 188usize | 193usize | 195usize | 199usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
                 }

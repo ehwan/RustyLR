@@ -509,7 +509,6 @@ where
         leader: ActiveBranch<Data::UserData>,
         other: ActiveBranch<Data::UserData>,
         symbol: P::NonTerm,
-        term: &TerminalSymbol<Data::Term>,
     ) -> AllocResult<ActiveBranch<Data::UserData>> {
         // Both top slots were just created by prepare_reduce_node. Any
         // parked sibling owns the pre-reduction stack, never these slots.
@@ -524,7 +523,7 @@ where
         let lhs = left.data_stack.pop().unwrap();
         let empty;
         let loc = if Data::ELIDE_NOOP_LOCATION_STACK {
-            empty = Data::Location::new(core::iter::empty(), 0);
+            empty = Data::Location::empty_after(None);
             &empty
         } else {
             left.location_stack.last().unwrap()
@@ -533,7 +532,6 @@ where
             symbol,
             (lhs, leader.userdata),
             (rhs, other.userdata),
-            term,
             loc,
             *left.data_stack.allocator(),
         )?;
@@ -566,7 +564,6 @@ where
         end: usize,
         shift_only_prefix: &mut usize,
         class: P::TermClass,
-        lookahead: &Lookahead<Data::Term>,
         error: Option<&Data::Location>,
         errors: &mut Vec<
             ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
@@ -731,34 +728,22 @@ where
                         if !Data::ELIDE_NOOP_LOCATION_STACK {
                             let loc =
                                 &self.input_buffer[job.pos - self.buffer_start_index].location;
-                            let span = Data::Location::new(
-                                core::iter::once(loc)
-                                    .chain(self.pool.location_iter(job.branch.node)),
-                                2,
-                            );
-                            *self
+                            let span = self
                                 .pool
                                 .node_mut(job.branch.node)
                                 .location_stack
                                 .last_mut()
-                                .unwrap() = span;
+                                .unwrap();
+                            *span = span.join(loc);
                         }
                         job.pos += 1;
                     }
                     Action::Reduce(rule, _) => {
-                        let term = if job.error.is_some() {
-                            &TerminalSymbol::Error
-                        } else if job.pos == end {
-                            lookahead.term(&self.input_buffer)
-                        } else {
-                            &self.input_buffer[job.pos - self.buffer_start_index].term
-                        };
                         match Self::execute_reduce(
                             &mut self.pool,
                             self.tables,
                             job.branch.node,
                             Reduction::Rule(rule),
-                            term,
                             true,
                             &mut job.branch.userdata,
                         )
@@ -786,13 +771,8 @@ where
                                 self.pool.skip_last_n(frame.leader.branch.node, 1),
                                 self.pool.skip_last_n(job.branch.node, 1)
                             );
-                            frame.leader.branch = Self::join(
-                                &mut self.pool,
-                                frame.leader.branch,
-                                job.branch,
-                                lhs,
-                                term,
-                            )?;
+                            frame.leader.branch =
+                                Self::join(&mut self.pool, frame.leader.branch, job.branch, lhs)?;
                             frames.push_checked(frame)?;
                             continue 'scan;
                         }

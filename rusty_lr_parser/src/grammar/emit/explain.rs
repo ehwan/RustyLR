@@ -102,17 +102,8 @@ impl Grammar {
                         "  Optimization is disabled. Required normalization still runs."
                     )
                     .unwrap();
-                } else {
-                    if self.custom_location {
-                        writeln!(
-                            out,
-                            "  Custom location merges disable regrouping and list folds."
-                        )
-                        .unwrap();
-                    }
-                    if !self.merges.is_empty() {
-                        writeln!(out, "  %merge disables scalar list storage.").unwrap();
-                    }
+                } else if !self.merges.is_empty() {
+                    writeln!(out, "  %merge disables scalar list storage.").unwrap();
                 }
                 header = true;
             }
@@ -138,7 +129,7 @@ impl Grammar {
             if let Some(why) = skipped[lhs] {
                 writeln!(out, "    Scalar storage skipped ({why})").unwrap();
             }
-            if !self.optimize || self.custom_location {
+            if !self.optimize {
                 continue;
             }
             if nt.nonterm_type == Some(PlusRight) {

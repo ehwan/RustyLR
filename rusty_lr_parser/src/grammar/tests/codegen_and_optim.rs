@@ -1204,7 +1204,7 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
         Root(usize) : a=A { a };
         A(usize) : b=B { b + 1 };
         B(usize) : c=C { c + 2 };
-        C(usize) : ch='a' { ch as usize };
+        C(usize) : lookahead='a' { lookahead as usize };
     });
     g_chain.optimize(1);
     assert!(!g_chain.nonterminals_index.contains_key("A"));
@@ -1219,7 +1219,7 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
             .body
             .body
             .to_string()
-            .contains("ch")
+            .contains("lookahead")
     );
     assert!(
         g_chain.custom_reduce_actions[chains[1]]
@@ -1549,6 +1549,8 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
         for body in [
             quote! { %location std::ops::Range<usize>; S:'a'!+ ';' | error ';'; },
             quote! { %location ::core::ops::Range<u32>; S:'a'!* ';'; },
+            quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
+            quote! {%location custom::Range<usize>; S:'a'!+ ';';},
             quote! { S:'a'!+ ';' | 'b' error ';'; },
         ] {
             let g = build(body.clone());
@@ -1561,8 +1563,6 @@ fn glr_terminal_repetition_folds_check_conflicts_in_both_automata() {
         }
         for body in [
             quote! {%optimize none; S:'a'!+ ';';},
-            quote! {%location custom::Range<usize>; S:'a'!+ ';';},
-            quote! {%location std::ops::Range<MyIndex>; S:'a'!+ ';';},
             quote! {S:'a'!+ ';' | 'a' error ';';},
             quote! {S:'a'!+ error ';';},
             quote! {S:'a'!+ 'a';},
@@ -1593,6 +1593,7 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
         for body in [
             quote! {Item: '(' ')'; S: Item+ ';';},
             quote! {Item: '(' ')'; S: Item*? ';';},
+            quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
             quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';},
             quote! {%userdata usize; Item: '(' ')' { *data += 1; }; S: Item+ ';';},
         ] {
@@ -1608,7 +1609,6 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
         }
         for body in [
             quote! {%optimize none; Item: '(' ')'; S: Item+ ';';},
-            quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
             quote! {Item: '(' ')'; S: Item+ Item+ ';';},
             quote! {Item: '(' ')'; S: Item+ ';' | Item error ';';},
             // Only the trial table would have a conflict on '('.
@@ -1634,6 +1634,11 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
     for config in [quote! {}, quote! {%lalr;}] {
         let build = |body| build_full(quote! {%tokentype char; %start S; #config #body});
         for (body, valued, extra) in [
+            (
+                quote! { %location custom::Span; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
+                true,
+                0,
+            ),
             (quote! {Item: '(' ')'; S: Item+ ';';}, false, 0),
             (quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';}, false, 1),
             (
@@ -1685,7 +1690,6 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             quote! { S: 'a'!+ ';'; },
             quote! { S: Item ';'; Item: '(' ')'; },
             quote! { %optimize none; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
-            quote! { %location custom::Span; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
             quote! { Item(usize): {0} | '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
             // Unit elimination transfers the custom action to the list rule.
             quote! { %userdata usize; Item(usize): Inner { *data+=1; *data }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
@@ -2142,7 +2146,7 @@ fn explanation_distinguishes_repetition_barriers_and_storage() {
         ),
         (
             quote!(%location MyLoc; S: 'a'!+ ';';),
-            "Custom location merges disable regrouping",
+            "Folded terminal shifts",
         ),
         (
             quote!(%optimize none; S: 'a'!+ ';';),
@@ -2182,5 +2186,89 @@ fn explanation_distinguishes_repetition_barriers_and_storage() {
         token
             .explain_optimization()
             .contains("count for Copy tokens, Vec otherwise")
+    );
+}
+
+#[test]
+fn unused_value_construction_propagates_to_its_inputs() {
+    let grammar = quote! {
+        %tokentype char; %start Root;
+        Root : Pair! 'x';
+        Pair((u32, u32)) : n=Number '!' { (n, n) };
+        Number(u32) : ch='a' 'b' { ch as u32 };
+    };
+    let live = build_full(quote! { %optimize none; #grammar });
+    let dead = build_full(grammar);
+    for name in ["Pair", "Number"] {
+        let get = |g: &Grammar| {
+            let nt = &g.nonterminals[g.nonterminals_index[name]];
+            (nt.ruletype.is_some(), nt.rules[0].reduce_action.is_some())
+        };
+        assert_eq!(get(&live), (true, true));
+        assert_eq!(get(&dead), (false, false));
+    }
+    assert!(dead.terminal_classes.iter().all(|t| !t.data_used));
+}
+
+#[test]
+fn each_inlined_chain_keeps_the_inputs_of_its_observers() {
+    let g = build_full(quote! {
+        %tokentype char; %userdata Vec<char>; %start Root;
+        Root((char, bool)) : 'k'! Item | 'd' Item! { ('!', false) };
+        Item((char, bool)) : c=Check { (c, true) };
+        Check(char) : ch='a' { data.push(ch); ch };
+    });
+    let rules = &g.nonterminals[g.nonterminals_index["Root"]].rules;
+    let kept = &rules[0].tokens[1].reduce_action_chains;
+    let discarded = &rules[1].tokens[1].reduce_action_chains;
+    assert_eq!(kept.len(), 2);
+    assert_eq!(discarded, &kept[..1]);
+    assert!(
+        g.custom_reduce_actions[discarded[0]]
+            .body
+            .contains_ident("data")
+    );
+    assert!(g.rule_token_data_observed(&rules[1], 1));
+}
+
+#[test]
+fn only_value_construction_can_wait_for_the_goto_push_flag() {
+    for (prefix, skippable) in [(quote! {}, true), (quote! { *data += 1; }, false)] {
+        let g = build_full(quote! {
+            %tokentype char; %userdata usize; %start Keep; %start Ignore;
+            Keep((char, bool)): 'a' c='b' { #prefix (c, true) };
+            Ignore: Keep;
+        });
+        let nt = g.nonterminals_index["Keep"];
+        let pushes: std::collections::BTreeSet<_> = g
+            .states
+            .iter()
+            .flat_map(|s| &s.shift_goto_map_nonterm)
+            .filter_map(|(lhs, target)| (*lhs == nt).then_some(target.push))
+            .collect();
+        assert_eq!(pushes, [false, true].into());
+        let code = g.emit_compiletime().to_string();
+        assert_eq!(code.contains("if __push_data { let __res ="), skippable);
+    }
+}
+
+#[test]
+fn updating_userdata_does_not_retain_unread_children() {
+    let g = build_full(quote! {
+        %tokentype char; %userdata usize; %start S;
+        S: Item!;
+        Item(i32): a=A b=B { *data += 1; 7201 };
+        A(u32): 'x' {{ 7202 }};
+        B(u32): 'y' {{ 7203 }};
+    });
+    let code = g.emit_compiletime().to_string();
+    assert_eq!(code.matches("__check_action_").count(), 2, "{code}");
+    for n in ["7201", "7202", "7203"] {
+        assert_eq!(code.matches(n).count(), 1);
+    }
+    let kept = &g.nonterminals[g.nonterminals_index["Item"]];
+    assert!(kept.ruletype.is_none());
+    assert!(
+        matches!(&kept.rules[0].reduce_action, Some(ReduceAction::Custom(a)) if !a.can_skip_if_unused())
     );
 }

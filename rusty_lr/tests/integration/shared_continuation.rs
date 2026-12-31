@@ -77,6 +77,44 @@ mod epsilon {
     }
 }
 
+mod checkpoint_locations {
+    use std::ops::Range;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location Range<usize>;
+        %start S;
+        %error &'static str;
+        %allow reduce_reduce_conflict(';');
+        S((Range<usize>, Range<usize>)): 'p' a=A ';' { (a, @a) };
+        A(Range<usize>)
+            : 'x' {
+                let owned: Range<usize> = @1;
+                if owned.start > 0 { return Err("reject unit"); }
+                owned
+            }
+            | 'x' { assert_eq!(@$, &@1); @1 }
+            | { if @$.start > 0 { return Err("reject empty"); } 0..0 }
+            | { @$.clone() };
+    }
+
+    #[test]
+    fn rejection_preserves_unit_and_empty_spans_for_the_next_branch() {
+        for child in [false, true] {
+            let mut ctx = SContext::new(());
+            ctx.feed_location('p', 3..5).unwrap();
+            if child {
+                ctx.feed_location('x', 9..11).unwrap();
+            }
+            ctx.feed_location(';', 15..16).unwrap();
+            ctx.debug_check();
+            let span = if child { 9..11 } else { 5..5 };
+            let results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
+            assert_eq!(results, [((span.clone(), span), ())]);
+        }
+    }
+}
+
 mod mixed_widths {
     rusty_lr::lr1! {
         %tokentype char;

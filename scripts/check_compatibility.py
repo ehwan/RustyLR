@@ -42,7 +42,6 @@ def generate(root, output):
         # Never replace the checkout's binary, even with CARGO_TARGET_DIR set.
         args += ["--target-dir", root / "target"]
     subprocess.run(args + ["--", FIXTURE / "grammar.rustylr", output], cwd=root, check=True)
-    return versions["rusty_lr_parser"].split(".")[:2]
 
 
 def consumer(directory, generator, runtime):
@@ -79,7 +78,7 @@ def matches(error, code, token):
     )
 
 
-def probe(directory, generator, runtime, *, typed=False, expected=(), version_mismatch=False):
+def probe(directory, generator, runtime, *, typed=False, expected=()):
     project = consumer(directory, generator, runtime)
     # Keep equal-version path dependencies from different revisions isolated.
     args = ["cargo", "run", "--quiet", "--offline", "--message-format=json",
@@ -100,10 +99,6 @@ def probe(directory, generator, runtime, *, typed=False, expected=(), version_mi
             any(matches(error, code, token) for error in errors) for code, token in expected
         )
         outcome = ", ".join(f"{code} ({token})" for code, token in expected)
-    elif version_mismatch:
-        ok = (result.returncode != 0 and not errors
-              and "RustyLR generated parser version mismatch" in result.stderr)
-        outcome = "version mismatch at context construction"
     else:
         ok = result.returncode == 0
         outcome = "parsed valid and invalid inputs"
@@ -119,16 +114,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rustylr-compat-") as temp:
         directory = Path(temp)
         release = extract_release(directory)
-        previous = generate(release, directory / "release.rs")
-        current = generate(ROOT, directory / "current.rs")
+        generate(release, directory / "release.rs")
+        generate(ROOT, directory / "current.rs")
         results = [
             probe(directory, "release", "release", typed=True),
             probe(directory, "current", "current", typed=True),
-            probe(directory, "release", "current", version_mismatch=previous != current),
+            probe(directory, "release", "current",
+                  expected=[("E0050", "lookahead:")]),
             probe(directory, "release", "current", typed=True,
-                  expected=[("E0308", "parser::ParseError")]),
+                  expected=[("E0050", "lookahead:"), ("E0308", "parser::ParseError")]),
             probe(directory, "current", "release",
-                  expected=[("E0107", "ParseError"), ("E0438", "HAS_SHARED_REDUCTIONS"),
+                  expected=[("E0050", "location0: &Self::Location"), ("E0107", "ParseError"),
+                            ("E0438", "HAS_SHARED_REDUCTIONS"), ("E0438", "MOVE_UNIT_LOCATION"),
                             ("E0433", "__rusty_lr_value_sizes")]),
         ]
         if not all(results):

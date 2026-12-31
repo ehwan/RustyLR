@@ -10,10 +10,8 @@ mod interleaved {
         %allow shift_reduce_conflict(';');
         %allow reduce_reduce_conflict($);
         %merge A {
-            let _: &rusty_lr::TerminalSymbol<char> = lookahead;
             let _: &Range<usize> = @$;
             assert_eq!(@$, &(10..11));
-            assert!(matches!(lookahead, rusty_lr::TerminalSymbol::Terminal(';')));
             let mut values=lhs_data;
             values.extend(rhs_data);
             (lhs+rhs,values)
@@ -523,7 +521,6 @@ mod forwarded_action {
     }
 
     parser!({
-        assert!(lookahead.to_term().is_none());
         let _ = @$;
         (lhs + rhs, lhs_data + rhs_data)
     });

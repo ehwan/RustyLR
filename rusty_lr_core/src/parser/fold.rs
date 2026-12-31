@@ -6,7 +6,6 @@ use super::semantic_value::SemanticValue;
 #[cfg(feature = "tree")]
 use super::table::ParserTables;
 use super::table::{FoldAction, Index, ShiftTarget};
-use crate::Location;
 
 /// Commit a pure reduction after the incoming value, location and tree have
 /// been pushed. The incoming state has not been pushed yet.
@@ -15,6 +14,7 @@ pub(super) fn apply<P, Data>(
     states: &mut Vec<P::StateIndex, Data::Allocator>,
     data: &mut Vec<Data, Data::Allocator>,
     locations: &mut Vec<Data::Location, Data::Allocator>,
+    empty: &mut Vec<usize, Data::Allocator>,
     tables: &P::Tables,
     #[cfg(feature = "tree")] trees: &mut Vec<
         crate::tree::Tree<Data::Term, Data::NonTerm, Data::Allocator>,
@@ -54,8 +54,8 @@ where
         }
         FoldAction::None => unreachable!(),
     };
-    if !Data::ELIDE_NOOP_LOCATION_STACK {
-        let merged = Data::Location::new(locations.iter().rev(), width);
+    if width > 1 && !Data::ELIDE_NOOP_LOCATION_STACK {
+        let merged = crate::location::reduced(locations, empty, width);
         locations.truncate(locations.len() - (width - 1));
         *locations.last_mut().unwrap() = merged;
     }

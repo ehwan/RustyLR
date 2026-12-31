@@ -715,9 +715,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -765,7 +764,10 @@ impl<
         let mut name = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ret = ret
@@ -791,9 +793,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -829,9 +830,10 @@ impl<
         let mut toks = Self::__take__variant9::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstItem::Raw(toks) })
-        })()
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstItem::Raw(toks) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant2(__res))?;
         Ok(())
@@ -842,9 +844,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -870,7 +871,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (String, String),
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(n) = name else { unreachable!() };
                 let AstToken::Ident(t) = ty else { unreachable!() };
@@ -887,9 +891,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -926,9 +929,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -971,7 +973,10 @@ impl<
         let mut name = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ty = ty
@@ -992,9 +997,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1021,9 +1025,10 @@ impl<
         let mut value = Self::__take__variant10::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Return(value) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Return(value) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant5(__res))?;
         Ok(())
@@ -1034,9 +1039,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1067,7 +1071,10 @@ impl<
         let mut cond = Self::__take__variant6::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 AstStmt::If {
                     cond,
@@ -1086,9 +1093,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1109,9 +1115,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut e = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Expr(e) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Expr(e) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant5(__res);
         Ok(())
@@ -1122,9 +1129,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1150,9 +1156,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant6(__res);
         Ok(())
@@ -1163,9 +1170,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1191,9 +1197,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant6(__res);
         Ok(())
@@ -1204,9 +1211,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1232,9 +1238,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant6(__res);
         Ok(())
@@ -1245,9 +1252,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1273,9 +1279,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant6(__res);
         Ok(())
@@ -1286,9 +1293,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1320,7 +1326,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut callee = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(callee) = callee else { unreachable!() };
                 AstExpr::Call { callee, args }
@@ -1336,9 +1345,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1348,12 +1356,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 AstExpr::Ident(name)
@@ -1369,9 +1377,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1381,12 +1388,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut s = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::StrLit(s) = s else { unreachable!() };
                 AstExpr::StrLit(s)
@@ -1402,9 +1409,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1414,12 +1420,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Int(n) = n else { unreachable!() };
                 AstExpr::Int(n)
@@ -1435,9 +1441,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1474,9 +1479,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1486,9 +1490,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -1504,9 +1505,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1540,9 +1540,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1552,9 +1551,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __token0 = Self::__take__variant3::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -1570,9 +1566,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1612,9 +1607,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1629,9 +1623,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1662,9 +1655,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1674,9 +1666,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -1689,9 +1678,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1706,9 +1694,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1718,9 +1705,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -1736,9 +1720,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1772,9 +1755,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1784,9 +1766,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant5::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -1802,9 +1781,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1838,9 +1816,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1855,9 +1832,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1888,9 +1864,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1900,9 +1875,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -1915,9 +1887,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1932,9 +1903,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1944,9 +1914,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -1959,9 +1926,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1976,9 +1942,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2009,9 +1974,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2021,9 +1985,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant4::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -2036,9 +1997,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -2053,9 +2013,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2065,9 +2024,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __token0 = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -2083,9 +2039,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -2125,9 +2080,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -2307,6 +2261,7 @@ impl<
     }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -2323,9 +2278,8 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             1usize => {
@@ -2333,7 +2287,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2343,7 +2296,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2353,7 +2305,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2363,7 +2314,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2373,7 +2323,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2383,7 +2332,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2393,7 +2341,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2403,7 +2350,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2413,7 +2359,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2423,7 +2368,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2433,7 +2377,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2443,7 +2386,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2453,7 +2395,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2463,7 +2404,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2473,7 +2413,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2483,7 +2422,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2493,7 +2431,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2503,7 +2440,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2513,7 +2449,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2523,7 +2458,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2533,7 +2467,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2543,7 +2476,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2553,7 +2485,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2563,7 +2494,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2573,7 +2503,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2583,7 +2512,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2593,7 +2521,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2603,7 +2530,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2613,7 +2539,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2623,7 +2548,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2633,7 +2557,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2643,7 +2566,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2653,7 +2575,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2663,7 +2584,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2673,7 +2593,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2683,7 +2602,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2693,7 +2611,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2703,7 +2620,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2713,7 +2629,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2723,7 +2638,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -2733,15 +2647,11 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             20usize | 23usize | 54usize | 57usize | 69usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
                 }
@@ -3715,9 +3625,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     24usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3771,9 +3680,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_3_21(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -3790,9 +3698,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     3usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3821,9 +3728,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     21usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3853,9 +3759,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     23usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3902,9 +3807,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     22usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3942,9 +3846,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     27usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -3990,9 +3893,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     25usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4021,9 +3923,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     26usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4094,9 +3995,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     58usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4142,9 +4042,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     61usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4190,9 +4089,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     59usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4221,9 +4119,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     60usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4303,9 +4200,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     14usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4364,9 +4260,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     70usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4396,9 +4291,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     15usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4429,9 +4323,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     16usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4503,9 +4396,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     67usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4577,9 +4469,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     9usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4649,9 +4540,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     11usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4721,9 +4611,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     12usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4795,9 +4684,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     10usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4827,9 +4715,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     69usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4901,9 +4788,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     68usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4943,9 +4829,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     13usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -4989,9 +4874,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     17usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5031,9 +4915,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_5_55(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5049,9 +4932,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_5_56(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5164,9 +5046,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     63usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5198,9 +5079,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     62usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5236,9 +5116,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_6_55(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5254,9 +5133,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_6_56(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5288,9 +5166,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     55usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5330,9 +5207,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_8_55(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5348,9 +5224,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_8_56(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5415,9 +5290,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     57usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5447,9 +5321,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     56usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5489,9 +5362,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     4usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5521,9 +5393,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     66usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5561,9 +5432,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     64usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5593,9 +5463,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     65usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5622,9 +5491,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_7_55(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5640,9 +5508,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_7_56(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5673,9 +5540,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_1_18(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5691,9 +5557,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_1_19(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5709,9 +5574,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     1usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5774,9 +5638,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     52usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5818,9 +5681,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     54usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5853,9 +5715,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     53usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5910,9 +5771,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__start_list_2_18(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5928,9 +5788,8 @@ for __Payloads<__RustyLRAllocator> {
                                     >::__append_2_19(
                                         self,
                                         &mut loc,
-                                        &sym,
                                         user,
-                                        &mut Default::default(),
+                                        &Default::default(),
                                     ) {
                                         *look = Some((sym, loc0, class));
                                         return Err(e.at(bottom));
@@ -5946,9 +5805,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     2usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -5977,9 +5835,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     18usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -6018,9 +5875,8 @@ for __Payloads<__RustyLRAllocator> {
                                     &mut loc,
                                     goto & 0x8000 != 0,
                                     19usize,
-                                    &sym,
                                     user,
-                                    &mut Default::default(),
+                                    &Default::default(),
                                 ) {
                                     *look = Some((sym, loc0, class));
                                     return Err(e.at(bottom));
@@ -6055,11 +5911,10 @@ for __Payloads<__RustyLRAllocator> {
         loc: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push: bool,
         id: usize,
-        t: &::rusty_lr::TerminalSymbol<AstToken>,
         u: &mut (),
-        l: &mut ::rusty_lr::DefaultLocation,
+        l: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
-        __Data::<__RustyLRAllocator>::__dispatch(self, loc, push, id, t, u, l)
+        __Data::<__RustyLRAllocator>::__dispatch(self, loc, push, id, u, l)
     }
 }
 #[allow(
@@ -6077,9 +5932,8 @@ impl<
     fn __combine_9(
         mut a: AstExpr<__RustyLRAllocator>,
         mut b: AstExpr<__RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) })
     }
@@ -6087,9 +5941,8 @@ impl<
     fn __combine_10(
         mut a: AstExpr<__RustyLRAllocator>,
         mut b: AstExpr<__RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) })
     }
@@ -6097,9 +5950,8 @@ impl<
     fn __combine_11(
         mut a: AstExpr<__RustyLRAllocator>,
         mut b: AstExpr<__RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) })
     }
@@ -6107,18 +5959,16 @@ impl<
     fn __combine_12(
         mut a: AstExpr<__RustyLRAllocator>,
         mut b: AstExpr<__RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) })
     }
     #[inline(always)]
     fn __atom_14(
         mut name: AstToken,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({
             let AstToken::Ident(name) = name else { unreachable!() };
@@ -6128,9 +5978,8 @@ impl<
     #[inline(always)]
     fn __atom_15(
         mut s: AstToken,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({
             let AstToken::StrLit(s) = s else { unreachable!() };
@@ -6140,9 +5989,8 @@ impl<
     #[inline(always)]
     fn __atom_16(
         mut n: AstToken,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<AstExpr<__RustyLRAllocator>, ::rusty_lr::DefaultReduceActionError> {
         Ok({
             let AstToken::Int(n) = n else { unreachable!() };
@@ -6201,14 +6049,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(current, term, user, &mut Default::default())
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, next, term, user, &mut Default::default())
+            >::__combine_9(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6265,14 +6112,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(current, term, user, &mut Default::default())
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, next, term, user, &mut Default::default())
+            >::__combine_9(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6329,14 +6175,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(current, term, user, &mut Default::default())
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, next, term, user, &mut Default::default())
+            >::__combine_9(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6393,14 +6238,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(current, term, user, &mut Default::default())
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(acc, next, term, user, &mut Default::default())
+            >::__combine_11(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6457,14 +6301,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(current, term, user, &mut Default::default())
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(acc, next, term, user, &mut Default::default())
+            >::__combine_11(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6521,14 +6364,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(current, term, user, &mut Default::default())
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(acc, next, term, user, &mut Default::default())
+            >::__combine_11(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6585,14 +6427,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(current, term, user, &mut Default::default())
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(acc, next, term, user, &mut Default::default())
+            >::__combine_12(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6649,14 +6490,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(current, term, user, &mut Default::default())
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(acc, next, term, user, &mut Default::default())
+            >::__combine_12(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6713,14 +6553,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(current, term, user, &mut Default::default())
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(acc, next, term, user, &mut Default::default())
+            >::__combine_12(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6777,14 +6616,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(current, term, user, &mut Default::default())
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, next, term, user, &mut Default::default())
+            >::__combine_10(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6841,14 +6679,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(current, term, user, &mut Default::default())
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, next, term, user, &mut Default::default())
+            >::__combine_10(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6905,14 +6742,13 @@ impl<
         let mut acc = stack.__variant6.pop().unwrap();
         let mut current = stack.__terminals.pop().unwrap();
         loop {
-            let term = &look.as_ref().unwrap().0;
             let next = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(current, term, user, &mut Default::default())
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, next, term, user, &mut Default::default())
+            >::__combine_10(acc, next, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -6970,12 +6806,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7008,18 +6839,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(rhs, term, user, &mut Default::default())
+            >::__atom_14(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7079,12 +6909,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7117,18 +6942,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(rhs, term, user, &mut Default::default())
+            >::__atom_15(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7188,12 +7012,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7226,18 +7045,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(rhs, term, user, &mut Default::default())
+            >::__atom_16(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7297,12 +7115,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7335,18 +7148,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(rhs, term, user, &mut Default::default())
+            >::__atom_14(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7406,12 +7218,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7444,18 +7251,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(rhs, term, user, &mut Default::default())
+            >::__atom_15(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7515,12 +7321,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7553,18 +7354,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(rhs, term, user, &mut Default::default())
+            >::__atom_16(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((30usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_9(acc, value, term, user, &mut Default::default())
+            >::__combine_9(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7624,12 +7424,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7662,18 +7457,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(rhs, term, user, &mut Default::default())
+            >::__atom_14(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7733,12 +7527,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7771,18 +7560,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(rhs, term, user, &mut Default::default())
+            >::__atom_15(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7842,12 +7630,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7880,18 +7663,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(rhs, term, user, &mut Default::default())
+            >::__atom_16(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((32usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_11(lhs, value, term, user, &mut Default::default())
+            >::__combine_11(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -7951,12 +7733,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_14(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -7989,18 +7766,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_14(rhs, term, user, &mut Default::default())
+            >::__atom_14(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -8060,12 +7836,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_15(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -8098,18 +7869,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(rhs, term, user, &mut Default::default())
+            >::__atom_15(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -8169,12 +7939,7 @@ impl<
         loop {
             let lhs = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(
-                    current,
-                    &look.as_ref().unwrap().0,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_16(current, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             *consumed += 1;
             *look = None;
@@ -8207,18 +7972,17 @@ impl<
                 stack.__terminals.push_value(rhs)?;
                 break;
             }
-            let term = &look.as_ref().unwrap().0;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(rhs, term, user, &mut Default::default())
+            >::__atom_16(rhs, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((34usize, e)))?;
             let value = __Data::<
                 __RustyLRAllocator,
-            >::__combine_12(lhs, value, term, user, &mut Default::default())
+            >::__combine_12(lhs, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((36usize, e)))?;
             acc = __Data::<
                 __RustyLRAllocator,
-            >::__combine_10(acc, value, term, user, &mut Default::default())
+            >::__combine_10(acc, value, user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((base, e)))?;
             *consumed += 1;
             *look = None;
@@ -8283,7 +8047,7 @@ impl<
         {
             return Ok(());
         }
-        let (term, _, op) = look.as_ref().unwrap();
+        let (_, _, op) = look.as_ref().unwrap();
         let op = *op;
         let prior = match op {
             20usize => (30usize, 31usize),
@@ -8296,19 +8060,13 @@ impl<
         let t = stack.__terminals.pop().unwrap();
         let a = match atom {
             24usize => {
-                __Data::<
-                    __RustyLRAllocator,
-                >::__atom_14(t, term, user, &mut Default::default())
+                __Data::<__RustyLRAllocator>::__atom_14(t, user, &Default::default())
             }
             26usize => {
-                __Data::<
-                    __RustyLRAllocator,
-                >::__atom_15(t, term, user, &mut Default::default())
+                __Data::<__RustyLRAllocator>::__atom_15(t, user, &Default::default())
             }
             27usize => {
-                __Data::<
-                    __RustyLRAllocator,
-                >::__atom_16(t, term, user, &mut Default::default())
+                __Data::<__RustyLRAllocator>::__atom_16(t, user, &Default::default())
             }
             _ => unreachable!(),
         }
@@ -8330,24 +8088,24 @@ impl<
                 *look = input
                     .next()
                     .map(|(t, l, c)| (::rusty_lr::TerminalSymbol::Terminal(t), l, c));
-                if let Some((term, _, 10usize | 11usize | 15usize | 16usize)) = look
+                if let Some((_, _, 10usize | 11usize | 15usize | 16usize)) = look
                     .as_ref()
                 {
                     let b = match state {
                         24usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_14(t, term, user, &mut Default::default())
+                            >::__atom_14(t, user, &Default::default())
                         }
                         26usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_15(t, term, user, &mut Default::default())
+                            >::__atom_15(t, user, &Default::default())
                         }
                         27usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_16(t, term, user, &mut Default::default())
+                            >::__atom_16(t, user, &Default::default())
                         }
                         _ => unreachable!(),
                     }
@@ -8414,16 +8172,11 @@ impl<
         let result = (|| {
             let mut a = a;
             let mut op = op;
-            let (term, _, class) = look.as_ref().unwrap();
+            let (_, _, class) = look.as_ref().unwrap();
             let mut next = *class;
             let mut b = __Data::<
                 __RustyLRAllocator,
-            >::__atom_15(
-                    stack.__terminals.pop().unwrap(),
-                    term,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_15(stack.__terminals.pop().unwrap(), user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((shift(op).0, e)))?;
             loop {
                 if !tight(op) {
@@ -8442,7 +8195,7 @@ impl<
                                     ));
                                 let Some(
                                     (
-                                        term,
+                                        _,
                                         _,
                                         after @ (10usize | 11usize | 15usize | 16usize | 20usize
                                         | 21usize | 22usize | 23usize),
@@ -8463,7 +8216,7 @@ impl<
                                 };
                                 let value = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_15(t, term, user, &mut Default::default())
+                                >::__atom_15(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         shift(next).0,
                                         e,
@@ -8501,7 +8254,7 @@ impl<
                                         l,
                                         c,
                                     ));
-                                let Some((term, _, inner)) = look
+                                let Some((_, _, inner)) = look
                                     .as_ref()
                                     .filter(|(_, _, c)| {
                                         matches!(* c, 20usize | 21usize | 22usize | 23usize)
@@ -8523,7 +8276,7 @@ impl<
                                 let inner = *inner;
                                 let lhs = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_15(t, term, user, &mut Default::default())
+                                >::__atom_15(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         28usize,
                                         e,
@@ -8561,7 +8314,7 @@ impl<
                                         l,
                                         c,
                                     ));
-                                let Some((term, _, 10usize)) = look.as_ref() else {
+                                let Some((_, _, 10usize)) = look.as_ref() else {
                                     __Data::<
                                         __RustyLRAllocator,
                                     >::__resume_operand(
@@ -8581,7 +8334,7 @@ impl<
                                 };
                                 let rhs = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_15(t, term, user, &mut Default::default())
+                                >::__atom_15(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         shift(inner).0,
                                         e,
@@ -8666,7 +8419,7 @@ impl<
                             ));
                         let Some(
                             (
-                                term,
+                                _,
                                 _,
                                 after @ (10usize | 11usize | 15usize | 16usize | 20usize
                                 | 21usize | 22usize | 23usize),
@@ -8681,7 +8434,7 @@ impl<
                         };
                         let value = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_15(t, term, user, &mut Default::default())
+                        >::__atom_15(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 shift(op).0,
                                 e,
@@ -8713,7 +8466,7 @@ impl<
                                 l,
                                 c,
                             ));
-                        let Some((term, _, inner)) = look
+                        let Some((_, _, inner)) = look
                             .as_ref()
                             .filter(|(_, _, c)| {
                                 matches!(* c, 20usize | 21usize | 22usize | 23usize)
@@ -8729,7 +8482,7 @@ impl<
                         let inner = *inner;
                         let lhs = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_15(t, term, user, &mut Default::default())
+                        >::__atom_15(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 28usize,
                                 e,
@@ -8761,7 +8514,7 @@ impl<
                                 l,
                                 c,
                             ));
-                        let Some((term, _, 10usize)) = look.as_ref() else {
+                        let Some((_, _, 10usize)) = look.as_ref() else {
                             __Data::<
                                 __RustyLRAllocator,
                             >::__resume_operand(stack, states, a, shift(op), None)?;
@@ -8775,7 +8528,7 @@ impl<
                         };
                         let rhs = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_15(t, term, user, &mut Default::default())
+                        >::__atom_15(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 shift(inner).0,
                                 e,
@@ -8871,16 +8624,11 @@ impl<
         let result = (|| {
             let mut a = a;
             let mut op = op;
-            let (term, _, class) = look.as_ref().unwrap();
+            let (_, _, class) = look.as_ref().unwrap();
             let mut next = *class;
             let mut b = __Data::<
                 __RustyLRAllocator,
-            >::__atom_16(
-                    stack.__terminals.pop().unwrap(),
-                    term,
-                    user,
-                    &mut Default::default(),
-                )
+            >::__atom_16(stack.__terminals.pop().unwrap(), user, &Default::default())
                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((shift(op).0, e)))?;
             loop {
                 if !tight(op) {
@@ -8899,7 +8647,7 @@ impl<
                                     ));
                                 let Some(
                                     (
-                                        term,
+                                        _,
                                         _,
                                         after @ (10usize | 11usize | 15usize | 16usize | 20usize
                                         | 21usize | 22usize | 23usize),
@@ -8920,7 +8668,7 @@ impl<
                                 };
                                 let value = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_16(t, term, user, &mut Default::default())
+                                >::__atom_16(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         shift(next).0,
                                         e,
@@ -8958,7 +8706,7 @@ impl<
                                         l,
                                         c,
                                     ));
-                                let Some((term, _, inner)) = look
+                                let Some((_, _, inner)) = look
                                     .as_ref()
                                     .filter(|(_, _, c)| {
                                         matches!(* c, 20usize | 21usize | 22usize | 23usize)
@@ -8980,7 +8728,7 @@ impl<
                                 let inner = *inner;
                                 let lhs = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_16(t, term, user, &mut Default::default())
+                                >::__atom_16(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         28usize,
                                         e,
@@ -9018,7 +8766,7 @@ impl<
                                         l,
                                         c,
                                     ));
-                                let Some((term, _, 10usize)) = look.as_ref() else {
+                                let Some((_, _, 10usize)) = look.as_ref() else {
                                     __Data::<
                                         __RustyLRAllocator,
                                     >::__resume_operand(
@@ -9038,7 +8786,7 @@ impl<
                                 };
                                 let rhs = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_16(t, term, user, &mut Default::default())
+                                >::__atom_16(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         shift(inner).0,
                                         e,
@@ -9123,7 +8871,7 @@ impl<
                             ));
                         let Some(
                             (
-                                term,
+                                _,
                                 _,
                                 after @ (10usize | 11usize | 15usize | 16usize | 20usize
                                 | 21usize | 22usize | 23usize),
@@ -9138,7 +8886,7 @@ impl<
                         };
                         let value = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_16(t, term, user, &mut Default::default())
+                        >::__atom_16(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 shift(op).0,
                                 e,
@@ -9170,7 +8918,7 @@ impl<
                                 l,
                                 c,
                             ));
-                        let Some((term, _, inner)) = look
+                        let Some((_, _, inner)) = look
                             .as_ref()
                             .filter(|(_, _, c)| {
                                 matches!(* c, 20usize | 21usize | 22usize | 23usize)
@@ -9186,7 +8934,7 @@ impl<
                         let inner = *inner;
                         let lhs = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_16(t, term, user, &mut Default::default())
+                        >::__atom_16(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 28usize,
                                 e,
@@ -9218,7 +8966,7 @@ impl<
                                 l,
                                 c,
                             ));
-                        let Some((term, _, 10usize)) = look.as_ref() else {
+                        let Some((_, _, 10usize)) = look.as_ref() else {
                             __Data::<
                                 __RustyLRAllocator,
                             >::__resume_operand(stack, states, a, shift(op), None)?;
@@ -9232,7 +8980,7 @@ impl<
                         };
                         let rhs = __Data::<
                             __RustyLRAllocator,
-                        >::__atom_16(t, term, user, &mut Default::default())
+                        >::__atom_16(t, user, &Default::default())
                             .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                 shift(inner).0,
                                 e,
@@ -10156,7 +9904,7 @@ impl<
             let depth = states.len() - 2;
             states.truncate(depth);
             loop {
-                let Some((term, _, class)) = look.as_ref() else { unreachable!() };
+                let Some((_, _, class)) = look.as_ref() else { unreachable!() };
                 let mut next = *class;
                 if is_high(op) || !is_high(next) {
                     let a = acc;
@@ -10165,7 +9913,7 @@ impl<
                         24usize => {
                             let b = __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_14(t, term, user, &mut Default::default())
+                            >::__atom_14(t, user, &Default::default())
                                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                     restore(op).0,
                                     e,
@@ -10182,7 +9930,7 @@ impl<
                         26usize => {
                             let b = __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_15(t, term, user, &mut Default::default())
+                            >::__atom_15(t, user, &Default::default())
                                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                     restore(op).0,
                                     e,
@@ -10199,7 +9947,7 @@ impl<
                         27usize => {
                             let b = __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_16(t, term, user, &mut Default::default())
+                            >::__atom_16(t, user, &Default::default())
                                 .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                     restore(op).0,
                                     e,
@@ -10220,17 +9968,17 @@ impl<
                         24usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_14(t, term, user, &mut Default::default())
+                            >::__atom_14(t, user, &Default::default())
                         }
                         26usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_15(t, term, user, &mut Default::default())
+                            >::__atom_15(t, user, &Default::default())
                         }
                         27usize => {
                             __Data::<
                                 __RustyLRAllocator,
-                            >::__atom_16(t, term, user, &mut Default::default())
+                            >::__atom_16(t, user, &Default::default())
                         }
                         _ => unreachable!(),
                     }
@@ -10291,7 +10039,7 @@ impl<
                             states.push_value(I::from_usize_unchecked(high_state))?;
                             Ok(())
                         };
-                        let Some((term, _, class)) = look.as_ref() else {
+                        let Some((_, _, class)) = look.as_ref() else {
                             resume()?;
                             stack.__variant6.push_value(acc)?;
                             stack.__variant6.push_value(rhs)?;
@@ -10314,7 +10062,7 @@ impl<
                             24usize => {
                                 let b = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_14(t, term, user, &mut Default::default())
+                                >::__atom_14(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         restore(upper).0,
                                         e,
@@ -10333,7 +10081,7 @@ impl<
                             26usize => {
                                 let b = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_15(t, term, user, &mut Default::default())
+                                >::__atom_15(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         restore(upper).0,
                                         e,
@@ -10352,7 +10100,7 @@ impl<
                             27usize => {
                                 let b = __Data::<
                                     __RustyLRAllocator,
-                                >::__atom_16(t, term, user, &mut Default::default())
+                                >::__atom_16(t, user, &Default::default())
                                     .map_err(|e| ::rusty_lr::parser::Failure::Syntax((
                                         restore(upper).0,
                                         e,
@@ -10371,7 +10119,6 @@ impl<
                             _ => unreachable!(),
                         };
                     }
-                    let term = &look.as_ref().unwrap().0;
                     let (a, b) = (acc, rhs);
                     acc = Ok::<
                         _,
@@ -10420,9 +10167,8 @@ impl<
     fn __start_list_1_18(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10433,7 +10179,10 @@ impl<
         let mut ret = __data_stack.__variant8.pop().unwrap();
         let mut params = __data_stack.__variant7.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ret = ret
@@ -10462,9 +10211,8 @@ impl<
     fn __append_1_19(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10475,7 +10223,10 @@ impl<
         let mut ret = __data_stack.__variant8.pop().unwrap();
         let mut params = __data_stack.__variant7.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ret = ret
@@ -10501,9 +10252,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10515,7 +10265,10 @@ impl<
         let mut params = __data_stack.__variant7.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ret = ret
@@ -10539,9 +10292,8 @@ impl<
     fn __start_list_2_18(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10549,9 +10301,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 5);
         }
         let mut toks = __data_stack.__variant9.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstItem::Raw(toks) })
-        })()
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstItem::Raw(toks) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack
             .__variant1
@@ -10565,9 +10318,8 @@ impl<
     fn __append_2_19(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10575,9 +10327,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 5);
         }
         let mut toks = __data_stack.__variant9.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstItem::Raw(toks) })
-        })()
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstItem::Raw(toks) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant1.last_mut().unwrap().push_value(__res)?;
         Ok(())
@@ -10588,9 +10341,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10599,9 +10351,10 @@ impl<
         }
         let mut toks = __data_stack.__variant9.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstItem::Raw(toks) })
-        })()
+        let __res = (|| -> Result<
+            AstItem<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstItem::Raw(toks) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant2.push_value(__res)?;
         Ok(())
@@ -10611,9 +10364,8 @@ impl<
         __rustylr_local_term: AstToken,
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10622,7 +10374,10 @@ impl<
         }
         let mut ty = __rustylr_local_term;
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (String, String),
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(n) = name else { unreachable!() };
                 let AstToken::Ident(t) = ty else { unreachable!() };
@@ -10642,9 +10397,8 @@ impl<
     fn __start_list_3_21(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_local_term = __data_stack.__terminals.pop().unwrap();
@@ -10654,7 +10408,10 @@ impl<
         }
         let mut ty = __rustylr_local_term;
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (String, String),
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(n) = name else { unreachable!() };
                 let AstToken::Ident(t) = ty else { unreachable!() };
@@ -10675,9 +10432,8 @@ impl<
         __rustylr_local_term: AstToken,
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10686,7 +10442,10 @@ impl<
         }
         let mut ty = __rustylr_local_term;
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (String, String),
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(n) = name else { unreachable!() };
                 let AstToken::Ident(t) = ty else { unreachable!() };
@@ -10702,12 +10461,11 @@ impl<
         data_stack: &mut __Payloads<__RustyLRAllocator>,
         loc: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push: bool,
-        t: &::rusty_lr::TerminalSymbol<AstToken>,
         u: &mut (),
-        l: &mut ::rusty_lr::DefaultLocation,
+        l: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let term = data_stack.__terminals.pop().unwrap();
-        Self::__from_terminal_3(term, data_stack, loc, push, t, u, l)
+        Self::__from_terminal_3(term, data_stack, loc, push, u, l)
     }
     ///Param -> ident colon ident
     #[inline(always)]
@@ -10716,9 +10474,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10728,7 +10485,10 @@ impl<
         let mut ty = __rustylr_local_term;
         let mut name = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (String, String),
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(n) = name else { unreachable!() };
                 let AstToken::Ident(t) = ty else { unreachable!() };
@@ -10743,9 +10503,8 @@ impl<
     fn __start_list_5_55(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10755,7 +10514,10 @@ impl<
         let mut value = __data_stack.__variant6.pop().unwrap();
         let mut ty = __data_stack.__variant8.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ty = ty
@@ -10779,9 +10541,8 @@ impl<
     fn __append_5_56(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10791,7 +10552,10 @@ impl<
         let mut value = __data_stack.__variant6.pop().unwrap();
         let mut ty = __data_stack.__variant8.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ty = ty
@@ -10812,9 +10576,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10825,7 +10588,10 @@ impl<
         let mut ty = __data_stack.__variant8.pop().unwrap();
         let mut name = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 let ty = ty
@@ -10844,9 +10610,8 @@ impl<
     fn __start_list_6_55(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10854,9 +10619,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 3);
         }
         let mut value = __data_stack.__variant10.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Return(value) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Return(value) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack
             .__variant4
@@ -10870,9 +10636,8 @@ impl<
     fn __append_6_56(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10880,9 +10645,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 3);
         }
         let mut value = __data_stack.__variant10.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Return(value) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Return(value) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant4.last_mut().unwrap().push_value(__res)?;
         Ok(())
@@ -10893,9 +10659,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10904,9 +10669,10 @@ impl<
         }
         let mut value = __data_stack.__variant10.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Return(value) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Return(value) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant5.push_value(__res)?;
         Ok(())
@@ -10915,9 +10681,8 @@ impl<
     fn __start_list_7_55(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10927,7 +10692,10 @@ impl<
         let mut else_blk = __data_stack.__variant11.pop().unwrap();
         let mut then_blk = __data_stack.__variant4.pop().unwrap();
         let mut cond = __data_stack.__variant6.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 AstStmt::If {
                     cond,
@@ -10949,9 +10717,8 @@ impl<
     fn __append_7_56(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -10961,7 +10728,10 @@ impl<
         let mut else_blk = __data_stack.__variant11.pop().unwrap();
         let mut then_blk = __data_stack.__variant4.pop().unwrap();
         let mut cond = __data_stack.__variant6.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 AstStmt::If {
                     cond,
@@ -10980,9 +10750,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -10993,7 +10762,10 @@ impl<
         let mut then_blk = __data_stack.__variant4.pop().unwrap();
         let mut cond = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 AstStmt::If {
                     cond,
@@ -11010,9 +10782,8 @@ impl<
     fn __start_list_8_55(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -11020,9 +10791,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         let mut e = __data_stack.__variant6.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Expr(e) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Expr(e) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack
             .__variant4
@@ -11036,9 +10808,8 @@ impl<
     fn __append_8_56(
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         let __push_data = true;
         let __rustylr_allocator = __data_stack.allocator;
@@ -11046,9 +10817,10 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         let mut e = __data_stack.__variant6.pop().unwrap();
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Expr(e) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Expr(e) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant4.last_mut().unwrap().push_value(__res)?;
         Ok(())
@@ -11059,9 +10831,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11070,9 +10841,10 @@ impl<
         }
         let mut e = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstStmt::Expr(e) })
-        })()
+        let __res = (|| -> Result<
+            AstStmt<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstStmt::Expr(e) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant5.push_value(__res)?;
         Ok(())
@@ -11083,9 +10855,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11095,9 +10866,10 @@ impl<
         let mut b = __data_stack.__variant6.pop().unwrap();
         let mut a = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'+', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant6.push_value(__res)?;
         Ok(())
@@ -11108,9 +10880,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11120,9 +10891,10 @@ impl<
         let mut b = __data_stack.__variant6.pop().unwrap();
         let mut a = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'-', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant6.push_value(__res)?;
         Ok(())
@@ -11133,9 +10905,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11145,9 +10916,10 @@ impl<
         let mut b = __data_stack.__variant6.pop().unwrap();
         let mut a = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'*', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant6.push_value(__res)?;
         Ok(())
@@ -11158,9 +10930,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11170,9 +10941,10 @@ impl<
         let mut b = __data_stack.__variant6.pop().unwrap();
         let mut a = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
-            Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) })
-        })()
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > { Ok({ AstExpr::BinOp(b'/', Box::new(a), Box::new(b)) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         __data_stack.__variant6.push_value(__res)?;
         Ok(())
@@ -11183,9 +10955,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11195,7 +10966,10 @@ impl<
         let mut args = __data_stack.__variant12.pop().unwrap();
         let mut callee = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(callee) = callee else { unreachable!() };
                 AstExpr::Call { callee, args }
@@ -11211,18 +10985,17 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Ident(name) = name else { unreachable!() };
                 AstExpr::Ident(name)
@@ -11238,18 +11011,17 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut s = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::StrLit(s) = s else { unreachable!() };
                 AstExpr::StrLit(s)
@@ -11265,18 +11037,17 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AstExpr<__RustyLRAllocator>,
+            ::rusty_lr::DefaultReduceActionError,
+        > {
             Ok({
                 let AstToken::Int(n) = n else { unreachable!() };
                 AstExpr::Int(n)
@@ -11292,15 +11063,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__variant2.pop().unwrap();
         debug_assert!(__push_data);
         let __res = {
@@ -11316,9 +11083,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11337,15 +11103,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __token0 = __data_stack.__variant3.pop().unwrap();
         debug_assert!(__push_data);
         let __res = {
@@ -11361,9 +11123,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11382,9 +11143,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11399,15 +11159,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -11420,9 +11176,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11437,15 +11192,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
         let __res = {
@@ -11461,9 +11212,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11482,15 +11232,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__variant5.pop().unwrap();
         debug_assert!(__push_data);
         let __res = {
@@ -11506,9 +11252,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11527,9 +11272,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11544,15 +11288,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__terminals.pop().unwrap();
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -11565,9 +11305,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11582,15 +11321,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -11603,9 +11338,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11620,15 +11354,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = __data_stack.__variant4.pop().unwrap();
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -11641,9 +11371,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11658,15 +11387,11 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __token0 = __data_stack.__variant6.pop().unwrap();
         debug_assert!(__push_data);
         let __res = {
@@ -11682,9 +11407,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11703,9 +11427,8 @@ impl<
         __data_stack: &mut __Payloads<__RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         data: &mut (),
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = __data_stack.allocator;
@@ -11720,9 +11443,8 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<AstToken>,
         user_data: &mut (),
-        location0: &mut ::rusty_lr::DefaultLocation,
+        location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         match rule_index {
             1usize => {
@@ -11730,7 +11452,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11740,7 +11461,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11750,13 +11470,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             4usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 3usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 3usize);
                 }
                 debug_assert!(push_data);
@@ -11767,7 +11488,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11777,7 +11497,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11787,7 +11506,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11797,7 +11515,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11807,7 +11524,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11817,7 +11533,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11827,7 +11542,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11837,7 +11551,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11847,7 +11560,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11857,7 +11569,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11867,7 +11578,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11877,13 +11587,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             17usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 3usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 3usize);
                 }
                 debug_assert!(push_data);
@@ -11894,7 +11605,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11904,13 +11614,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             20usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 1usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 1usize);
                 }
                 debug_assert!(push_data);
@@ -11921,7 +11632,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11931,13 +11641,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             23usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 1usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 1usize);
                 }
                 debug_assert!(push_data);
@@ -11948,13 +11659,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             25usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 2usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
                 debug_assert!(push_data);
@@ -11965,7 +11677,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11975,7 +11686,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11985,7 +11695,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -11995,13 +11704,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             54usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 1usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 1usize);
                 }
                 debug_assert!(push_data);
@@ -12012,7 +11722,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12022,13 +11731,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             57usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 1usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 1usize);
                 }
                 debug_assert!(push_data);
@@ -12039,13 +11749,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             59usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 2usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
                 debug_assert!(push_data);
@@ -12056,7 +11767,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12066,7 +11776,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12076,7 +11785,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12086,13 +11794,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             64usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 2usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 2usize);
                 }
                 debug_assert!(push_data);
@@ -12103,7 +11812,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12113,7 +11821,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12123,7 +11830,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -12133,13 +11839,14 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             69usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                if 1usize > 1
+                    && !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK
+                {
                     location_stack.truncate(location_stack.len() - 1usize);
                 }
                 debug_assert!(push_data);
@@ -12150,7 +11857,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )

@@ -79,7 +79,7 @@ mod splits {
         %location std::ops::Range<usize>;
         %userdata (Vec<u8>, usize);
         %error &'static str;
-        D(u8): d=[b'0'-b'9'] { data.0.push(d); let _=lookahead.to_term(); d };
+        D(u8): d=[b'0'-b'9'] { data.0.push(d); d };
         Greedy(usize): xs=D{2,4} D+! {
             if xs.len()==data.1 { data.0.clear(); return Err("rejected") }
             assert_eq!(@xs,10..10+xs.len()*2);

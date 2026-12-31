@@ -111,6 +111,9 @@ pub struct Node<Data: SemanticValue, StateIndex> {
     /// `true` while this slot is allocated in `NodePool`, `false` when on the free list.
     pub(super) alive: bool,
     pub(super) data_stack: Vec<Data, Data::Allocator>,
+    /// Sorted local stack offsets of empty derivations. Keep the public
+    /// location slice contiguous and avoid allocating for token-only stacks.
+    pub(super) empty_locations: Vec<usize, Data::Allocator>,
     pub(super) location_stack: Vec<Data::Location, Data::Allocator>,
     #[cfg(feature = "tree")]
     pub(super) tree_stack:
@@ -166,6 +169,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             &mut self.state_stack,
             &mut self.data_stack,
             &mut self.location_stack,
+            &mut self.empty_locations,
             tables,
             #[cfg(feature = "tree")]
             &mut self.tree_stack,
@@ -205,10 +209,12 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             );
             if !Data::ELIDE_NOOP_LOCATION_STACK {
                 let previous = self.location_stack.last_mut().unwrap();
-                *previous = <Data::Location as crate::Location>::new(
-                    [&location, &*previous].into_iter(),
-                    2,
-                );
+                if self.empty_locations.last() == Some(&(self.state_stack.len() - 1)) {
+                    self.empty_locations.pop();
+                    *previous = location;
+                } else {
+                    *previous = crate::Location::join(previous, &location);
+                }
             }
             self.sub_offset = 0;
             return Ok(());
@@ -249,6 +255,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
                 &mut self.state_stack,
                 &mut self.data_stack,
                 &mut self.location_stack,
+                &mut self.empty_locations,
                 tables,
                 #[cfg(feature = "tree")]
                 &mut self.tree_stack,
@@ -274,6 +281,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
         self.alive = false;
         self.data_stack.clear();
         self.location_stack.clear();
+        self.empty_locations.clear();
         #[cfg(feature = "tree")]
         self.tree_stack.clear();
     }
@@ -349,6 +357,7 @@ impl<Data: SemanticValue, StateIndex> Node<Data, StateIndex> {
             alive: false,
             data_stack: Vec::new_in(alloc),
             location_stack: Vec::new_in(alloc),
+            empty_locations: Vec::new_in(alloc),
             #[cfg(feature = "tree")]
             tree_stack: Vec::new_in(alloc),
         };
@@ -594,6 +603,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 sub_offset: n.sub_offset,
                 state_stack: super::storage::copy_vec(&n.state_stack)?,
                 data_stack: copy_list(&n.data_stack, |v| v.copy_branch(Clone::clone))?,
+                empty_locations: copy_list(&n.empty_locations, |i| Ok(*i))?,
                 location_stack: copy_list(&n.location_stack, |v| Ok(v.clone()))?,
                 #[cfg(feature = "tree")]
                 tree_stack: copy_list(&n.tree_stack, |v| v.try_copy())?,
@@ -616,6 +626,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 || oversized(&root.data_stack)
                 || oversized(&root.state_stack)
                 || oversized(&root.location_stack)
+                || oversized(&root.empty_locations)
         } else {
             false
         }
@@ -972,6 +983,8 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             out.location_stack.try_reserve(src.location_stack.len())?;
             out.location_stack.extend_from_slice(&src.location_stack);
+            out.empty_locations.try_reserve(src.empty_locations.len())?;
+            out.empty_locations.extend_from_slice(&src.empty_locations);
         }
         #[cfg(feature = "tree")]
         for tree in &src.tree_stack {
@@ -982,7 +995,7 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
 
     // Retain the original allocation for the usually longer shared prefix.
     // Drain only the suffix into the spare buffer that came from the pool.
-    fn split_shared(&mut self, node: NodeId, at: usize) -> AllocResult<NodeId> {
+    pub(super) fn split_shared(&mut self, node: NodeId, at: usize) -> AllocResult<NodeId> {
         fn split<T, A: alloc::alloc::Allocator>(
             prefix: &mut Vec<T, A>,
             suffix: &mut Vec<T, A>,
@@ -997,6 +1010,11 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         split(&mut out.state_stack, &mut src.state_stack, at)?;
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             split(&mut out.location_stack, &mut src.location_stack, at)?;
+            let cut = src.empty_locations.partition_point(|&i| i < at);
+            split(&mut out.empty_locations, &mut src.empty_locations, cut)?;
+            for i in &mut src.empty_locations {
+                *i -= at;
+            }
         }
         #[cfg(feature = "tree")]
         split(&mut out.tree_stack, &mut src.tree_stack, at)?;
@@ -1065,6 +1083,12 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
         if !Data::ELIDE_NOOP_LOCATION_STACK {
             {
                 out.location_stack.try_reserve(src.location_stack.len())?;
+                if !src.empty_locations.is_empty() {
+                    let base = out.location_stack.len();
+                    out.empty_locations.try_reserve(src.empty_locations.len())?;
+                    out.empty_locations
+                        .extend(src.empty_locations.iter().map(|i| base + i));
+                }
                 out.location_stack.append(&mut src.location_stack);
             }
         }
@@ -1148,6 +1172,13 @@ impl<Data: SemanticValue, StateIndex> NodePool<Data, StateIndex> {
                 node_data.alive, !on_free_list[idx],
                 "node {} alive flag disagrees with free list",
                 idx
+            );
+            assert!(node_data.empty_locations.windows(2).all(|w| w[0] < w[1]));
+            assert!(
+                node_data
+                    .empty_locations
+                    .last()
+                    .is_none_or(|&i| i < node_data.location_stack.len())
             );
             if !node_data.alive {
                 if active_nodes[node.index()] {
@@ -1395,9 +1426,8 @@ mod tests {
             _location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             _rule_index: usize,
-            _lookahead: &crate::TerminalSymbol<Self::Term>,
             _userdata: &mut Self::UserData,
-            _location0: &mut Self::Location,
+            _location0: &Self::Location,
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())
         }
@@ -1608,6 +1638,7 @@ mod tests {
         push_entry(&mut pool, mid, 1, 1);
         push_entry(&mut pool, mid, 2, 2);
         push_entry(&mut pool, mid, 3, 3);
+        pool.node_mut(mid).empty_locations.extend([0, 2]);
         pool.pin_node(mid);
         pool.debug_check([mid, sibling], [mid]).unwrap();
 
@@ -1621,6 +1652,9 @@ mod tests {
         assert_eq!(pool.node(mid).data_stack, vec![DummyData(2), DummyData(3)]);
         let split_parent = pool.node(mid).parent.unwrap();
         assert_eq!(pool.node(reduced).parent, Some(split_parent));
+        assert_eq!(pool.node(split_parent).empty_locations, [0]);
+        assert_eq!(pool.node(mid).empty_locations, [1]);
+        assert_eq!(pool.node(reduced).empty_locations, [1]);
         assert_eq!(pool.node(split_parent).parent, Some(root));
         assert_eq!(pool.node(split_parent).data_stack, vec![DummyData(1)]);
     }

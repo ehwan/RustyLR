@@ -918,7 +918,7 @@ pub struct RuleLineArgs {
     pub reduce_action: Option<TokenStream>,
     /// location of ':' or '|' in front of this rule line
     pub separator_location: Location,
-    /// %prec or %dprec, allow duplicates here, return error later
+    /// Production directives. Duplicates are diagnosed after parsing.
     pub precs: Vec<PrecDPrecArgs>,
 }
 
@@ -937,7 +937,7 @@ impl RuleLineArgs {
     }
 }
 
-/// For %prec and %dprec at the end of a rule line
+/// Modifiers at the end of a production, before its action.
 #[derive(Clone)]
 pub enum PrecDPrecArgs {
     Prec(IdentOrLiteral),

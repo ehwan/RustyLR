@@ -65,7 +65,7 @@ pub(super) fn inlay_hints_in(source: &Source, range: Range) -> Vec<InlayHint> {
                 let tooltip = lsp_types::MarkupContent {
                     kind: lsp_types::MarkupKind::Markdown,
                     value: format!(
-                        "A block of Rust code executed when this production rule is reduced.\n\n[Reduce Actions]({}#reduceaction-optional)",
+                        "Computes a value from the children and their locations or rejects this branch. Discarding a value still preserves rejection.\n\n[Reduce Actions]({}#reduceaction-optional)",
                         completion::SYNTAX_URL
                     ),
                 };

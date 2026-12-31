@@ -1,45 +1,11 @@
-use std::collections::BTreeSet;
+mod action;
+
+pub use action::CustomReduceAction;
 
 use super::symbol::MappedSymbol;
 use crate::parser::location::Located;
 use crate::parser::location::Location;
 use proc_macro2::TokenStream;
-
-#[derive(Debug, Clone)]
-pub struct CustomReduceAction {
-    pub body: TokenStream,
-    idents_used: BTreeSet<String>,
-    /// A discarded result still determines the return type of an inlined action.
-    pub(crate) discarded_type: Option<TokenStream>,
-}
-
-impl CustomReduceAction {
-    fn fetch_idents(set: &mut BTreeSet<String>, ts: TokenStream) {
-        for token in ts {
-            match token {
-                proc_macro2::TokenTree::Group(g) => {
-                    Self::fetch_idents(set, g.stream());
-                }
-                proc_macro2::TokenTree::Ident(i) => {
-                    set.insert(i.to_string());
-                }
-                _ => {}
-            }
-        }
-    }
-    pub fn new(body: TokenStream) -> Self {
-        let mut idents_used = BTreeSet::new();
-        Self::fetch_idents(&mut idents_used, body.clone());
-        Self {
-            body,
-            idents_used,
-            discarded_type: None,
-        }
-    }
-    pub(crate) fn contains_ident(&self, name: &str) -> bool {
-        self.idents_used.contains(name)
-    }
-}
 
 #[derive(Debug, Clone)]
 pub enum ReduceAction {
@@ -121,6 +87,15 @@ impl Rule {
             Some(mapto) => quote::format_ident!("{}", mapto.value()),
             None => quote::format_ident!("__rustylr_data_{}", idx),
         }
+    }
+
+    /// Whether this rule needs the final value after all inlined actions.
+    pub(crate) fn reads_token_data(&self, idx: usize) -> bool {
+        self.reduce_action_contains_ident(&format!("__rustylr_data_{idx}"))
+            || self.tokens[idx]
+                .mapto
+                .as_ref()
+                .is_some_and(|mapto| self.reduce_action_contains_ident(mapto.value()))
     }
 
     pub fn reduce_action_contains_ident(&self, name: &str) -> bool {

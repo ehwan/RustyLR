@@ -110,6 +110,8 @@ The `v5.2.0` release pairs `rustylr` 2.2.0 with `rusty_lr` 5.2.0. A development 
 
 **Unreleased.** New generated modules use a runtime macro for semantic value layouts. Update the runtime and regenerate checked-in modules together before running [`--check`](#check-a-generated-parser-in-ci). The published 5.2.0 runtime lacks this macro. If you tried the earlier development version, remove `--value-sizes` and `Builder::value_sizes(true)`. Direct generator users can call `Grammar::emit_compiletime()` again. The shared report type is now `rusty_lr::parser::value_sizes::Report`.
 
+**Unreleased action API.** Regenerate existing parsers with the matching checkout. The `reduce_action`, `merge` and payload `reduce` signatures have changed. Move code that reads an implicit `lookahead` into a production that [binds the following token](../SYNTAX.md#advanced-glr-reduce-controls). Replace assignments to `*@$` or `*@0` with a [span carried in the semantic value](../SYNTAX.md#location-tracking).
+
 **Upgrading to `rusty_lr` 5.2.** Regenerate parsers with `rustylr` 2.2. A parser generated with 2.1 can fail to compile when using its `ParseError` alias or panic at context construction. See the [compatibility tests](../scripts/compatibility/README.md).
 
 Context constructors, `reset`, queries, `debug_check`, `to_tree_list` and `discard_branch` now return their results directly. Remove `?` or `.unwrap()` from these calls. To keep propagating [allocation failures](../RUNTIME.md#allocators-and-allocation-failures) as in 5.1, prefix the method name with `try_` and keep `?`. For example, use `try_new(data)?`, `try_reset(data)?` and `try_can_accept()?`. The same change applies to `Node::with_capacity_in` and `Node::reserve`.

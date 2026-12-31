@@ -544,9 +544,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<char>,
         data: &mut Vec<std::ops::Range<usize>>,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -570,7 +569,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -578,7 +577,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 data.push(__rustylr_location_error.clone());
             })
@@ -621,6 +620,7 @@ impl<
     const ELIDE_NOOP_LOCATION_STACK: bool = <std::ops::Range<
         usize,
     > as ::rusty_lr::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -637,9 +637,8 @@ impl<
         location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             10usize => {
@@ -647,7 +646,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -657,9 +655,6 @@ impl<
                 Ok(())
             }
             11usize | 37usize | 50usize | 52usize | 54usize | 90usize | 93usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }

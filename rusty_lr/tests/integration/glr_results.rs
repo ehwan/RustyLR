@@ -572,26 +572,27 @@ mod conflict_free_zero_clone {
 
     #[derive(Debug, PartialEq, Eq)]
     struct CloneWatchedLocation {
-        reduced: bool,
+        watched: bool,
     }
 
     impl Clone for CloneWatchedLocation {
         fn clone(&self) -> Self {
-            if self.reduced {
+            if self.watched {
                 WATCHED_LOCATION_CLONES.fetch_add(1, Ordering::SeqCst);
             }
             Self {
-                reduced: self.reduced,
+                watched: self.watched,
             }
         }
     }
 
     impl Location for CloneWatchedLocation {
-        fn new<'a>(_stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
-        where
-            Self: 'a,
-        {
-            Self { reduced: len > 0 }
+        fn join(&self, _: &Self) -> Self {
+            Self { watched: true }
+        }
+
+        fn empty_after(_: Option<&Self>) -> Self {
+            Self { watched: false }
         }
     }
 
@@ -603,23 +604,45 @@ mod conflict_free_zero_clone {
 
         S(CloneWatchedValue): Pair 'c' { Pair };
         Pair(CloneWatchedValue): Item 'b' { Item };
-        Item(CloneWatchedValue): 'a' { CloneWatchedValue("item") };
+        Item(CloneWatchedValue): leaf=Leaf {
+            assert!(@$.watched);
+            leaf
+        };
+        Leaf(CloneWatchedValue): 'a' {
+            assert!(@$.watched);
+            CloneWatchedValue("item")
+        } | 'x' {
+            let owned: CloneWatchedLocation = @1;
+            assert!(owned.watched);
+            CloneWatchedValue("item")
+        };
     }
 
     #[test]
     fn glr_conflict_free_reduce_does_not_clone_semantic_or_location_stacks() {
-        DATA_CLONES.store(0, Ordering::SeqCst);
-        WATCHED_LOCATION_CLONES.store(0, Ordering::SeqCst);
-
-        let mut dfs = SContext::with_default_userdata();
-        for ch in ['a', 'b', 'c'] {
-            dfs.feed_location(ch, CloneWatchedLocation { reduced: false })
-                .unwrap();
-            dfs.debug_check();
+        for (token, expected) in [('a', 0), ('x', 1)] {
+            for batch in [false, true] {
+                let mut ctx = SContext::with_default_userdata();
+                ctx.feed_location(token, CloneWatchedLocation { watched: true })
+                    .unwrap();
+                // Ignore any input buffering. Both paths now reduce Leaf
+                // and Item. Only the owned @1 binding needs a copy.
+                DATA_CLONES.store(0, Ordering::SeqCst);
+                WATCHED_LOCATION_CLONES.store(0, Ordering::SeqCst);
+                let tail = ['b', 'c'].map(|t| (t, CloneWatchedLocation { watched: false }));
+                if batch {
+                    ctx.feed_many_with_locations(tail).unwrap();
+                } else {
+                    for (t, span) in tail {
+                        ctx.feed_location(t, span).unwrap();
+                        ctx.debug_check();
+                    }
+                }
+                assert_eq!(ctx.accept().unwrap().0, CloneWatchedValue("item"));
+                assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
+                assert_eq!(WATCHED_LOCATION_CLONES.load(Ordering::SeqCst), expected);
+            }
         }
-        assert_eq!(dfs.accept().unwrap().0, CloneWatchedValue("item"));
-        assert_eq!(DATA_CLONES.load(Ordering::SeqCst), 0);
-        assert_eq!(WATCHED_LOCATION_CLONES.load(Ordering::SeqCst), 0);
     }
 }
 

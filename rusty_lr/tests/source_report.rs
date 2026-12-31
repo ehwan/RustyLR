@@ -55,8 +55,12 @@ mod choices {
     #[derive(Clone, Debug, PartialEq)]
     pub struct Position(pub Range<usize>);
     impl rusty_lr::Location for Position {
-        fn new<'a>(stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self {
-            Self(Range::new(stack.map(|p| &p.0), len))
+        fn join(&self, other: &Self) -> Self {
+            Self(self.0.join(&other.0))
+        }
+
+        fn empty_after(previous: Option<&Self>) -> Self {
+            Self(Range::empty_after(previous.map(|p| &p.0)))
         }
     }
 

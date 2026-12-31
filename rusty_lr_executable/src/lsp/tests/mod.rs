@@ -191,7 +191,7 @@ List(Vec<i32>) : $sep(E, comma, +) { E };
         assert!(
             markup
                 .value
-                .contains("A block of Rust code executed when this production rule is reduced")
+                .contains("Discarding a value still preserves rejection")
         );
         assert!(markup.value.contains("#reduceaction-optional"));
     }
@@ -592,4 +592,18 @@ fn substitution_fixes_check_dependencies_without_changing_warnings() {
         };
         assert_eq!(fix.title, "Replace `$eror` with `$error`");
     }
+}
+
+#[test]
+fn unsupported_production_modifier_reports_the_available_choices() {
+    let text = "%%\n%tokentype char; %start S; S: 'a' %keep { };";
+    let diagnostics = super::diagnostics::compile_and_get_diagnostics(text);
+    let d = diagnostics
+        .iter()
+        .find(|d| d.message.contains("Expected %prec or %dprec"))
+        .expect("unknown production modifier");
+    assert_eq!(
+        d.range.start,
+        super::position::offset_to_position(text, text.find("keep").unwrap())
+    );
 }

@@ -97,38 +97,25 @@ impl Location {
             _ => Location::CallSite, // TODO: handle merging with Generated
         }
     }
-
-    /// only used in `new`, Location must be Range
-    fn to_range(&self) -> std::ops::Range<usize> {
-        match self {
-            Location::Range(start, end) => *start..*end,
-            _ => 0..0, // this should not happen, but we return a dummy range for simplicity
-        }
-    }
 }
 impl rusty_lr_core::Location for Location {
-    fn new<'a>(mut stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
-    where
-        Self: 'a,
-    {
-        if len == 0 {
-            // zero-length: point to position after the most recent token
-            if let Some(after_pos) = stack.next() {
-                let e = after_pos.to_range().end;
-                return Location::Range(e, e);
-            }
-            return Location::default();
-        }
-        // The iterator yields items most-recent-first, so the first item is the end span
-        // and the last item taken is the start span.
-        let mut take = stack.take(len).map(|x| x.to_range());
-        let pair = if let Some(end_span) = take.next() {
-            let start_span = take.last().unwrap_or(end_span.clone());
-            (start_span.start, end_span.end)
-        } else {
-            (0, 0)
+    fn join(&self, other: &Self) -> Self {
+        let start = match self {
+            Self::Range(start, _) => *start,
+            Self::CallSite => 0,
         };
-        Location::Range(pair.0, pair.1)
+        let end = match other {
+            Self::Range(_, end) => *end,
+            Self::CallSite => 0,
+        };
+        Self::Range(start, end)
+    }
+
+    fn empty_after(previous: Option<&Self>) -> Self {
+        match previous {
+            Some(&Self::Range(_, end)) => Self::Range(end, end),
+            Some(Self::CallSite) | None => Self::Range(0, 0),
+        }
     }
 }
 
@@ -222,20 +209,19 @@ mod tests {
             Location::CallSite
         ));
 
-        let empty: Vec<Location> = vec![];
-        assert!(matches!(Location::new(empty.iter(), 0), Location::CallSite));
-        assert!(matches!(
-            Location::new([Location::Range(2, 4)].iter(), 0),
+        assert_eq!(Location::empty_after(None), Location::Range(0, 0));
+        assert_eq!(
+            Location::empty_after(Some(&Location::CallSite)),
+            Location::Range(0, 0)
+        );
+        assert_eq!(
+            Location::empty_after(Some(&Location::Range(2, 4))),
             Location::Range(4, 4)
-        ));
-        assert!(matches!(
-            Location::new([Location::Range(1, 3)].iter(), 1),
-            Location::Range(1, 3)
-        ));
-        assert!(matches!(
-            Location::new([Location::Range(4, 6), Location::Range(1, 3)].iter(), 2),
+        );
+        assert_eq!(
+            Location::Range(1, 3).join(&Location::Range(4, 6)),
             Location::Range(1, 6)
-        ));
+        );
     }
 
     #[test]

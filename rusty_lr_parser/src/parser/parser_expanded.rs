@@ -1124,9 +1124,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1162,7 +1161,7 @@ impl<
         let mut __rustylr_location_colon = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1172,7 +1171,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1182,7 +1181,10 @@ impl<
         let mut RuleType = Self::__take__variant2::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            RuleDefArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Rule-Ident");
@@ -1212,9 +1214,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1254,7 +1255,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1264,7 +1265,7 @@ impl<
         let mut __rustylr_location_colon = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1274,7 +1275,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1284,7 +1285,10 @@ impl<
         let mut RuleType = Self::__take__variant2::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            RuleDefArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Rule-Ident");
@@ -1321,9 +1325,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1336,12 +1339,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut parengroup = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            Option<Group>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ParenGroup(parengroup) = parengroup else {
                     unreachable!("RuleType - Group");
@@ -1359,9 +1362,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1369,9 +1371,10 @@ impl<
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ None })
-        })()
+        let __res = (|| -> Result<
+            Option<Group>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ None }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant2(__res))?;
         Ok(())
@@ -1382,9 +1385,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1412,7 +1414,7 @@ impl<
         let mut __rustylr_location_pipe = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1423,7 +1425,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RuleLines = Self::__take__variant3::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            Vec<RuleLineArgs>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 RuleLine.separator_location = Location::from(__rustylr_location_pipe);
                 RuleLines.push(RuleLine);
@@ -1440,9 +1445,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1455,14 +1459,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut RuleLine = Self::__take__variant4::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ vec![RuleLine] })
-        })()
+        let __res = (|| -> Result<
+            Vec<RuleLineArgs>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ vec![RuleLine] }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant3(__res);
         Ok(())
@@ -1473,9 +1475,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1503,7 +1504,10 @@ impl<
         let mut PrecDef = Self::__take__variant17::<false>(__data_stack);
         let mut MappedSymbol = Self::__take__variant16::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            RuleLineArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 RuleLineArgs {
                     tokens: MappedSymbol.into_iter().collect(),
@@ -1525,9 +1529,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1556,9 +1559,10 @@ impl<
         let mut IdentOrLiteral = Self::__take__variant13::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ PrecDPrecArgs::Prec(IdentOrLiteral) })
-        })()
+        let __res = (|| -> Result<
+            PrecDPrecArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ PrecDPrecArgs::Prec(IdentOrLiteral) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack
             .push_value(
@@ -1577,9 +1581,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1605,7 +1608,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1614,7 +1617,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PrecDPrecArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -1644,9 +1650,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1672,7 +1677,7 @@ impl<
         let mut __rustylr_location_int_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1682,7 +1687,10 @@ impl<
         let mut int_literal = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PrecDPrecArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::IntLiteral(i) = int_literal else {
                     unreachable!("PrecDPrecArgs-DPrec");
@@ -1710,9 +1718,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1738,7 +1745,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1747,7 +1754,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PrecDPrecArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -1777,9 +1787,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1800,7 +1809,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1809,12 +1818,15 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PrecDPrecArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
                         message: "Expected %prec or %dprec".to_string(),
-                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence"
+                        link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#production-rules"
                             .to_string(),
                         location: Location::from(__rustylr_location_error),
                     });
@@ -1839,9 +1851,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1854,14 +1865,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (None, Pattern) })
-        })()
+        let __res = (|| -> Result<
+            (Option<Located<String>>, PatternArgs),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (None, Pattern) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant6(
             ::rusty_lr_core::parser::allocation::try_box_in(__res, __rustylr_allocator)?,
@@ -1874,9 +1883,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1904,7 +1912,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1912,7 +1920,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (Option<Located<String>>, PatternArgs),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Token-Ident");
@@ -1940,9 +1951,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -1967,7 +1977,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -1977,14 +1987,17 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         __data_stack.truncate(__data_stack.len() - 2);
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (Option<Located<String>>, PatternArgs),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Token-Ident");
@@ -2019,9 +2032,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2034,16 +2046,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_ident = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("TerminalSetItem-Range1");
@@ -2066,9 +2077,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2093,7 +2103,7 @@ impl<
         let mut __rustylr_location_last = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2103,7 +2113,7 @@ impl<
         let mut __rustylr_location_first = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2111,7 +2121,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut first = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(first) = first else {
                     unreachable!("TerminalSetItem-Range1");
@@ -2141,9 +2154,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2169,7 +2181,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2178,7 +2190,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -2200,9 +2215,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2215,16 +2229,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_char_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_char_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut char_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(ch) = char_literal else {
                     unreachable!("TerminalSetItem-CharLiteral1");
@@ -2247,9 +2260,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2274,7 +2286,7 @@ impl<
         let mut __rustylr_location_last = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2284,7 +2296,7 @@ impl<
         let mut __rustylr_location_first = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2292,7 +2304,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut first = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(first) = first else {
                     unreachable!("TerminalSetItem-CharLiteral2");
@@ -2319,9 +2334,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2347,7 +2361,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2356,7 +2370,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -2378,9 +2395,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2393,16 +2409,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_byte_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_byte_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut byte_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(b) = byte_literal else {
                     unreachable!("TerminalSetItem-ByteLiteral1");
@@ -2425,9 +2440,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2452,7 +2466,7 @@ impl<
         let mut __rustylr_location_last = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2462,7 +2476,7 @@ impl<
         let mut __rustylr_location_first = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2470,7 +2484,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut first = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(first) = first else {
                     unreachable!("TerminalSetItem-ByteLiteral2");
@@ -2497,9 +2514,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2525,7 +2541,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2534,7 +2550,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSetItem,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -2556,9 +2575,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2588,7 +2606,7 @@ impl<
         let mut __rustylr_location_rbracket = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2598,7 +2616,7 @@ impl<
         let mut __rustylr_location_lbracket = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2607,7 +2625,10 @@ impl<
         let mut caret = Self::__take__variant18::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSet,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 TerminalSet {
                     negate: caret.is_some(),
@@ -2627,9 +2648,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2659,14 +2679,14 @@ impl<
         let mut __rustylr_location_rbracket = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2676,7 +2696,7 @@ impl<
         let mut __rustylr_location_lbracket = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2684,7 +2704,10 @@ impl<
         let mut caret = Self::__take__variant18::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSet,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -2711,9 +2734,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2727,16 +2749,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_dot = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_dot = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TerminalSet,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let span = Location::from(__rustylr_location_dot);
                 TerminalSet {
@@ -2757,9 +2778,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2772,16 +2792,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_ident = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Pattern-Ident");
@@ -2804,9 +2823,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2826,7 +2844,7 @@ impl<
         let mut __rustylr_location_bounds = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2836,7 +2854,10 @@ impl<
         let mut bounds = Self::__take__terminals::<false>(__data_stack);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
                 Pattern
@@ -2858,9 +2879,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2885,14 +2905,14 @@ impl<
         let mut __rustylr_location_question = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         let mut __rustylr_location_bounds = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2903,7 +2923,10 @@ impl<
         let mut bounds = Self::__take__terminals::<false>(__data_stack);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Bounds(_, counts) = bounds else { unreachable!() };
                 Pattern
@@ -2926,9 +2949,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -2948,7 +2970,7 @@ impl<
         let mut __rustylr_location_plus = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -2958,7 +2980,10 @@ impl<
         let mut plus = Self::__take__terminals::<false>(__data_stack);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Plus(plus) = plus else {
                     unreachable!("Pattern-Plus");
@@ -2980,9 +3005,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3008,14 +3032,14 @@ impl<
         let mut __rustylr_location_question = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         let mut __rustylr_location_plus = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3025,7 +3049,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 2);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Plus {
                     base: Box::new(Pattern),
@@ -3045,9 +3072,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3068,7 +3094,7 @@ impl<
         let mut __rustylr_location_star = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3078,7 +3104,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Star {
                     base: Box::new(Pattern),
@@ -3097,9 +3126,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3125,14 +3153,14 @@ impl<
         let mut __rustylr_location_question = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         let mut __rustylr_location_star = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3142,7 +3170,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 2);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Star {
                     base: Box::new(Pattern),
@@ -3162,9 +3193,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3185,7 +3215,7 @@ impl<
         let mut __rustylr_location_question = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3195,7 +3225,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Question {
                     base: Box::new(Pattern),
@@ -3214,9 +3247,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3242,14 +3274,14 @@ impl<
         let mut __rustylr_location_q2 = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         let mut __rustylr_location_q1 = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3259,7 +3291,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 2);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Question {
                     base: Box::new(Pattern),
@@ -3279,9 +3314,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3302,7 +3336,7 @@ impl<
         let mut __rustylr_location_exclamation = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3312,7 +3346,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut Pattern = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Exclamation {
                     base: Box::new(Pattern),
@@ -3330,9 +3367,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3345,14 +3381,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut TerminalSet = Self::__take__variant8::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ PatternArgs::TerminalSet(TerminalSet) })
-        })()
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ PatternArgs::TerminalSet(TerminalSet) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant9(__res);
         Ok(())
@@ -3363,9 +3397,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3391,7 +3424,7 @@ impl<
         let mut __rustylr_location_rparen = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3401,7 +3434,7 @@ impl<
         let mut __rustylr_location_lparen = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3409,7 +3442,10 @@ impl<
         let mut Pattern = Self::__take__variant21::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Group {
                     alternatives: Pattern
@@ -3431,9 +3467,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3462,7 +3497,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3471,7 +3506,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 3);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -3493,9 +3531,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3508,16 +3545,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_byte_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_byte_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut byte_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(b) = byte_literal else {
                     unreachable!("Pattern-ByteLiteral");
@@ -3540,9 +3576,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3555,16 +3590,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_byte_str_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_byte_str_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut byte_str_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteStrLiteral(b) = byte_str_literal else {
                     unreachable!("Pattern-ByteStringLiteral");
@@ -3587,9 +3621,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3602,16 +3635,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_char_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_char_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut char_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(c) = char_literal else {
                     unreachable!("Pattern-CharLiteral");
@@ -3634,9 +3666,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3649,16 +3680,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_str_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_str_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut str_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::StrLiteral(s) = str_literal else {
                     unreachable!("Pattern-StringLiteral");
@@ -3681,9 +3711,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3712,7 +3741,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut p1 = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 PatternArgs::Minus {
                     base: Box::new(p1),
@@ -3730,9 +3762,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3783,7 +3814,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -3799,7 +3830,10 @@ impl<
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            PatternArgs,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("Pattern-Sep-Ident");
@@ -3834,9 +3868,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3849,13 +3882,11 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (false, false, None) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (false, false, None) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant10(__res);
         Ok(())
@@ -3866,9 +3897,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3892,9 +3922,10 @@ impl<
         let mut SepTrailing = Self::__take__variant12::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (false, false, SepTrailing) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (false, false, SepTrailing) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant10(__res))?;
         Ok(())
@@ -3905,9 +3936,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3931,9 +3961,10 @@ impl<
         let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (SepQuantifier.0, SepQuantifier.1, None) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (SepQuantifier.0, SepQuantifier.1, None) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant10(__res))?;
         Ok(())
@@ -3944,9 +3975,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -3981,9 +4011,10 @@ impl<
         let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (SepQuantifier.0, SepQuantifier.1, SepTrailing) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (SepQuantifier.0, SepQuantifier.1, SepTrailing) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant10(__res))?;
         Ok(())
@@ -3994,9 +4025,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4009,15 +4039,14 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_error = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -4039,9 +4068,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4062,7 +4090,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4071,7 +4099,10 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 2);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -4094,9 +4125,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4126,7 +4156,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4137,7 +4167,10 @@ impl<
         let mut SepQuantifier = Self::__take__variant11::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            (bool, bool, Option<Location>),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -4160,9 +4193,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4186,9 +4218,10 @@ impl<
         let mut question = Self::__take__variant18::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (true, question.is_some()) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (true, question.is_some()) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant11(__res))?;
         Ok(())
@@ -4199,9 +4232,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4225,9 +4257,10 @@ impl<
         let mut question = Self::__take__variant18::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ (false, question.is_some()) })
-        })()
+        let __res = (|| -> Result<
+            (bool, bool),
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ (false, question.is_some()) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant11(__res))?;
         Ok(())
@@ -4238,9 +4271,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4253,16 +4285,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_ident = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            Option<Location>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else { unreachable!("SepTrailing") };
                 if ident == "trailing" {
@@ -4289,9 +4320,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4304,12 +4334,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut bracegroup = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            Option<Group>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::BraceGroup(bracegroup) = bracegroup else {
                     unreachable!("Action0");
@@ -4327,9 +4357,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4342,15 +4371,14 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_error = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            Option<Group>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -4373,9 +4401,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4383,9 +4410,10 @@ impl<
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ None })
-        })()
+        let __res = (|| -> Result<
+            Option<Group>,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ None }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         __data_stack.push_value(Self::__variant2(__res))?;
         Ok(())
@@ -4396,9 +4424,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4411,16 +4438,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_ident = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            IdentOrLiteral,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("IdentOrLiteral-Ident");
@@ -4443,9 +4469,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4458,16 +4483,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_byte_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_byte_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut byte_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            IdentOrLiteral,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(b) = byte_literal else {
                     unreachable!("IdentOrLiteral-ByteLiteral");
@@ -4490,9 +4514,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4505,16 +4528,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_char_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_char_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut char_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            IdentOrLiteral,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(c) = char_literal else {
                     unreachable!("IdentOrLiteral-CharLiteral");
@@ -4537,9 +4559,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4552,16 +4573,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_ident = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut ident = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("AllowTarget-Ident");
@@ -4584,9 +4604,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4600,16 +4619,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_dollar = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_dollar = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 AllowTarget::Ident(
                     Located::new(
@@ -4629,9 +4647,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4644,16 +4661,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_byte_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_byte_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut byte_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(b) = byte_literal else {
                     unreachable!("AllowTarget-ByteLiteral");
@@ -4676,9 +4692,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4691,16 +4706,15 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        let mut __rustylr_location_char_literal = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            <std::ops::Range<
-                usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
-        } else {
-            __location_stack.pop().unwrap()
-        };
+        let mut __rustylr_location_char_literal = ::core::clone::Clone::clone(
+            __rustylr_location0,
+        );
         let mut char_literal = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(c) = char_literal else {
                     unreachable!("AllowTarget-CharLiteral");
@@ -4723,9 +4737,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4750,7 +4763,7 @@ impl<
         let mut __rustylr_location_last = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4760,7 +4773,7 @@ impl<
         let mut __rustylr_location_first = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4768,7 +4781,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut first = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::CharLiteral(first) = first else {
                     unreachable!("AllowTarget-CharLiteralRange1");
@@ -4795,9 +4811,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4822,7 +4837,7 @@ impl<
         let mut __rustylr_location_last = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4832,7 +4847,7 @@ impl<
         let mut __rustylr_location_first = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4840,7 +4855,10 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut first = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let Lexed::ByteLiteral(first) = first else {
                     unreachable!("AllowTarget-ByteLiteralRange1");
@@ -4867,9 +4885,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4882,14 +4899,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut TerminalSet = Self::__take__variant8::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
-            Ok({ AllowTarget::TerminalSet(TerminalSet) })
-        })()
+        let __res = (|| -> Result<
+            AllowTarget,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > { Ok({ AllowTarget::TerminalSet(TerminalSet) }) })()
             .map_err(::rusty_lr_core::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant14(__res);
         Ok(())
@@ -4900,9 +4915,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4915,12 +4929,12 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut t = Self::__take__variant22::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let __res = (|| -> Result<
+            TokenStream,
+            ::rusty_lr_core::DefaultReduceActionError,
+        > {
             Ok({
                 let mut tokens = TokenStream::new();
                 for token in t.into_iter() {
@@ -4939,9 +4953,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -4978,7 +4991,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -4989,7 +5002,7 @@ impl<
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("TokenDef-Ident");
@@ -5014,9 +5027,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5050,7 +5062,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5058,7 +5070,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5079,9 +5091,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5114,7 +5125,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5122,7 +5133,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5143,9 +5154,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5182,7 +5192,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5193,7 +5203,7 @@ impl<
         let mut Action = Self::__take__variant2::<false>(__data_stack);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else { unreachable!() };
                 data.merges
@@ -5216,9 +5226,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5251,7 +5260,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5259,7 +5268,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5280,9 +5289,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5315,7 +5323,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5325,7 +5333,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("StartDef-Ident");
@@ -5349,9 +5357,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5384,7 +5391,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5392,7 +5399,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5413,9 +5420,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5448,7 +5454,7 @@ impl<
         let mut __rustylr_location_tokentype = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5458,7 +5464,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.token_typename
                     .push((Location::from(__rustylr_location_tokentype), RustCode));
@@ -5474,9 +5480,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5505,7 +5510,7 @@ impl<
         let mut __rustylr_location_tokentype = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5513,7 +5518,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5534,9 +5539,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5569,7 +5573,7 @@ impl<
         let mut __rustylr_location_userdata = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5579,7 +5583,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.userdata_typename
                     .push((Location::from(__rustylr_location_userdata), RustCode));
@@ -5595,9 +5599,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5626,7 +5629,7 @@ impl<
         let mut __rustylr_location_userdata = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5634,7 +5637,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5655,9 +5658,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5690,7 +5692,7 @@ impl<
         let mut __rustylr_location_left = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5700,7 +5702,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -5720,9 +5722,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5755,7 +5756,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5763,7 +5764,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5784,9 +5785,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5819,7 +5819,7 @@ impl<
         let mut __rustylr_location_right = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5829,7 +5829,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -5849,9 +5849,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5884,7 +5883,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5892,7 +5891,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -5913,9 +5912,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -5948,7 +5946,7 @@ impl<
         let mut __rustylr_location_precedence = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -5958,7 +5956,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut IdentOrLiteral = Self::__take__variant23::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.precedences
                     .push((
@@ -5978,9 +5976,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6013,7 +6010,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6021,7 +6018,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6042,9 +6039,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6077,7 +6073,7 @@ impl<
         let mut __rustylr_location_errortype = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6087,7 +6083,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_typename
                     .push((Location::from(__rustylr_location_errortype), RustCode));
@@ -6103,9 +6099,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6134,7 +6129,7 @@ impl<
         let mut __rustylr_location_errortype = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6142,7 +6137,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6163,9 +6158,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6198,7 +6192,7 @@ impl<
         let mut __rustylr_location_moduleprefix = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6208,7 +6202,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.module_prefix
                     .push((Location::from(__rustylr_location_moduleprefix), RustCode));
@@ -6224,9 +6218,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6255,7 +6248,7 @@ impl<
         let mut __rustylr_location_moduleprefix = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6263,7 +6256,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6284,9 +6277,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6299,7 +6291,8 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -6311,10 +6304,8 @@ impl<
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut lalr = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        __data_stack.truncate(__data_stack.len() - 3);
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.lalr = true;
             })
@@ -6329,9 +6320,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6364,7 +6354,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6372,7 +6362,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6393,9 +6383,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6428,7 +6417,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6438,7 +6427,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("OptimizeDef-Ident")
@@ -6468,9 +6457,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6503,7 +6491,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6511,7 +6499,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6533,9 +6521,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6568,7 +6555,7 @@ impl<
         let mut __rustylr_location_location = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6578,7 +6565,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut RustCode = Self::__take__variant15::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.location_typename
                     .push((Location::from(__rustylr_location_location), RustCode));
@@ -6594,9 +6581,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6609,7 +6595,8 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::__terminals(_) | & __Data:: <
+                __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -6624,17 +6611,15 @@ impl<
         let mut __rustylr_location_location = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
         if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.pop();
         }
-        __data_stack.truncate(__data_stack.len() - 1);
-        let mut location = Self::__take__terminals::<false>(__data_stack);
-        __data_stack.truncate(__data_stack.len() - 1);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        __data_stack.truncate(__data_stack.len() - 3);
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6655,9 +6640,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6690,7 +6674,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6700,7 +6684,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else { unreachable!("DenyDef-Ident") };
                 match ident.to_string().as_str() {
@@ -6729,9 +6713,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6764,7 +6747,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6772,7 +6755,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -6794,9 +6777,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6829,7 +6811,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6839,7 +6821,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("AllowDef-Ident");
@@ -6864,9 +6846,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -6913,7 +6894,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -6925,7 +6906,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 2);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("AllowDef-Ident");
@@ -6950,9 +6931,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7000,7 +6980,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -7008,7 +6988,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 4);
         }
         __data_stack.truncate(__data_stack.len() - 7);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7029,9 +7009,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7064,7 +7043,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -7072,7 +7051,7 @@ impl<
             __location_stack.truncate(__location_stack.len() - 2);
         }
         __data_stack.truncate(__data_stack.len() - 4);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7093,9 +7072,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7123,7 +7101,7 @@ impl<
         let mut __rustylr_location_ident = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -7133,7 +7111,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ident = Self::__take__terminals::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 let Lexed::Ident(ident) = ident else {
                     unreachable!("unknown directive")
@@ -7167,9 +7145,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7197,7 +7174,7 @@ impl<
         let mut __rustylr_location_error = if <Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             <std::ops::Range<
                 usize,
-            > as ::rusty_lr_core::Location>::new(::core::iter::empty(), 0)
+            > as ::rusty_lr_core::Location>::empty_after(::core::option::Option::None)
         } else {
             __location_stack.pop().unwrap()
         };
@@ -7205,7 +7182,7 @@ impl<
             __location_stack.pop();
         }
         __data_stack.truncate(__data_stack.len() - 3);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.error_recovered
                     .push(RecoveredError {
@@ -7227,9 +7204,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7242,11 +7218,8 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut Rule = Self::__take__variant1::<true>(__data_stack);
-        (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
+        let _ = (|| -> Result<_, ::rusty_lr_core::DefaultReduceActionError> {
             Ok({
                 data.rules.push(Rule);
             })
@@ -7260,9 +7233,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7275,9 +7247,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant6::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7296,9 +7265,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7335,9 +7303,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7355,9 +7322,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7370,9 +7336,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant5::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7391,9 +7354,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7430,9 +7392,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7450,9 +7411,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7465,9 +7425,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = Some(A);
@@ -7480,9 +7437,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7500,9 +7456,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7515,9 +7470,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant7::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7536,9 +7488,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7575,9 +7526,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7595,9 +7545,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7610,9 +7559,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant9::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7631,9 +7577,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7670,9 +7615,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7690,9 +7634,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7705,9 +7648,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut __token0 = Self::__take__variant20::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7726,9 +7666,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7771,9 +7710,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7791,9 +7729,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7806,9 +7743,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7827,9 +7761,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7866,9 +7799,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -7881,9 +7813,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant13::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -7902,9 +7831,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Lexed>,
         data: &mut GrammarArgs,
-        __rustylr_location0: &mut std::ops::Range<usize>,
+        __rustylr_location0: &std::ops::Range<usize>,
     ) -> Result<
         (),
         ::rusty_lr_core::parser::Failure<::rusty_lr_core::DefaultReduceActionError>,
@@ -8231,6 +8159,7 @@ impl<
     const ELIDE_NOOP_LOCATION_STACK: bool = <std::ops::Range<
         usize,
     > as ::rusty_lr_core::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -8247,9 +8176,8 @@ impl<
         location_stack: &mut Vec<std::ops::Range<usize>, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr_core::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr_core::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
@@ -8257,7 +8185,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8267,7 +8194,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8277,7 +8203,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8287,7 +8212,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8297,7 +8221,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8307,7 +8230,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8317,7 +8239,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8327,7 +8248,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8337,7 +8257,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8347,7 +8266,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8357,7 +8275,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8367,7 +8284,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8377,7 +8293,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8387,7 +8302,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8397,7 +8311,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8407,7 +8320,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8417,7 +8329,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8427,7 +8338,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8437,7 +8347,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8447,7 +8356,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8457,7 +8365,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8467,7 +8374,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8477,7 +8383,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8487,7 +8392,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8497,7 +8401,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8507,7 +8410,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8517,7 +8419,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8527,7 +8428,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8537,7 +8437,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8547,7 +8446,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8557,7 +8455,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8567,7 +8464,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8577,7 +8473,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8587,7 +8482,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8597,7 +8491,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8607,7 +8500,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8617,7 +8509,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8627,7 +8518,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8637,7 +8527,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8647,7 +8536,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8657,7 +8545,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8667,7 +8554,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8677,7 +8563,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8687,7 +8572,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8697,7 +8581,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8707,7 +8590,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8717,7 +8599,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8727,7 +8608,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8737,7 +8617,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8747,7 +8626,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8757,7 +8635,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8767,7 +8644,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8777,7 +8653,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8787,7 +8662,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8797,7 +8671,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8807,7 +8680,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8817,7 +8689,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8827,7 +8698,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8837,7 +8707,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8847,7 +8716,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8857,7 +8725,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8867,7 +8734,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8877,7 +8743,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8887,7 +8752,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8897,7 +8761,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8907,7 +8770,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8917,7 +8779,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8927,7 +8788,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8937,7 +8797,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8947,7 +8806,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8957,7 +8815,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8967,7 +8824,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8977,7 +8833,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8987,7 +8842,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -8997,7 +8851,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9007,7 +8860,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9017,7 +8869,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9027,7 +8878,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9037,7 +8887,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9047,7 +8896,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9057,7 +8905,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9067,7 +8914,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9077,7 +8923,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9087,7 +8932,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9097,7 +8941,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9107,7 +8950,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9117,7 +8959,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9127,7 +8968,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9137,7 +8977,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9147,7 +8986,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9157,7 +8995,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9167,7 +9004,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9177,7 +9013,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9187,7 +9022,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9197,7 +9031,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9207,7 +9040,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9217,7 +9049,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9227,7 +9058,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9237,7 +9067,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9247,7 +9076,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9257,7 +9085,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9267,7 +9094,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9277,7 +9103,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9287,7 +9112,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9297,7 +9121,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9307,7 +9130,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9317,7 +9139,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9327,7 +9148,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9337,7 +9157,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9347,7 +9166,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9357,7 +9175,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9367,7 +9184,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9377,7 +9193,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9387,7 +9202,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9397,7 +9211,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9407,7 +9220,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9417,7 +9229,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9427,7 +9238,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9437,7 +9247,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9447,7 +9256,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9457,7 +9265,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9467,7 +9274,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9477,7 +9283,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9487,7 +9292,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9497,7 +9301,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9507,7 +9310,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -9517,16 +9319,12 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             110usize | 114usize | 120usize | 124usize | 128usize | 179usize
             | 182usize => {
-                if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
                 }
@@ -9537,9 +9335,6 @@ impl<
                 Ok(())
             }
             107usize | 129usize | 183usize => {
-                if !<Self as ::rusty_lr_core::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }
@@ -9921,8 +9716,8 @@ impl Parser {
             524305, 557075, 2981892, 3014687, 3211298, 2150793261, 2150531072,
             2150563851, 2150596621, 2150629421, 2150727690, 2150760493, 2981892,
             2150957072, 2150989869, 3637286, 2151219200, 3801109, 4063254, 4227095,
-            4587544, 4784153, 4947994, 5079067, 5210140, 5341213, 2152955934, 5603360,
-            5767201, 2153414691, 6062116, 6684709, 2154332205, 3768358, 2150531072,
+            4587544, 4784153, 4947994, 5079067, 5210140, 5341213, 5472286, 5603360,
+            5767201, 5931043, 6062116, 6684709, 2154332205, 3768358, 2150531072,
             2150563851, 2150596621, 2151317549, 3866662, 2150531072, 2150563851,
             2150596621, 4030502, 2150531072, 2150563851, 2150596621, 2151579693, 4128806,
             4194342, 2151743488, 2152005677, 2151874560, 2151874561, 2151874562,
@@ -11684,7 +11479,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(163, false)),
                                 );
                                 values[3675] = Some(
-                                    TermAction::Shift(ShiftTarget::new(167, true)),
+                                    TermAction::Shift(ShiftTarget::new(167, false)),
                                 );
                                 values[3677] = Some(
                                     TermAction::Shift(ShiftTarget::new(171, false)),
@@ -11693,7 +11488,7 @@ impl ::rusty_lr_core::parser::Parser for Parser {
                                     TermAction::Shift(ShiftTarget::new(176, false)),
                                 );
                                 values[3680] = Some(
-                                    TermAction::Shift(ShiftTarget::new(181, true)),
+                                    TermAction::Shift(ShiftTarget::new(181, false)),
                                 );
                                 values[3681] = Some(
                                     TermAction::Shift(ShiftTarget::new(185, false)),

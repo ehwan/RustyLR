@@ -11,52 +11,59 @@ pub struct CustomSpan {
 }
 
 impl Location for CustomSpan {
-    fn new<'a>(stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
-    where
-        Self: 'a,
-    {
-        if len == 0 {
-            let pos = stack.into_iter().next().map_or(0, |s| s.end);
-            return CustomSpan {
-                start: pos,
-                end: pos,
-            };
+    fn join(&self, other: &Self) -> Self {
+        Self {
+            start: self.start.min(other.start),
+            end: self.end.max(other.end),
         }
-        let mut iter = stack.take(len);
-        let last = iter.next().unwrap();
-        let (mut start, mut end) = (last.start, last.end);
-        for span in iter {
-            start = start.min(span.start);
-            end = end.max(span.end);
+    }
+
+    fn empty_after(previous: Option<&Self>) -> Self {
+        let pos = previous.map_or(0, |s| s.end);
+        Self {
+            start: pos,
+            end: pos,
         }
-        CustomSpan { start, end }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TraceLoc {
-    Token(usize),
-    Empty(Option<Box<TraceLoc>>),
-    Merge(Vec<TraceLoc>),
+// A noncommutative join that retains every input token in source order,
+// independent of unit reductions and list recursion direction.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TraceLoc {
+    tokens: Vec<usize>,
+    start: usize,
+    end: usize,
 }
 
-impl Default for TraceLoc {
-    fn default() -> Self {
-        TraceLoc::Token(0)
+impl TraceLoc {
+    fn token(i: usize) -> Self {
+        Self {
+            tokens: vec![i],
+            // Leave gaps so an empty child on the wrong side is observable.
+            start: 10 * i + 3,
+            end: 10 * i + 5,
+        }
     }
 }
 
 impl Location for TraceLoc {
-    fn new<'a>(mut stack: impl Iterator<Item = &'a Self> + Clone, len: usize) -> Self
-    where
-        Self: 'a,
-    {
-        if len == 0 {
-            TraceLoc::Empty(stack.next().cloned().map(Box::new))
-        } else {
-            let mut items: Vec<TraceLoc> = stack.take(len).cloned().collect();
-            items.reverse();
-            TraceLoc::Merge(items)
+    fn join(&self, other: &Self) -> Self {
+        let mut tokens = self.tokens.clone();
+        tokens.extend_from_slice(&other.tokens);
+        Self {
+            tokens,
+            start: self.start,
+            end: other.end,
+        }
+    }
+
+    fn empty_after(previous: Option<&Self>) -> Self {
+        let pos = previous.map_or(0, |s| s.end);
+        Self {
+            tokens: vec![],
+            start: pos,
+            end: pos,
         }
     }
 }
@@ -636,8 +643,8 @@ mod linear_shift_chains {
                     }
                     assert_eq!(o_dfs.can_panic(), n_dfs.can_panic());
                     let span = CustomSpan {
-                        start: idx,
-                        end: idx + 1,
+                        start: 10 * idx + 3,
+                        end: 10 * idx + 5,
                     };
                     o_dfs.feed_location(ch, span).unwrap();
                     n_dfs.feed_location(ch, span).unwrap();
@@ -834,11 +841,11 @@ mod pattern_reduce_folding {
                     Root((String, TraceLoc))
                         : T1 xs=Letter+ Semi {
                             let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
-                            (format!("tplus:{s}"), (@$).clone())
+                            (format!("tplus:{s}"), @xs)
                         }
                         | T2 xs=Letter* Semi {
                             let s: String = xs.into_iter().map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() }).collect();
-                            (format!("tstar:{s}"), (@$).clone())
+                            (format!("tstar:{s}"), @xs)
                         }
                         | T3 x=Letter? Semi {
                             let c = x.map(|t| match t { Tok::Letter(c) => c, _ => unreachable!() });
@@ -879,6 +886,33 @@ mod pattern_reduce_folding {
     def_pattern_grammar!(pat_opt,);
     def_pattern_grammar!(pat_noopt, %optimize none;);
 
+    // A terminal shift can fold a list or optional pattern before the
+    // reference parser sees its next token. Expose only those pending
+    // wrappers. Keep whole user subtrees and their left-to-right order.
+    #[cfg(feature = "tree")]
+    fn frontier<N: rusty_lr::parser::nonterminal::NonTerminal>(
+        trees: &[rusty_lr::tree::Tree<Tok, N>],
+    ) -> Vec<String> {
+        use rusty_lr::parser::nonterminal::NonTerminalType::{Optional, PlusLeft, PlusRight};
+        use rusty_lr::tree::Tree;
+
+        let mut visible = Vec::new();
+        for tree in trees {
+            match tree {
+                Tree::NonTerminal(node)
+                    if matches!(
+                        node.nonterm.nonterm_type(),
+                        Some(PlusLeft | PlusRight | Optional)
+                    ) =>
+                {
+                    visible.extend(frontier(&node.tokens));
+                }
+                _ => visible.push(tree.to_string()),
+            }
+        }
+        visible
+    }
+
     fn assert_pat_match(o: &pat_opt::RootContext, n: &pat_noopt::RootContext) {
         assert_eq!(o.can_accept(), n.can_accept());
         let mut ov: Vec<_> = o.expected_token_str().0.collect();
@@ -900,7 +934,7 @@ mod pattern_reduce_folding {
     }
 
     #[test]
-    fn direct_reductions_preserve_values_and_location_history() {
+    fn direct_reductions_preserve_values_and_source_order() {
         assert!(pat_opt::Parser::DIRECT.is_some());
         for input in [
             "1abc;",
@@ -919,7 +953,7 @@ mod pattern_reduce_folding {
             let mut planned = direct.clone();
             for (i, token) in tokens.iter().enumerate() {
                 planned
-                    .feed_location(token.clone(), TraceLoc::Token(i))
+                    .feed_location(token.clone(), TraceLoc::token(i))
                     .unwrap();
             }
             direct
@@ -927,7 +961,7 @@ mod pattern_reduce_folding {
                     tokens
                         .into_iter()
                         .enumerate()
-                        .map(|(i, t)| (t, TraceLoc::Token(i))),
+                        .map(|(i, t)| (t, TraceLoc::token(i))),
                 )
                 .unwrap();
             direct.debug_check();
@@ -989,7 +1023,7 @@ mod pattern_reduce_folding {
             assert_pat_match(&o, &n);
             let mut failed = false;
             for (i, tok) in lex(input).into_iter().enumerate() {
-                let loc = TraceLoc::Token(i + 1);
+                let loc = TraceLoc::token(i + 1);
                 let ro = o.feed_location(tok.clone(), loc.clone());
                 let rn = n.feed_location(tok, loc);
                 assert_eq!(ro.is_ok(), rn.is_ok(), "input={input:?} idx={i}");
@@ -998,13 +1032,17 @@ mod pattern_reduce_folding {
                     failed = true;
                     break;
                 }
+                #[cfg(feature = "tree")]
+                {
+                    let (opt, reference) = (o.to_tree_list(), n.to_tree_list());
+                    if o.can_accept() {
+                        assert_eq!(opt.to_string(), reference.to_string(), "{input} at {i}");
+                    } else {
+                        assert_eq!(frontier(&opt), frontier(&reference), "{input} at {i}");
+                    }
+                }
             }
             if !failed {
-                #[cfg(feature = "tree")]
-                assert_eq!(
-                    format!("{}", o.to_tree_list()),
-                    format!("{}", n.to_tree_list())
-                );
                 let ao = o.accept();
                 let an = n.accept();
                 assert_eq!(ao.is_ok(), an.is_ok(), "accept {input:?}");
@@ -1033,7 +1071,7 @@ mod pattern_reduce_folding {
         .enumerate()
         {
             let tok = lex(&ch.to_string()).into_iter().next().unwrap();
-            let loc = TraceLoc::Token(i + 1);
+            let loc = TraceLoc::token(i + 1);
             if !ok {
                 assert!(!o.can_feed(&tok));
                 assert!(!n.can_feed(&tok));
@@ -1045,8 +1083,8 @@ mod pattern_reduce_folding {
             if ch == 'b' {
                 let mut oc = o.clone();
                 let mut nc = n.clone();
-                oc.feed_location(Tok::Semi, TraceLoc::Token(99)).unwrap();
-                nc.feed_location(Tok::Semi, TraceLoc::Token(99)).unwrap();
+                oc.feed_location(Tok::Semi, TraceLoc::token(99)).unwrap();
+                nc.feed_location(Tok::Semi, TraceLoc::token(99)).unwrap();
                 assert_eq!(oc.accept().unwrap().0, nc.accept().unwrap().0);
             }
         }
@@ -2907,9 +2945,9 @@ mod speed_replay_boundaries {
         %error &'static str;
         Expr([u64; 12]): b'x' { [1; 12] }
             | b'(' v=Expr b')' { v }
-            | l=Expr b'+' r=Expr {
-                if l[0] + r[0] == 37 { return Err("limit"); }
-                [l[0] + r[0]; 12]
+            | lookahead=Expr b'+' r=Expr {
+                if lookahead[0] + r[0] == 37 { return Err("limit"); }
+                [lookahead[0] + r[0]; 12]
             };
     }
     #[test]
@@ -2970,12 +3008,16 @@ mod unit_reduction_location {
 
         S(std::ops::Range<usize>): A 'x' { A } | B 'y' { @B.clone() };
         A(std::ops::Range<usize>): 's' { @$.clone() };
-        B: 't' { *@0 = 4..8; };
+        B: lookahead='t' {
+            assert_eq!(lookahead, 't');
+            assert_eq!(@0, &@lookahead);
+            assert_eq!(@0, @$);
+        };
     }
 
     #[test]
-    fn unit_actions_read_and_update_their_own_location() {
-        for (first, last, expected) in [('s', 'x', 0..1), ('t', 'y', 4..8)] {
+    fn unit_actions_read_their_own_location() {
+        for (first, last, expected) in [('s', 'x', 0..1), ('t', 'y', 0..1)] {
             let mut ctx = SContext::new(());
             let (span, _) = ctx
                 .parse_with_locations([(first, 0..1), (last, 1..2)])
@@ -3091,23 +3133,57 @@ mod unit_boundaries {
     cases!(balanced);
 }
 
-mod unit_location_history {
+mod unit_location {
     use super::TraceLoc;
 
     rusty_lr::lr1! {
         %tokentype char;
         %location TraceLoc;
         %start S;
-        S(TraceLoc): A { @A };
+        S(TraceLoc): A { @A }
+            | left=Empty 'b' right=Empty {
+                assert_eq!(@left, TraceLoc::default());
+                @right
+            }
+            | 'c' error ';' { @error };
         A: 'a';
+        Empty: ;
     }
 
     #[test]
-    fn a_single_child_still_gets_its_own_merged_location() {
+    fn a_single_child_preserves_its_location() {
         let (span, _) = SContext::new(())
-            .parse_with_locations([('a', TraceLoc::Token(7))])
+            .parse_with_locations([('a', TraceLoc::token(7))])
             .unwrap();
-        assert_eq!(span, TraceLoc::Merge(vec![TraceLoc::Token(7)]));
+        assert_eq!(span, TraceLoc::token(7));
+    }
+
+    #[test]
+    fn empty_spans_start_after_the_previous_token_even_across_gaps() {
+        let parse = |s: &str| {
+            SContext::new(())
+                .parse_with_locations(s.chars().enumerate().map(|(i, t)| (t, TraceLoc::token(i))))
+                .unwrap()
+                .0
+        };
+        assert_eq!(
+            parse("b"),
+            TraceLoc {
+                tokens: vec![],
+                start: 5,
+                end: 5
+            }
+        );
+        // Nothing was popped. Absorb the two unexpected tokens into
+        // the error span, starting immediately after the prefix.
+        assert_eq!(
+            parse("caa;"),
+            TraceLoc {
+                tokens: vec![1, 2],
+                start: 5,
+                end: 25
+            }
+        );
     }
 }
 

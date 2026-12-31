@@ -306,9 +306,9 @@ fn completion_items_include_markdown_and_action_docs() {
         offset_to_position(subst, subst.find("let _ = ;").unwrap() + 8),
     ));
     assert!(!act_items.iter().any(|i| i.label == "shift"));
+    assert!(!act_items.iter().any(|i| i.label == "lookahead"));
     for (label, detail) in [
         ("data", "data: &mut ::my_prefix::UserData"),
-        ("lookahead", "lookahead: &::my_prefix::Token"),
         ("Err", "Result::Err(::my_prefix::UserData)"),
     ] {
         let item = act_items.iter().find(|i| i.label == label).unwrap();
@@ -320,7 +320,7 @@ fn completion_items_include_markdown_and_action_docs() {
         offset_to_position(subst, subst.find("@0").unwrap() + 1),
     ));
     let at0 = loc_items.iter().find(|i| i.label == "@0").unwrap();
-    assert_eq!(at0.detail.as_deref(), Some("@0: &mut ::my_prefix::Span"));
+    assert_eq!(at0.detail.as_deref(), Some("@0: &::my_prefix::Span"));
 
     // Mapped symbols, $1, and @1 inside reduce action
     let mapped = "#[derive(Debug, Clone)]\npub enum Token { Num(i32), Plus }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\n%token plus Token::Plus;\nExpr(i32) : left=Expr plus right=Expr {  };\n";
@@ -387,9 +387,10 @@ fn merge_action_has_owned_bindings_and_a_shared_location() {
     let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { (lhs, rhs_data) };\nE(i32): 'e' {{0}};";
     let pos = offset_to_position(src, src.find("lhs").unwrap());
     let names = labels(completions(src, pos));
-    for label in ["lhs", "rhs", "lhs_data", "rhs_data", "lookahead"] {
+    for label in ["lhs", "rhs", "lhs_data", "rhs_data"] {
         assert!(names.contains(label), "{names:?}");
     }
+    assert!(!names.contains("lookahead"));
     assert!(!names.contains("data") && !names.contains("Err"));
     let pos = offset_to_position(src, src.find("%merge E").unwrap() + 7);
     assert!(labels(completions(src, pos)).contains("E"));
@@ -523,4 +524,13 @@ fn cached_pattern_extents_and_directives_survive_span_invalidation() {
     let choices = items(catch_lsp_panic(|| completions_in(&source, at(rhs))).unwrap());
     let definition = markdown_value(choices.iter().find(|i| i.label == "S").unwrap());
     assert!(definition.contains(rhs), "{definition}");
+}
+
+#[test]
+fn production_completions_only_offer_supported_modifiers() {
+    let text = "%%\n%tokentype char; %start S; S: 'a' %dprec 1 { };";
+    let cursor = text.find("%dprec").unwrap() + 1;
+    let items = labels(completions(text, offset_to_position(text, cursor)));
+    assert!(items.contains("%prec") && items.contains("%dprec"));
+    assert!(!items.contains("%keep"));
 }

@@ -21,7 +21,7 @@ impl Grammar {
                 .iter()
                 .map(|name| *self.nonterminals_index.get(name.value()).unwrap())
                 .collect();
-            let mut changed = false;
+            let mut changed = self.trim_unused_chain_actions();
             let mut can_removes = Vec::new();
 
             for (i, nonterm) in self.nonterminals.iter().enumerate() {
@@ -82,38 +82,19 @@ impl Grammar {
                 let nonterm = &mut self.nonterminals[i];
                 let discarded_type = nonterm.ruletype.take();
                 changed |= discarded_type.is_some();
-                if nonterm.is_auto_generated() {
-                    for rule in &mut nonterm.rules {
-                        if rule.reduce_action.is_some() {
-                            changed = true;
-                            rule.reduce_action = None;
+                for rule in &mut nonterm.rules {
+                    if let Some(ReduceAction::Custom(action)) = &mut rule.reduce_action {
+                        add_to_diags.insert(i);
+                        if !action.can_skip_if_unused() {
+                            // A typed helper may still run for its effects or
+                            // reject this branch when no stack slot is needed.
+                            action.discarded_type = discarded_type.clone();
+                            continue;
                         }
                     }
-                } else {
-                    for rule in &mut nonterm.rules {
-                        if let Some(reduce_action) = &mut rule.reduce_action {
-                            match reduce_action {
-                                ReduceAction::Custom(action) => {
-                                    // The unit production pass may still emit a typed
-                                    // helper even when no stack entry holds its result.
-                                    action.discarded_type = discarded_type.clone();
-                                    add_to_diags.insert(i);
-                                }
-                                ReduceAction::Identity(_)
-                                | ReduceAction::VecInit(_)
-                                | ReduceAction::VecPush { .. }
-                                | ReduceAction::VecConcat
-                                | ReduceAction::VecCollect
-                                | ReduceAction::VecEmpty
-                                | ReduceAction::OptionSome(_)
-                                | ReduceAction::OptionNone
-                                | ReduceAction::Tuple(_) => {
-                                    changed = true;
-                                    rule.reduce_action = None;
-                                }
-                            }
-                        }
-                    }
+                    // Removing a value-only action can make its inputs dead
+                    // on the next iteration. Check input chains separately.
+                    rule.reduce_action = None;
                 }
             }
 
@@ -137,6 +118,36 @@ impl Grammar {
                 });
             }
         }
+    }
+
+    /// Different occurrences of the same inlined production can have
+    /// different consumers. Walk backward from each parent, retaining every
+    /// effectful step and anything it reads, even if the parent ignores it.
+    fn trim_unused_chain_actions(&mut self) -> bool {
+        let mut changed = false;
+        for nt in &mut self.nonterminals {
+            for rule in &mut nt.rules {
+                for idx in 0..rule.tokens.len() {
+                    if rule.tokens[idx].reduce_action_chains.is_empty() {
+                        continue;
+                    }
+                    let mut needed = rule.reads_token_data(idx);
+                    let chain = &mut rule.tokens[idx].reduce_action_chains;
+                    chain.reverse();
+                    chain.retain(|&id| {
+                        let action = &self.custom_reduce_actions[id];
+                        if !needed && action.body.can_skip_if_unused() {
+                            changed = true;
+                            return false;
+                        }
+                        needed = action.input_type.is_some();
+                        true
+                    });
+                    chain.reverse();
+                }
+            }
+        }
+        changed
     }
 
     /// Compute `TerminalClassDefinition::data_used` across all rules.

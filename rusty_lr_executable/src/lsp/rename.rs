@@ -22,7 +22,7 @@ pub(super) fn builtin(name: &str) -> bool {
 
 fn valid_name(name: &str) -> bool {
     !builtin(name)
-        && !matches!(name, "eof" | "Augmented" | "gen" | "data" | "lookahead")
+        && !matches!(name, "eof" | "Augmented" | "gen" | "data")
         && !name.starts_with("__")
         && name.chars().all(unicode_ident::is_xid_continue)
         && syn::parse_str::<syn::Ident>(name).is_ok()

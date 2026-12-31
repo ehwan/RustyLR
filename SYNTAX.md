@@ -10,7 +10,7 @@ A RustyLR grammar describes which tokens form a valid input and what Rust value 
 | Write a rule | [Productions](#production-rules), [return types and `_`](#productiontype-optional), [actions](#reduceaction-optional) |
 | Match a sequence | [Sets, groups, `*`, `+`, `?` and `$sep`](#patterns), [counted repetition](#counted-repetition), [discarding values with `!`](#discarding-values) |
 | Match whitespace and comments | [Place gaps between words and punctuation](#whitespace-and-comments) |
-| Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [`lookahead`](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
+| Use a value in Rust | [Names and positions](#named-variables), [`%userdata`](#userdata-type-optional), [Following tokens](#advanced-glr-reduce-controls), [`$` substitutions](#variable-substitution) |
 | Choose storage for generated values | [`$allocator` and `allocator`](#allocator-type-optional) |
 | Report an error | [`%location` and `@`](#location-tracking), [`%error`](#error-type-optional), [recovery with `error`](#panic-mode-error-recovery) |
 | Choose between parses | [`%left`, `%right`, `%precedence` and `%prec`](#operator-precedence), [`%dprec`](#rule-priority), [greedy and lazy matches](#greedy-and-lazy-quantifiers) |
@@ -110,6 +110,8 @@ Sign(i32)
 
 Here `Sign` returns `1` when the sign is absent.
 
+Put production modifiers after the patterns and before the action. Each alternative can have one [`%prec`](#explicit-precedence-prec) and one [`%dprec`](#rule-priority), in either order.
+
 Avoid repeating a pattern that can match empty input. A cycle of reductions that can repeat without consuming a token prevents the parser from making progress. RustyLR rejects such cycles if it cannot safely expand the optional patterns involved.
 
 <a name="productiontype-optional"></a>
@@ -147,7 +149,7 @@ To return just the name, write `'('! Name ')'!`. If the result depends on anothe
 
 ### Reduce actions
 
-A Rust block at the end of an alternative runs when the parser reduces that production. Its final expression supplies the declared result. Use [`return Err(...)`](#error-type-optional) to reject a parse.
+A Rust block at the end of an alternative defines its reduce action. RustyLR may skip [unused value construction](#discarding-values). Its final expression supplies the declared result. Use [`return Err(...)`](#error-type-optional) to reject a parse.
 
 ```rust
 Expr(i32)
@@ -157,6 +159,23 @@ Expr(i32)
 ```
 
 The second alternative forwards `Term` automatically. With an explicit result type, you can omit the action when exactly one pattern carries a value.
+
+Treat a reduce action as a deterministic computation over the production's child values, their [locations](#location-tracking) and the location of the reduction itself. Its semantic outcome is a value or an [action error](#reduce-action-errors). Even an empty production with a constant success value can reject an input based on its location.
+
+```rust
+%tokentype char;
+%location core::ops::Range<usize>;
+%error &'static str;
+%start S;
+
+S: 'a' Check! 'b';
+Check(u8): {
+    if @$.start > 2 { return Err("limit"); }
+    7
+};
+```
+
+Here `!` discards the `7`. The rejection still matters. The parser may skip unused construction or share a computation only when it preserves the required observations. It makes no promises about logging, writes to globals or the number of calls. An alternative can be pruned before an action runs or revisited during backtracking.
 
 ## Patterns
 
@@ -204,7 +223,7 @@ Expr(char) : ['a'-'z'];
 
 `$sep(Expr, ',', trailing)` is shorthand for the same pattern. Use `+, trailing` to require at least one item. A comma alone in `$sep(Expr, ',',)` still means the default `*` without a trailing separator.
 
-With `trailing`, both the item and the separator must consume input. An empty item could make a lone separator valid, and an empty separator could give the same list two parses. Each matched separator runs its usual actions. Its value is omitted from the vector, and the [location](#location-tracking) `@items` includes any final separator.
+With `trailing`, both the item and the separator must consume input. An empty item could make a lone separator valid, and an empty separator could give the same list two parses. Each matched separator follows the [rules for discarded values](#discarding-values). Its value is omitted from the vector, and the [location](#location-tracking) `@items` includes any final separator.
 
 If the following pattern can also consume the separator, the grammar can have a [shift/reduce conflict](#resolving-conflicts). For example, `$sep(Expr, ',', +, trailing) ','?` can match `a,` in two ways. The greedy form tries the comma as part of the list first. The [lazy](#greedy-and-lazy-quantifiers) forms `+?, trailing` and `*?, trailing` try ending the list first.
 
@@ -279,6 +298,14 @@ Append `!` to match a pattern without keeping its value. Here the parentheses st
 Atom(i32) : '('! Expr ')'!;
 ```
 
+When no action or result needs a value, RustyLR can skip the work that builds it. For example, in `Root: Pair! '!';`, an action such as `Pair((char, char)): a='a' b='b' { (a, b) };` can disappear. Discarding a value cannot suppress a [branch rejection](#reduce-action-errors). The current optimizer conservatively retains actions that access [user data](#user-data). A `return Err(...)` or `?` inside `Pair` can reject the input even with `Pair!`.
+
+The generator analyzes Rust syntax. It recognizes simple value construction such as tuples, arrays and struct literals. Calls, macros, overloaded operators and unfamiliar syntax keep the action. Pass the names of required bindings to macros explicitly. RustyLR recognizes captures such as `format!("{value}")`, but cannot see names synthesized during macro expansion.
+
+Rust still checks the types of discarded value expressions. For example, `Item(i32): 'x' { "wrong" };` fails Rust type checking even if the only occurrence is `Item!`. The generator can put the expression in an uncalled function with the original binding types. Run `cargo check` on the generated parser for these diagnostics. Grammar analysis alone does not invoke rustc.
+
+Keep parsing decisions independent of logging, side effects of implicit conversions and the lifetime of intermediate values. Optimization can change when or whether a value is built, cloned or dropped. Return required information through a semantic value.
+
 ### Whitespace and comments
 
 When parsing characters directly, define a rule without a result type for whitespace and comments. Use it once at each boundary where they are allowed. Here `Gap` follows the opening parenthesis, each argument and each comma.
@@ -302,7 +329,7 @@ let (args, _) = context.parse("(one, # second argument\n \"two # three\")")?;
 assert_eq!(args, ["one", "two # three"]);
 ```
 
-The group `(Arg Gap)` forwards just the string. The [span](#location-tracking) of `Arg` excludes the gap, but its [lookahead](#advanced-glr-reduce-controls) can still be the space or `#` that starts it. The parser rejects `(a b)` at `b` because the comma is missing.
+The group `(Arg Gap)` forwards just the string. The [span](#location-tracking) of `Arg` excludes the gap. The parser rejects `(a b)` at `b` because the comma is missing.
 
 The empty list `( )` has one parse. If you put `Gap $sep(Arg, ',') Gap` between the parentheses, either gap can consume the space when the [list](#repetition-and-lists) is empty. `%deny conflicts;` rejects that grammar. Without the directive, [`parse_all()`](README.md#one-result-or-many) returns two empty lists for `( )`.
 
@@ -323,7 +350,7 @@ If you bind the same name explicitly more than once in an alternative, `binding_
 Pair((char, char)) : x='a' x='b' { (x, $2) };
 ```
 
-Use distinct names or write `($1, $2)` to keep both characters. Repeated implicit symbol names, `_` and bindings in separate alternatives do not trigger this warning. The warning treats `r#x` and `x` as the same name. Avoid mixing the two spellings because the value and location can refer to different patterns.
+Use distinct names or write `($1, $2)` to keep both characters. Repeated implicit symbol names, `_` and bindings in separate alternatives do not trigger this warning. RustyLR treats `r#x` and `x` as the same name. Both spellings select the last binding for the value and its location.
 
 Use `%allow binding_shadow(Pair);` to silence it for all alternatives of `Pair`, or `%allow binding_shadow;` for the whole grammar.
 
@@ -342,7 +369,9 @@ Expr(i32) : Expr '+' Expr { $1 + $3 };
 
 ### User data
 
-`%userdata` declares the state that actions access through `data: &mut UserData`. It defaults to `()`. Pass the initial value to the context constructor. Successful parsing returns the final value with the parse result.
+`%userdata` declares the state that actions access through `data: &mut UserData`. It defaults to `()`. Pass the initial value to the context constructor. Successful parsing returns the final branch data with the parse result. Keep the semantic value and any decision to reject independent of ambient state. Write essential output as part of the start symbol’s value. This allows an implementation to omit bookkeeping associated with an unused computation without losing part of the parse result.
+
+The current generator conservatively retains accesses to `data`. The [comparison of branch records and semantic values](research/optimization-contracts.md#user-data-as-an-output) explains which existing grammars depend on that behavior.
 
 ```rust
 %userdata usize;
@@ -358,7 +387,9 @@ Sum(i32)
 
 With `SumContext::new(0)`, parsing `1+2+3` returns `(6, 2)`. RustyLR clones user data at checkpoints, so each branch gets its own count. Tokens, semantic values and user data must implement `Clone`.
 
-Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
+Between incremental calls, `userdata()` exposes the current branch. Edits through `userdata_mut()` affect that branch alone. Backtracking restores the saved data at a checkpoint. Put updates that need to run on replay inside an action. When alternatives tie, which one is active can change when the parser is regenerated. Avoid edits whose meaning depends on that choice. See [result order](RUNTIME.md#result-order).
+
+Each reported failure exposes the data of the branch that failed, including changes before an action returned `Err`. Actions may run before a failure or be skipped on impossible paths. Backtracking cannot undo file writes or mutations through shared references such as `Rc<Cell<_>>`. Collect diagnostics in `data` and report them after choosing a parse.
 
 #### Sharing large user data fields
 
@@ -408,6 +439,8 @@ drop(local);
 assert!(core::ptr::eq(second.handle, &arena));
 ```
 
+The handle is available for constructing values. Do not choose a result or reject a branch based on the allocator's remaining capacity, allocation history or addresses. Optimizations can change all three. Actual allocation failures follow the [runtime contract](RUNTIME.md#allocators-and-allocation-failures).
+
 Here `arena` implements `Allocator`. Use `with_stack_capacity_in(userdata, capacity, handle)` to reserve stack space. The substitution `$allocator` names the inferred type. The binding `allocator` holds the current handle in an action. A symbol named `allocator` shadows this handle in the action. Generated repetition lists and `box` modifiers still use the context allocator. Keep the underlying storage alive until all returned values, errors and iterators have been dropped.
 
 When returning a repetition list directly, declare `Vec<T, $allocator>` even if all current callers use `Global`. The rule must type-check for every supported allocator. A user-written `Vec<T>` always means `Vec<T, Global>`.
@@ -418,18 +451,17 @@ Rust code in actions controls its own allocations. For example, `Vec::new()` sti
 
 <a name="advanced-glr-reduce-controls"></a>
 
-### Inspecting the next token
+<a name="inspecting-the-next-token"></a>
 
-`lookahead` is a reference to the `rusty_lr::TerminalSymbol` that triggered the reduction. `lookahead.to_term()` returns `Some(&token)` for ordinary input and `None` for special symbols such as `error` or EOF.
+### Using a following token
+
+If a value depends on the next token, bind that token in the enclosing production. For example, return the delimiter along with the preceding argument.
 
 ```rust
-Expr(i32) : Term {
-    if let Some(next) = lookahead.to_term() {
-        println!("Next token is {next:?}");
-    }
-    Term
-};
+Item((char, char)) : arg=['a'-'z'] end=[',' ';'] { (arg, end) };
 ```
+
+This consumes the delimiter once. Move the action to the rule that already consumes it. The parser uses lookahead to choose shifts and reductions internally. Actions have no implicit `lookahead` binding.
 
 <a name="merge"></a>
 
@@ -473,7 +505,9 @@ With both types present, choose a value and its matching branch data together. F
 };
 ```
 
-`lookahead` borrows the [next symbol](#advanced-glr-reduce-controls). `@$` and `@0` borrow the common [location](#location-tracking). Both references are read-only. Custom location implementations and reduce actions must assign the same location to matching spans. A merge action returns its result directly. Reject an invalid alternative in a [reduce action](#reduce-action-errors) before it reaches the merge.
+`@$` and `@0` borrow the [location](#location-tracking) of the first participating branch. The parent receives that same location. Alternatives that differ only by [empty productions](#location-tracking) cover the same input span. A recovery symbol can supply its own span. Carry any additional per-alternative information in the merged value.
+
+A merge action returns its result directly. Reject an invalid alternative in a [reduce action](#reduce-action-errors) before it reaches the merge.
 
 ### When merging happens
 
@@ -481,7 +515,7 @@ Before the next action, RustyLR searches pending alternatives for the same nonte
 
 Unrelated alternatives keep their DFS positions. The merged result occupies the first participating position. If a later action rejects it, parsing continues with the remaining alternatives. The original participants cannot be retried separately.
 
-For `n` successful candidates the action runs `n - 1` times, even if the parent [discards the result with `!`](#discarding-values). A single candidate needs no call. Fold order is unspecified. Use an associative, commutative operation when the result must be independent of order.
+The result is a binary fold of all `n` successful candidates, including duplicates. A singleton passes through unchanged. The fold has `n - 1` logical steps. Its order and the number of calls to user code are unspecified. If the parent [discards the value with `!`](#discarding-values), the merged branch data still matters. Use an associative, commutative operation on the entire result, including user data, when the result must be independent of order. Otherwise even a later action's decision to reject a branch can change when regenerating a parser.
 
 Actions can have side effects during `parse()` and before `parse_all()` returns its iterator. Dropping that iterator skips only unexplored alternatives. Queries such as `can_feed` run no user actions.
 
@@ -581,9 +615,11 @@ Batch methods may read past the failing token. On the generated `ParseError`, us
 
 ### Reporting failures
 
-Match `Failure::Syntax(diagnostic)` and use `diagnostic.expected_tokens()` for terminal classes or `diagnostic.expected_token_str()` for their names. The parser [computes these diagnostics](rusty_lr_core/src/parser/nondeterministic/error.rs) from the failed branches without running their actions again.
+Match `Failure::Syntax(diagnostic)` and use `diagnostic.expected_tokens()` for terminal classes or `diagnostic.expected_token_str()` for their names. The diagnostic describes a real failure at the reported token or EOF, with its logical input index and location. Each entry in `branch_errors` retains its own reason and user data at failure, including mutations before an action returned `Err`. Optimizations and input batching can skip impossible paths. The position reported, the set of failed paths, their order and duplicate counts can therefore differ. A diagnostic need not describe the farthest failure or every possible failure. These freedoms do not permit losing a successful result or changing [recovery](#panic-mode-error-recovery).
 
-Use `error.kind()` to distinguish syntax errors, unexpected EOF, action rejections, mixed failures, invalid contexts and allocation failures. A [reduce action](#reduce-action-errors) can reject a branch even at EOF. Inspect `error.action_errors()` for every reason in branch order, including duplicates.
+For that diagnostic, the [expected classes](rusty_lr_core/src/parser/nondeterministic/error.rs) are the union of the classes viable on the reported `NoAction` stacks, in class order without duplicates. The computation simulates grammar transitions without executing user actions. It includes viable EOF and excludes the recovery symbol and unreachable fallback. `None` means there is no such stack. `Some(&[])` means there are stacks and no viable class. Changing which failures are reported can change the union. [Queries during parsing](RUNTIME.md#incremental-input) also account for viable checkpoints.
+
+Use `error.kind()` to distinguish syntax errors, unexpected EOF, action rejections, mixed failures, invalid contexts and allocation failures. A [reduce action](#reduce-action-errors) can reject a branch even at EOF. Inspect `error.action_errors()` for every reported rejection in stored order, including duplicates.
 
 When the action error implements `Display`, use [`Report`](rusty_lr_core/src/parser/report.rs) to show its message. For a command-line program, return `Result<(), Report<parser::ParseError>>` from `main` and propagate both allocation and parse failures with `?`.
 
@@ -600,7 +636,7 @@ let (value, userdata) = context.parse_with_locations(tokens)?;
 
 Use `parse_all_with_locations()` for all results. Both methods take `(token, location)` pairs and infer the EOF location. To specify it explicitly, pass the pairs to `feed_many_with_locations()` and finish with `accept_location(end..end)` or `accept_all_location(end..end)`.
 
-In an action, `@left` refers to the span of the pattern named `left`. `@1` refers to the first pattern. `@$` and `@0` give mutable access to the location of the entire reduction. For a rule like `A : 's';` used in `S : A 'x';`, the location in the action for `A` covers only `'s'`, even with optimization enabled.
+In an action, `@left` gives the owned span of the pattern named `left` and `@1` gives the span of the first pattern. `@$` and `@0` are shared references to the location of the entire reduction. Use `@$.clone()` to store it in an AST. Return any adjusted span in the semantic value. For a rule like `A : 's';` used in `S : A 'x';`, the location in the action for `A` covers only `'s'`, even with optimization enabled.
 
 ```rust
 Expr(i32) : left=Expr '+' right=Term {
@@ -609,7 +645,22 @@ Expr(i32) : left=Expr '+' right=Term {
 };
 ```
 
-A custom location type implements [`rusty_lr::Location`](rusty_lr_core/src/location.rs). Its `new(stack, len)` method receives child locations in reverse order. For `A: x y z;`, take three locations from the iterator, starting with `z`. A length of zero represents an empty production or EOF. The built-in range implementation uses the end of the previous span for both bounds in that case, or the default position on an empty stack.
+A custom location type implements [`rusty_lr::Location`](rusty_lr_core/src/location.rs). Replace the former `new(stack, len)` method with two operations and regenerate any checked-in parsers.
+
+- `left.join(&right)` combines adjacent spans in source order. For `A: x y z;`, either grouping must give the same location. A single child keeps its own span.
+- `Location::empty_after(previous)` locates an empty production or inferred EOF. The built-in range uses the end of the previous span for both bounds, or the default position at the start of input. For example, an empty production between `2..4` and `7..8` gets `4..4`.
+
+An empty production has a position of its own. A child derived entirely from empty productions contributes no extent to its parent. If all children are empty the parent stays at the same insertion point. This also applies to empty optionals and repetitions.
+
+```rust
+S($location): 'p' A { @A };
+A: e=Empty 'x' { assert_eq!(@e, 2..2); };
+Empty: ;
+```
+
+With `%location std::ops::Range<usize>;`, give `p` the span `1..2` and `x` the span `7..8`. The action for `A` sees `2..2` for `@e` and `&(7..8)` for `@$`. The parent receives `7..8`. Whitespace skipped by a lexer can produce a gap like this.
+
+Every token supplied by the caller contributes, even a synthetic token at `5..5`. RustyLR tracks empty derivations separately, so custom locations need no width test. The [recovery symbol](#panic-mode-error-recovery) contributes its recovery span, including the insertion point when no symbols were unwound or skipped.
 
 #### Borrowing text from the source
 
@@ -849,7 +900,7 @@ Word: 'a'+;
 
 Use `%optimize none;` when debugging the grammar or inspecting states. It disables grammar and table optimizations such as terminal merging, unit production elimination, state minimization and shift compression. Required checks and rewrites to prevent non-consuming cycles still run.
 
-A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. A custom [location](#location-tracking) can change even a single child's span, so RustyLR also keeps unit reductions for these types. The default location and explicit integer ranges allow this optimization.
+A unit production such as `A: B;` can separate two decisions. RustyLR keeps the reduction when inlining could make other rules compete under [rule priority](#rule-priority). A user action can move into the parent only when the parent reduces immediately, so a later symbol or error recovery cannot run first. The [location](#location-tracking) of a single child is preserved even when the reduction is eliminated. A forwarded nonterminal can disappear from the generated `NonTerminals` enum and tree snapshots. Removing unused stack fields can also change whether a context implements `Send` or `Sync`.
 
 Terminal merging keeps alternatives separate when choosing one representative could reverse the order of competing reductions.
 
@@ -861,11 +912,11 @@ RustyLR can keep the parser stack space for a list constant as the list grows. T
 
 To switch to left recursion, RustyLR needs action-free list rules with at most one terminal as a separator. An item can run an action, but it must consume input and leave no stored value. Even `Item!+` may need to keep a typed value on the stack if another production uses it.
 
-The generator checks for competing actions, precedence decisions and recovery points before and after changing the recursion. It preserves the original grouping for custom location merges. Default locations and explicit `std::ops::Range<T>` or `core::ops::Range<T>` with primitive integer bounds allow regrouping.
+The generator checks for competing actions, precedence decisions and recovery points before and after changing the recursion. Regrouping preserves source order and relies on the [associativity of location joins](#location-tracking).
 
 When a list reduction immediately follows an item reduction, RustyLR can combine the two. This works even when `Item+` collects values into a vector. The item action runs first. If a checkpoint separates the item from the list or its separator, the parser runs both reductions separately.
 
-Both optimizations are disabled with [`%optimize none;`](#optimization-levels) or a custom location type other than the integer ranges above. Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
+Both optimizations are disabled with [`%optimize none;`](#optimization-levels). Retaining a vector still takes space proportional to the number of items, and the `tree` feature retains every terminal even if the internal grouping changes.
 
 
 A repetition can also avoid allocating a vector when every use of the same pattern needs only a count or the same simple integer fold. For example, with `%tokentype u8;` and a `Digit(u8)` production, RustyLR can keep a running value for either of these actions in separate grammars.
@@ -908,7 +959,7 @@ Score(u8): ds=(b'('! $sep(Digit, b',', *) b')'!)? b';' {
 
 For token lists used only for their length, RustyLR can store a count when the token implements `Copy`. Tokens without `Copy` stay in the vector so that cloning and dropping a context preserve their lifetimes. The length can also be the sole argument of the final method call in the action, as in `base.wrapping_add(xs.len() as u64)`.
 
-Empty lists produce the seed. Item actions and location merges still run in their original order. RustyLR keeps the vector for other uses, including actions that return it or capture user data in the closure. This optimization is disabled by `%optimize none;` and `%merge`.
+Empty lists produce the seed. The fold preserves item order, [observable action effects](#discarding-values) and [source spans](#location-tracking). RustyLR keeps the vector for other uses, including actions that return it or capture user data in the closure. This optimization is disabled by `%optimize none;` and `%merge`.
 
 ### Memory optimization with `box`
 

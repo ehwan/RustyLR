@@ -819,9 +819,8 @@ mod tests {
             _location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             _rule_index: usize,
-            _lookahead: &crate::TerminalSymbol<Self::Term>,
             _userdata: &mut Self::UserData,
-            _location0: &mut Self::Location,
+            _location0: &Self::Location,
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())
         }

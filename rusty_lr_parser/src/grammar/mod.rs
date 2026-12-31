@@ -221,6 +221,8 @@ pub struct Grammar {
     /// See `MappedSymbol::reduce_action_chains` for more details.
     /// This is actual body of each reduce action in the chain.
     pub custom_reduce_actions: Vec<CustomSingleReduceAction>,
+    /// Type environments captured before liveness and unit elimination.
+    action_checks: Vec<emit::ActionCheck>,
 
     pub span_manager: crate::parser::location::SpanManager,
 

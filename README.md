@@ -142,7 +142,7 @@ archive.tar -> gz
 archive -> tar.gz
 ```
 
-`parse_all()` finds the same first result as `parse()` and explores the remaining branches on demand. Stopping early skips unexplored branches. Each item can report an [allocation failure](RUNTIME.md#allocators-and-allocation-failures).
+`parse_all()` finds the same first result as `parse()` and explores the remaining branches on demand. Splitting the input into chunks preserves [result order](RUNTIME.md#result-order) for the same generated parser. Stopping early skips unexplored branches. Each item can report an [allocation failure](RUNTIME.md#allocators-and-allocation-failures).
 
 To try `tar.gz` first, change `stem=.+` to `stem=.+?` and regenerate the parser. Both results remain available.
 

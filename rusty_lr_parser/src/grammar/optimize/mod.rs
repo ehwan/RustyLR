@@ -77,13 +77,7 @@ impl Grammar {
         if let Some(&first_chain) = token.reduce_action_chains.first() {
             return self.custom_reduce_actions[first_chain].input_type.is_some();
         }
-        if rule.reduce_action_contains_ident(&format!("__rustylr_data_{}", token_idx)) {
-            return true;
-        }
-        token
-            .mapto
-            .as_ref()
-            .is_some_and(|mapto| rule.reduce_action_contains_ident(mapto.value().as_str()))
+        rule.reads_token_data(token_idx)
     }
 
     /// Compact `states` to those where `keep[i]` is true and remap all state indices
@@ -126,11 +120,8 @@ impl Grammar {
         };
         something_changed |= self.prune_unreachable_nonterminals();
         something_changed |= self.prune_unproductive_nonterminals();
-        // A custom Location::new can change even a single child's span.
-        // Keep that call both here and in the reduce-only state pass.
-        if !self.custom_location {
-            something_changed |= self.eliminate_unit_productions();
-        }
+        // Unit reductions preserve the child location by construction.
+        something_changed |= self.eliminate_unit_productions();
         something_changed
     }
 
@@ -166,9 +157,7 @@ impl Grammar {
         self.compute_terminal_shift_push_flags(&mut states);
 
         if self.optimize {
-            if !self.custom_location {
-                self.bypass_reduce_only_states(&mut states);
-            }
+            self.bypass_reduce_only_states(&mut states);
 
             // Fold unambiguous auto-generated pure pattern reduce-only
             // states directly into their incoming terminal shifts.

@@ -155,7 +155,6 @@ pub enum Token { Num(i32) }
 %token num Token::Num(_);
 Expr : num {
     *data += 1;
-    let _ = lookahead.to_term();
     let _ = (@1, @0, @$);
     let _ = $errortype;
     Err(MyError)?;
@@ -188,9 +187,6 @@ Expr : num {
     let data_m = hover_markup(grammar, grammar.find("*data").unwrap() + 1);
     assert!(data_m.contains("data: &mut MyCoolData") && data_m.contains("%userdata MyCoolData;"));
 
-    let la_m = hover_markup(grammar, grammar.find("lookahead").unwrap());
-    assert!(la_m.contains("lookahead: &Token") && la_m.contains("%tokentype Token;"));
-
     let err_m = hover_markup(grammar, grammar.find("Err(").unwrap());
     assert!(err_m.contains("Result::Err(MyError)") && err_m.contains("%error MyError;"));
 
@@ -199,8 +195,8 @@ Expr : num {
         s1.contains("@1: Span") && s1.contains("Expr : num"),
         "s1={s1:?}"
     );
-    assert!(hover_markup(grammar, grammar.find("@0").unwrap()).contains("@0: &mut Span"));
-    assert!(hover_markup(grammar, grammar.find("@$").unwrap()).contains("@$: &mut Span"));
+    assert!(hover_markup(grammar, grammar.find("@0").unwrap()).contains("@0: &Span"));
+    assert!(hover_markup(grammar, grammar.find("@$").unwrap()).contains("@$: &Span"));
 
     // Default error type without and with %moduleprefix
     let def_err = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%tokentype Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { Err(Default::default())?; 0 };\n";
@@ -231,7 +227,7 @@ pub enum Token { Num(i32) }
 %tokentype $moduleprefix::Token;
 %start Expr;
 %token num Token::Num(_);
-Expr : num { let _ = data; let _ = @$; let _ = lookahead; Err(Default::default())?; 0 };
+Expr : num { let _ = data; let _ = @$; Err(Default::default())?; 0 };
 "#;
     let dm = hover_markup(
         subst,
@@ -239,9 +235,7 @@ Expr : num { let _ = data; let _ = @$; let _ = lookahead; Err(Default::default()
     );
     assert!(dm.contains("data: &mut ::my_prefix::UserData") && !dm.contains("$moduleprefix"));
     let lm = hover_markup(subst, subst.find("@$").unwrap());
-    assert!(lm.contains("@$: &mut ::my_prefix::Span") && !lm.contains("$location"));
-    let lam = hover_markup(subst, subst.find("lookahead").unwrap());
-    assert!(lam.contains("lookahead: &::my_prefix::Token") && !lam.contains("$moduleprefix"));
+    assert!(lm.contains("@$: &::my_prefix::Span") && !lm.contains("$location"));
     let em = hover_markup(subst, subst.find("Err(").unwrap());
     assert!(em.contains("Result::Err(::my_prefix::UserData)") && !em.contains("$userdata"));
 
