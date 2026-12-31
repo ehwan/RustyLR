@@ -328,19 +328,10 @@ const Recovery = (() => {
     const panel = $("coverage"), frame = step.repair;
     panel.replaceChildren();
     panel.hidden = false;
-    if (trace.recovery_unavailable && step.type === "reject") {
-      const retry = element("button", "", "Use the none table");
-      retry.onclick = () => {
-        treeLevel.value = "none";
-        run();
-      };
-      panel.append(element("strong", "", "Recovery off"), "Optimized traces skip panic recovery.", retry);
-    } else if (step.type === "decision" || step.phase === "hold" && step.group != null) {
+    if (step.type === "decision" || step.phase === "hold" && step.group != null) {
       const group = trace.steps[step.group];
       panel.append(element("strong", "", "NoAction"), "Token " + group.pos + " · " +
         (step.type === "decision" ? "All alternatives exhausted" : "Stack saved without unwinding"));
-    } else if (trace.actionExample) {
-      panel.append(element("strong", "", "Rust actions off"), "Err rejects a branch. Only NoAction can trigger recovery.");
     } else if (trace.blocked >= 0 && (!frame || step.phase === "deferred" || step.type === "reject")) {
       const target = trace.branches[step.branch].deferred ?? trace.blocked;
       const blocked = trace.steps[target], at = blocked.survivor;

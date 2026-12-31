@@ -12,7 +12,7 @@ Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmark
 
 ## Follow error recovery
 
-Use the default **none** table and select **Error recovery → Block recovery**. The [recovery production](../SYNTAX.md#panic-mode-error-recovery) lets the parser finish `{a??}`. Choose **First error** and step forward, or use the buttons above the tree.
+Use the default **none** table and select **Error recovery → Block recovery**. The [recovery production](../SYNTAX.md#panic-mode-error-recovery) lets the parser finish `{a??}`. Open **Recovery** below the tree and select **Token 2**. Step forward or select a stage to revisit it. If recovery is off for a CLI link or an optimized trace, **Try recovery with none** reruns the input on the unoptimized table with recovery enabled.
 
 | Step | What changes |
 | --- | --- |
@@ -177,11 +177,13 @@ For three or more ordinary branches, **Compare** shows two paths at their first 
 
 In **Ambiguous arithmetic**, select **Branch 2** to compare the other grouping. Choose **Show split** to try shifting or reducing at the star.
 
-In **Ambiguous arithmetic**, select `%left '+' '*';` to reduce first and get `(2+3)*4`, or `%right '+' '*';` to shift first and get `2+(3*4)`. Both operators share one level. Each button changes the declaration in the editor and runs the parser again. **Both trees** restores the original grammar. The comparison works with three single digits joined by `+` or `*` and hides when you customize the grammar.
+In **Ambiguous arithmetic**, open **Edit precedence**. Select `%left '+' '*';` to reduce first and get `(2+3)*4`, or `%right '+' '*';` to shift first and get `2+(3*4)`. Both operators share one level. Each button changes the declaration in the editor and runs the parser again. **Both trees** restores the original grammar. The comparison works with three single digits joined by `+` or `*` and hides when you customize the grammar.
 
 To give multiplication higher [precedence](../SYNTAX.md#operator-precedence), put `%left '+';` and then `%left '*';` before the rules. Try `2*3+4` to see how this differs from putting both operators in one `%right` declaration.
 
 ## Compare paths in Context
+
+**Context** stays pinned beside the tree while you step through the trace. On phones it appears below playback. **Expand** gives the stack and LR items more space, and **Pin to tree** returns to the live view. Close Context to see your grammar again. Context, Bindings and Recovery share the inspection area. Opening one closes the others.
 
 Choose **Backtracking**, jump to the start and press **Feed** twice. Open **Context** below the tree, or enter `context` in the CLI. After `ab`, the first stack expects only `x`. Across paths the next token can be `x` or `y`. Select the second path to see the stack containing `B`. The stack label `B@N` means the parser entered state N on `B`.
 
@@ -259,6 +261,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/links.test.js playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Run `node playground/check-trace.cjs` for playback, breakpoints, branch pairs and keyboard navigation. Run `node playground/check-inspection.cjs` to verify live Context, inspection tools and responsive layout. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.

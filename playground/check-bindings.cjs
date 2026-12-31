@@ -334,6 +334,7 @@ async function check(browser) {
 
   await example("guided/arithmetic");
   await paths.last().click();
+  await click("#precedence summary");
   for (const [n, count] of [[1, 1], [2, 1], [0, 2]]) {
     await p.locator("#groupings button").nth(n).click();
     await p.waitForSelector("#bindingToggle");

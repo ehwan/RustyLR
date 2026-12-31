@@ -1,0 +1,98 @@
+/* Keep the active inspection next to the trace. The editor stays mounted
+   while Context is pinned, including any unsaved text and selection. */
+#statePanel[open]:not(:modal) {
+  position: static; margin: 0; width: auto; min-width: 0; min-height: 0;
+  max-width: none; max-height: 100%; height: 100%; padding: 14px; overflow: auto;
+  border: 1px solid var(--line); border-radius: 15px; scrollbar-width: thin;
+}
+main:has(> #statePanel[open]:not(:modal)) .editor { display: none }
+#statePanel .contextTools { display: flex; gap: 6px; align-items: center; margin: -3px -3px 8px }
+.contextTools form { margin-left: auto }
+.contextTools > button, #parsePolicy button {
+  border: 1px solid var(--line); font-size: 13px; min-height: 30px; color: #214d83; padding: 3px 8px;
+}
+#statePanel h2 { font-size: 18px }
+#statePanel .hint, #stateStep { margin: 8px 0 12px; font-size: 13px; line-height: 1.5 }
+#statePanel .hint { color: var(--muted) }
+#statePanel .expectations { gap: 6px }
+#statePanel .expectations div { padding: 9px; overflow: auto; max-height: 145px }
+#statePanel .expectations code { font-size: 14px }
+#statePanel .row { margin: 10px 0; gap: 4px }
+#statePanel label, #statePanel .row button { font-size: 13px }
+#statePanel .visits { max-height: 140px; padding-inline: 0 }
+#statePanel .visits button { font-size: 13px; flex-wrap: wrap; padding: 6px; gap: 4px }
+#statePanel .visits code { font-size: 12px; text-align: left }
+#statePanel #stateDetails { margin: 0; font-size: 13px; padding: 10px }
+#statePanel details, #precedence { height: auto; border-bottom: 0 }
+#statePanel summary, #precedence summary { height: auto; min-height: 35px; font-size: 14px; gap: 7px }
+#statePanel summary span { font: inherit; color: inherit }
+:is(#statePanel, #precedence) summary i:first-child { margin: 0 }
+#statePanel details:not([open]) summary i, #precedence:not([open]) summary i { transform: rotate(-90deg) }
+#statePanel summary svg, #precedence summary svg { width: 15px }
+#statePanel .row button:enabled { color: #215289 }
+#treeTools button[aria-expanded=true] { color: #24508f; border-color: #84a5de; background: #eaf2ff }
+#treeTools:has(#recoveryToggle:not([hidden])) { gap: 4px }
+#canvas:has(#recoveryToggle:not([hidden])) :is(.legend, #stateButton span) { display: none }
+#canvas:has(#recoveryToggle:not([hidden])) :is(#stackChange, #inspect) { right: 360px }
+#precedence { border: 0; border-bottom: 1px solid var(--line) }
+#precedence summary { color: #334e75; padding: 2px 18px; font-size: 13px }
+#precedence p { margin: 0 18px; font-size: 13px; color: var(--muted) }
+#groupings { border: 0 }
+.bindMode { margin: 0 0 5px; color: #3c597f; font-size: 12px }
+#parsePolicy {
+  display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 6px 14px;
+  border-top: 1px solid var(--line); font-size: 13px; color: #475776;
+}
+#parsePolicy button { margin-left: auto }
+#recoveryPanel {
+  min-height: 0; flex: 0 1 auto; max-height: min(305px, 40dvh);
+  overflow: auto; scrollbar-width: thin; border-top: 1px solid var(--line);
+}
+#recoveryPanel:focus-visible { outline-offset: -3px }
+#recoveryPanel #branchPanel {
+  padding: 6px 14px 9px; border: 0; box-shadow: none; border-radius: 0; border-top: 1px solid var(--line);
+}
+#recoveryPanel #branchTitle { font-size: 13px }
+#recoveryPanel #branchTitle i { display: none }
+#recoveryPanel #paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr)); gap: 7px; margin-top: 0 }
+#recoveryPanel .path { padding: 6px 10px; gap: 4px; grid-template-columns: 1fr auto }
+#recoveryPanel .path .title { font-size: 13px }
+#recoveryPanel .path code { font-size: 13px; letter-spacing: 0 }
+#recoveryPanel #ranges { max-height: none }
+#stage { min-height: 195px }
+@media (max-width: 1050px) {
+  #stage:has(.branches) { min-height: 330px }
+  #stage:has(.branches.many) { min-height: 400px }
+  #canvas:has(#recoveryToggle:not([hidden])) :is(#stackChange, #inspect) { right: 330px }
+  /* Leave space for the selected node and bindings together. The cards
+     still switch branches and retain their acceptance badges. */
+  .viewer:has(#bindingPanel:not([hidden])) #stage:has(.branches) { min-height: 273px }
+  .viewer:has(#bindingPanel:not([hidden])) #stage .path :is(code, small) { display: none }
+  .viewer:has(#bindingPanel:not([hidden])) #stage .branches.many #paths { max-height: 54px }
+}
+@media (min-width: 781px) and (max-width: 1050px) {
+  #bindingPanel { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin }
+  #stage .branches.many #paths { max-height: 115px }
+}
+@media (max-width: 780px) {
+  main .viewer:has(#stage #canvas) { height: auto; min-height: clamp(450px, 100svh - 255px, 650px) }
+  main .viewer #stage #canvas { min-height: clamp(222px, 100svh - 608px, 425px) }
+  #stage .trace { padding-block: 8px 12px }
+  #stage .branches { padding-block: 6px 8px; gap: 5px }
+  .viewer #statePanel[open]:not(:modal) {
+    border-width: 1px 0 0; border-radius: 0; height: auto; max-height: min(42svh, 345px); padding: 10px 12px;
+  }
+  #recoveryPanel { max-height: none; border-radius: 0 0 15px 15px }
+  #recoveryPanel #branchPanel { padding-inline: 8px }
+  #recoveryPanel #paths { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  #recoveryPanel .path small { grid-column: 1 / -1; justify-self: start }
+  #recoveryPanel .path .title::before { display: none }
+  #recoveryPanel #paths .path { grid-template-columns: 1fr auto; padding: 6px }
+  #precedence summary { padding-inline: 12px }
+}
+@media (max-width: 600px), (min-width: 781px) and (max-width: 905px) {
+  #canvas:has(#recoveryToggle:not([hidden])) :is(#stackChange, #inspect) { display: none }
+  #canvas:has(#recoveryToggle:not([hidden])) #treeTools i { display: none }
+  #canvas:has(#recoveryToggle:not([hidden])) #treeTools button { padding-inline: 7px; font-size: 12px }
+  #recoveryPanel #stages { flex-wrap: wrap }
+}
