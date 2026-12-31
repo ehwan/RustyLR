@@ -956,7 +956,7 @@ impl Grammar {
                                         {
                                             let (term, l, class) = current.take().unwrap();
                                             let reduced = <Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                                            if let Err(e) = Self::reduce_action(values, loc, true, #rule, user, &reduced) {
+                                            if let Err(e) = Self::reduce_action(values, loc, true, #rule, &reduced) {
                                                 // Both RHS states are present, unlike in the run below.
                                                 let base = states[states.len() - 3].into_usize();
                                                 *look = Some((term, l, class));
@@ -998,7 +998,7 @@ impl Grammar {
                                             let term = #m::TerminalSymbol::Terminal(next);
                                             let base = states[states.len() - 2].into_usize();
                                             let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,user,&reduced){
+                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,&reduced){
                                                 *look=Some((term,l,class));return Err(e.at(base));
                                             }
                                             t = next;
@@ -1173,7 +1173,7 @@ impl Grammar {
                         if !second.rhs.is_empty() {
                             prefix = quote! {
                                 let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                                if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,user,&reduced){
+                                if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&reduced){
                                     let origin=states[states.len()-#len-1].into_usize();
                                     *look=Some((term,l,class));return Err(e.at(origin));
                                 }
@@ -1242,7 +1242,7 @@ impl Grammar {
                         #guards
                         let cell=#goto;
                         let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,user,&reduced){
+                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,&reduced){
                             *look=Some((term,l,class));return Err(e.at(base));
                         }
                         let dest=cell&0x7fff;
@@ -1254,7 +1254,6 @@ impl Grammar {
             if !cases.is_empty() {
                 let mut fallback = miss.clone();
                 if self.error_used
-                    && !self.explicit_userdata
                     && s.reduce_map.iter().all(|(t, _)| {
                         !matches!(t, Terminal(_) | rusty_lr_core::TerminalSymbol::Error)
                     })
@@ -1329,7 +1328,7 @@ impl Grammar {
                         let $base=states[depth-1].into_usize();
                         let cell=$cell;
                         let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
-                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,user,&reduced){
+                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,&reduced){
                             *look=Some((term,l,class));
                             return Err(e.at($base));
                         }
@@ -1359,7 +1358,7 @@ impl Grammar {
                 cursor:#m::parser::semantic_value::BinaryRun<'_,Self,I,T>,
                 values:&mut Vec<Self,__RustyLRAllocator>,loc:&mut Vec<Self::Location,__RustyLRAllocator>,offset:&mut u16
             )->Result<(),#m::parser::Failure<(usize,Self::ReduceActionError)>>{
-                let #m::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
+                let #m::parser::semantic_value::BinaryRun{states,tables,input,consumed,look}=cursor;
                 let mut state=states.last().unwrap().into_usize();
                 // On a miss the ordinary driver must see the same lookahead.
                 let mut current=look.take();

@@ -13,7 +13,7 @@ mod byte_fallback {
     #[test]
     fn expected_classes_have_a_concrete_byte() {
         for prefix in ["a", "b", "c", "def"] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_many(prefix).unwrap();
             let mut reachable = Vec::new();
             for byte in 0..=u8::MAX {
@@ -46,7 +46,7 @@ mod merged_byte_fallback {
 
     #[test]
     fn merged_class_keeps_its_explicit_byte() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         assert!(ctx.expected_token_str().0.eq(["b'Z'"]));
         ctx.parse([b'Z']).unwrap();
     }
@@ -63,12 +63,12 @@ mod scalar_fallback {
 
     #[test]
     fn surrogates_are_not_possible_inputs() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         assert!(ctx.expected_token_str().0.eq(["eof"]));
         ctx.accept().unwrap();
         for boundary in ['\u{d7ff}', '\u{e000}', char::MAX] {
-            ctx.reset(());
+            ctx.reset();
             ctx.parse(['y', boundary]).unwrap();
         }
     }
@@ -83,7 +83,7 @@ mod last_scalar {
 
     #[test]
     fn one_remaining_scalar_keeps_the_fallback() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         assert!(ctx.expected_token_str().0.eq(["<Others>"]));
         ctx.parse([char::MAX]).unwrap();
     }
@@ -107,10 +107,10 @@ mod named_fallback {
 
     #[test]
     fn fallback_uses_the_public_label() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         assert!(ctx.expected_token_str().0.any(|t| t == "r#type"));
         ctx.parse([Token::A]).unwrap();
-        ctx.reset(());
+        ctx.reset();
         ctx.feed(Token::B).unwrap();
         assert!(ctx.expected_token_str().0.eq(["<Others>"]));
         let class = ctx.expected_token().0[0];
@@ -132,7 +132,7 @@ mod precedence {
 
     #[test]
     fn reductions_on_different_lookaheads_cannot_form_a_cycle() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         let (terms, _) = ctx.expected_token_str();
         assert_eq!(terms.collect::<Vec<_>>(), ["'a'", "'b'"]);
@@ -158,7 +158,7 @@ mod lalr {
     fn a_reduction_must_lead_to_a_shift_on_its_own_lookahead() {
         use rusty_lr::parser::terminalclass::TerminalClass;
         for (prefix, allowed) in [("px", ['a', 'c']), ("qx", ['a', 'b'])] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_many(prefix).unwrap();
             let (terms, _) = ctx.expected_token();
             assert_eq!(terms, allowed.map(|t| TerminalClasses::from_term(&t)));
@@ -180,13 +180,13 @@ mod deep {
 
     #[test]
     fn expected_eof_after_deep_right_recursion() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         let input = "x".repeat(20_000);
         ctx.feed_many(input.as_str()).unwrap();
         let (terms, _) = ctx.expected_token_str();
         assert_eq!(terms.collect::<Vec<_>>(), ["'x'", "eof"]);
         assert!(ctx.can_accept());
-        assert_eq!(ctx.accept().unwrap().0, input.len());
+        assert_eq!(ctx.accept().unwrap(), input.len());
     }
 }
 
@@ -194,33 +194,30 @@ mod checkpoint {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata usize;
         %allow reduce_reduce_conflict('x');
-        S: A R ';' 'a' | B R ';' 'b';
-        A: 's' { *data = 1; } | 't';
-        B: 's' { *data = 2; } | 'u';
+        S(usize): A R ';' 'a' {A} | B R ';' 'b' {B};
+        A(usize): 's' {{1}} | 't' {{1}};
+        B(usize): 's' {{2}} | 'u' {{2}};
         R: 'x' R | 'x';
     }
 
     #[test]
     fn replay_handles_deep_reductions_without_running_actions() {
-        let mut ctx = SContext::new(0);
+        let mut ctx = SContext::new();
         ctx.feed('s').unwrap();
         for _ in 0..20_000 {
             ctx.feed('x').unwrap();
         }
         ctx.feed(';').unwrap();
         assert_eq!(ctx.checkpoint_count(), 1);
-        let before = *ctx.userdata();
         assert!(ctx.can_feed(&'b'));
         assert!(ctx.can_feed(&'a'));
         assert!(!ctx.can_accept());
         let (terms, _) = ctx.expected_token_str();
         assert_eq!(terms.collect::<Vec<_>>(), ["'a'", "'b'"]);
-        assert_eq!(*ctx.userdata(), before);
         assert_eq!(ctx.checkpoint_count(), 1);
         ctx.debug_check();
-        assert_eq!(ctx.parse("b").unwrap().1, 2);
+        assert_eq!(ctx.parse("b").unwrap(), 2);
     }
 }
 
@@ -242,7 +239,7 @@ mod recovery {
         // On "x" the conflict happens during the error shift. On "xp"
         // the second branch is already waiting when recovery starts.
         for prefix in ["x", "xp"] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_many(prefix).unwrap();
             assert!(ctx.can_panic());
             ctx.feed('!').unwrap();

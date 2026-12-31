@@ -76,8 +76,6 @@ pub trait SemanticValue: Sized {
     type Term: 'static;
     /// Type for non-terminal symbols.
     type NonTerm: crate::parser::nonterminal::NonTerminal + 'static;
-    /// Type for user data owned by the parsing context.
-    type UserData;
     /// Type for `Err` variant returned by reduce action.
     type ReduceActionError;
     /// Type for location of the token.
@@ -109,16 +107,16 @@ pub trait SemanticValue: Sized {
     }
 
     /// Combine two alternatives at the same boundary, moving both values
-    /// and both branches' user data. Both alternatives cover the same token
+    /// into the merged result. Both alternatives cover the same token
     /// interval. The location belongs to the first participating branch.
     /// Empty productions do not extend the span of a nonempty alternative.
     fn merge(
         _lhs: Self::NonTerm,
-        _left: (Self, Self::UserData),
-        _right: (Self, Self::UserData),
+        _left: Self,
+        _right: Self,
         _location: &Self::Location,
         _allocator: Self::Allocator,
-    ) -> AllocResult<(Self, Self::UserData)> {
+    ) -> AllocResult<Self> {
         unreachable!("no merge action for this nonterminal")
     }
 
@@ -150,8 +148,6 @@ pub trait SemanticValue: Sized {
         // the index of the production rule to reduce
         rule_index: usize,
 
-        // user data owned by the parsing context
-        userdata: &mut Self::UserData,
         // location of this non-terminal, e.g. `@$`
         location0: &Self::Location,
     ) -> Result<(), Failure<Self::ReduceActionError>>;
@@ -293,7 +289,6 @@ impl<T: Clone> core::ops::DerefMut for Shared<T> {
 pub struct BinaryRun<'a, D: SemanticValue, I, T> {
     pub states: &'a mut Vec<I, D::Allocator>,
     pub tables: &'a crate::parser::table::DirectTables,
-    pub user: &'a mut D::UserData,
     pub input: &'a mut T,
     pub consumed: &'a mut usize,
     pub look: &'a mut Option<(crate::TerminalSymbol<D::Term>, D::Location, usize)>,
@@ -376,7 +371,6 @@ pub trait PayloadStack<D: SemanticValue> {
         loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
-        u: &mut D::UserData,
         l: &D::Location,
     ) -> Result<(), Failure<D::ReduceActionError>>;
     #[inline(always)]
@@ -437,10 +431,9 @@ impl<D: SemanticValue> PayloadStack<D> for Vec<D, D::Allocator> {
         loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
-        u: &mut D::UserData,
         l: &D::Location,
     ) -> Result<(), Failure<D::ReduceActionError>> {
-        D::reduce_action(self, loc, push, id, u, l)
+        D::reduce_action(self, loc, push, id, l)
     }
     fn store(&mut self, value: D) -> AllocResult<()> {
         self.push_checked(value)

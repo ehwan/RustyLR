@@ -16,7 +16,6 @@ pub(crate) const DIRECTIVES: &[&str] = &[
     "%merge",
     "%start",
     "%tokentype",
-    "%userdata",
     "%error",
     "%errortype",
     "%location",
@@ -36,7 +35,6 @@ pub(crate) const PRODUCTION_DIRECTIVES: &[&str] = &["%prec", "%dprec"];
 pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
     "$tokentype",
     "$location",
-    "$userdata",
     "$allocator",
     "$error",
     "$errortype",
@@ -44,7 +42,7 @@ pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
-const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "allocator", "Err"];
+const REDUCE_ACTION_KEYWORDS: &[&str] = &["allocator", "Err"];
 
 /// Keywords that are only valid outside a ReduceAction (production pattern / symbol list).
 const PATTERN_KEYWORDS: &[&str] = &["error", "$sep"];
@@ -1198,9 +1196,6 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Sets the Rust type used as the parser's input terminal token type. All contexts share this type, so it cannot depend on `$allocator`.\n\nExample:\n\n```rustylr\n%tokentype Token;\n```\n\n[Token type]({SYNTAX_URL}#token-type-must-defined)"
         ),
         "%merge" => format!("Combine reductions of one nonterminal at the same span and stack prefix.\n\n```rustylr\n%merge Expr {{ lhs.combine(rhs) }};\n```\n\n[Merge actions]({SYNTAX_URL}#merge)"),
-        "%userdata" => format!(
-            "Sets the mutable user-data type threaded through parser contexts and reduce actions.\n\nExamples:\n\n```rustylr\n%userdata ParserState;\nExpr : num {{ data.seen_numbers += 1; num }};\n```\n\n[Userdata type]({SYNTAX_URL}#userdata-type-optional)"
-        ),
         "%error" | "%errortype" => format!(
             "Sets the custom error type returned by reduce actions.\n\nExample:\n\n```rustylr\n%error String;\n```\n\n[Error type]({SYNTAX_URL}#error-type-optional)"
         ),
@@ -1243,9 +1238,6 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
         "$sep" => format!(
             "Pattern helper for separated repetition (`*`, `+`, `*?`, `+?`). Add `trailing` to allow one final separator after a nonempty list. Both patterns must consume input.\n\n```rustylr\nList : $sep(Item, comma, +, trailing);\n```\n\n[Repetition and lists]({SYNTAX_URL}#repetition-and-lists)"
         ),
-        "data" => format!(
-            "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"
-        ),
         "allocator" => format!("The current context’s allocator. [Allocator]({SYNTAX_URL}#allocator-type-optional)"),
         // `Err` is a Rust stdlib variant, but the LSP provides grammar-aware context by
         // reflecting the `%error` type as `Result::Err(%error type)` in the detail string.
@@ -1266,7 +1258,6 @@ pub(crate) fn substitution_documentation(label: &str) -> Option<String> {
                 "`$allocator` is the allocator type inferred by `Context::new_in`. It defaults to `Global` and cannot be used in `%tokentype`. Use `allocator` in an action to access the handle.\n\n```rustylr\nWord(Vec<char, $allocator>) : letters=['a'-'z']+ {{ letters }};\n```\n\n[Choosing an allocator]({SYNTAX_URL}#allocator-type-optional)"
             ));
         }
-        "$userdata" => "`$userdata` substitutes to the type defined by `%userdata`.",
         "$error" => "`$error` substitutes to the configured reduce-action error type.",
         "$moduleprefix" => "`$moduleprefix` expands to the runtime path set by `%moduleprefix`.",
         "$errortype" => "`$errortype` is an alias for the configured reduce-action error type.",

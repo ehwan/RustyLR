@@ -2244,7 +2244,6 @@ mod tests {
             type Term = char;
             type NonTerm = NT;
             type ReduceActionError = ();
-            type UserData = ();
             type Location = DefaultLocation;
 
             fn new_empty() -> Self {
@@ -2261,7 +2260,6 @@ mod tests {
                 location_stack: &mut Vec<Self::Location>,
                 _push_data: bool,
                 rule_index: usize,
-                _userdata: &mut Self::UserData,
                 _location0: &Self::Location,
             ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
                 assert_eq!(rule_index, 0);
@@ -2411,7 +2409,7 @@ mod tests {
 
         macro_rules! check_parser {
             ($P:ty) => {{
-                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new(());
+                let mut dfs = DfsContext::<$P, TestData, StartS, u8, 1>::new();
 
                 dfs.feed('a').unwrap();
 
@@ -2435,7 +2433,7 @@ mod tests {
                 for f in [&mut dfs, &mut dfs_c] {
                     f.feed('c').unwrap();
                     assert!(f.can_accept());
-                    assert_eq!(f.accept().unwrap().0, "a_c");
+                    assert_eq!(f.accept().unwrap(), "a_c");
                 }
             }};
         }

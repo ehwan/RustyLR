@@ -24,8 +24,6 @@ pub enum ParseArgError {
 pub enum ArgError {
     /// multiple %moduleprefix in the same grammar
     MultipleModulePrefixDefinition(Vec<Location>),
-    /// multiple %userdata in the same grammar
-    MultipleUserDataDefinition(Vec<Location>),
     /// multiple %error in the same grammar
     MultipleErrorDefinition(Vec<Location>),
     /// multiple %tokentype in the same grammar
@@ -192,7 +190,6 @@ impl ArgError {
     pub fn locations(&self) -> Vec<Location> {
         match self {
             ArgError::MultipleModulePrefixDefinition(locs)
-            | ArgError::MultipleUserDataDefinition(locs)
             | ArgError::MultipleErrorDefinition(locs)
             | ArgError::MultipleTokenTypeDefinition(locs)
             | ArgError::MultipleLocationDefinition(locs)
@@ -211,7 +208,6 @@ impl ArgError {
             ArgError::MultipleModulePrefixDefinition(_) => {
                 "Multiple %moduleprefix definition".into()
             }
-            ArgError::MultipleUserDataDefinition(_) => "Multiple %userdata definition".into(),
             ArgError::MultipleErrorDefinition(_) => "Multiple %error definition".into(),
             ArgError::MultipleTokenTypeDefinition(_) => "Multiple %tokentype definition".into(),
             ArgError::MultipleLocationDefinition(_) => "Multiple %location definition".into(),

@@ -29,7 +29,7 @@ pub enum ErrorKind {
 /// Use `Report(&error)` to borrow a generated error, or return
 /// `Result<(), Report<parser::ParseError>>` from `main`. Both `Display` and
 /// `Debug` use the action error's `Display` implementation and the grammar's
-/// terminal names. Neither requires formatting the token or user data.
+/// terminal names. Neither requires formatting the token.
 /// The original failure remains available in `.0`.
 ///
 /// The summary shows the first reason, counts subsequent rejections (including
@@ -124,7 +124,7 @@ pub(super) fn field(
     Ok(())
 }
 
-impl<T, L, E, U, C, A: Allocator> ParseError<T, L, E, U, C, A> {
+impl<T, L, E, C, A: Allocator> ParseError<T, L, E, C, A> {
     // Keep the three formatting contracts independent. In particular, neither
     // the action error nor the token has to implement Display for a plain error.
     fn render(
@@ -135,7 +135,7 @@ impl<T, L, E, U, C, A: Allocator> ParseError<T, L, E, U, C, A> {
         expected: impl Fn(&mut dyn Write, &C) -> fmt::Result,
     ) -> fmt::Result {
         if self.invalid_context {
-            return f.write_str("invalid parser context. Call reset(data) before parsing again");
+            return f.write_str("invalid parser context. Call reset() before parsing again");
         }
         let full = f.alternate();
         write!(f, "token {}", self.input_index)?;
@@ -201,7 +201,7 @@ impl<T, L, E, U, C, A: Allocator> ParseError<T, L, E, U, C, A> {
     }
 }
 
-impl<T, L, E, U, C: TerminalClass, A: Allocator> Display for ParseError<T, L, E, U, C, A> {
+impl<T, L, E, C: TerminalClass, A: Allocator> Display for ParseError<T, L, E, C, A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.render(
             f,
@@ -212,7 +212,7 @@ impl<T, L, E, U, C: TerminalClass, A: Allocator> Display for ParseError<T, L, E,
     }
 }
 
-impl<T: Debug, L, E: Debug, U, C: Debug, A: Allocator> Debug for ParseError<T, L, E, U, C, A> {
+impl<T: Debug, L, E: Debug, C: Debug, A: Allocator> Debug for ParseError<T, L, E, C, A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let full = f.alternate();
         self.render(
@@ -228,8 +228,8 @@ impl<T: Debug, L, E: Debug, U, C: Debug, A: Allocator> Debug for ParseError<T, L
     }
 }
 
-impl<T, L, E: Display, U, C: TerminalClass<Term = T>, A: Allocator> Display
-    for Report<&Failure<ParseError<T, L, E, U, C, A>>>
+impl<T, L, E: Display, C: TerminalClass<Term = T>, A: Allocator> Display
+    for Report<&Failure<ParseError<T, L, E, C, A>>>
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let error = match self.0 {

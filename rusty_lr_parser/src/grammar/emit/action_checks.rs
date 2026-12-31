@@ -96,8 +96,6 @@ impl Grammar {
             }
         }
         let mut checks = TokenStream::new();
-        let user_data = format_ident!("{}", utils::USER_DATA_PARAMETER_NAME);
-        let user_type = &self.userdata_typename;
         let location = &self.location_typename;
         let error = &self.error_typename;
         for (
@@ -137,7 +135,6 @@ impl Grammar {
                 #[allow(dead_code)]
                 fn #method(
                     #args
-                    #user_data: &mut #user_type,
                     __rustylr_location0: &#location,
                     allocator: __RustyLRAllocator,
                 ) -> Result<(), #error> {

@@ -4,18 +4,17 @@ mod delivery {
     rusty_lr::lr1! {
         %tokentype char;
         %location Range<usize>;
-        %userdata Vec<u8>;
         %error ();
         %start S;
         %allow shift_reduce_conflict('x');
         %allow reduce_reduce_conflict('x');
         %allow reduce_reduce_conflict($);
-        S((u8, Range<usize>)): 'p' a=A b=A { (a+b, @a) };
-        A(u8): Pad 'x' { data.push(1); 1 }
-             | 'x' { data.push(2); 2 }
-             | 'x' { data.push(2); 2 };
+        S(((u8, Range<usize>),[u8;2])): 'p' a=A b=A { ((a+b,@a),[a, b]) };
+        A(u8): Pad 'x' {{1}}
+             | 'x' {{2}}
+             | 'x' {{2}};
         Pad: Reject | Pair;
-        Reject: { data.push(9); if data.last() == Some(&9) { return Err(()); } };
+        Reject: { Err(())? };
         Pair: first=Empty last=Empty {
             assert_eq!(@first, @last);
             assert_eq!(@$, &@first);
@@ -26,7 +25,7 @@ mod delivery {
     #[test]
     fn every_split_preserves_successes_duplicates_and_restored_state() {
         let input = [('p', 1..2), ('x', 7..8), ('x', 13..14)];
-        let ctx = || SContext::new(Vec::new());
+        let ctx = || SContext::new();
         let expected: Vec<_> = ctx()
             .parse_all_with_locations(input.clone())
             .unwrap()
@@ -93,18 +92,15 @@ mod boundaries {
 
     #[test]
     fn zero_width_tokens_contribute_but_empty_derivations_do_not() {
-        let mut c = SContext::new(());
+        let mut c = SContext::new();
         assert_eq!(
             c.parse_with_locations([('p', 1..2), ('z', 5..5), ('x', 7..8)])
-                .unwrap()
-                .0,
+                .unwrap(),
             5..8
         );
-        c.reset(());
+        c.reset();
         assert_eq!(
-            c.parse_with_locations([('p', 1..2), ('y', 7..8)])
-                .unwrap()
-                .0,
+            c.parse_with_locations([('p', 1..2), ('y', 7..8)]).unwrap(),
             7..8
         );
     }
@@ -125,10 +121,10 @@ mod merge {
 
     #[test]
     fn leading_empty_cannot_change_a_merged_span() {
-        let result = SContext::new(())
+        let result = SContext::new()
             .parse_with_locations([('p', 1..2), ('x', 7..8)])
             .unwrap();
-        assert_eq!(result.0, (3, 7..8));
+        assert_eq!(result, (3, 7..8));
     }
 }
 
@@ -147,7 +143,7 @@ mod checks {
 
     #[test]
     fn discarded_bodies_can_still_use_their_original_parameters() {
-        SContext::new(()).parse("xn").unwrap();
+        SContext::new().parse("xn").unwrap();
     }
 }
 
@@ -161,8 +157,7 @@ mod discarded_empty_action {
 
     // A zero-child action with a constant success value can still reject.
     macro_rules! check {
-        ($state:ident, $where:expr) => {{
-            *$state += $where;
+        ($where:expr) => {{
             if $where > 2 {
                 return Err("limit");
             }
@@ -173,27 +168,25 @@ mod discarded_empty_action {
     rusty_lr::lr1! {
         %tokentype char;
         %location Range<usize>;
-        %userdata usize;
         %error &'static str;
         %start S;
         %allow unused_nonterm_data(Check);
         %allow unused_nonterm_data(Hidden);
         S: 'a' Check! 'b' | 'c' Hidden! 'd';
         Hidden(u8): { reject!() };
-        Check(u8): { check!(data, @$.start) };
+        Check(u8): { check!(@$.start) };
     }
 
     #[test]
-    fn preserve_state_and_rejection_from_a_discarded_empty_reduction() {
+    fn preserve_rejection_from_a_discarded_empty_reduction() {
         let input = [('a', 1..2), ('b', 5..6)];
-        assert_eq!(SContext::new(0).parse_with_locations(input).unwrap().1, 2);
-        let error = SContext::new(0)
+        SContext::new().parse_with_locations(input).unwrap();
+        let error = SContext::new()
             .parse_with_locations([('a', 1..3), ('b', 5..6)])
             .unwrap_err();
         let branch = &error.as_syntax().unwrap().branch_errors[0];
         assert_eq!(branch.reduce_action_error(), Some(&"limit"));
-        assert_eq!(*branch.userdata(), 3);
-        let error = SContext::new(0)
+        let error = SContext::new()
             .parse_with_locations([('c', 1..2), ('d', 2..3)])
             .unwrap_err();
         assert_eq!(
@@ -217,7 +210,7 @@ mod inlined {
         %allow unused_nonterm_data(CallbackPair);
         %allow unused_nonterm_data(Items);
         %allow unused_nonterm_data(N);
-        %userdata usize;
+        %error ();
         Callback(std::rc::Rc<dyn Fn(u32) -> u32>): 'f' { std::rc::Rc::new(|x| x.pow(2)) };
         Skip: CallbackPair!;
         CallbackPair(std::rc::Rc<dyn Fn(u32) -> u32>): 'c' 'p' { std::rc::Rc::new(|x| x.pow(2)) };
@@ -229,24 +222,26 @@ mod inlined {
         Slice(&'static [u8]): a=Array { a };
         Array(&'static [u8; 1]): 'a' { &[1] };
         Untyped: Effect;
-        Effect: 'e' { *data += 1; 77 };
+        Effect: c=['e' 'r'] { if c == 'r' { return Err(()); } 77 };
         Many: Items+!;
         Items(_): n=N { n };
-        N(char): v='n' { *data += 1; v };
+        N(char): v=['n' 'r'] { if v == 'r' { return Err(()); } v };
     }
 
     #[test]
-    fn preserve_binding_types_and_branch_updates() {
-        let (square, _) = CallbackContext::new(0).parse("f").unwrap();
+    fn preserve_binding_types_and_discarded_rejections() {
+        let square = CallbackContext::new().parse("f").unwrap();
         assert_eq!(square(3), 9);
-        SkipContext::new(0).parse("cp").unwrap();
-        assert_eq!(MutContext::new(0).parse("x").unwrap().0, [1, 2]);
+        SkipContext::new().parse("cp").unwrap();
+        assert_eq!(MutContext::new().parse("x").unwrap(), [1, 2]);
         assert_eq!(
-            CoerceContext::new(0).parse("a").unwrap().0,
+            CoerceContext::new().parse("a").unwrap(),
             std::mem::size_of::<&[u8]>()
         );
-        assert_eq!(UntypedContext::new(0).parse("e").unwrap().1, 1);
-        assert_eq!(ManyContext::new(0).parse("nnn").unwrap().1, 3);
+        UntypedContext::new().parse("e").unwrap();
+        assert!(UntypedContext::new().parse("r").is_err());
+        ManyContext::new().parse("nnn").unwrap();
+        assert!(ManyContext::new().parse("nrn").is_err());
     }
 }
 
@@ -263,9 +258,9 @@ mod unwind {
 
     #[test]
     fn recovery_counts_empty_slots_without_extending_the_unwound_span() {
-        let mut c = SContext::new(());
+        let mut c = SContext::new();
         let input = [('p', 1..2), ('x', 7..8), (';', 11..12)];
-        assert_eq!(c.parse_with_locations(input).unwrap().0, 7..8);
+        assert_eq!(c.parse_with_locations(input).unwrap(), 7..8);
     }
 }
 
@@ -301,26 +296,24 @@ mod recovered_span {
             input.extend(discarded.into_iter().map(|span| ('?', span)));
             input.push(('x', 11..12));
             for split in 0..=input.len() {
-                let mut ctx = SContext::new(());
+                let mut ctx = SContext::new();
                 ctx.feed_many_with_locations(input[..split].iter().cloned())
                     .unwrap();
                 ctx.debug_check();
                 let value = ctx
                     .parse_with_locations(input[split..].iter().cloned())
-                    .unwrap()
-                    .0;
+                    .unwrap();
                 assert_eq!(value, (error.clone(), group.clone()));
 
                 // A and B park two recovery attempts. Replaying the second
                 // for the merge must produce the same two spans.
-                let mut ctx = MContext::new(());
+                let mut ctx = MContext::new();
                 ctx.feed_many_with_locations(input[..split].iter().cloned())
                     .unwrap();
                 ctx.debug_check();
                 let merged = ctx
                     .parse_with_locations(input[split..].iter().cloned())
-                    .unwrap()
-                    .0;
+                    .unwrap();
                 assert_eq!(merged, (error.clone(), group.clone(), 2));
             }
         }

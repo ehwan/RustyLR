@@ -25,7 +25,13 @@ impl SpanManager {
 
     pub fn get_spans_in_location(&self, location: &Location) -> Vec<Span> {
         match location {
-            &Location::Range(start, end) => self.spans[start..end].to_vec(),
+            // An action can introduce a new span during substitution after the
+            // diagnostic caller has taken its snapshot. Keep the error visible.
+            &Location::Range(start, end) => self
+                .spans
+                .get(start..end)
+                .map(<[Span]>::to_vec)
+                .unwrap_or_else(|| vec![Span::call_site()]),
             Location::CallSite => vec![Span::call_site()], // TODO: handle CallSite case
         }
     }

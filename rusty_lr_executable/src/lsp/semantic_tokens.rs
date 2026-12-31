@@ -266,11 +266,7 @@ fn traverse_tokens(
             TokenTree::Ident(ident) => {
                 let name = ident.to_string();
                 let token_type = if in_action {
-                    if name == "allocator"
-                        || (!in_merge && name == "data")
-                        || (in_merge
-                            && matches!(name.as_str(), "lhs" | "rhs" | "lhs_data" | "rhs_data"))
-                    {
+                    if name == "allocator" || (in_merge && matches!(name.as_str(), "lhs" | "rhs")) {
                         3
                     } else {
                         continue;

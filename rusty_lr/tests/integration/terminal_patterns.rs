@@ -17,11 +17,11 @@ mod characters {
             ("abc12!", (vec!['a', 'b', 'c'], vec!['1', '2'], Some('!'))),
             ("x", (vec!['x'], vec![], None)),
         ] {
-            let mut ctx = FieldsContext::with_default_userdata();
+            let mut ctx = FieldsContext::new();
             for c in input.chars() {
                 ctx.feed(c).unwrap();
             }
-            assert_eq!(ctx.accept().unwrap().0, expected);
+            assert_eq!(ctx.accept().unwrap(), expected);
         }
     }
 }
@@ -37,11 +37,11 @@ mod bytes {
 
     #[test]
     fn separated_byte_range() {
-        let mut ctx = ListContext::with_default_userdata();
+        let mut ctx = ListContext::new();
         for &b in b"1,2,3" {
             ctx.feed(b).unwrap();
         }
-        assert_eq!(ctx.accept().unwrap().0, b"123");
+        assert_eq!(ctx.accept().unwrap(), b"123");
     }
 }
 
@@ -67,19 +67,19 @@ mod named {
 
     #[test]
     fn raw_terminal_repetition() {
-        let mut ctx = RepeatedContext::with_default_userdata();
+        let mut ctx = RepeatedContext::new();
         ctx.feed(Token::Type).unwrap();
         ctx.feed(Token::Type).unwrap();
-        assert_eq!(ctx.accept().unwrap().0, vec![Token::Type, Token::Type]);
+        assert_eq!(ctx.accept().unwrap(), vec![Token::Type, Token::Type]);
     }
 
     #[test]
     fn raw_terminal_identifier() {
-        let mut ctx = TypesContext::with_default_userdata();
+        let mut ctx = TypesContext::new();
         ctx.feed_location(Token::Type, 0..4).unwrap();
         ctx.feed_location(Token::Type, 5..9).unwrap();
         assert_eq!(
-            ctx.accept().unwrap().0,
+            ctx.accept().unwrap(),
             (Token::Type, vec![Token::Type], 0..4)
         );
     }
@@ -104,8 +104,8 @@ mod unused_pattern {
 
     #[test]
     fn unused_pattern_still_shadows_later_patterns() {
-        assert!(NumberContext::new(()).parse([Token::Num(0)]).is_err());
-        assert!(NumberContext::new(()).parse([Token::Num(1)]).is_ok());
+        assert!(NumberContext::new().parse([Token::Num(0)]).is_err());
+        assert!(NumberContext::new().parse([Token::Num(1)]).is_ok());
     }
 }
 
@@ -126,10 +126,10 @@ mod binding_shadow {
 
     #[test]
     fn explicit_names_keep_the_last_value_and_location() {
-        assert_eq!(PairContext::new(()).parse("ab").unwrap().0, ('b', 'b'));
-        assert_eq!(PairContext::new(()).parse("cd").unwrap().0, ('c', 'd'));
+        assert_eq!(PairContext::new().parse("ab").unwrap(), ('b', 'b'));
+        assert_eq!(PairContext::new().parse("cd").unwrap(), ('c', 'd'));
         for (left, right) in [('a', 'b'), ('c', 'd')] {
-            let (positions, ()) = PositionsContext::new(())
+            let positions = PositionsContext::new()
                 .parse_with_locations([(left, 1..2), (right, 4..5)])
                 .unwrap();
             assert_eq!(positions, (left, right, 1..2, 4..5));

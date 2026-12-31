@@ -801,7 +801,6 @@ mod tests {
         type NonTerm = PlanNonTerm;
         type Location = DefaultLocation;
         type ReduceActionError = ();
-        type UserData = ();
 
         fn new_empty() -> Self {
             PlanData
@@ -819,7 +818,6 @@ mod tests {
             _location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             _rule_index: usize,
-            _userdata: &mut Self::UserData,
             _location0: &Self::Location,
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())

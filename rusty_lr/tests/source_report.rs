@@ -20,14 +20,13 @@ mod number {
 
 #[test]
 fn action_and_eof_are_independent() {
-    let mut ctx = number::ValueContext::new_in((), &std::alloc::System);
+    let mut ctx = number::ValueContext::new_in(&std::alloc::System);
     assert_eq!(
         ctx.parse_with_locations([('2', 0..1), ('5', 1..2), ('5', 2..3)])
-            .unwrap()
-            .0,
+            .unwrap(),
         255
     );
-    ctx.reset(());
+    ctx.reset();
     let input = "256";
     let err = ctx
         .parse_with_locations(input.char_indices().map(|(i, c)| (c, i..i + c.len_utf8())))
@@ -83,7 +82,7 @@ fn each_rejection_keeps_the_selected_child_location() {
     let tokens = input
         .char_indices()
         .map(|(i, c)| (c, Position(i..i + c.len_utf8())));
-    let err = choices::SContext::new(())
+    let err = choices::SContext::new()
         .parse_with_locations(tokens)
         .unwrap_err();
     assert_eq!(err.location(), Some(&Position(4..4)));
@@ -104,7 +103,7 @@ fn each_rejection_keeps_the_selected_child_location() {
 
 #[test]
 fn lookahead_is_an_explicit_byte_range() {
-    let mut ctx = number::ValueContext::new(());
+    let mut ctx = number::ValueContext::new();
     let error = ctx.parse_with_locations([('x', 4..5)]).unwrap_err();
     assert_eq!(error.input_index(), Some(0));
     let problem = SpannedError::new(error.location().unwrap().clone(), Report(&error));
@@ -193,7 +192,7 @@ mod quotient {
 fn parent_can_report_a_child_after_unit_production_elimination() {
     for input in ["1/0", "1%0"] {
         let tokens = input.char_indices().map(|(i, c)| (c, i..i + c.len_utf8()));
-        let err = quotient::QuotientContext::new(())
+        let err = quotient::QuotientContext::new()
             .parse_with_locations(tokens)
             .unwrap_err();
         assert_eq!(err.location(), Some(&(3..3)));

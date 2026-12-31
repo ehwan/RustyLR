@@ -300,17 +300,14 @@ fn completion_items_include_markdown_and_action_docs() {
         boxed.contains("Rust type: `Token` (boxed)") && boxed.contains("Boxed(box $tokentype)")
     );
 
-    let subst = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%moduleprefix ::my_prefix;\n%userdata $moduleprefix::UserData;\n%location $moduleprefix::Span;\n%error $userdata;\n%tokentype $moduleprefix::Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { let _ = ; let _ = @0; 0 };\n";
+    let subst = "#[derive(Debug, Clone)]\npub enum Token { Num(i32) }\n%%\n%moduleprefix ::my_prefix;\n%location $moduleprefix::Span;\n%error $moduleprefix::Reason;\n%tokentype $moduleprefix::Token;\n%start Expr;\n%token num Token::Num(_);\nExpr : num { let _ = ; let _ = @0; 0 };\n";
     let act_items = items(completions(
         subst,
         offset_to_position(subst, subst.find("let _ = ;").unwrap() + 8),
     ));
     assert!(!act_items.iter().any(|i| i.label == "shift"));
     assert!(!act_items.iter().any(|i| i.label == "lookahead"));
-    for (label, detail) in [
-        ("data", "data: &mut ::my_prefix::UserData"),
-        ("Err", "Result::Err(::my_prefix::UserData)"),
-    ] {
+    for (label, detail) in [("Err", "Result::Err(::my_prefix::Reason)")] {
         let item = act_items.iter().find(|i| i.label == label).unwrap();
         assert_eq!(item.detail.as_deref(), Some(detail));
         assert!(markdown_value(item).contains(detail));
@@ -384,10 +381,10 @@ fn deny_offers_only_conflict_policies() {
 
 #[test]
 fn merge_action_has_owned_bindings_and_a_shared_location() {
-    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { (lhs, rhs_data) };\nE(i32): 'e' {{0}};";
+    let src = "%%\n%tokentype char;\n%start E;\n%merge E { lhs+rhs };\nE(i32): 'e' {{0}};";
     let pos = offset_to_position(src, src.find("lhs").unwrap());
     let names = labels(completions(src, pos));
-    for label in ["lhs", "rhs", "lhs_data", "rhs_data"] {
+    for label in ["lhs", "rhs"] {
         assert!(names.contains(label), "{names:?}");
     }
     assert!(!names.contains("lookahead"));
@@ -422,7 +419,7 @@ fn token_type_omits_allocator_even_while_typing() {
         let offset = source.find('$').unwrap() + 1;
         let names = labels(completions(source, offset_to_position(source, offset)));
         assert!(!names.contains("$allocator"));
-        assert!(names.contains("$userdata"));
+        assert!(names.contains("$location"));
     }
 }
 

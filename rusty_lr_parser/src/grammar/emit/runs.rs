@@ -1,7 +1,7 @@
 //! Specializations for deterministic eager batches using implicit payload tags.
 use super::{Grammar, list};
 use crate::utils;
-use proc_macro2::{Ident, Span, TokenStream};
+use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
 impl Grammar {
@@ -35,9 +35,7 @@ impl Grammar {
         let mut pairs = BTreeSet::new();
         let token = &self.token_typename;
         let location = &self.location_typename;
-        let user = &self.userdata_typename;
         let error = &self.error_typename;
-        let data = Ident::new(utils::USER_DATA_PARAMETER_NAME, Span::call_site());
         let mut helpers = std::collections::BTreeMap::new();
         // Use the normal reducers for action chains, positional aliases and
         // locations. Both operands must actually be live on the typed stack.
@@ -52,7 +50,6 @@ impl Grammar {
                             // A helper parameter cannot shadow another argument.
                             let name = utils::ident_fragment(id.value());
                             name != "__rustylr_location0"
-                                && name != utils::USER_DATA_PARAMETER_NAME
                                 && !r.reduce_action_contains_ident(&utils::location_variable_name(
                                     name,
                                 ))
@@ -165,10 +162,12 @@ impl Grammar {
                             &bin_body.body,
                         ),
                     ] {
-                        helpers.entry(id).or_insert_with(||quote!{
-                            #[inline(always)]
-                            fn #name(#args,#data:&mut #user,__rustylr_location0:&#location)->Result<#ty,#error>{
-                                Ok(#body)
+                        helpers.entry(id).or_insert_with(|| {
+                            quote! {
+                                #[inline(always)]
+                                fn #name(#args,__rustylr_location0:&#location)->Result<#ty,#error>{
+                                    Ok(#body)
+                                }
                             }
                         });
                     }
@@ -190,7 +189,7 @@ impl Grammar {
                         fn #routine<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                             stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>,base:usize,class:usize
                         )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                            let #module::parser::semantic_value::BinaryRun{states,tables:_,user,input,consumed,look}=cursor;
+                            let #module::parser::semantic_value::BinaryRun{states,tables:_,input,consumed,look}=cursor;
 
                             // The goto and ignored operator exactly recreate
                             // the previous two states. Only the atom state
@@ -198,8 +197,8 @@ impl Grammar {
                             let mut acc=stack.#variant.pop().unwrap();
                             let mut current=stack.__terminals.pop().unwrap();
                             loop {
-                                let next=__Data::<__RustyLRAllocator>::#one(current,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
-                                acc=__Data::<__RustyLRAllocator>::#two(acc,next,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((base,e)))?;
+                                let next=__Data::<__RustyLRAllocator>::#one(current,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
+                                acc=__Data::<__RustyLRAllocator>::#two(acc,next,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((base,e)))?;
                                 *consumed+=1;
                                 *look=None;
                                 let Some((token,loc,c))=input.next() else {states.pop();break};
@@ -220,7 +219,7 @@ impl Grammar {
                     });
                     arms.extend(quote!{
                         (#last,#class,#op_state) if matches!(left,#(#bases)|*) && tables.gotos[base*tables.goto_width+#nt] as usize==(left | 0x8000)=>{
-                                return __Data::<__RustyLRAllocator>::#routine(stack,#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look},base,class);
+                                return __Data::<__RustyLRAllocator>::#routine(stack,#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look},base,class);
                         }
                     });
                     let operator = (op_state, mid.state, *second, bases);
@@ -306,7 +305,7 @@ impl Grammar {
             enter.extend(quote!(#op=>#class,));
             on_op.extend(quote!(#class=>(#op,#mid),));
             combine.extend(
-                quote!(#class=>__Data::<__RustyLRAllocator>::#name(a,b,user,&Default::default()),),
+                quote!(#class=>__Data::<__RustyLRAllocator>::#name(a,b,&Default::default()),),
             );
         }
         for (&class, &(state, rule)) in &operands {
@@ -316,7 +315,7 @@ impl Grammar {
             let name = format_ident!("__atom_{}", rule);
             on_atom.extend(quote!(#class=>#state,));
             atom_actions.extend(
-                quote!(#state=>__Data::<__RustyLRAllocator>::#name(t,user,&Default::default()),),
+                quote!(#state=>__Data::<__RustyLRAllocator>::#name(t,&Default::default()),),
             );
         }
         // Share the entire call when only the byte tag changes.
@@ -408,7 +407,7 @@ impl Grammar {
             let arms = operands.values().map(|&(state, rule)| {
                 let leaf = format_ident!("__atom_{}", rule);
                 quote!(#state=>{
-                    let b=__Data::<__RustyLRAllocator>::#leaf(t,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#shift,e)))?;
+                    let b=__Data::<__RustyLRAllocator>::#leaf(t,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#shift,e)))?;
                     #action.map_err(|e|#module::parser::Failure::Syntax((#base,e)))?
                 })
             });
@@ -497,12 +496,12 @@ impl Grammar {
                             fn #routine<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                                 stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>,base:usize
                             )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                                let #module::parser::semantic_value::BinaryRun{states,tables:_,user,input,consumed,look}=cursor;
+                                let #module::parser::semantic_value::BinaryRun{states,tables:_,input,consumed,look}=cursor;
 
                                 let mut acc=stack.#variant.pop().unwrap();
                                 let mut current=stack.__terminals.pop().unwrap();
                                 loop{
-                                    let lhs=__Data::<__RustyLRAllocator>::#one(current,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
+                                    let lhs=__Data::<__RustyLRAllocator>::#one(current,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
                                     *consumed+=1;
                                     *look=None;
                                     // If the next pair does not match, materialize
@@ -526,9 +525,9 @@ impl Grammar {
                                         stack.#variant.push_value(acc)?;stack.#variant.push_value(lhs)?;stack.__terminals.push_value(rhs)?;
                                         break;
                                     }
-                                    let value=__Data::<__RustyLRAllocator>::#one(rhs,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#high_state,e)))?;
-                                    let value=__Data::<__RustyLRAllocator>::#hi_fn(lhs,value,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
-                                    acc=__Data::<__RustyLRAllocator>::#two(acc,value,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((base,e)))?;
+                                    let value=__Data::<__RustyLRAllocator>::#one(rhs,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#high_state,e)))?;
+                                    let value=__Data::<__RustyLRAllocator>::#hi_fn(lhs,value,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#op_state,e)))?;
+                                    acc=__Data::<__RustyLRAllocator>::#two(acc,value,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((base,e)))?;
                                     *consumed+=1;
                                     *look=None;
                                     current=match input.next(){
@@ -552,7 +551,7 @@ impl Grammar {
                         alternating.extend(quote!{
                             (#last,#tight_class,#op_state) if matches!(left,#(#bases)|*) && tables.gotos[base*tables.goto_width+#nt] as usize==(left | 0x8000)=>{
                                 let start=*consumed;
-                                let result=__Data::<__RustyLRAllocator>::#routine(stack,#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look},base);
+                                let result=__Data::<__RustyLRAllocator>::#routine(stack,#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look},base);
                                 #note_group *alternate=!*grouped && *consumed-start>=8;
                                 return result;
                             }
@@ -607,7 +606,7 @@ impl Grammar {
                         let op=match op.into_usize(){#enter _=>return Ok(())};
                         states.truncate(states.len()-2);
                         let a=stack.#variant.pop().unwrap();
-                        let args=#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look};
+                        let args=#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look};
                         if *grouped{return __Data::<__RustyLRAllocator>::#func::<true,_,_>(stack,args,a,op);}
                         return __Data::<__RustyLRAllocator>::#func::<false,_,_>(stack,args,a,op);
                     }
@@ -632,7 +631,7 @@ impl Grammar {
                                     #restore #atom_stack
                                     __Data::<__RustyLRAllocator>::__resume_terminal(stack,t)?;return Ok(());
                                 };
-                                let value=__Data::<__RustyLRAllocator>::#leaf(t,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(#op).0,e)))?;
+                                let value=__Data::<__RustyLRAllocator>::#leaf(t,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(#op).0,e)))?;
                                 (value,*after)
                             }
                             Some((delimiter,_,#open)) if GROUP=>{
@@ -648,7 +647,7 @@ impl Grammar {
                                     __Data::<__RustyLRAllocator>::__resume_terminal(stack,t)?;return Ok(());
                                 };
                                 let inner=*inner;
-                                let lhs=__Data::<__RustyLRAllocator>::#leaf(t,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#inside,e)))?;
+                                let lhs=__Data::<__RustyLRAllocator>::#leaf(t,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((#inside,e)))?;
                                 ::core::mem::drop(look.take());*consumed+=1;
                                 let pair=input.next();
                                 let Some((t,_,#class))=pair else{
@@ -661,7 +660,7 @@ impl Grammar {
                                     #restore #open_stack #left_stack #op_stack #atom_stack
                                     __Data::<__RustyLRAllocator>::__resume_value(stack,lhs)?;__Data::<__RustyLRAllocator>::__resume_terminal(stack,t)?;return Ok(());
                                 };
-                                let rhs=__Data::<__RustyLRAllocator>::#leaf(t,user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(inner).0,e)))?;
+                                let rhs=__Data::<__RustyLRAllocator>::#leaf(t,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(inner).0,e)))?;
                                 let child=__Data::<__RustyLRAllocator>::__binary_dispatch(inner,lhs,rhs);
                                 ::core::mem::drop(look.take());*consumed+=1;*look=#fetch;
                                 let Some((_,_,after @ (#(#keys)|*)))=look.as_ref()else{
@@ -691,7 +690,7 @@ impl Grammar {
                     fn #func<const GROUP:bool,I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                         stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>,a:#ty,op:usize
                     )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                        let #module::parser::semantic_value::BinaryRun{states,tables:_,user,input,consumed,look}=cursor;
+                        let #module::parser::semantic_value::BinaryRun{states,tables:_,input,consumed,look}=cursor;
                         let shift=|c:usize|match c{#on_op _=>unreachable!()};
                         let tight=|c:usize|#tier;
                         let output=look;
@@ -705,7 +704,7 @@ impl Grammar {
                             // can require a group or a partial restore.
                             let (_,_,class)=look.as_ref().unwrap();
                             let mut next=*class;
-                            let mut b=__Data::<__RustyLRAllocator>::#leaf(stack.__terminals.pop().unwrap(),user,&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(op).0,e)))?;
+                            let mut b=__Data::<__RustyLRAllocator>::#leaf(stack.__terminals.pop().unwrap(),&Default::default()).map_err(|e|#module::parser::Failure::Syntax((shift(op).0,e)))?;
                             loop{
                                 if !tight(op){
                                     while tight(next){
@@ -776,7 +775,7 @@ impl Grammar {
             open_pair = quote! {
                 if matches!(state,#(#atom_states)|*) && matches!(class,#(#open_classes)|*){
                     *look=Some((sym,loc0,class));
-                    __Data::<__RustyLRAllocator>::__open_pair(self,#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look})?;
+                    __Data::<__RustyLRAllocator>::__open_pair(self,#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look})?;
                     state=states.last().unwrap().into_usize();
                     let Some(current)=look.take()else{break};
                     (sym,loc0,class)=current;
@@ -789,7 +788,7 @@ impl Grammar {
                 fn __open_pair<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                     stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>
                 )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                    let #module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
+                    let #module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look}=cursor;
                     let [..,base,atom]=states.as_slice()else{return Ok(())};
                     let (base,atom)=(base.into_usize(),atom.into_usize());
                     // The atom state proves its reduction on this operator.
@@ -845,7 +844,7 @@ impl Grammar {
                 fn #routine<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                     stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>,alternate:&mut bool,grouped:&mut bool
                 )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                    let #module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
+                    let #module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look}=cursor;
                     let [..,base,left,op,atom]=states.as_slice()else{return Ok(())};
                     let (base,left)=(base.into_usize(),left.into_usize());
                     let class=look.as_ref().unwrap().2;
@@ -854,13 +853,13 @@ impl Grammar {
                     #grouped_dispatch
                     // Keep dispatch for fixed patterns out of the mixed
                     // loop so its accumulators have shorter live ranges.
-                    __Data::<__RustyLRAllocator>::__vary(stack,#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look},*alternate)
+                    __Data::<__RustyLRAllocator>::__vary(stack,#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look},*alternate)
                 }
                 #[inline(never)]
                 fn __vary<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                     stack:&mut __Payloads<__RustyLRAllocator>,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>,alternate:bool
                 )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                    let #module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
+                    let #module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look}=cursor;
                     let [..,base,left,op,atom]=states.as_slice()else{return Ok(())};
                     let (base,left)=(base.into_usize(),left.into_usize());
                     let class=look.as_ref().unwrap().2;
@@ -967,7 +966,7 @@ impl Grammar {
                 fn run<I:#module::parser::table::Index,T:Iterator<Item=(#token,#location,usize)>>(
                     &mut self,cursor:#module::parser::semantic_value::BinaryRun<'_,__Data<__RustyLRAllocator>,I,T>
                 )->Result<(),#module::parser::Failure<(usize,#error)>>{
-                    let #module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look}=cursor;
+                    let #module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look}=cursor;
                     let mut state=states.last().unwrap().into_usize();
                     let mut loc=Vec::new_in(self.allocator);
                     let mut first=look.take();
@@ -978,7 +977,7 @@ impl Grammar {
                         if matches!(state,#(#atom_states)|*) && matches!(class,#(#classes)|*) && states.len()>=4 && matches!(states[states.len()-2].into_usize(),#(#op_states)|*){
 
                             *look=Some((sym,loc0,class));
-                            __Data::<__RustyLRAllocator>::#routine(self,#module::parser::semantic_value::BinaryRun{states,tables,user,input,consumed,look},&mut alternate,&mut grouped)?;
+                            __Data::<__RustyLRAllocator>::#routine(self,#module::parser::semantic_value::BinaryRun{states,tables,input,consumed,look},&mut alternate,&mut grouped)?;
                             state=states.last().unwrap().into_usize();
                             let Some(current)=look.take()else{break};
                             (sym,loc0,class)=current;
@@ -1188,7 +1187,7 @@ impl Grammar {
                                 };
                                 commit.extend(quote!{
                                     if bottom==#before{
-                                        if let Err(e)=__Data::<__RustyLRAllocator>::#method(t,self,&mut loc,user,&Default::default()){
+                                        if let Err(e)=__Data::<__RustyLRAllocator>::#method(t,self,&mut loc,&Default::default()){
                                             *look=Some((sym,loc0,class));return Err(e.at(bottom));
                                         }
                                         #update
@@ -1205,7 +1204,7 @@ impl Grammar {
                                 #commit
                                 let goto=#goto;
                                 let dst=(goto&0x7fff)as usize;
-                                if let Err(e)=__Data::<__RustyLRAllocator>::#method(t,self,&mut loc,goto&0x8000!=0,user,&Default::default()){
+                                if let Err(e)=__Data::<__RustyLRAllocator>::#method(t,self,&mut loc,goto&0x8000!=0,&Default::default()){
                                     *look=Some((sym,loc0,class));return Err(e.at(bottom));
                                 }
                                 states.truncate(depth);
@@ -1324,7 +1323,7 @@ impl Grammar {
                             }
                             forward.extend(quote!{
                                 if bottom==#before #guard{
-                                    if let Err(e)=__Data::<__RustyLRAllocator>::#method(self,&mut loc,user,&Default::default()){
+                                    if let Err(e)=__Data::<__RustyLRAllocator>::#method(self,&mut loc,&Default::default()){
                                         *look=Some((sym,loc0,class));return Err(e.at(bottom));
                                     }
                                     states[depth]=I::from_usize_unchecked(#dst);
@@ -1351,7 +1350,7 @@ impl Grammar {
                         }
                         forward.extend(quote!{
                             if bottom==#before #guard #check{
-                                if let Err(e)=__Data::<__RustyLRAllocator>::#method(self,&mut loc,user,&Default::default()){
+                                if let Err(e)=__Data::<__RustyLRAllocator>::#method(self,&mut loc,&Default::default()){
                                     *look=Some((sym,loc0,class));return Err(e.at(bottom));
                                 }
                                 states.truncate(depth);
@@ -1381,7 +1380,7 @@ impl Grammar {
                         let goto=#goto;
                         let dest=(goto&0x7fff)as usize;
                         #forward
-                        if let Err(e)=__Data::<__RustyLRAllocator>::__dispatch(self,&mut loc,goto&0x8000!=0,#rule,user,&Default::default()){
+                        if let Err(e)=__Data::<__RustyLRAllocator>::__dispatch(self,&mut loc,goto&0x8000!=0,#rule,&Default::default()){
                             *look=Some((sym,loc0,class));return Err(e.at(bottom));
                         }
                         #store

@@ -7,7 +7,6 @@ use crate::Token;
 %token reserved Token::Num(1);
 %token number Token::Num(_);
 %token late Token::Num(2);
-%userdata Vec<&'static str>;
 %start Single;
 %start Pair;
 %start Any;
@@ -15,13 +14,13 @@ use crate::Token;
 
 Other: plus | number;
 Single(&'static str)
-    : Other { data.push("other"); "other" }
-    | zero  { data.push("zero"); "zero" }
-    | late  { data.push("late"); "late" }
+    : Other { "other" }
+    | zero  { "zero" }
+    | late  { "late" }
     ;
 Pair(&'static str)
-    : Other Other { data.push("pair"); "pair" }
-    | zero { data.push("zero"); "zero" }
+    : Other Other { "pair" }
+    | zero { "zero" }
     ;
 Any(Token): .;
 Except(Token): [^plus number];

@@ -14,13 +14,13 @@ Each [`%start`](SYNTAX.md#start-symbol-must-defined) generates a context. The ex
 
 The first two rows consume the remaining input and finish at EOF. Use a string for Unicode scalar values with `%tokentype char;` or UTF-8 bytes with `%tokentype u8;`. A byte parser also accepts `&[u8]`. For custom tokens, pass an iterator of token values.
 
-Each successful result pairs a value with the branch's [user data](SYNTAX.md#userdata-type-optional). The [all-results methods](README.md#one-result-or-many) find the first success before returning an iterator. Check both the method result and each item. Backtracking can run out of storage after earlier successes.
+Each success returns the value of the chosen start symbol. The [all-results methods](README.md#one-result-or-many) find the first success before returning an iterator. Check both the method result and each item. Backtracking can run out of storage after earlier successes.
 
 ### Result order
 
-For a fixed generated parser with deterministic actions and independent branch data, splitting the same tokens into chunks preserves the successful results in order, including duplicates. Use the same start symbol, initial data, token locations and EOF location. The first result of `parse_all()` matches `parse()`. Feeding a prefix before parsing the remainder or finishing with `accept_all()` gives the same sequence. This assumes sufficient storage, deterministic semantic results independent of allocator history or incidental bookkeeping, and no caller intervention such as editing a branch or discarding it. Neither acceptance nor a surviving result may depend on writes by a different branch that the parser can skip. Sharing immutable data is fine. Cloning tokens, semantic values or user data containing `Rc<Cell<_>>` can share the same mutable cell across branches. For example, a failed alternative might set a flag that the successful alternative reads. Batch lookahead can skip that write.
+For a fixed generated parser with deterministic actions and independent branches, splitting the same tokens into chunks preserves the successful results in order, including duplicates. Use the same start symbol, token locations and EOF location. The first result of `parse_all()` matches `parse()`. Feeding a prefix before parsing the remainder or finishing with `accept_all()` gives the same sequence. This assumes sufficient storage, deterministic semantic results independent of allocator history or incidental bookkeeping, and no caller intervention such as discarding a branch. Neither acceptance nor a surviving result may depend on writes by a different branch that the parser can skip. Sharing immutable data is fine. Cloning tokens or semantic values containing `Rc<Cell<_>>` can share the same mutable cell across branches. For example, a failed alternative might set a flag that the successful alternative reads. Batch lookahead can skip that write.
 
-RustyLR honors [explicit priorities](SYNTAX.md#rule-priority) and [greedy or lazy choices](SYNTAX.md#greedy-and-lazy-quantifiers). Changing the optimization level may reorder equally ranked alternatives. It preserves the successful value and data pairs with their multiplicities when the actions and merges are independent of tie order. If a particular result matters, express the preference in the grammar or select from all the results. [Merge order](SYNTAX.md#merge) also matters when the operation depends on order.
+RustyLR honors [explicit priorities](SYNTAX.md#rule-priority) and [greedy or lazy choices](SYNTAX.md#greedy-and-lazy-quantifiers). Changing the optimization level may reorder equally ranked alternatives. It preserves the successful values with their multiplicities when the actions and merges are independent of tie order. If a particular result matters, express the preference in the grammar or select from all the results. [Merge order](SYNTAX.md#merge) also matters when the operation depends on order.
 
 A batch may skip failed paths visible to an incremental parser. Read-ahead, action counts, checkpoint counts and failure histories may differ. See the [diagnostic contract](SYNTAX.md#reporting-failures) for the guarantees on reported branches.
 
@@ -29,10 +29,10 @@ A batch may skip failed paths visible to an incremental parser. Read-ahead, acti
 Use `feed(token)` for one token or `feed_many(chunk)` for a batch. Only signal EOF after the last chunk. The first chunk below ends at a dot. It could separate the stem from the extension or be part of the stem.
 
 ```rust
-let mut context = parser::NameContext::new(());
+let mut context = parser::NameContext::new();
 context.feed_many("archive.")?;
 context.feed_many("tar.gz")?;
-let ((stem, extension), _) = context.accept()?;
+let (stem, extension) = context.accept()?;
 assert_eq!((stem.as_str(), extension.as_str()), ("archive.tar", "gz"));
 ```
 
@@ -42,7 +42,7 @@ For [source locations](SYNTAX.md#location-tracking), feed `(token, location)` pa
 
 ### Stepping through a live parser
 
-The [debugger example](rusty_lr/examples/debugger.rs) runs a generated parser with a fixed grammar and Rust actions. It reads a date in either day/month or month/day order and returns `(month, day)`. Run it from the repository root.
+The [debugger example](rusty_lr/examples/debugger.rs) runs a generated parser with a fixed grammar and Rust actions. It reads a date in either day/month or month/day order and returns the date paired with its interpretation. Run it from the repository root.
 
 ```sh
 cargo run -q -p rusty_lr --features derive --example debugger -- '04/23;'
@@ -51,14 +51,14 @@ cargo run -q -p rusty_lr --features derive --example debugger -- '04/23;'
 At each prompt, the token shown is the next one to process. Enter `step` or press Enter to feed one character, or to call `accept()` at EOF. Enter `run` to advance until the checkpoint count changes, the grammar blocks the next token or the input ends. Enter `quit` to stop.
 
 1. Enter `run`. After the slash, the active branch reads `04` as the day. One checkpoint holds the other choice.
-2. Enter `run` again. Processing `;` rules out month 23. At EOF the active data now says `"month first"` and the checkpoint count is zero.
-3. Press Enter to accept `(4, 23)`.
+2. Enter `run` again. Processing `;` rules out month 23. At EOF the checkpoint count is zero.
+3. Press Enter to accept `(4, 23)` with the label `month first`.
 
-Both readings of `04/05;` are valid. At EOF one checkpoint remains. This grammar tries the day first, so `accept()` returns `(5, 4)` and discards the other choice.
+Both readings of `04/05;` are valid. At EOF one checkpoint remains. This grammar tries the day first, so the first result is `(5, 4)` with the label `day first`. Calling `accept()` discards the other choice.
 
-Try `04/31;` and enter `run`, then press Enter twice to stop before `;`. The grammar allows the semicolon. Press Enter again to see both rejections paired with their branch data. One branch has month 31 and the other has April 31.
+Try `04/31;` and enter `run`, then press Enter twice to stop before `;`. The grammar allows the semicolon. Press Enter again to see both action errors. The day-first interpretation has month 31 and the month-first interpretation has April 31. Each rejection carries its own label. A syntax error before date validation has no label.
 
-To inspect your own parser, read `state_stack()` and `userdata()` on the active branch between calls to `feed()`. The state numbers refer to the final parser table and can change with the grammar or optimization level. For a grammar file, inspect a state with [`rustylr --analyze --state N`](rusty_lr_executable/README.md#check-a-grammar) using the same generation settings.
+To inspect your own parser, read `state_stack()` and `checkpoint_count()` between calls to `feed()`. The state numbers refer to the final parser table and can change with the grammar or optimization level. For a grammar file, inspect a state with [`rustylr --analyze --state N`](rusty_lr_executable/README.md#check-a-grammar) using the same generation settings.
 
 The `expected_token_str()` query also includes alternatives reachable through checkpoints without running Rust actions. After an error, read `branch_errors` on the [diagnostic](SYNTAX.md#reporting-failures) instead.
 
@@ -81,7 +81,7 @@ These queries simulate the context-free grammar without running Rust actions. Fo
 
 ## Reusing a context
 
-After a successful parse or a parse error, call `context.reset(data)` before starting another input. This installs fresh user data and reuses stack storage. Use `context.try_reset(data)?` to handle allocation failure. If it fails, retry with fresh user data or drop the context.
+After success or failure, call `context.reset()` before starting another input. This reuses stack storage. Use `context.try_reset()?` to handle allocation failure. On failure, retry or drop the context.
 
 After a large input followed by several short ones, a default context can return unusually large buffers to its allocator. To retain the buffers, supply a nonzero stack capacity or an explicit allocator when constructing the context.
 
@@ -93,9 +93,9 @@ After a large input followed by several short ones, a default context can return
 use rusty_lr::parser::{AllocationError, Failure};
 
 fn print_name(input: &str) -> Result<(), AllocationError> {
-    let mut context = parser::NameContext::try_new(())?;
+    let mut context = parser::NameContext::try_new()?;
     match context.parse(input) {
-        Ok(((stem, extension), _)) => println!("{stem} -> {extension}"),
+        Ok((stem, extension)) => println!("{stem} -> {extension}"),
         Err(Failure::Syntax(error)) => eprintln!("Invalid filename at token {}", error.input_index),
         Err(Failure::Allocation(error)) => return Err(error),
     }
@@ -111,11 +111,10 @@ Every context constructor returns the context directly unless its name starts wi
 
 | Initial state | Returns the context | Returns `Result` |
 | --- | --- | --- |
-| User data and `Global` | `new(data)` | `try_new(data)` |
-| Default user data and `Global` | `default()` or `with_default_userdata()` | `try_with_default_userdata()` |
-| User data and an explicit allocator | `new_in(data, alloc)` | `try_new_in(data, alloc)` |
-| Stack capacity and `Global` | `with_stack_capacity(data, n)` | `try_with_stack_capacity(data, n)` |
-| Stack capacity and an explicit allocator | `with_stack_capacity_in(data, n, alloc)` | `try_with_stack_capacity_in(data, n, alloc)` |
+| `Global` | `new()` or `default()` | `try_new()` |
+| Explicit allocator | `new_in(alloc)` | `try_new_in(alloc)` |
+| Stack capacity and `Global` | `with_stack_capacity(n)` | `try_with_stack_capacity(n)` |
+| Stack capacity and an explicit allocator | `with_stack_capacity_in(n, alloc)` | `try_with_stack_capacity_in(n, alloc)` |
 
 Constructors that return a context directly and `reset` use Rust's standard allocation error handler, which normally aborts the process with `std`. Capacity overflow causes a panic. The `try_` variants report both failures, even with `Global`.
 
@@ -127,8 +126,8 @@ In the [call grammar](README.md#expressive-grammar-syntax), RustyLR infers `(Str
 use std::alloc::System;
 
 fn arguments(input: &str) -> Result<Vec<String, System>, parser::ParseError<System>> {
-    let mut context = parser::CallContext::try_new_in((), System)?;
-    let ((_, args), _) = context.parse(input)?;
+    let mut context = parser::CallContext::try_new_in(System)?;
+    let (_, args) = context.parse(input)?;
     Ok(args)
 }
 ```
@@ -182,7 +181,7 @@ RustyLR enables `std` by default. To run a generated parser on a target with `al
 rusty_lr = { version = "5", default-features = false }
 ```
 
-The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset(userdata)` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
+The final application must provide a global allocator for `alloc`. Parser stacks, automatic `Box` values and lists such as `Item+` use it by default. See [choosing an allocator](SYNTAX.md#allocator-type-optional) for per-context allocation. Call `context.reset()` to reuse stack storage between inputs. The thread-local stack cache requires `std`.
 
 Regenerate any checked-in parsers with a [compatible generator](rusty_lr_executable/README.md#upgrading-an-existing-parser). In a `#![no_std]` crate, add `extern crate alloc;` at the crate root if your grammar or actions import types such as `alloc::vec::Vec`.
 

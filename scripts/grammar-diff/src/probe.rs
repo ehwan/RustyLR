@@ -221,7 +221,7 @@ pub(super) fn oracle_signature(expected: &Observation, actual: &Observation) -> 
                             if matches!(actions.as_slice(), [(1, _)]) {
                                 "span-1"
                             } else {
-                                "userdata"
+                                "trace"
                             }
                             .into(),
                         );
@@ -394,7 +394,7 @@ mod tests {
             .push((2, 0..1));
         assert_eq!(
             signature(changed),
-            "oracle/rejection/rejection/terminal/userdata"
+            "oracle/rejection/rejection/terminal/trace"
         );
         let mut mixed = oracle.predict("yβ");
         mixed

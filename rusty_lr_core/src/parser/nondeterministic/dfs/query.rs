@@ -220,7 +220,7 @@ impl<
 
     fn simulate_checkpoint_to_current(
         &self,
-        cp: &Checkpoint<Data::UserData, I, Data::Location, N>,
+        cp: &Checkpoint<I, Data::Location, N>,
     ) -> AllocResult<SimFrontier<I, Data::Allocator>> {
         let class = self.input_buffer[cp.input_index - self.buffer_start_index].class;
         let recovering = !matches!(cp.kind, CheckpointKind::PendingActions { .. });

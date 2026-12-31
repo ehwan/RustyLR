@@ -64,22 +64,14 @@ fn hovers_directive_operands_plain_and_multiline() {
     let grammar = r#"
 #[derive(Debug, Clone)]
 pub enum Token { Num(i32) }
-struct ParserState;
 struct Span;
 %%
-%userdata ParserState;
 %location Span;
 %tokentype Token;
 %start Expr;
 %token num Token::Num(_);
 Expr : num { num };
 "#;
-    let ud = hover_markup(
-        grammar,
-        grammar.find("%userdata ParserState").unwrap() + "%userdata ".len(),
-    );
-    assert!(ud.contains("Sets the mutable user-data type"));
-    assert!(ud.contains("data.seen_numbers += 1"));
 
     let loc = hover_markup(
         grammar,
@@ -149,12 +141,10 @@ pub enum Token { Num(i32) }
 
 %error MyError;
 %location Span;
-%userdata MyCoolData;
 %tokentype Token;
 %start Expr;
 %token num Token::Num(_);
 Expr : num {
-    *data += 1;
     let _ = (@1, @0, @$);
     let _ = $errortype;
     Err(MyError)?;
@@ -183,9 +173,6 @@ Expr : num {
         hover_markup(outside, outside.find("$errortype").unwrap())
             .contains("alias for the configured reduce-action error type")
     );
-
-    let data_m = hover_markup(grammar, grammar.find("*data").unwrap() + 1);
-    assert!(data_m.contains("data: &mut MyCoolData") && data_m.contains("%userdata MyCoolData;"));
 
     let err_m = hover_markup(grammar, grammar.find("Err(").unwrap());
     assert!(err_m.contains("Result::Err(MyError)") && err_m.contains("%error MyError;"));
@@ -221,23 +208,19 @@ fn hovers_substituted_types_mapped_symbols_and_dollar_names() {
 pub enum Token { Num(i32) }
 %%
 %moduleprefix ::my_prefix;
-%userdata $moduleprefix::UserData;
 %location $moduleprefix::Span;
-%error $userdata;
+%error $moduleprefix::Reason;
 %tokentype $moduleprefix::Token;
 %start Expr;
 %token num Token::Num(_);
-Expr : num { let _ = data; let _ = @$; Err(Default::default())?; 0 };
+Expr : num { let _ = @$; Err(Default::default())?; 0 };
 "#;
-    let dm = hover_markup(
-        subst,
-        subst.find("let _ = data").unwrap() + "let _ = ".len(),
-    );
-    assert!(dm.contains("data: &mut ::my_prefix::UserData") && !dm.contains("$moduleprefix"));
     let lm = hover_markup(subst, subst.find("@$").unwrap());
     assert!(lm.contains("@$: &::my_prefix::Span") && !lm.contains("$location"));
     let em = hover_markup(subst, subst.find("Err(").unwrap());
-    assert!(em.contains("Result::Err(::my_prefix::UserData)") && !em.contains("$userdata"));
+    assert!(
+        em.contains("Result::Err(::my_prefix::Reason)") && !em.contains("$moduleprefix::Reason")
+    );
 
     let mapped = r#"
 #[derive(Debug, Clone)]
@@ -270,7 +253,6 @@ fn hovers_precedence_symbol_and_reduce_action_braces() {
 #[derive(Debug, Clone)]
 pub enum Token { Num(i32), Plus }
 %%
-%userdata MyCoolData;
 %tokentype Token;
 %start Expr;
 %left plus minus;
@@ -329,10 +311,11 @@ fn deny_explains_ambiguity_policy() {
 
 #[test]
 fn merge_hover_distinguishes_read_only_and_owned_inputs() {
-    let src = "%%\n%tokentype char;\n%userdata usize;\n%start E;\n%merge E { let _ = @$; (lhs, rhs_data) };\nE(i32): 'e' {{0}};";
+    let src =
+        "%%\n%tokentype char;\n%start E;\n%merge E { let _ = @$; lhs+rhs };\nE(i32): 'e' {{0}};";
     for (word, detail) in [
         ("lhs", "lhs: i32"),
-        ("rhs_data", "rhs_data: usize"),
+        ("rhs", "rhs: i32"),
         ("@$", "@$: &"),
         ("%merge", "Merge actions"),
     ] {

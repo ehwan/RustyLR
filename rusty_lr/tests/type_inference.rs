@@ -14,13 +14,10 @@ rusty_lr::lr1! {
 
 #[test]
 fn inferred_values_survive_lowering() {
-    assert_eq!(PairContext::new(()).parse("a,b").unwrap().0, ('a', 'b'));
-    assert_eq!(MaybeContext::new(()).parse("").unwrap().0, None);
-    assert_eq!(
-        MaybeContext::new(()).parse("12").unwrap().0,
-        Some(('2', '1'))
-    );
-    let (((xs,), n), ()) = NestedContext::new(()).parse("x,y;a,b").unwrap();
+    assert_eq!(PairContext::new().parse("a,b").unwrap(), ('a', 'b'));
+    assert_eq!(MaybeContext::new().parse("").unwrap(), None);
+    assert_eq!(MaybeContext::new().parse("12").unwrap(), Some(('2', '1')));
+    let ((xs,), n) = NestedContext::new().parse("x,y;a,b").unwrap();
     assert_eq!(xs, ['x', 'y']);
     assert_eq!(n, Some(('a', 'b')));
 }

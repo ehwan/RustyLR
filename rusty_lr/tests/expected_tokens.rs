@@ -12,7 +12,7 @@ mod deterministic {
     #[test]
     fn chain_fold_and_eof_use_the_live_stack() {
         for prefix in ["", "a", "abcd", "abcdefg", "abcdefgh", "abcdefghiiii"] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_many(prefix).unwrap();
             let expected = ctx.expected_token().0;
             assert_eq!(ctx.try_expected_token().unwrap().0, expected);
@@ -21,7 +21,7 @@ mod deterministic {
             assert_eq!(err.expected_tokens(), Some(expected.as_slice()), "{prefix}");
             assert_eq!(err.input_index, prefix.len());
             assert_eq!(expected.contains(&TerminalClasses::EOF), prefix.len() >= 8);
-            let err = SContext::new(())
+            let err = SContext::new()
                 .parse(format!("{prefix}!").as_str())
                 .unwrap_err()
                 .into_syntax()
@@ -34,7 +34,7 @@ mod deterministic {
     #[cfg(not(debug_assertions))]
     #[test]
     fn invalid_context_has_no_expected_tokens() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.parse("abcdefgh").unwrap();
         let err = ctx.accept().unwrap_err().into_syntax().unwrap();
         assert!(err.is_invalid_context());
@@ -43,7 +43,7 @@ mod deterministic {
 
     #[test]
     fn eof_error_outlives_context() {
-        let err = SContext::new(())
+        let err = SContext::new()
             .parse("abc")
             .unwrap_err()
             .into_syntax()
@@ -56,34 +56,37 @@ mod deterministic {
 }
 
 mod replay {
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::RefCell;
+    thread_local! { static VISITS: RefCell<Vec<char>>=const{RefCell::new(Vec::new())}; }
+    fn visit(c: char) {
+        VISITS.with_borrow_mut(|v| v.push(c))
+    }
 
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
         %optimize none;
         %allow reduce_reduce_conflict('x');
-        %userdata Rc<RefCell<Vec<char>>>;
         %error &'static str;
         S: A 'x' 'a' | R 'b' | C 'x' 'c' | D 'x' 'a';
-        A: 's' { data.borrow_mut().push('A'); };
-        B: 's' { data.borrow_mut().push('B'); };
-        C: 's' { data.borrow_mut().push('C'); if true { return Err("early"); } };
-        D: 's' { data.borrow_mut().push('D'); };
-        R: B 'x' { data.borrow_mut().push('R'); if true { return Err("target"); } };
+        A: 's' { visit('A'); };
+        B: 's' { visit('B'); };
+        C: 's' { visit('C'); if true { return Err("early"); } };
+        D: 's' { visit('D'); };
+        R: B 'x' { visit('R'); if true { return Err("target"); } };
     }
 
     #[test]
     fn only_actual_no_action_branches_contribute() {
         use rusty_lr::parser::{ErrorKind, Report};
         for lookahead in [Some('!'), None, Some('b')] {
-            let calls = Rc::new(RefCell::new(Vec::new()));
-            let mut ctx = SContext::new(calls.clone());
+            VISITS.with_borrow_mut(Vec::clear);
+            let mut ctx = SContext::new();
             ctx.feed('s').unwrap();
             ctx.feed('x').unwrap();
             assert!(ctx.checkpoint_count() > 0);
             assert!(ctx.can_feed(&'c'));
-            assert_eq!(*calls.borrow(), ['A']);
+            assert_eq!(VISITS.with_borrow(Clone::clone), ['A']);
             let err = match lookahead {
                 Some(ch) => ctx.parse([ch]).unwrap_err(),
                 None => ctx.accept_all().err().unwrap(),
@@ -109,7 +112,7 @@ mod replay {
             // A and D have the same expectation and must not duplicate it.
             if lookahead == Some('b') {
                 assert!(err.expected_token_str().unwrap().eq(["'a'"]));
-                assert_eq!(*calls.borrow(), ['A', 'B', 'R', 'C', 'D']);
+                assert_eq!(VISITS.with_borrow(Clone::clone), ['A', 'B', 'R', 'C', 'D']);
                 assert!(
                     err.branch_errors
                         .iter()
@@ -117,7 +120,7 @@ mod replay {
                 );
             } else {
                 assert!(err.expected_token_str().unwrap().eq(["'a'", "'b'"]));
-                assert_eq!(*calls.borrow(), ['A', 'B', 'C', 'D']);
+                assert_eq!(VISITS.with_borrow(Clone::clone), ['A', 'B', 'C', 'D']);
             }
             assert_eq!(err.branch_errors.len(), 3);
         }
@@ -125,37 +128,38 @@ mod replay {
 }
 
 mod recovery {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
         %optimize none;
-        %userdata (Rc<Cell<usize>>, bool);
         %error &'static str;
         S: 'q' A error 'z' | 'u' 'v';
-        A: 'a' {
-            data.0.set(data.0.get() + 1);
-            if data.1 { return Err("reject"); }
+        A: c=['a' 'r'] {
+            CALLS.set(CALLS.get() + 1);
+            if c=='r' { return Err("reject");}
         } | 'b';
     }
 
     #[test]
     fn recovery_reports_only_the_final_failure() {
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((calls.clone(), false));
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         let err = ctx.parse("qa").unwrap_err().into_syntax().unwrap();
         assert!(
             err.expected.unwrap().is_empty(),
             "synthetic error cannot be fed"
         );
         assert_eq!(calls.get(), 0);
-        ctx.reset((calls.clone(), false));
+        ctx.reset();
         let err = ctx.parse("u!").unwrap_err().into_syntax().unwrap();
         assert!(err.expected_token_str().unwrap().eq(["'v'"]));
         assert_eq!(calls.get(), 0);
 
-        ctx.reset((calls.clone(), false));
+        ctx.reset();
         let err = ctx.parse("qa!").unwrap_err().into_syntax().unwrap();
         // The recovery shift absorbs '!'. EOF starts a fresh failure.
         assert_eq!(err.input_index, 3);
@@ -163,8 +167,8 @@ mod recovery {
         assert!(err.expected_token_str().unwrap().eq(["'z'"]));
         assert_eq!(calls.get(), 1);
 
-        ctx.reset((calls.clone(), true));
-        let err = ctx.parse("qa!").unwrap_err().into_syntax().unwrap();
+        ctx.reset();
+        let err = ctx.parse("qr!").unwrap_err().into_syntax().unwrap();
         assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"reject"));
         assert!(err.expected.is_none());
         assert_eq!(calls.get(), 2);
@@ -181,7 +185,7 @@ mod locations {
 
     #[test]
     fn empty_set_is_distinct_from_unavailable() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         let err = ctx
             .parse_with_locations([(b'a', 2..3), (b'!', 4..6)])
             .unwrap_err()
@@ -189,7 +193,7 @@ mod locations {
             .unwrap();
         assert_eq!(err.location, 4..6);
         assert!(err.expected.unwrap().is_empty());
-        ctx.reset(());
+        ctx.reset();
         ctx.feed_location(b'b', 0..1).unwrap();
         let err = ctx
             .accept_location(8..8)
@@ -220,7 +224,7 @@ mod parked {
 
     #[test]
     fn a_parked_action_rejection_replaces_the_original_syntax_failures() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         for ch in "sxt".chars() {
             ctx.feed(ch).unwrap();
         }
@@ -236,7 +240,7 @@ mod parked {
 
     #[test]
     fn failed_parked_recovery_candidates_are_scoped_to_one_position() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('s').unwrap();
         ctx.feed('x').unwrap();
         assert!(ctx.checkpoint_count() > 0);
@@ -248,7 +252,7 @@ mod parked {
 
         // B cannot unwind after p. A recovers, so B's c must not leak
         // into a later failure in the very same call to feed_many.
-        ctx.reset(());
+        ctx.reset();
         for token in "sxp".chars() {
             ctx.feed(token).unwrap();
         }
@@ -259,21 +263,22 @@ mod parked {
 }
 
 mod forced {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata Rc<Cell<usize>>;
         %lalr;
         S: 'p' A 'a' | 'p' A 'b' | 'p' B 'c' | 'q' A 'a' | 'q' B 'b';
         A: 'x' %dprec 1;
-        B: 'x' %dprec 2 { data.set(data.get() + 1); };
+        B: 'x' %dprec 2 { CALLS.set(CALLS.get()+1); };
     }
 
     #[test]
     fn failed_forced_reductions_are_not_repeated() {
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         let err = ctx.parse("pxb").unwrap_err().into_syntax().unwrap();
         let count = calls.get();
         let expected = err.expected_token_str().unwrap().collect::<Vec<_>>();
@@ -288,25 +293,26 @@ mod forced {
 }
 
 mod alternatives {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
         %allow reduce_reduce_conflict($);
-        %userdata Rc<Cell<usize>>;
         S: A | B;
-        A: 'a' { data.set(data.get() + 1); };
-        B: 'a' { data.set(data.get() + 1); };
+        A: 'a' { CALLS.set(CALLS.get()+1); };
+        B: 'a' { CALLS.set(CALLS.get()+1); };
     }
 
     #[test]
     fn parse_all_detaches_without_probing_later_results() {
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         let mut results = ctx.parse_all("a").unwrap();
         assert_eq!(calls.get(), 1);
-        ctx.reset(Rc::default());
+        ctx.reset();
         results.next().unwrap().unwrap();
         assert_eq!(calls.get(), 1);
         results.next().unwrap().unwrap();
@@ -324,27 +330,23 @@ macro_rules! recovery_order {
                 %tokentype char;
                 %start S;
                 %optimize none;
-                %userdata char;
                 %allow reduce_reduce_conflict('x');
                 $($merge)*
                 S: M ';';
                 M: A 'x' 'a' | B 'x' 'b' | C 'x' 'c'
-                 | A 'x' 'p' 'a' | B 'x' 'p' error 'f' | C 'x' 'p' 'c';
-                A: 's' { *data = 'A'; };
-                B: 's' { *data = 'B'; };
-                C: 's' { *data = 'C'; };
+                    | A 'x' 'p' 'a' | B 'x' 'p' error 'f' | C 'x' 'p' 'c';
+                A: 's'; B: 's'; C: 's';
             }
 
             #[test]
-            fn exhausted_recovery_preserves_dfs_order() {
-                let mut ctx = SContext::new('-');
+fn exhausted_recovery_reports_each_path() {
+                let mut ctx = SContext::new();
                 for ch in "sx".chars() {
                     ctx.feed(ch).unwrap();
                 }
                 let before = ctx.expected_token().0;
                 let err = ctx.feed('!').unwrap_err().into_syntax().unwrap();
-                let order: String = err.branch_errors.iter().map(|b| *b.userdata()).collect();
-                assert_eq!(order, "ABC");
+assert_eq!(err.branch_errors.len(),3);
                 assert_eq!(err.expected.unwrap(), before);
                 assert!(ctx.is_invalid());
                 ctx.debug_check();
@@ -352,7 +354,7 @@ macro_rules! recovery_order {
 
             #[test]
             fn only_failures_at_the_reported_position_contribute() {
-                let mut ctx = SContext::new('-');
+                let mut ctx = SContext::new();
                 for ch in "sxp!".chars() {
                     ctx.feed(ch).unwrap();
                 }
@@ -365,4 +367,4 @@ macro_rules! recovery_order {
     };
 }
 recovery_order!(lazy_recovery,);
-recovery_order!(merge_recovery, %merge M { lhs_data };);
+recovery_order!(merge_recovery, %merge M;);

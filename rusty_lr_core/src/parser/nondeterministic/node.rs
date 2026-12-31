@@ -1407,7 +1407,6 @@ mod tests {
         type Term = char;
         type NonTerm = DummyNonTerm;
         type ReduceActionError = ();
-        type UserData = ();
         type Location = DefaultLocation;
 
         fn new_empty() -> Self {
@@ -1426,7 +1425,6 @@ mod tests {
             _location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             _rule_index: usize,
-            _userdata: &mut Self::UserData,
             _location0: &Self::Location,
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             Ok(())

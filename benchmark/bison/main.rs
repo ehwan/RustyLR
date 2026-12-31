@@ -156,7 +156,7 @@ macro_rules! parse_result {
 }
 macro_rules! finish {
     (single, $result:ident, $out:ident) => {{
-        $out[0] = $result.unwrap().0 as u64;
+        $out[0] = $result.unwrap() as u64;
         1
     }};
     (reject, $result:ident, $out:ident) => {{
@@ -169,7 +169,7 @@ macro_rules! finish {
         0
     }};
     (tree, $result:ident, $out:ident) => {{
-        $out[0] = $result.unwrap().0.iter().fold(0u64, |h, item| {
+        $out[0] = $result.unwrap().iter().fold(0u64, |h, item| {
             h.wrapping_mul(31).wrapping_add(item.checksum())
         });
         1
@@ -177,7 +177,7 @@ macro_rules! finish {
     (all, $result:ident, $out:ident) => {{
         let mut n = 0;
         for item in $result.unwrap() {
-            let (value, _) = item.unwrap();
+            let value = item.unwrap();
             $out[n] = value;
             n += 1;
         }
@@ -215,11 +215,8 @@ fn suite(verify_only: bool) {
         );
     }
     macro_rules! make {
-        ($name:ident,($expr:expr)) => {
-            c_ambig_glr::ProgramContext::new($expr)
-        };
         ($name:ident,$ctx:ident) => {
-            $name::$ctx::with_default_userdata()
+            $name::$ctx::new()
         };
     }
     macro_rules! parse {
@@ -474,20 +471,31 @@ fn suite(verify_only: bool) {
         fixtures.push((inputs::TokenInput::full(name, data), false, 1usize << n));
     }
     for (input, strict, count) in fixtures {
-        case!(
-            c_ambig_glr,
-            c_ambig_glr_states,
-            input,
-            tokens,
-            owned,
-            (CAmbigUserData {
-                strict_types: strict,
-                typedefs: Default::default()
-            }),
-            all,
-            count,
-            strict
-        );
+        if strict {
+            case!(
+                c_ambig_glr,
+                c_ambig_glr_states,
+                input,
+                tokens,
+                owned,
+                StrictContext,
+                all,
+                count,
+                strict
+            );
+        } else {
+            case!(
+                c_ambig_glr,
+                c_ambig_glr_states,
+                input,
+                tokens,
+                owned,
+                ProgramContext,
+                all,
+                count,
+                strict
+            );
+        }
     }
 }
 

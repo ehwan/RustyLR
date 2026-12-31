@@ -9,6 +9,12 @@ mod probe;
 type Actions = Vec<(u8, Range<usize>)>;
 type Success = (String, Actions);
 
+fn join(mut left: Success, right: Success) -> Success {
+    left.0.push_str(&right.0);
+    left.1.extend(right.1);
+    left
+}
+
 #[derive(Debug, PartialEq)]
 struct Failure {
     token: TerminalSymbol<char>,
@@ -73,17 +79,21 @@ macro_rules! parser {
                 branches: err
                     .branch_errors
                     .iter()
-                    .map(|b| (b.reduce_action_error().copied(), b.userdata().clone()))
+                    .map(|b| {
+                        b.reduce_action_error()
+                            .map(|(reason, trace)| (Some(*reason), trace.clone()))
+                            .unwrap_or_default()
+                    })
                     .collect(),
             }
         }
 
         fn observe(input: &str) -> Observation {
             use $name::RootContext;
-            let first = RootContext::new(Vec::new())
+            let first = RootContext::new()
                 .parse_with_locations(tokens(input))
                 .map_err(failure);
-            let results = RootContext::new(Vec::new())
+            let results = RootContext::new()
                 .parse_all_with_locations(tokens(input))
                 .map(|iter| iter.map(Result::unwrap).collect::<Vec<_>>())
                 .map_err(failure);
@@ -94,7 +104,7 @@ macro_rules! parser {
                 stringify!($name)
             );
 
-            let mut ctx = RootContext::new(Vec::new());
+            let mut ctx = RootContext::new();
             let mut prefixes = vec![expected(&ctx.expected_token().0)];
             for (ch, span) in tokens(input) {
                 if ctx.feed_location(ch, span).is_err() {
@@ -118,12 +128,12 @@ macro_rules! parser {
                         let mut expected = all.clone();
                         for (_, trace) in &mut expected {
                             for (_, span) in trace {
-                                let gap = usize::from(!span.is_empty());
+                                let gap = usize::from(span.start < span.end);
                                 *span = (2 * span.start + gap)..(2 * span.end);
                             }
                         }
                         let spaced = tokens(input).map(|(ch, r)| (ch, 2 * r.start + 1..2 * r.end));
-                        let observed: Vec<_> = RootContext::new(Vec::new())
+                        let observed: Vec<_> = RootContext::new()
                             .parse_all_with_locations(spaced)
                             .unwrap()
                             .map(Result::unwrap)

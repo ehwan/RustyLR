@@ -126,8 +126,8 @@ mod contiguous {
         Record(Vec<char, $allocator>): xs=[^';' '!']+ ';' { xs };
     }
 
-    fn run(text: &str, input: Input, all: bool) -> Result<Vec<(Vec<char>, ())>, ParseError> {
-        let mut ctx = RecordContext::with_default_userdata();
+    fn run(text: &str, input: Input, all: bool) -> Result<Vec<Vec<char>>, ParseError> {
+        let mut ctx = RecordContext::new();
         match input {
             Input::Whole => {
                 return if all {
@@ -180,20 +180,25 @@ mod located {
         %tokentype char;
         %location std::ops::Range<usize>;
         %allow reduce_reduce_conflict;
-        %userdata Log;
         %error &'static str;
         %start Record;
 
-        Record(usize)
-            : Choice xs=['a' 'β' '한' '🦀']* ';' { data.push((';', @$.clone())); Choice + xs.len() }
-            | Choice error ';' { data.push(('!', @error)); Choice }
-            ;
-        // Reject first so the surviving branches must roll back its log.
-        Choice(usize): Reject {{ 2 }} | A {{ 0 }} | B {{ 1 }} | C {{ 0 }};
-        Reject: ['x' 'y'] { data.push(('r', @$.clone())); if true { return Err("reject"); } };
-        A: 'x' { data.push(('a', @$.clone())); };
-        B: 'x' { data.push(('b', @$.clone())); };
-        C: 'x' { data.push(('a', @$.clone())); };
+        Record((usize, Log))
+            : Choice xs=['a' 'β' '한' '🦀']* ';' {
+                let (n, mut trace) = Choice;
+                trace.push((';',@$.clone()));
+                (n+xs.len(), trace)
+            }
+            | Choice error ';' {
+                let (n, mut trace)=Choice;
+                trace.push(('!',@error));
+                (n, trace)
+            };
+        Choice((usize, Log)): Reject {{ (2,vec![]) }} | A { (0,A) } | B { (1,B) } | C { (0,C) };
+        Reject: ['x' 'y'] { Err("reject")? };
+        A(Log): 'x' { vec![('a',@$.clone())] };
+        B(Log): 'x' { vec![('b',@$.clone())] };
+        C(Log): 'x' { vec![('a',@$.clone())] };
     }
 
     fn run(
@@ -202,7 +207,7 @@ mod located {
         all: bool,
         explicit: bool,
     ) -> Result<Vec<(usize, Log)>, ParseError> {
-        let mut ctx = RecordContext::new(vec![]);
+        let mut ctx = RecordContext::new();
         let tokens = |start: usize, end: usize| {
             text[start..end].char_indices().map(move |(i, ch)| {
                 let at = start + i;
@@ -281,7 +286,7 @@ mod located {
                         let branches = err
                             .branch_errors
                             .iter()
-                            .map(|b| (b.reduce_action_error().copied(), b.userdata().clone()))
+                            .map(|b| b.reduce_action_error().copied())
                             .collect::<Vec<_>>();
                         (err.term, err.input_index, err.location, branches)
                     })

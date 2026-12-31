@@ -57,7 +57,7 @@ fn main() {
 
     let start = Instant::now();
     for _ in 0..1000 {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::default();
         context
             .parse_with_locations(tokens(TEST_JSON))
             .expect("Failed to parse JSON");
@@ -72,11 +72,11 @@ mod tests {
 
     #[test]
     fn test_json_parse_success() {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::default();
         let input = r#"{"name": "test", "active": true}"#;
 
-        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
-        assert!(userdata.is_empty());
+        let diagnostics = context.parse_with_locations(tokens(input)).unwrap();
+        assert!(diagnostics.is_empty());
     }
 
     #[test]
@@ -91,13 +91,13 @@ mod tests {
             "[ 1 , 2 ]",
             r#"{"a":[ ]}"#,
         ] {
-            let mut context = parser::JsonContext::new(Vec::new());
+            let mut context = parser::JsonContext::default();
             let results: Vec<_> = context
                 .parse_all_with_locations(tokens(input))
                 .unwrap()
                 .map(Result::unwrap)
                 .collect();
-            assert_eq!(results, [((), vec![])], "{input:?}");
+            assert_eq!(results, [vec![]], "{input:?}");
         }
     }
 
@@ -118,7 +118,7 @@ mod tests {
             ("[ ", 2..2),
             ("[[]", 3..3),
         ] {
-            let mut context = parser::JsonContext::new(Vec::new());
+            let mut context = parser::JsonContext::default();
             let error = context
                 .parse_with_locations(tokens(input))
                 .unwrap_err()
@@ -129,29 +129,23 @@ mod tests {
     }
 
     #[test]
-    fn test_object_recovers_from_array_trailing_comma() {
-        let mut context = parser::JsonContext::new(Vec::new());
-        let input = r#"{"a":[1,]}"#;
-
-        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
-        assert_eq!(userdata, [1..9]);
-    }
-
-    #[test]
-    fn test_json_error_recovery_exact_location() {
-        let mut context = parser::JsonContext::new(Vec::new());
-
-        // "invalid" causes syntax error inside { }
-        let input = r#"{"name": "test", invalid}"#;
-
-        let (_, userdata) = context.parse_with_locations(tokens(input)).unwrap();
-        // The error production spans the entire unwound region between the braces.
-        assert_eq!(userdata, [1..24]);
+    fn recovery_only_retains_diagnostics_from_surviving_values() {
+        for (input, expected) in [
+            (r#"{"a":[1,]}"#, vec![1..9]),
+            (r#"{"name": "test", invalid}"#, vec![1..24]),
+            (r#"{"a":{?},?}"#, vec![1..10]),
+            (r#"[{?},{?}]"#, vec![2..3, 6..7]),
+            (r#"{"a":{ },?}"#, vec![1..10]),
+        ] {
+            let mut context = parser::JsonContext::default();
+            let diagnostics = context.parse_with_locations(tokens(input)).unwrap();
+            assert_eq!(diagnostics, expected, "{input}");
+        }
     }
 
     #[test]
     fn test_unclosed_object_eof_location() {
-        let mut context = parser::JsonContext::new(Vec::new());
+        let mut context = parser::JsonContext::default();
         let input = r#"{"name": "test""#; // unclosed {
 
         let error = context

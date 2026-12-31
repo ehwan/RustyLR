@@ -43,8 +43,8 @@ enum Cursor<I, A: alloc::alloc::Allocator> {
     Hit,
 }
 
-struct Replay<U, I, L, A: alloc::alloc::Allocator> {
-    branch: ActiveBranch<U>,
+struct Replay<I, L, A: alloc::alloc::Allocator> {
+    branch: ActiveBranch,
     pos: usize,
     error: Option<RecoverySpan<L>>,
     // Number of higher priority checkpoints. All edits are to the right
@@ -78,7 +78,7 @@ fn move_gap<T, A: alloc::alloc::Allocator>(
     Ok(())
 }
 
-impl<U, I, L, const N: usize> Checkpoint<U, I, L, N> {
+impl<I, L, const N: usize> Checkpoint<I, L, N> {
     // A normal shift at the boundary consumes the lookahead. Recovery
     // shifts consume no input and a pending reduction may still match.
     fn shifts_past(&self, end: usize) -> bool {
@@ -89,8 +89,8 @@ impl<U, I, L, const N: usize> Checkpoint<U, I, L, N> {
     }
 }
 
-struct Frame<U, I, L, N, A: alloc::alloc::Allocator> {
-    leader: Replay<U, I, L, A>,
+struct Frame<I, L, N, A: alloc::alloc::Allocator> {
+    leader: Replay<I, L, A>,
     symbol: N,
     scan: usize,
 }
@@ -106,7 +106,6 @@ impl<
 > Context<P, Data, Start, I, N, L, Store>
 where
     Data::Term: Clone,
-    Data::UserData: Clone,
 {
     fn options(
         plans: &FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
@@ -152,7 +151,7 @@ where
     // requires a separate entry because ordinary checkpoints shift last.
     fn park_choices(
         &mut self,
-        branch: &ActiveBranch<Data::UserData>,
+        branch: &ActiveBranch,
         pos: usize,
         error: Option<&RecoverySpan<Data::Location>>,
         earlier: usize,
@@ -198,7 +197,6 @@ where
                 slot,
                 Checkpoint {
                     node: branch.node,
-                    userdata: branch.userdata.clone(),
                     input_index: pos,
                     kind,
                 },
@@ -212,7 +210,7 @@ where
     // recovery choices to the probe without executing their user actions.
     pub(super) fn park_recovery(
         &mut self,
-        branch: ActiveBranch<Data::UserData>,
+        branch: ActiveBranch,
         pos: usize,
         failures: &mut RecoveryFailures<Data>,
     ) -> AllocResult<()> {
@@ -246,8 +244,8 @@ where
     // Only the boolean search may deduplicate equal simulated configurations.
     fn route(
         &self,
-        cp: &Checkpoint<Data::UserData, I, Data::Location, N>,
-        frame: &Frame<Data::UserData, I, Data::Location, P::NonTerm, Data::Allocator>,
+        cp: &Checkpoint<I, Data::Location, N>,
+        frame: &Frame<I, Data::Location, P::NonTerm, Data::Allocator>,
         (base, index): (NodeId, usize),
         end_class: P::TermClass,
         plans: &mut FeedPlanContainer<P::NonTerm, I, Data::Allocator>,
@@ -506,10 +504,10 @@ where
 
     fn join(
         pool: &mut NodePool<Data, I>,
-        leader: ActiveBranch<Data::UserData>,
-        other: ActiveBranch<Data::UserData>,
+        leader: ActiveBranch,
+        other: ActiveBranch,
         symbol: P::NonTerm,
-    ) -> AllocResult<ActiveBranch<Data::UserData>> {
+    ) -> AllocResult<ActiveBranch> {
         // Both top slots were just created by prepare_reduce_node. Any
         // parked sibling owns the pre-reduction stack, never these slots.
         debug_assert!(pool.node(other.node).is_exclusive());
@@ -528,13 +526,7 @@ where
         } else {
             left.location_stack.last().unwrap()
         };
-        let (value, data) = Data::merge(
-            symbol,
-            (lhs, leader.userdata),
-            (rhs, other.userdata),
-            loc,
-            *left.data_stack.allocator(),
-        )?;
+        let value = Data::merge(symbol, lhs, rhs, loc, *left.data_stack.allocator())?;
 
         left.data_stack.push_checked(value)?;
         #[cfg(feature = "tree")]
@@ -550,26 +542,19 @@ where
                 left.tree_stack.push_checked(Tree::Packed(alts))?;
             }
         }
-        Ok(ActiveBranch {
-            node: leader.node,
-            userdata: data,
-        })
+        Ok(ActiveBranch { node: leader.node })
     }
 
     pub(super) fn collect_merges(
         &mut self,
         node: NodeId,
-        userdata: Data::UserData,
         symbol: P::NonTerm,
         end: usize,
         shift_only_prefix: &mut usize,
         class: P::TermClass,
         error: Option<&RecoverySpan<Data::Location>>,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<Data::UserData> {
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<()> {
         // Before replay, reductions on this lookahead only append checkpoints.
         // Nested dangling else adds one shift per reduction. Check just that
         // new entry and leave larger or mixed batches to the normal scan.
@@ -588,13 +573,13 @@ where
                 symbol,
                 self.pool.node_mut(node).data_stack.last_mut().unwrap(),
             );
-            return Ok(userdata);
+            return Ok(());
         }
         // Replay can insert and remove checkpoints anywhere in DFS order.
         *shift_only_prefix = 0;
         let mut plans = FeedPlanContainer::new_in(self.allocator);
         let leader = Replay {
-            branch: ActiveBranch { node, userdata },
+            branch: ActiveBranch { node },
             pos: end,
             error: error.cloned(),
             gap: 0,
@@ -660,10 +645,7 @@ where
                     _ => None,
                 };
                 Replay {
-                    branch: ActiveBranch {
-                        node: cp.node,
-                        userdata: cp.userdata,
-                    },
+                    branch: ActiveBranch { node: cp.node },
                     pos: cp.input_index,
                     error,
                     gap,
@@ -681,7 +663,7 @@ where
                 );
                 if frames.is_empty() {
                     move_gap(&mut earlier, &mut self.checkpoints, 0)?;
-                    return Ok(leader.branch.userdata);
+                    return Ok(());
                 }
                 // Inner scans may have advanced past the suspended replay.
                 move_gap(&mut earlier, &mut self.checkpoints, leader.gap)?;
@@ -738,7 +720,6 @@ where
                             job.branch.node,
                             Reduction::Rule(rule),
                             true,
-                            &mut job.branch.userdata,
                         )
                         .separate()?
                         {
@@ -750,7 +731,6 @@ where
                                     errors.push_checked(ParseErrorBranch::reduce_action(
                                         failure.state,
                                         failure.source,
-                                        job.branch.userdata,
                                     ))?;
                                 }
                                 continue 'scan;

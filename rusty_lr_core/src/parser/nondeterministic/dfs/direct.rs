@@ -1,6 +1,6 @@
 //! Bounded lookahead plans for a single exclusive stack segment.
 //! All checks precede the first reduction. Returning None lets the caller
-//! use the general planner with the original stack and user data.
+//! use the general planner with the original stack.
 use super::*;
 
 // Reuse the rule and payload bits of the direct table encodings. The
@@ -47,13 +47,12 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
         >,
     > {
-        let (branch, top) = if P::ERROR_USED {
+        let top = if P::ERROR_USED {
             // Recovery may immediately resume in the original branch. Keep
             // its node lookup and diagnostics on the normal path.
             let Some(branch) = self.active.as_mut() else {
@@ -61,17 +60,16 @@ impl<
                     self.invalid_context_error(TerminalSymbol::Terminal(term), location),
                 ));
             };
-            let top = self.pool.node_mut(branch.node);
-            (branch, top)
+            self.pool.node_mut(branch.node)
         } else {
             // Independent of the active-branch lookup, the deterministic
             // feed path addresses the root directly. A miss hands the
             // original token to the planner with no state changes.
             let root = NodeId::new(0);
-            let Some(branch) = self.active.as_mut().filter(|b| b.node == root) else {
+            if self.active.as_ref().is_none_or(|b| b.node != root) {
                 return Ok(Some((term, location)));
             };
-            (branch, self.pool.node_mut(root))
+            self.pool.node_mut(root)
         };
         let classify = |(term, loc)| {
             let class = P::TermClass::from_term(&term).to_usize();
@@ -82,7 +80,6 @@ impl<
         let cursor = crate::parser::semantic_value::BinaryRun::<Data, _, _> {
             states: &mut top.state_stack,
             tables: direct,
-            user: &mut branch.userdata,
             input: &mut input.map(classify),
             consumed: &mut self.next_input_index,
             look: &mut look,
@@ -124,7 +121,6 @@ impl<
     ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
     where
         Data: Clone,
-        Data::UserData: Clone,
     {
         let TermActionRef::ReduceThenShift(shift, rules) =
             (match self.tables.term_action(state, class) {
@@ -181,7 +177,7 @@ impl<
                 top.state_stack.truncate(depth);
                 let loc = Data::Location::empty_after(None);
                 return Ok(Some(
-                    Self::apply_reduction(top, rule, goto, &mut branch.userdata, loc)
+                    Self::apply_reduction(top, rule, goto, loc)
                         .separate()?
                         .map(|_| next)
                         .map_err(|source| ReduceFailure {
@@ -191,10 +187,9 @@ impl<
                 ));
             }
         }
-        let mut trial_user = branch.userdata.clone();
         let loc = Data::Location::empty_after(None);
         let trial = self.pool.trial_suffix(node, info.len)?;
-        if Self::apply_reduction(self.pool.node_mut(trial), rule, goto, &mut trial_user, loc)
+        if Self::apply_reduction(self.pool.node_mut(trial), rule, goto, loc)
             .separate()?
             .is_err()
         {
@@ -206,7 +201,6 @@ impl<
         branch.node = trial;
         self.checkpoints.push_checked(Checkpoint {
             node,
-            userdata: core::mem::replace(&mut branch.userdata, trial_user),
             input_index: self.next_input_index,
             kind: CheckpointKind::PendingActions {
                 remaining_reduces: ArrayVec::new(),
@@ -223,14 +217,11 @@ impl<
     pub(super) fn local_path(
         direct: &crate::parser::table::DirectTables,
         top: &mut Node<Data, StateIndex>,
-        user: &mut Data::UserData,
         class: P::TermClass,
         tables: &P::Tables,
         following: Option<P::TermClass>,
         discard: Option<usize>,
     ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
-    where
-        Data::UserData: Clone,
     {
         let states = &mut top.state_stack;
         let mut depth = states.len();
@@ -341,9 +332,6 @@ impl<
                 return Ok(None);
             }
         }
-        // Preserve the ordinary error-recovery snapshot and any observable
-        // Clone/Drop effects. No snapshot is needed for a real terminal.
-        let _snapshot = discard.map(|_| user.clone());
         let mut remaining = states.len();
         for &(step, len) in &steps {
             remaining -= len as usize - 1;
@@ -353,7 +341,6 @@ impl<
                 &mut top.location_stack,
                 step.push(),
                 step.rule(),
-                user,
                 &reduced,
             )
             .separate()?
@@ -378,7 +365,6 @@ impl<
     pub(super) fn short_eof(
         direct: &crate::parser::table::DirectTables,
         top: &mut Node<Data, StateIndex>,
-        user: &mut Data::UserData,
     ) -> AllocResult<Option<Result<(), (usize, Option<Data::ReduceActionError>)>>> {
         // Borrow the original prefix instead of copying it on every
         // acceptance. Only simulated gotos need scratch storage.
@@ -442,7 +428,6 @@ impl<
                 &mut top.location_stack,
                 step.push(),
                 step.rule(),
-                user,
                 &loc,
             )
             .separate()?

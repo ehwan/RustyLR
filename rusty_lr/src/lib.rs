@@ -59,13 +59,13 @@
 //! # }
 //! # }
 //! # fn main() -> Result<(), parser::ParseError> {
-//! let mut context = parser::ExprContext::new(());
-//! let (first, _) = context.parse("7-3-1")?;
+//! let mut context = parser::ExprContext::new();
+//! let first = context.parse("7-3-1")?;
 //!
-//! context.reset(());
+//! context.reset();
 //! let mut values = Vec::new();
 //! for result in context.parse_all("7-3-1")? {
-//!     let (value, _) = result?;
+//!     let value = result?;
 //!     values.push(value);
 //! }
 //! assert_eq!(values[0], first);
@@ -77,10 +77,10 @@
 //!
 //! Each `%start` generates a context, here `ExprContext`.
 //! [`parse()`](parser::nondeterministic::Context::parse) reads through EOF and returns
-//! the first successful `(value, userdata)` pair. Call `reset(userdata)` to reuse
+//! the first successful start value. Call `reset()` to reuse
 //! the context for a new parse.
 //! [`parse_all()`](parser::nondeterministic::Context::parse_all) finds that same
-//! pair immediately and returns an iterator that searches for more results on
+//! value immediately and returns an iterator that searches for more results on
 //! demand. Each item is a `Result` because backtracking can run out of storage.
 //! After an allocation error the iterator ends. Dropping it skips any unexplored branches.
 //!
@@ -100,7 +100,7 @@
 //! cases. Only `Failure::Syntax` carries an input position. The `?` operator
 //! also converts [`AllocationError`](parser::AllocationError) from a `try_`
 //! method or iterator item into `Failure::Allocation`. For example, use
-//! `context.try_reset(data)?` to handle a failure to allocate fresh stacks.
+//! `context.try_reset()?` to handle a failure to allocate fresh stacks.
 //!
 #![cfg_attr(feature = "derive", doc = "```rust")]
 #![cfg_attr(not(feature = "derive"), doc = "```ignore")]
@@ -116,8 +116,8 @@
 //! }
 //!
 //! fn read(input: &str) -> Result<Vec<char>, parser::ParseError> {
-//!     let mut context = parser::WordContext::try_new(())?;
-//!     let (letters, _) = context.parse(input)?;
+//!     let mut context = parser::WordContext::try_new()?;
+//!     let letters = context.parse(input)?;
 //!     Ok(letters)
 //! }
 //!
@@ -127,15 +127,15 @@
 //!     Err(Failure::Allocation(e)) => eprintln!("{e}"),
 //! }
 //!
-//! let mut context = parser::WordContext::new(());
+//! let mut context = parser::WordContext::new();
 //! let error = context.parse("abc!")
 //!     .unwrap_err().into_syntax().unwrap();
 //! assert_eq!(error.input_index, 3);
 //! assert!(error.expected_token_str().unwrap().any(|name| name == "eof"));
 //!
 //! let arena = System;
-//! let mut context = parser::WordContext::new_in((), &arena);
-//! let (word, _) = context.parse("abc").unwrap();
+//! let mut context = parser::WordContext::new_in(&arena);
+//! let word = context.parse("abc").unwrap();
 //! drop(context);
 //! let _: &Vec<char, &System> = &word;
 //! assert!(std::ptr::eq(*word.allocator(), &arena));
@@ -173,8 +173,8 @@
 //! }
 //!
 //! fn read(input: &str) -> Result<u8, Report<parser::ParseError>> {
-//!     let mut context = parser::ValueContext::try_new(())?;
-//!     let (value, _) = context.parse(input)?;
+//!     let mut context = parser::ValueContext::try_new()?;
+//!     let value = context.parse(input)?;
 //!     Ok(value)
 //! }
 //!
@@ -204,10 +204,9 @@
 //! corresponding `try_` methods to handle allocation failures. A failed
 //! query leaves the active search usable.
 //!
-//! Use `userdata_mut()` to edit the active branch. Put updates that need to run
-//! again during replay in a reduce action. To abandon the current branch, call
+//! To abandon the current branch, call
 //! [`discard_branch()`](parser::nondeterministic::Context::discard_branch).
-//! It returns the discarded user data if a branch existed. Use
+//! It returns `true` if there was a branch to discard. Use
 //! [`try_discard_branch()`](parser::nondeterministic::Context::try_discard_branch)
 //! to handle allocation failures during replay.
 //! Check `!context.is_invalid()` to see if another branch survived.

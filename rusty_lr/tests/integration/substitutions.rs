@@ -21,6 +21,6 @@ const FLAG: () = ();
 
 #[test]
 fn macro_metavariables_survive_substitution() {
-    let mut ctx = WordContext::with_default_userdata();
-    assert_eq!(ctx.parse("a").unwrap().0, 'a');
+    let mut ctx = WordContext::new();
+    assert_eq!(ctx.parse("a").unwrap(), 'a');
 }

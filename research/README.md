@@ -37,9 +37,9 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 
 ## Shared packed parse forests
 
-**2026-12-30 · design review.** A shared packed parse forest (SPPF) could reduce repeated work across branches. The difficulty is deciding when to run Rust actions. A caller can stop consuming `parse_all()` after the first success, and two equal values can come from branches with different user data. Eager evaluation can run actions the caller would never reach. Deduplication can discard a success.
+**2026-12-30 · design review.** A shared packed parse forest (SPPF) could reduce repeated work across branches. The difficulty is deciding when to run Rust actions. A caller can stop consuming `parse_all()` after the first success, and two equal values can represent distinct successful branches. Eager evaluation can run actions the caller would never reach. Deduplication can discard a success.
 
-**Revisit with** a design that preserves DFS order, duplicate results, branch rejection, recovery and action side effects when iteration stops early. Compare traces against the [enumeration tests](../rusty_lr/tests/integration/accept_all.rs) and [action counts](../rusty_lr/examples/action_counts.rs). A separate syntax-only API could make a narrower promise.
+**Revisit with** a design that preserves DFS order, duplicate results, branch rejection, recovery and action side effects when iteration stops early. Compare results against the [enumeration tests](../rusty_lr/tests/integration/accept_all.rs) and [grouping example](../rusty_lr/examples/groupings.rs). A separate syntax-only API could make a narrower promise.
 
 ## Mixed dense and sparse tables
 
@@ -98,17 +98,19 @@ On the same grammar file from `832de814`, `Grammar::parse_args` took 7.1% less t
 
 **2026-12-31 follow-up to `8aa56c5b`.** A custom location used to record an extra merge for `A: 'a';`. Under the [location contract](../rusty_lr_core/src/location.rs), a single child retains its span and joining adjacent spans is associative. The [list and recovery comparisons](../rusty_lr/tests/integration/optimizations.rs) now track ordered token IDs and span endpoints across gaps. The distinction matters for empty rules. Moving an empty base from after a token to before it could include the preceding gap. Keep regrouping limited to nonempty list cores.
 
-**2026-12-31 follow-up to `8aa56c5b`.** Scanning identifier tokens counted `node.child` as a read of a binding named `child` and missed `format!("{child}")`. The [action analysis](../rusty_lr_parser/src/nonterminal_info/action.rs) now separates binding reads from permission to skip unused work. [Grammar tests](../rusty_lr_parser/src/grammar/tests/codegen_and_optim.rs) check that a discarded tuple can make its inputs dead while a shared action chain retains the prefix that updates user data. [Runtime tests](../rusty_lr/tests/integration/actions.rs) cover implicit captures and rejection through a macro or `?`.
+**2026-12-31 follow-up to `8aa56c5b`.** Scanning identifier tokens counted `node.child` as a read of a binding named `child` and missed `format!("{child}")`. The [action analysis](../rusty_lr_parser/src/nonterminal_info/action.rs) now separates binding reads from permission to skip unused work. [Grammar tests](../rusty_lr_parser/src/grammar/tests/codegen_and_optim.rs) check that a discarded tuple can make its inputs dead while a shared action chain retains a prefix that can reject. [Runtime tests](../rusty_lr/tests/integration/actions.rs) cover implicit captures and rejection through a macro or `?`.
 
 Keep the timing guard on unit reductions. Syntax alone cannot resolve calls, macro expansion or implicit dereference coercions. Revisit moving an action across a sibling only with evidence that doing so preserves the value and branch effects.
 
 **2026-12-31 follow-up to `3b44108d`.** In [two consecutive unit reductions](../rusty_lr/tests/integration/glr_results.rs), preparing the branch before computing a span lets it move the only child into the result. The watched location was cloned twice before the change. Afterward it was never cloned when both actions read `@$`, and cloned once when one action consumed an owned `@1`. Incremental and batch input agreed. Keep child bindings owned so a wider rule can move independent child spans into its result, and let `@$` borrow the combined location. These are operation counts. Elapsed time depends on the cost of `Clone`. Revisit lazy joins if a workload spends significant time constructing unobserved parent spans. Empty rules, recovery and EOF still need the previous endpoint.
 
-**2026-12-31 follow-up to `8aa56c5b`.** The [contract review](optimization-contracts.md) records a caller edit between feeds and a nullable prefix at a merge. Both are observable even if final values would otherwise agree. Keep DFS tie order until the contract specifies which data and source spans callers can observe after reordering.
+The [contract review](optimization-contracts.md) documents the result order, synthesized values, recovery, and nullable prefixes at a merge.
 
 **2026-12-31, `8aa56c5b` to `314e316e` on WSL x86-64.** In [the range calculator](../benchmark/grammars/calc_range_loc.rustylr), both revisions used 30 states. Peak depth stayed at 406 for nested parentheses and 8 for the flat expression. With [the comparison script](../.agents/skills/rustylr-benchmark/scripts/compare_refs.sh) and `--filter calc_range_loc`, geometric mean speedups across two layouts were 1.051× for the first result, 1.063× for enumeration and 1.057× overall. Native layout speedups were 1.061×, 1.071× and 1.066× respectively. All four inputs and modes improved in both layouts. This measures the combined action and location changes on one grammar. It does not isolate the cost of cloning a location.
 
 In the [pattern folding tests](../rusty_lr/tests/integration/optimizations.rs), the optimized parser can group a letter into `Letter+` while the reference still awaits the semicolon. Compare the ordered subtrees under pending repetition and optional wrappers at every incomplete prefix. Compare the entire displayed stack at accepting prefixes. A lost terminal or a changed user subtree remains a regression.
+
+**2026-12-31, after `e283c2e4`.** The [target action contract](optimization-contracts.md#target-contract-for-synthesized-values) moves required results into semantic values. Recovering an outer JSON object can discard a child's diagnostic. The contract for retaining that information is still open.
 
 ## Maintaining this log
 

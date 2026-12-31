@@ -18,8 +18,8 @@ The script labels the fixed `v5.1.0` baseline as `release` and the working tree 
 | --- | --- | --- |
 | v5.1.0 | v5.1.0 | Accepts `a` and reports a syntax error at index 0 for `b` with the generated `ParseError` type. |
 | Checkout | Checkout | Passes the same checks. |
-| v5.1.0 | Checkout | The old `reduce_action` takes an extra lookahead argument (E0050). Explicitly using `parser::ParseError` also fails with E0308. |
-| Checkout | v5.1.0 | The old runtime requires the removed lookahead argument (E0050). It also rejects an extra `ParseError` type argument (E0107) and the `HAS_SHARED_REDUCTIONS` and `MOVE_UNIT_LOCATION` constants (E0438). It also lacks the [semantic value layout](../../RUNTIME.md#measure-semantic-values) macro (E0433). |
+| v5.1.0 | Checkout | The generated implementation defines an unknown associated type (E0437), references it (E0220) and passes two extra reduction arguments (E0050). Explicitly using `parser::ParseError` also fails with E0308. |
+| Checkout | v5.1.0 | The old runtime requires an additional associated type (E0046) and two additional reduction arguments (E0050). It also rejects the `HAS_SHARED_REDUCTIONS` and `MOVE_UNIT_LOCATION` constants (E0438). It also lacks the [semantic value layout](../../RUNTIME.md#measure-semantic-values) macro (E0433). |
 
 [Constructor changes](https://github.com/ehwan/RustyLR/pull/179) affect the caller. The consumer unwraps `new(())` only with the 5.1 runtime. This isolates the [terminal class change](https://github.com/ehwan/RustyLR/pull/186) in generated code. The old `SyntaxError` alias now supplies the allocator where the runtime expects a terminal class. The new generator also emits a [reduction hint](https://github.com/ehwan/RustyLR/pull/191) absent from the 5.1 trait. Regenerate the module and [update the caller](../../rusty_lr_executable/README.md#upgrading-an-existing-parser) together.
 

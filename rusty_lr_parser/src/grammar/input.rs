@@ -50,28 +50,26 @@ impl Grammar {
     }
 
     pub fn parse_args(input: TokenStream) -> Result<GrammarArgs, (ParseArgError, SpanManager)> {
-        // A failed feed consumes the active branch. Its diagnostics now
-        // own the span table, and a failed allocation may have no spans.
-        let mut context = GrammarContext::try_new(GrammarArgs::default())
+        // The lexer owns the span table even if a fatal error consumes the parse stack.
+        let mut spans = SpanManager::new();
+        let mut context = GrammarContext::try_new()
             .map_err(|error| (ParseArgError::Allocation(error), SpanManager::new()))?;
-        crate::parser::lexer::feed_recursive(input, &mut context)
-            .and_then(|()| context.accept())
-            .map(|(_, args)| args)
-            .map_err(|failure| match failure {
-                rusty_lr_core::parser::Failure::Allocation(error) => {
-                    (ParseArgError::Allocation(error), SpanManager::new())
-                }
-                rusty_lr_core::parser::Failure::Syntax(error) => {
-                    let message = error.to_string();
-                    let (location, spans) = match error.branch_errors.into_iter().next() {
-                        Some(branch) => {
-                            (error.location.into(), branch.into_userdata().span_manager)
-                        }
-                        None => (Location::CallSite, SpanManager::new()),
-                    };
-                    (ParseArgError::MacroLineParse { location, message }, spans)
-                }
-            })
+        let parsed = crate::parser::lexer::feed_recursive(input, &mut context, &mut spans)
+            .and_then(|()| context.accept());
+        match parsed {
+            Ok(mut args) => {
+                args.span_manager = spans;
+                Ok(*args)
+            }
+            Err(rusty_lr_core::parser::Failure::Allocation(error)) => {
+                Err((ParseArgError::Allocation(error), SpanManager::new()))
+            }
+            Err(rusty_lr_core::parser::Failure::Syntax(error)) => {
+                let message = error.to_string();
+                let location = error.location.into();
+                Err((ParseArgError::MacroLineParse { location, message }, spans))
+            }
+        }
     }
 
     pub fn arg_check_error(grammar_args: &GrammarArgs) -> Result<(), ArgError> {
@@ -104,18 +102,6 @@ impl Grammar {
             return Err(ArgError::MultipleModulePrefixDefinition(
                 grammar_args
                     .module_prefix
-                    .iter()
-                    .map(|(loc, _)| loc)
-                    .cloned()
-                    .collect(),
-            ));
-        }
-
-        // %userdata
-        if grammar_args.userdata_typename.len() > 1 {
-            return Err(ArgError::MultipleUserDataDefinition(
-                grammar_args
-                    .userdata_typename
                     .iter()
                     .map(|(loc, _)| loc)
                     .cloned()
@@ -397,8 +383,8 @@ impl Grammar {
                             let ident_name = ident.to_string();
                             let key = match ident_name.as_str() {
                                 "error" => Some("errortype".to_owned()),
-                                "tokentype" | "location" | "userdata" | "allocator"
-                                | "errortype" | "moduleprefix" => Some(ident_name.clone()),
+                                "tokentype" | "location" | "allocator" | "errortype"
+                                | "moduleprefix" => Some(ident_name.clone()),
                                 _ => ["term", "nonterm"]
                                     .into_iter()
                                     .map(|kind| format!("{kind}:{ident_name}"))
@@ -490,26 +476,6 @@ impl Grammar {
             },
         );
 
-        let userdata_loc = grammar_args
-            .userdata_typename
-            .first()
-            .map(|(l, _)| *l)
-            .unwrap_or(Location::CallSite);
-        let userdata_stream = grammar_args
-            .userdata_typename
-            .first()
-            .map(|(_, s)| s.clone())
-            .unwrap_or(quote! { () });
-        providers.insert(
-            "userdata".to_string(),
-            ProviderInfo {
-                name: "userdata".to_string(),
-                location: userdata_loc,
-                stream: Some(userdata_stream),
-                state: ResolveState::Unresolved,
-            },
-        );
-
         // The generated context binds this parameter at construction.
         providers.insert(
             "allocator".into(),
@@ -553,7 +519,6 @@ impl Grammar {
             );
         }
 
-        let explicit_userdata = !grammar_args.userdata_typename.is_empty();
         let explicit_location = !grammar_args.location_typename.is_empty();
         let location_loc = grammar_args
             .location_typename
@@ -647,18 +612,6 @@ impl Grammar {
             }
         }
 
-        if let Some(entry) = providers.get("userdata") {
-            if let ResolveState::Resolved(resolved) = &entry.state {
-                if let Some(first) = grammar_args.userdata_typename.first_mut() {
-                    first.1 = resolved.clone();
-                } else {
-                    grammar_args
-                        .userdata_typename
-                        .push((Location::CallSite, resolved.clone()));
-                }
-            }
-        }
-
         if let Some(entry) = providers.get("errortype") {
             if let ResolveState::Resolved(resolved) = &entry.state {
                 if let Some(first) = grammar_args.error_typename.first_mut() {
@@ -742,8 +695,6 @@ impl Grammar {
             token_typename,
             is_tokentype_boxed,
             merges: Default::default(),
-            explicit_userdata,
-            userdata_typename: grammar_args.userdata_typename.into_iter().next().unwrap().1,
 
             error_typename,
             start_rule_names: grammar_args.start_rule_name.clone(),
@@ -946,9 +897,9 @@ impl Grammar {
                 return Err(invalid(format!("duplicate %merge for `{name}`")));
             }
             let nt = &mut grammar.nonterminals[id];
-            if action.is_none() && (nt.ruletype.is_some() || explicit_userdata) {
+            if action.is_none() && nt.ruletype.is_some() {
                 return Err(invalid(format!(
-                    "%merge {name} requires an action to combine values or user data"
+                    "%merge {name} requires an action to combine values"
                 )));
             }
             let action = substitute_stream(
@@ -1776,10 +1727,7 @@ fn rename_tokenstream_recursive(
             // generated, preserving the user's source locations.
             proc_macro2::TokenTree::Ident(mut ident)
                 if production_len.is_none()
-                    && matches!(
-                        ident.to_string().as_str(),
-                        "lhs" | "rhs" | "lhs_data" | "rhs_data"
-                    ) =>
+                    && matches!(ident.to_string().as_str(), "lhs" | "rhs") =>
             {
                 ident.set_span(ident.span().resolved_at(proc_macro2::Span::call_site()));
                 new_ts.extend([proc_macro2::TokenTree::Ident(ident)]);

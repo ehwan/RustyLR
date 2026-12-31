@@ -208,7 +208,7 @@ pub enum Token { Num(i32), Plus }
 %tokentype
     Token;
 %start    E;
-%userdata
+%error
     ParserState;
 %allow
     unused_terminals([
@@ -228,7 +228,7 @@ E(i32):left=E plus n { left }
     let formatted = apply_edits(mock, formatting(mock));
     assert!(formatted.contains("%token n Token::Num(_);"));
     assert!(formatted.contains("%tokentype Token;"));
-    assert!(formatted.contains("%userdata ParserState;"));
+    assert!(formatted.contains("%error ParserState;"));
     assert!(formatted.contains("%allow unused_terminals([ 'a'-'z' '+' ]);"));
     assert!(formatted.contains("%left plus \"spaced literal\";"));
     assert!(
@@ -244,11 +244,11 @@ E(i32):left=E plus n { left }
         "{\n        if n > 0 {\n            n\n        } else {\n            0\n        }\n    }"
     );
 
-    let ml = "%%\n%tokentype\n    [u8; 32];\n%userdata\n    &'a   str;\n%start\n    E;\n";
+    let ml = "%%\n%tokentype\n    [u8; 32];\n%error\n    &'a   str;\n%start\n    E;\n";
     let ml_f = apply_edits(ml, directive_edits(ml));
     assert!(
         ml_f.contains("%tokentype [u8; 32];")
-            && ml_f.contains("%userdata &'a str;")
+            && ml_f.contains("%error &'a str;")
             && ml_f.contains("%start E;")
     );
 
@@ -278,7 +278,7 @@ E(i32):left=E plus n { left }
 
     let fixture = include_str!("../../../../rusty_lr_parser/src/parser/parser.rustylr");
     let fixture_fmt = apply_edits(fixture, formatting(fixture));
-    assert!(fixture_fmt.contains("// | Pattern error {"));
+    assert!(fixture_fmt.contains("// Keep the option contextual"));
     assert!(super::super::grammar::parse_args(&fixture_fmt).is_ok());
 }
 
@@ -933,7 +933,7 @@ fn rename_tracks_start_merge_types_and_whole_implicit_patterns() {
     let text = r#"%%
 %tokentype char;
 %start Expr;
-%userdata Vec<$Expr>;
+%error Vec<$Expr>;
 %merge Expr { let _: $Expr = left; left };
 %allow ambiguous_repetition(Expr);
 Expr(char): 'a' | (Expr)! 'x' { let _ = @Expr; $2 };
@@ -943,7 +943,7 @@ List(Vec<$Expr, $allocator>): $sep(Expr, ',') { Expr }
     let expected = r#"%%
 %tokentype char;
 %start Atom;
-%userdata Vec<$Atom>;
+%error Vec<$Atom>;
 %merge Atom { let _: $Atom = left; left };
 %allow ambiguous_repetition(Atom);
 Atom(char): 'a' | Expr=(Atom)! 'x' { let _ = @Expr; $2 };
@@ -978,7 +978,6 @@ fn rename_refuses_capture_reserved_names_and_partial_or_ambiguous_input() {
         "eof",
         "Augmented",
         "tokentype",
-        "userdata",
         "allocator",
         "location",
         "errortype",

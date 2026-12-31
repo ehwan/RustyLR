@@ -66,7 +66,7 @@ fn complete(input: &str) -> Result<Vec<&'static str>, String> {
     let (prefix, fragment) = input
         .rsplit_once(char::is_whitespace)
         .unwrap_or(("", input));
-    let mut context = TripContext::new(());
+    let mut context = TripContext::new();
     for word in prefix.split_whitespace() {
         let token = WORDS
             .iter()
@@ -134,7 +134,7 @@ mod tests {
             "paris to dijon",
             "paris to vienna sleeper",
         ] {
-            let mut context = TripContext::new(());
+            let mut context = TripContext::new();
             context.feed_many(prefix.split_whitespace()).unwrap();
             let words = suggestions(&context, "");
             for word in WORDS {
@@ -156,7 +156,7 @@ mod tests {
             ("sleeper", "night train"),
         ] {
             CHECKS.set(0);
-            let mut context = TripContext::new(());
+            let mut context = TripContext::new();
             context.feed_many(["paris", "to", "vienna"]).unwrap();
             assert!(context.checkpoint_count() > 0);
             assert_eq!(suggestions(&context, ""), ["nonstop", "sleeper", "<end>"]);
@@ -164,7 +164,7 @@ mod tests {
             assert_eq!(suggestions(&context, "n"), ["nonstop"]);
             assert!(context.can_accept());
             assert_eq!(CHECKS.get(), 0);
-            assert_eq!(context.parse(tail.split_whitespace()).unwrap().0, expected);
+            assert_eq!(context.parse(tail.split_whitespace()).unwrap(), expected);
             assert_eq!(CHECKS.get(), 1);
         }
     }
@@ -178,7 +178,7 @@ mod tests {
         let message = complete("paris to paris nonstop ").unwrap_err();
         assert!(message.contains("choose a different destination"));
 
-        let mut context = TripContext::new(());
+        let mut context = TripContext::new();
         context.feed_many(["paris", "to", "paris"]).unwrap();
         let error = context.accept().unwrap_err();
         assert!(

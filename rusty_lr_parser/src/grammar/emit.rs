@@ -51,7 +51,6 @@ impl Grammar {
         let termclass_typename = Ident::new("TerminalClasses", Span::call_site());
         let location_typename = &self.location_typename;
         let reduce_error_typename = &self.error_typename;
-        let user_data_typename = &self.userdata_typename;
 
         let token_typename = &self.token_typename;
 
@@ -111,13 +110,13 @@ impl Grammar {
                 /// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
                 ///
                 /// Check each `parse_all` item for a late allocation failure.
-                /// Call `reset(data)` before reusing the context.
+                /// Call `reset()` before reusing the context.
                 pub type #parse_error_typename<__RustyLRAllocator=#global> = #module_prefix::parser::Failure<SyntaxError<__RustyLRAllocator>>;
                 #[allow(unused_imports)]
                 use #module_prefix::parser::allocation::PushValue as _;
                 #[allow(dead_code)]
                 #[doc = #syntax_error_doc]
-                pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #user_data_typename,#termclass_typename,__RustyLRAllocator>;
+                pub type SyntaxError<__RustyLRAllocator=#global> = #module_prefix::parser::nondeterministic::ParseError<#token_typename, #location_typename, #reduce_error_typename, #termclass_typename, __RustyLRAllocator>;
             });
     }
 
@@ -1197,26 +1196,16 @@ impl Grammar {
             } else {
                 (TokenStream::new(), quote! {Self::Empty})
             };
-            let data = self
-                .explicit_userdata
-                .then(|| quote! {let (lhs_data,rhs_data)=(__left_data,__right_data);});
-            let bind = match (nt.ruletype.is_some(), self.explicit_userdata) {
-                (true, true) => quote! {let (__value,__data)},
-                (true, false) => quote! {let __value},
-                (false, true) => quote! {let __data},
-                (false, false) => quote! {let ()},
-            };
-            let result = if self.explicit_userdata {
-                quote! {__data}
+            let bind = if nt.ruletype.is_some() {
+                quote!(let __value)
             } else {
-                quote! {()}
+                quote!(let ())
             };
             arms.extend(quote! {
                 NonTerminals::#name=>{
                     #values
-                    #data
                     #bind = {let allocator=__rustylr_allocator; #action};
-                    (#wrap,#result)
+                    #wrap
                 },
             });
         }
@@ -1232,10 +1221,10 @@ impl Grammar {
             fn is_merge_target(symbol:Self::NonTerm)->bool {
                 matches!(symbol,#(NonTerminals::#targets)|*)
             }
-            fn merge(symbol:Self::NonTerm,(__left,__left_data):(Self,Self::UserData),
-                (__right,__right_data):(Self,Self::UserData),
+            fn merge(symbol:Self::NonTerm,__left:Self,
+                __right:Self,
                 __rustylr_location0:&Self::Location,__rustylr_allocator:Self::Allocator
-            )->#module::parser::allocation::AllocResult<(Self,Self::UserData)>{
+            )->#module::parser::allocation::AllocResult<Self>{
                 Ok(match symbol {#arms _=>unreachable!()})
             }
             #finish
@@ -1500,9 +1489,6 @@ impl Grammar {
         let data_enum_typename = quote!(__Data::<__RustyLRAllocator>);
         let generics = quote!(<__RustyLRAllocator: #module_prefix::__prelude::Allocator + Copy>);
         let token_typename = &self.token_typename;
-        let user_data_parameter_name =
-            Ident::new(utils::USER_DATA_PARAMETER_NAME, Span::call_site());
-        let user_data_typename = &self.userdata_typename;
         let location_typename = &self.location_typename;
 
         // empty tag name
@@ -1665,7 +1651,6 @@ impl Grammar {
                     #data_arg
                     #location_arg
                     __rustylr_allocator:__RustyLRAllocator,
-                    #user_data_parameter_name: &mut #user_data_typename,
                 ) -> Result<#output_type, #reduce_error_typename> {
                     #expose_allocator
                     #evaluate
@@ -2319,7 +2304,6 @@ impl Grammar {
                                     #data_arg
                                     #location_arg
                                     __rustylr_allocator,
-                                    #user_data_parameter_name,
                                 ).map_err(#module_prefix::parser::Failure::Syntax)?;
                             });
                         }
@@ -2344,7 +2328,7 @@ impl Grammar {
                     }
 
                     reduce_action_case_streams.extend(quote! {
-                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, user_data, location0 ),
+                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, location0 ),
                     });
 
                     if split {
@@ -2586,7 +2570,6 @@ impl Grammar {
                                             __rustylr_local_term:#token_typename,
                                             __data_stack:&mut #stack,
                                             __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
-                                            #user_data_parameter_name:&mut #user_data_typename,
                                             __rustylr_location0:&#location_typename
                                         )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                             let __push_data=true;
@@ -2609,7 +2592,6 @@ impl Grammar {
                                     fn #name(
                                         __data_stack:&mut #stack,
                                         __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
-                                        #user_data_parameter_name:&mut #user_data_typename,
                                         __rustylr_location0:&#location_typename
                                     )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                         let __push_data=true;
@@ -2650,9 +2632,9 @@ impl Grammar {
                             extra_arg = quote!(__rustylr_local_term:#token_typename,);
                             fn_reduce_for_each_rule_stream.extend(quote!{
                                 #[inline(always)]
-                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,u:&mut #user_data_typename,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                     let term=data_stack.#field.pop().unwrap();
-                                    Self::#method(term,data_stack,loc,push,u,l)
+                                    Self::#method(term,data_stack,loc,push,l)
                                 }
                             });
                         }
@@ -2664,7 +2646,6 @@ impl Grammar {
                                 __data_stack: &mut #stack,
                                 __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
-                                #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &#location_typename,
                             ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
@@ -2699,7 +2680,6 @@ impl Grammar {
                                 __data_stack: &mut #stack,
                                 __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
-                                #user_data_parameter_name: &mut #user_data_typename,
                                 __rustylr_location0: &#location_typename,
                             ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
@@ -3396,8 +3376,8 @@ impl Grammar {
                     #access
                     #cycles
                     #[inline(always)]
-                    fn reduce(&mut self,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,id:usize,u:&mut #user_data_typename,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
-                        #data_enum_typename::__dispatch(self,loc,push,id,u,l)
+                    fn reduce(&mut self,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,id:usize,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                        #data_enum_typename::__dispatch(self,loc,push,id,l)
                     }
                 }
                 #[allow(unused_braces,unused_parens,unused_variables,unused_mut,non_snake_case,unreachable_patterns)]
@@ -3405,7 +3385,7 @@ impl Grammar {
                     #run_methods
                     #fn_reduce_for_each_rule_stream
                     #[inline(always)]
-                    fn __dispatch(data_stack:&mut __Payloads<__RustyLRAllocator>, location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,push_data:bool,rule_index:usize,user_data:&mut #user_data_typename,location0:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                    fn __dispatch(data_stack:&mut __Payloads<__RustyLRAllocator>, location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,push_data:bool,rule_index:usize,location0:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                         match rule_index {#reduce_action_case_streams _=>unreachable!()}
                     }
                 }
@@ -3464,7 +3444,6 @@ impl Grammar {
             type Term = #token_typename;
             type NonTerm = #nonterminals_enum_name;
             type ReduceActionError = #reduce_error_typename;
-            type UserData = #user_data_typename;
             #typed_stack
             #spare
             #byte_runs
@@ -3488,7 +3467,6 @@ impl Grammar {
                 location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                 push_data: bool,
                 rule_index: usize,
-                user_data: &mut Self::UserData,
                 location0: &Self::Location,
             ) -> Result<(),#module_prefix::parser::Failure<Self::ReduceActionError>> {
                 match rule_index {

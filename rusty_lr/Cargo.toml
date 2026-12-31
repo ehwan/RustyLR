@@ -37,7 +37,7 @@ required-features = ["derive"]
 test = true
 
 [[example]]
-name = "action_counts"
+name = "groupings"
 required-features = ["derive"]
 test = true
 
@@ -52,6 +52,6 @@ required-features = ["derive"]
 test = true
 
 [[example]]
-name = "shared_userdata"
+name = "shared_values"
 required-features = ["derive"]
 test = true

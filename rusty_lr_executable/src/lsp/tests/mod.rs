@@ -62,7 +62,7 @@ pub enum Token {
 %token comma Token::Comma;
 
 E(i32) : left=E plus num { $1 + $3 }
-       | error { *data += 1; 0 }
+       | data=error { let _ = @data; 0 }
        | num %prec minus { 0 }
        ;
 List(Vec<i32>) : $sep(E, comma, +) { E };
@@ -563,7 +563,7 @@ fn substitution_fixes_check_dependencies_without_changing_warnings() {
     for src in [
         "%% %tokentype $A; %token t T; %start A; %start Expr; A($Exrp): t; Expr($A): t;",
         "%% %tokentype $A; %token t T; %start A; %start Expr; Expr($A): t; A($Exrp): t;",
-        "%% %tokentype $A; %start A; %token t T::T; A($userdtaa): t; %userdata Vec<T,$allocator>;",
+        "%% %tokentype $A; %start A; %token t T::T; A($locatoin): t; %location Vec<T,$allocator>;",
         "%% %tokentype $moduleprefix; %moduleprefix $eror; %start A; %token t T; A: t;",
     ] {
         let diagnostics = compile_and_get_diagnostics(src);

@@ -865,10 +865,10 @@ fn per_transition_push_and_noop_reduce_deduplication() {
 
     // No-op reduce deduplication by RHS length
     let dedup = build_full(quote! {
-        %optimize none; %tokentype u8; %userdata usize; %start Root;
+        %optimize none; %tokentype u8; %start Root;
         Root : EmptyA | EmptyB | UnitA | UnitB | PairA | PairB | WithAction | Valued;
         EmptyA : ; EmptyB : ; UnitA : b'x'; UnitB : b'y'; PairA : b'a' b'b'; PairB : b'c' b'd';
-        WithAction : b'e' b'f' { *userdata += 1; };
+        WithAction : b'e' b'f' { check()?; };
         Valued(u8) : v=b'v' { v };
     });
     let code = dedup.emit_compiletime().to_string();
@@ -891,8 +891,8 @@ fn per_transition_push_and_noop_reduce_deduplication() {
     // A final unit action is still chained into the immediately following
     // parent reduction, even when the parent has no action of its own.
     let chained = build_full(quote! {
-        %tokentype u8; %userdata usize; %start Root;
-        Root : b'(' Step; Step : b'z' { *userdata += 1; };
+        %tokentype u8; %start Root;
+        Root : b'(' Step; Step : b'z' { check()?; };
     })
     .emit_compiletime()
     .to_string();
@@ -1289,13 +1289,13 @@ fn grammar_ir_unit_chain_positional_pruning_and_pure_terminal_merge() {
 #[test]
 fn inlining_retains_only_observable_unit_boundaries() {
     let g = build_full(quote! {
-        %tokentype char; %userdata usize; %start S;
+        %tokentype char; %start S;
         S: 'p' X 'b' | 'q' Y 'b' | 'r' Z;
         X: Alias;
         Y: Alias;
         Alias: Inner;
-        Inner: 'a' { *data += 1; };
-        Z: 'a' { *data += 2; };
+        Inner: 'a' { check()?; };
+        Z: 'a' { check_other()?; };
     });
 
     // The same 'a' is safe in disjoint contexts. Both paths through
@@ -1595,7 +1595,7 @@ fn glr_nonterminal_repetitions_require_safe_items_and_boundaries() {
             quote! {Item: '(' ')'; S: Item*? ';';},
             quote! {%location custom::Span; Item: '(' ')'; S: Item+ ';';},
             quote! {Item: '(' ')'; S: $sep(Item, ',', *) ';';},
-            quote! {%userdata usize; Item: '(' ')' { *data += 1; }; S: Item+ ';';},
+            quote! {Item: '(' ')' { check()?; }; S: Item+ ';';},
         ] {
             let g = build(body.clone());
             assert!(
@@ -1692,7 +1692,7 @@ fn planned_list_folds_are_local_to_eligible_nonterminal_rules() {
             quote! { %optimize none; Item(usize): '(' ')' {{1}}; S(Vec<usize>): xs=Item+ ';' {xs}; },
             quote! { Item(usize): {0} | '(' ')' {{1}}; S(Vec<usize>): xs=$sep(Item, ',', +) ';' {xs}; },
             // Unit elimination transfers the custom action to the list rule.
-            quote! { %userdata usize; Item(usize): Inner { *data+=1; *data }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
+            quote! { Item(usize): Inner { validate()? }; Inner: '(' ')'; S(Vec<usize>): xs=Item+ ';' {xs}; },
         ] {
             let g = build(body.clone());
             let code = g.emit_compiletime().to_string();
@@ -1995,7 +1995,7 @@ fn scalar_run_requires_an_action_free_append() {
         let g = build_full(quote! {
             %tokentype u8;
             %start S;
-            %userdata usize;
+
             S(usize): b'"' seq=Unit* b'"' {seq.len()};
             Unit(u8): c=[b'a'-b'z'] { #action } | b'\\' escaped=b'n' {escaped};
         });
@@ -2003,7 +2003,7 @@ fn scalar_run_requires_an_action_free_append() {
         source.contains("count += __n")
     };
     assert!(small(quote!(c)));
-    assert!(!small(quote!(*data += 1; c)));
+    assert!(!small(quote!(check()?; c)));
 }
 
 #[test]
@@ -2036,7 +2036,7 @@ fn generated_alias_docs_describe_each_resolved_start() {
         %start Pair;
         %start Maybe;
         %start Empty;
-        %userdata usize;
+
         %location core::ops::Range<usize>;
         %error Mark<'`'>;
         Pair(_): 'a' 'b';
@@ -2072,10 +2072,9 @@ fn generated_alias_docs_describe_each_resolved_start() {
     };
 
     let pair = docs("PairContext");
-    assert!(pair.contains("PairContext::new(data).parse(input)"));
+    assert!(pair.contains("PairContext::new().parse(input)"));
     assert!(pair.contains("`char` tokens or a `&str`"));
     assert!(pair.contains("**Value** `(char, char,)`"));
-    assert!(pair.contains("**User data** `usize`"));
     assert!(pair.contains("**Location** `core::ops::Range<usize>`"));
     let maybe = docs("MaybeContext");
     assert!(
@@ -2213,10 +2212,10 @@ fn unused_value_construction_propagates_to_its_inputs() {
 #[test]
 fn each_inlined_chain_keeps_the_inputs_of_its_observers() {
     let g = build_full(quote! {
-        %tokentype char; %userdata Vec<char>; %start Root;
+        %tokentype char; %start Root;
         Root((char, bool)) : 'k'! Item | 'd' Item! { ('!', false) };
         Item((char, bool)) : c=Check { (c, true) };
-        Check(char) : ch='a' { data.push(ch); ch };
+        Check(char) : ch='a' { validate(ch)?; ch };
     });
     let rules = &g.nonterminals[g.nonterminals_index["Root"]].rules;
     let kept = &rules[0].tokens[1].reduce_action_chains;
@@ -2226,16 +2225,16 @@ fn each_inlined_chain_keeps_the_inputs_of_its_observers() {
     assert!(
         g.custom_reduce_actions[discarded[0]]
             .body
-            .contains_ident("data")
+            .contains_ident("validate")
     );
     assert!(g.rule_token_data_observed(&rules[1], 1));
 }
 
 #[test]
 fn only_value_construction_can_wait_for_the_goto_push_flag() {
-    for (prefix, skippable) in [(quote! {}, true), (quote! { *data += 1; }, false)] {
+    for (prefix, skippable) in [(quote! {}, true), (quote! { check()?; }, false)] {
         let g = build_full(quote! {
-            %tokentype char; %userdata usize; %start Keep; %start Ignore;
+            %tokentype char; %start Keep; %start Ignore;
             Keep((char, bool)): 'a' c='b' { #prefix (c, true) };
             Ignore: Keep;
         });
@@ -2253,11 +2252,11 @@ fn only_value_construction_can_wait_for_the_goto_push_flag() {
 }
 
 #[test]
-fn updating_userdata_does_not_retain_unread_children() {
+fn possible_rejection_does_not_retain_unread_children() {
     let g = build_full(quote! {
-        %tokentype char; %userdata usize; %start S;
+        %tokentype char; %start S;
         S: Item!;
-        Item(i32): a=A b=B { *data += 1; 7201 };
+        Item(i32): a=A b=B { check()?; 7201 };
         A(u32): 'x' {{ 7202 }};
         B(u32): 'y' {{ 7203 }};
     });

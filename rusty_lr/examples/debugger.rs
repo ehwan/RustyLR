@@ -3,38 +3,40 @@
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
+type Reading = ((u8, u8), &'static str);
+type Rejection = (&'static str, &'static str);
+
 rusty_lr::lr1! {
     %tokentype char;
-    %userdata &'static str;
-    %error &'static str;
+    %error Rejection;
     %start Entry;
     // Keep FirstDay and FirstMonth separate so the checkpoint is
     // visible between calls to feed, even for this tiny grammar.
     %optimize none;
 
     %allow reduce_reduce_conflict('/');
-    Entry((u8, u8)): Date ';' { Date };
-    Date((u8, u8))
-        : d=FirstDay '/' m=Number { month_day(m, d)? }
-        | m=FirstMonth '/' d=Number { month_day(m, d)? }
+    Entry(Reading): Date ';' { Date };
+    Date(Reading)
+        : d=FirstDay '/' m=Number { month_day(m, d, "day first")? }
+        | m=FirstMonth '/' d=Number { month_day(m, d, "month first")? }
         ;
-    FirstDay(u8): Number { *data = "day first"; Number };
-    FirstMonth(u8): Number { *data = "month first"; Number };
+    FirstDay(u8): Number;
+    FirstMonth(u8): Number;
     Number(u8): a=Digit b=Digit { 10 * a + b };
     Digit(u8): d=['0'-'9'] { d as u8 - b'0' };
 }
 
-fn month_day(month: u8, day: u8) -> Result<(u8, u8), &'static str> {
+fn month_day(month: u8, day: u8, order: &'static str) -> Result<Reading, Rejection> {
     let days = match month {
         2 => 29,
         4 | 6 | 9 | 11 => 30,
         1..=12 => 31,
-        _ => return Err("invalid month"),
+        _ => return Err((order, "invalid month")),
     };
     if !(1..=days).contains(&day) {
-        return Err("invalid day");
+        return Err((order, "invalid day"));
     }
-    Ok((month, day))
+    Ok(((month, day), order))
 }
 
 fn main() -> io::Result<ExitCode> {
@@ -43,7 +45,7 @@ fn main() -> io::Result<ExitCode> {
 }
 
 fn inspect(input: &str, commands: impl BufRead, mut out: impl Write) -> io::Result<ExitCode> {
-    let mut context = EntryContext::new("undecided");
+    let mut context = EntryContext::default();
     let mut commands = commands.lines();
     let mut running = false;
     writeln!(
@@ -73,11 +75,7 @@ fn inspect(input: &str, commands: impl BufRead, mut out: impl Write) -> io::Resu
             )?;
             let stack = context.state_stack().collect::<Vec<_>>();
             writeln!(out, "  states (top first): {stack:?}")?;
-            writeln!(
-                out,
-                "  checkpoints: {checkpoints} | active data: {:?}",
-                context.userdata()
-            )?;
+            writeln!(out, "  checkpoints: {checkpoints}")?;
             running = loop {
                 write!(out, "> ")?;
                 out.flush()?;
@@ -95,8 +93,8 @@ fn inspect(input: &str, commands: impl BufRead, mut out: impl Write) -> io::Resu
 
         let Some(token) = next else {
             return match context.accept() {
-                Ok((value, data)) => {
-                    writeln!(out, "accepted: {value:?} | data: {data:?}")?;
+                Ok((value, order)) => {
+                    writeln!(out, "accepted: {value:?} | {order}")?;
                     Ok(ExitCode::SUCCESS)
                 }
                 Err(error) => failed(error, out),
@@ -112,20 +110,16 @@ fn inspect(input: &str, commands: impl BufRead, mut out: impl Write) -> io::Resu
 }
 
 fn failed(error: ParseError, mut out: impl Write) -> io::Result<ExitCode> {
-    // The context is consumed. Each diagnostic owns the data for its branch.
+    // Only an action that reached the date check knows its interpretation.
     writeln!(out, "{error}")?;
     if let Some(diagnostic) = error.as_syntax() {
         for branch in &diagnostic.branch_errors {
-            writeln!(
-                out,
-                "  state {} | data: {:?} | {}",
-                branch.state(),
-                branch.userdata(),
-                branch
-                    .reduce_action_error()
-                    .copied()
-                    .unwrap_or("syntax error")
-            )?;
+            match branch.reduce_action_error() {
+                Some((order, reason)) => {
+                    writeln!(out, "  state {} | {order} | {reason}", branch.state())?
+                }
+                None => writeln!(out, "  state {} | syntax error", branch.state())?,
+            }
         }
     }
     Ok(ExitCode::FAILURE)
@@ -146,18 +140,18 @@ mod tests {
     fn run_stops_at_a_live_checkpoint_then_at_eof() {
         let output = session("04/23;", "run\nrun\nstep\n", ExitCode::SUCCESS);
         assert!(output.contains("token 3 '2'"));
-        assert!(output.contains(r#"checkpoints: 1 | active data: "day first""#));
+        assert!(output.contains("checkpoints: 1"));
         assert!(output.contains("token 6 EOF | grammar allows: true"));
-        assert!(output.contains(r#"checkpoints: 0 | active data: "month first""#));
-        assert!(output.contains(r#"accepted: (4, 23) | data: "month first""#));
+        assert!(output.contains("checkpoints: 0"));
+        assert!(output.contains("accepted: (4, 23) | month first"));
     }
 
     #[test]
     fn accept_takes_the_first_result_with_an_alternative_pending() {
         let output = session("04/05;", "run\nrun\n\n", ExitCode::SUCCESS);
         let (_, eof) = output.split_once("token 6 EOF").unwrap();
-        assert!(eof.contains(r#"checkpoints: 1 | active data: "day first""#));
-        assert!(eof.contains(r#"accepted: (5, 4) | data: "day first""#));
+        assert!(eof.contains("checkpoints: 1"));
+        assert!(eof.contains("accepted: (5, 4) | day first"));
     }
 
     #[test]
@@ -165,8 +159,8 @@ mod tests {
         let output = session("04/31;", "run\nstep\n\nstep\n", ExitCode::FAILURE);
         assert!(output.contains("token 5 ';' | grammar allows: true"));
         assert!(output.contains("expected: ';'"));
-        assert!(output.contains(r#"data: "day first" | invalid month"#));
-        assert!(output.contains(r#"data: "month first" | invalid day"#));
+        assert!(output.contains("day first | invalid month"));
+        assert!(output.contains("month first | invalid day"));
     }
 
     #[test]
@@ -174,8 +168,8 @@ mod tests {
         for (input, lookahead) in [("04/2λ;", "4 'λ'"), ("04/23", "5 EOF")] {
             let output = session(input, "run\nrun\nstep\n", ExitCode::FAILURE);
             assert!(output.contains(&format!("token {lookahead} | grammar allows: false")));
-            assert!(output.contains(r#"data: "day first" | syntax error"#));
-            assert!(output.contains(r#"data: "month first" | syntax error"#));
+            assert!(output.contains("| syntax error"));
+            assert!(!output.contains("day first") && !output.contains("month first"));
         }
     }
 

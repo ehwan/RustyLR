@@ -9,25 +9,18 @@ use core::alloc::Allocator;
 /// Generated modules call this type `SyntaxError<A>`. Their public `ParseError<A>`
 /// wraps it in [`Failure::Syntax`](crate::parser::Failure::Syntax) and can
 /// also represent an [allocation failure](crate::parser::AllocationError).
-/// The diagnostic owns its branch data and can outlive the context. A borrowed
+/// The diagnostic owns its errors and can outlive the context. A borrowed
 /// allocator must remain valid until this diagnostic is dropped.
 ///
 /// `Display` summarizes the position, failure and expectations without
 /// requiring the token or action error to implement a formatting trait.
 /// `Debug` also shows the token and first rejection via their `Debug`
 /// implementations. Alternate formatting adds branch states and removes
-/// summary limits. Neither format prints branch user data. Inspect
-/// [`Self::branch_errors`] explicitly for that data, or use
+/// summary limits. Inspect [`Self::branch_errors`] for individual rejections, or use
 /// [`Report`](crate::parser::Report) for action messages via `Display`.
 #[derive(Clone)]
-pub struct ParseError<
-    Term,
-    Location,
-    ReduceActionError,
-    UserData,
-    Class,
-    A: Allocator = alloc::alloc::Global,
-> {
+pub struct ParseError<Term, Location, ReduceActionError, Class, A: Allocator = alloc::alloc::Global>
+{
     /// The terminal symbol that caused the error.
     pub term: crate::TerminalSymbol<Term>,
     /// Location of the terminal symbol.
@@ -35,9 +28,9 @@ pub struct ParseError<
     /// Zero-based logical token position. EOF follows the final token.
     pub input_index: usize,
     /// Reported failures at this token. Each entry preserves the branch's
-    /// reason and data at failure. Lookahead can prune paths and change
+    /// reason at failure. Lookahead can prune paths and change
     /// the reported position, membership, multiplicity and stored order.
-    pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>, A>,
+    pub branch_errors: Vec<ParseErrorBranch<ReduceActionError>, A>,
     /// Unique terminal classes in table index order that could shift on the reported
     /// `NoAction` stacks, including EOF when possible. The synthetic recovery
     /// symbol and an unreachable fallback class are excluded.
@@ -59,36 +52,25 @@ pub struct ParseError<
 /// A branch failure is either a grammatical `NoAction` at one parser state or one reduce-action
 /// error raised at one parser state. Keeping that pair in a single value makes it explicit that
 /// the state and semantic error came from the same branch. Reusing a context after
-/// every branch has already been consumed is reported by `ParseError::invalid_context`, because no
-/// reusable branch remains to attach branch-local state to.
+/// every branch has already been consumed is reported by [`ParseError::invalid_context`].
 #[derive(Clone, Debug)]
-pub enum ParseErrorBranch<ReduceActionError, UserData> {
+pub enum ParseErrorBranch<ReduceActionError> {
     /// No parser-table action was available for this branch.
-    ///
-    /// Forced reductions can already have run. The error owns the
-    /// resulting user data and this parse cannot be resumed.
     NoAction {
         /// Parser state associated with this branch's failure.
         state: usize,
-        /// User data owned by this branch when it failed.
-        userdata: UserData,
     },
     /// A reduce action rejected this branch.
-    ///
-    /// The branch may have partially mutated semantic state before returning `Err`, so this branch
-    /// is consumed and its user data is moved into the error.
     ReduceAction {
         /// Parser state associated with this branch's failure.
         state: usize,
         /// Error returned from the reduce action while replaying this branch.
         source: ReduceActionError,
-        /// User data owned by this branch when it failed.
-        userdata: UserData,
     },
 }
 
-impl<Term, Location, ReduceActionError, UserData, Class, A: Allocator>
-    ParseError<Term, Location, ReduceActionError, UserData, Class, A>
+impl<Term, Location, ReduceActionError, Class, A: Allocator>
+    ParseError<Term, Location, ReduceActionError, Class, A>
 {
     /// Classify failures at the reported position. An action may reject at
     /// EOF, so check [`Self::term`] independently for the lookahead.
@@ -148,21 +130,13 @@ impl<Term, Location, ReduceActionError, UserData, Class, A: Allocator>
     }
 }
 
-impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> {
-    pub(crate) fn no_action(state: usize, userdata: UserData) -> Self {
-        ParseErrorBranch::NoAction { state, userdata }
+impl<ReduceActionError> ParseErrorBranch<ReduceActionError> {
+    pub(crate) fn no_action(state: usize) -> Self {
+        ParseErrorBranch::NoAction { state }
     }
 
-    pub(crate) fn reduce_action(
-        state: usize,
-        source: ReduceActionError,
-        userdata: UserData,
-    ) -> Self {
-        ParseErrorBranch::ReduceAction {
-            state,
-            source,
-            userdata,
-        }
+    pub(crate) fn reduce_action(state: usize, source: ReduceActionError) -> Self {
+        ParseErrorBranch::ReduceAction { state, source }
     }
 
     /// State associated with this branch's failure.
@@ -186,25 +160,9 @@ impl<ReduceActionError, UserData> ParseErrorBranch<ReduceActionError, UserData> 
             ParseErrorBranch::ReduceAction { source, .. } => Some(source),
         }
     }
-
-    /// User data owned by this branch when it failed.
-    pub fn userdata(&self) -> &UserData {
-        match self {
-            ParseErrorBranch::NoAction { userdata, .. } => userdata,
-            ParseErrorBranch::ReduceAction { userdata, .. } => userdata,
-        }
-    }
-
-    /// Consume this branch error and return its user data.
-    pub fn into_userdata(self) -> UserData {
-        match self {
-            ParseErrorBranch::NoAction { userdata, .. } => userdata,
-            ParseErrorBranch::ReduceAction { userdata, .. } => userdata,
-        }
-    }
 }
 
-impl<T, L, E, U, C, A: Allocator> Failure<ParseError<T, L, E, U, C, A>> {
+impl<T, L, E, C, A: Allocator> Failure<ParseError<T, L, E, C, A>> {
     /// Classify a generated parse error without unpacking its diagnostic.
     pub fn kind(&self) -> ErrorKind {
         self.as_syntax()
@@ -235,7 +193,7 @@ impl<T, L, E, U, C, A: Allocator> Failure<ParseError<T, L, E, U, C, A>> {
             .flat_map(ParseError::action_errors)
     }
 
-    fn diagnostic(&self) -> Option<&ParseError<T, L, E, U, C, A>> {
+    fn diagnostic(&self) -> Option<&ParseError<T, L, E, C, A>> {
         self.as_syntax().filter(|error| !error.invalid_context)
     }
 }

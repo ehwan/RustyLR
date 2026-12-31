@@ -47,7 +47,7 @@ def wrapper(grammar):
     # instantiate a real first-result parse so generic code reaches LLVM.
     try:
         preamble, body = grammar.read_text().split("\n%%\n")
-        start, = re.findall(r"^%start (\w+);", body, re.MULTILINE)
+        start, *_ = re.findall(r"^%start (\w+);", body, re.MULTILINE)
         token, = re.findall(r"^%tokentype (\w+);", body, re.MULTILINE)
     except ValueError as error:
         raise ValueError(f"Expected one %% separator and simple %start and %tokentype in {grammar}") from error
@@ -57,7 +57,7 @@ mod tokens;
 include!("generated.rs");
 
 pub fn parse(input: Vec<{token}>) {{
-    let _ = std::hint::black_box({start}Context::with_default_userdata().parse(input));
+    let _ = std::hint::black_box({start}Context::new().parse(input));
 }}
 """
 

@@ -133,8 +133,8 @@ fn layouts() {
     let small = custom.variants.iter().find(|v| v.is_boxed).unwrap();
     assert_eq!(small.inline, big.inline);
     assert_eq!(small.stored(), Layout::new::<Box<[u8; 256], &System>>());
-    assert_eq!(inline::SContext::new(()).parse("aabbcc").unwrap().0, 5);
-    assert_eq!(boxed::SContext::new_in((), &System).parse("aabbcc").unwrap().0, 5);
+    assert_eq!(inline::SContext::new().parse("aabbcc").unwrap(), 5);
+    assert_eq!(boxed::SContext::new_in(&System).parse("aabbcc").unwrap(), 5);
 }
 "#,
     )
