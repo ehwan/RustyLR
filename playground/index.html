@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="trace.css">
   <link rel="stylesheet" href="inspection.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="discovery.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -24,6 +25,7 @@
   <script defer src="trace.js"></script>
   <script defer src="inspection.js"></script>
   <script defer src="editor.js"></script>
+  <script defer src="discovery.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -38,12 +40,15 @@
         RustyLR <span>Playground</span>
       </h1>
       <nav>
-        <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
-          <i data-icon="open"></i><span>Open .rustylr</span>
-        </button>
-        <button id="saveGrammar" aria-label="Save copy of the grammar" title="Download the grammar only. Share includes the current input.">
-          <i data-icon="save"></i><span>Save copy</span>
-        </button>
+        <button id="filesToggle" aria-expanded="false" aria-controls="fileActions"><i data-icon="open"></i>Files</button>
+        <div id="fileActions">
+          <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
+            <i data-icon="open"></i><span>Open .rustylr</span>
+          </button>
+          <button id="saveGrammar" aria-label="Save copy of the grammar" title="Download the grammar only. Share includes the current input.">
+            <i data-icon="save"></i><span>Save copy</span>
+          </button>
+        </div>
         <button id="analyze" aria-label="Analyze grammar" aria-haspopup="dialog" title="Check the grammar and inspect LR states">
           <i data-icon="analyze"></i><span>Analyze</span>
         </button>
@@ -81,9 +86,10 @@
         <label for="example" id="sourceLabel">Example</label>
         <button id="reset" title="Restore the original grammar and input"><i data-icon="reset"></i><span>Reset</span></button>
       </div>
-      <div class="picker">
+      <div class="picker" id="examplePicker">
         <select id="example"></select>
         <i data-icon="down"></i>
+        <button id="findExamples" aria-haspopup="dialog" aria-label="Find examples and files" title="Find examples and files"><i data-icon="search"></i></button>
       </div>
 
       <details id="source" open>
@@ -246,6 +252,15 @@
       <div id="paths"></div>
     </section>
   </main>
+
+  <dialog id="samples" aria-labelledby="samplesTitle">
+    <form method="dialog"><button aria-label="Close examples"><i data-icon="close"></i></button></form>
+    <h2 id="samplesTitle">Examples and files</h2>
+    <input type="search" id="sampleQuery" aria-label="Search examples and files" placeholder="Search by name, purpose or path" autocomplete="off" spellcheck="false">
+    <div id="sampleGoals" role="group" aria-label="Filter by purpose"></div>
+    <div class="row"><span id="sampleCount" role="status"></span><button id="clearQuery">Clear filters</button></div>
+    <div id="sampleRows" role="group" aria-label="Matching examples and files"></div>
+  </dialog>
 
   <dialog id="findDialog" aria-labelledby="findTitle">
     <form method="dialog"><button aria-label="Close search"><i data-icon="close"></i></button></form>
@@ -429,39 +444,72 @@
 
   <dialog id="guide" aria-labelledby="guideTitle">
     <form method="dialog"><button aria-label="Close guide"><i data-icon="close"></i></button></form>
-    <h2 id="guideTitle">Explore a parse</h2>
-    <p>Try <strong>Binding inspector → List without values</strong>. Neither rule declares a result type. Select <code>xs[1]</code> to highlight the second <code>a</code>. In <strong>Commas inside items</strong>, only the comma between brackets separates the items. In <strong>Empty item or empty list</strong>, switch branches to compare one zero-width item with no items at all.</p>
-    <p>Open <strong>Bindings</strong> beside Context. Select a nonterminal to inspect it in the current tree, or use the slider to visit a reduction. The step link jumps to the event that supplies the match. Dashed borders mark inlined or bypassed rules. Close Bindings for the full tree of generated rules.</p>
-    <p><strong>Table</strong> reruns the current input using the selected optimization. <strong>Auto</strong> follows <code>%optimize</code> and defaults to <code>balanced</code>. Choose <code>none</code> to compare. A <strong>Fold</strong> builds a list during a shift. A <strong>Bypass</strong> skips a forced reduction. An <strong>Inlined</strong> rule appears at its use in the enclosing production. These source links add no parser steps.</p>
-    <p>Hover or focus a binding to preview its match. Click, tap or press Enter to pin it. Press Escape to clear. List indices are for navigation. Each item links to the same written binding. <code>@$</code> covers the whole reduction. Highlighted action references are limited to direct names, positions, locations, tuples and arrays.</p>
-    <p>All ranges use zero-based input positions with the end excluded. They count Unicode scalars for <code>char</code>, UTF-8 bytes for <code>u8</code> and token names for custom types. Partial UTF-8 characters appear as hex bytes. The inspector shows source text only. Rust values and custom locations are unavailable.</p>
-    <p>The badge above the tree summarizes the entire syntax search. In <strong>Diagnostics → Multiple</strong>, choose each branch under <strong>After 2pbc</strong> to compare what it expects at <code>y</code>. Choose <strong>Next event</strong> to jump to the next split, backtrack, recovery, breakpoint or result.</p>
-    <p>In <strong>Ambiguous arithmetic</strong>, each branch opens its final tree. Reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
-    <p>Tab into the tree and use the arrow keys to visit parents, children and siblings. Press Home to return to the top of the stack. In large trees, use the − and + buttons on a node or press C to collapse or expand its subtree. <strong>Center</strong> returns to the current node. <strong>Fit</strong> shows the whole diagram.</p>
-    <p>Open <strong>Edit precedence</strong> and choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
-    <p><strong>Next step</strong>, <strong>Play</strong> and <strong>Feed</strong> continue from the displayed step. Feed stops at a shift, an absorbed token, a breakpoint, a backtrack or a branch result. Select the step counter to replay from the start, jump to a step or filter events. At the end of the trace, Play changes to Replay.</p>
-    <p>With three or more ordinary branches, choose <strong>Compare</strong> to find the first different choice on two paths. Pin the pair to inspect the same token or compare final groupings. Choose <strong>Change pair</strong> to restore the full list.</p>
-    <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
-    <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
-    <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
-    <p>Switch to <strong>Dependency graph</strong> to follow references between rules. Choose <strong>Examples → JSON</strong> and select <code>Value</code> to see how objects and arrays lead back to it. Switch back to <strong>Railroad</strong> to read the same rule. Both views work with your own files.</p>
-    <p>Choose <strong>Open .rustylr</strong> or drop a file into the editor. Switch between files and examples with the selector. Edits stay in this tab until you reload or close it. <strong>Save copy</strong> downloads the current grammar. The original file stays unchanged.</p>
-    <p>Choose <strong>Analyze</strong> to check the grammar without any input. Follow a line number to its rule or inspect an LR state by number. To preview a file before importing it, open <strong>Diagram</strong> and choose <strong>Open .rustylr</strong>.</p>
-    <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. With <strong>All paths</strong>, use <strong>Inspect step</strong> on either track to open that step in the tree.</p>
-    <p>Choose <strong>List folding</strong> and switch to <strong>Batch lookahead</strong>. Compare <code>balanced</code> with <code>size</code> to see when an item joins the list through a Fold. <strong>First result</strong> models <code>parse()</code> and stops at the first successful path.</p>
-    <h3>Error recovery</h3>
-    <p>Compare <strong>JSON · Inner error discarded</strong> and <strong>JSON · Both errors retained</strong>. Select a discarded range to see its unwind, or a surviving range to see it form. <strong>Error paths</strong> shows stack roots and productions containing the synthetic symbol. Dotted edges skip intermediate symbols. Toggle it off for the full tree. Generated JSON results come from the repository tests for the exact examples.</p>
-    <p>Try <strong>Duplicate recoveries</strong> with <code>ab?y</code>. Choose a saved stack, then <strong>All blocked</strong>. Select each candidate or use Play to reach both results. Identical results keep separate cards. <strong>Split on error</strong> shows two internal choices for each candidate. The generated values shown for exact presets were recorded separately. Edited grammars show syntax only.</p>
-    <p>Try <strong>Block recovery</strong>. Select <strong>Token 2</strong> and step forward. The stack loses <code>a</code> before the first <code>?</code> is retried. The next <code>?</code> starts a second attempt. Select <strong>Resume</strong> to see the closing brace shift normally.</p>
-    <p>Dashed red nodes show discarded history outside the live tree. Violet marks a synthetic <code>error</code>. Its half-open range counts input tokens from zero. Select the range to jump to its latest change. Feed and token clicks include absorbed tokens.</p>
-    <p>Recovery requires a real token and a syntax failure on every path reaching it. A surviving shift rules it out. The walker saves stacks that fail on the current token. It explores each recovery candidate in depth-first order, including choices on the synthetic symbol. Grammars with merge actions can remain unresolved. EOF can finish a parse but cannot start recovery. Returning <code>Err</code> from a Rust action rejects that branch and does not trigger recovery.</p>
-    <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
-    <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. The panel follows playback. Select a step to visit another stack or a checkpoint to see it restored. Use <strong>Expand</strong> for a larger view. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
-    <p>In Context, turn on <strong>Pause here during playback</strong> to stop on the next visit to this state. Select the step counter to manage breakpoints. They survive input changes and reset when you change the grammar or table.</p>
-    <h3 id="syntax">Grammar and input</h3>
-    <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using the selected table with precedence applied. Select the <code>none</code> table to follow panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>
-    <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>
-    <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
+    <h2 id="guideTitle">Playground guide</h2>
+    <section id="guideStart" aria-labelledby="guideName">
+      <h3 id="guideName"></h3>
+      <p id="guideHint"></p>
+      <div><button id="guideDo"></button><button id="guideSamples" aria-haspopup="dialog">Find examples</button></div>
+    </section>
+    <details name="guideSection" id="syntax">
+      <summary>Grammar and input<i data-icon="down"></i></summary>
+      <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using the selected table with precedence applied. Select the <code>none</code> table to follow panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>
+      <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>
+      <p><strong>Go to</strong> finds rules, declarations and line numbers. For custom token types, choose <strong>Insert token</strong> to add a name at the cursor.</p>
+      <a href="https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md">Read the RustyLR grammar reference ↗</a>
+    </details>
+    <details name="guideSection" id="walkGuide">
+      <summary>Read the tree and replay steps<i data-icon="down"></i></summary>
+      <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
+      <p><strong>Next step</strong>, <strong>Play</strong> and <strong>Feed</strong> continue from the displayed step. Feed stops at a shift, an absorbed token, a breakpoint, a backtrack or a branch result. Select the step counter to replay from the start, jump to a step or filter events. At the end of the trace, Play changes to Replay.</p>
+      <p>Tab into the tree and use the arrow keys to visit parents, children and siblings. Press Home to return to the top of the stack. In large trees, use the − and + buttons on a node or press C to collapse or expand its subtree. <strong>Center</strong> returns to the current node. <strong>Fit</strong> shows the whole diagram.</p>
+    </details>
+    <details name="guideSection" id="branchGuide">
+      <summary>Branches and precedence<i data-icon="down"></i></summary>
+      <p>The badge above the tree summarizes the entire syntax search. In <strong>Diagnostics → Multiple</strong>, choose each branch under <strong>After 2pbc</strong> to compare what it expects at <code>y</code>. Choose <strong>Next event</strong> to jump to the next split, backtrack, recovery, breakpoint or result.</p>
+      <p>In <strong>Ambiguous arithmetic</strong>, each branch opens its final tree. Reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
+      <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
+      <p>With three or more ordinary branches, choose <strong>Compare</strong> to find the first different choice on two paths. Pin the pair to inspect the same token or compare final groupings. Choose <strong>Change pair</strong> to restore the full list.</p>
+      <p>Open <strong>Edit precedence</strong> and choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
+    </details>
+    <details name="guideSection" id="stateGuide">
+      <summary>Context and breakpoints<i data-icon="down"></i></summary>
+      <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. The panel follows playback. Select a step to visit another stack or a checkpoint to see it restored. Use <strong>Expand</strong> for a larger view. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
+      <p>In Context, turn on <strong>Pause here during playback</strong> to stop on the next visit to this state. Select the step counter to manage breakpoints. They survive input changes and reset when you change the grammar or table.</p>
+    </details>
+    <details name="guideSection" id="bindGuide">
+      <summary>Inspect bindings<i data-icon="down"></i></summary>
+      <p>Open <strong>Bindings</strong> beside Context. Select a nonterminal to inspect it in the current tree, or use the slider to visit a reduction. The step link jumps to the event that supplies the match. Dashed borders mark inlined or bypassed rules. Close Bindings for the full tree of generated rules.</p>
+      <p>Hover or focus a binding to preview its match. Click, tap or press Enter to pin it. Press Escape to clear. List indices are for navigation. Each item links to the same written binding. <code>@$</code> covers the whole reduction. Highlighted action references are limited to direct names, positions, locations, tuples and arrays.</p>
+      <p>All ranges use zero-based input positions with the end excluded. They count Unicode scalars for <code>char</code>, UTF-8 bytes for <code>u8</code> and token names for custom types. Partial UTF-8 characters appear as hex bytes. The inspector shows source text only. Rust values and custom locations are unavailable.</p>
+      <p>Try <strong>Binding inspector → List without values</strong>. Neither rule declares a result type. Select <code>xs[1]</code> to highlight the second <code>a</code>. In <strong>Commas inside items</strong>, only the comma between brackets separates the items. In <strong>Empty item or empty list</strong>, switch branches to compare one zero-width item with no items at all.</p>
+    </details>
+    <details name="guideSection" id="recoveryGuide">
+      <summary>Error recovery<i data-icon="down"></i></summary>
+      <p>Try <strong>Block recovery</strong>. Select <strong>Token 2</strong> and step forward. The stack loses <code>a</code> before the first <code>?</code> is retried. The next <code>?</code> starts a second attempt. Select <strong>Resume</strong> to see the closing brace shift normally.</p>
+      <p>Dashed red nodes show discarded history outside the live tree. Violet marks a synthetic <code>error</code>. Its half-open range counts input tokens from zero. Select the range to jump to its latest change. Feed and token clicks include absorbed tokens.</p>
+      <p>Try <strong>Duplicate recoveries</strong> with <code>ab?y</code>. Choose a saved stack, then <strong>All blocked</strong>. Select each candidate or use Play to reach both results. Identical results keep separate cards. <strong>Split on error</strong> shows two internal choices for each candidate. The generated values shown for exact presets were recorded separately. Edited grammars show syntax only.</p>
+      <p>Compare <strong>JSON · Inner error discarded</strong> and <strong>JSON · Both errors retained</strong>. Select a discarded range to see its unwind, or a surviving range to see it form. <strong>Error paths</strong> shows stack roots and productions containing the synthetic symbol. Dotted edges skip intermediate symbols. Toggle it off for the full tree. Generated JSON results come from the repository tests for the exact examples.</p>
+      <p>Recovery requires a real token and a syntax failure on every path reaching it. A surviving shift rules it out. The walker saves stacks that fail on the current token. It explores each recovery candidate in depth-first order, including choices on the synthetic symbol. Grammars with merge actions can remain unresolved. EOF can finish a parse but cannot start recovery. Returning <code>Err</code> from a Rust action rejects that branch and does not trigger recovery.</p>
+    </details>
+    <details name="guideSection" id="analysisGuide">
+      <summary>Diagnostics and diagrams<i data-icon="down"></i></summary>
+      <p>Choose <strong>Analyze</strong> to check the grammar without any input. Follow a line number to its rule or inspect an LR state by number. To preview a file before importing it, open <strong>Diagram</strong> and choose <strong>Open .rustylr</strong>.</p>
+      <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
+      <p>Switch to <strong>Dependency graph</strong> to follow references between rules. Choose <strong>Examples → JSON</strong> and select <code>Value</code> to see how objects and arrays lead back to it. Switch back to <strong>Railroad</strong> to read the same rule. Both views work with your own files.</p>
+    </details>
+    <details name="guideSection" id="optimizeGuide">
+      <summary>Optimization and replay<i data-icon="down"></i></summary>
+      <p><strong>Table</strong> reruns the current input using the selected optimization. <strong>Auto</strong> follows <code>%optimize</code> and defaults to <code>balanced</code>. Choose <code>none</code> to compare. A <strong>Fold</strong> builds a list during a shift. A <strong>Bypass</strong> skips a forced reduction. An <strong>Inlined</strong> rule appears at its use in the enclosing production. These source links add no parser steps.</p>
+      <p>Choose <strong>Optimize → Input replay</strong> to compare two walks of the same input. In <strong>Backtracking</strong>, watch the left side rewind. Switch from <strong>All paths</strong> to <strong>Batch lookahead</strong> and step to the purple token to see why the parser can skip a branch. <strong>Token by token</strong> plans reductions using just the current token. Choose <strong>Tables</strong> to inspect each build. With <strong>All paths</strong>, use <strong>Inspect step</strong> on either track to open that step in the tree.</p>
+      <p>Choose <strong>List folding</strong> and switch to <strong>Batch lookahead</strong>. Compare <code>balanced</code> with <code>size</code> to see when an item joins the list through a Fold. <strong>First result</strong> models <code>parse()</code> and stops at the first successful path.</p>
+      <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
+    </details>
+    <details name="guideSection" id="filesGuide">
+      <summary>Files, sharing and shortcuts<i data-icon="down"></i></summary>
+      <p>Choose <strong>Open .rustylr</strong> (under <strong>Files</strong> on phones) or drop a file into the editor. Switch between files and examples with the selector. Edits stay in this tab until you reload or close it. <strong>Save copy</strong> downloads the current grammar. The original file stays unchanged.</p>
+      <p>The dot beside Reset marks a changed draft. <strong>Undo reset</strong> restores the last draft until the next edit. <strong>Share</strong> lets you inspect exactly what a link includes and save a replay with input and position.</p>
+      <p>Use <kbd>Ctrl + Enter</kbd> to run, <kbd>Ctrl + G</kbd> in the grammar to jump, <kbd>Ctrl + O</kbd> to open a file and <kbd>Ctrl + S</kbd> to save a grammar copy. On macOS use Command instead of Ctrl.</p>
+    </details>
   </dialog>
 
   <dialog id="railroad" aria-labelledby="railTitle" aria-describedby="railIntro railError">
