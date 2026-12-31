@@ -16,6 +16,14 @@ The first two rows consume the remaining input and finish at EOF. Use a string f
 
 Each successful result pairs a value with the branch's [user data](SYNTAX.md#userdata-type-optional). The [all-results methods](README.md#one-result-or-many) find the first success before returning an iterator. Check both the method result and each item. Backtracking can run out of storage after earlier successes.
 
+### Result order
+
+For a fixed generated parser with deterministic actions and independent branch data, splitting the same tokens into chunks preserves the successful results in order, including duplicates. Use the same start symbol, initial data, token locations and EOF location. The first result of `parse_all()` matches `parse()`. Feeding a prefix before parsing the remainder or finishing with `accept_all()` gives the same sequence. This assumes sufficient storage, deterministic semantic results independent of allocator history or incidental bookkeeping, and no caller intervention such as editing a branch or discarding it. Neither acceptance nor a surviving result may depend on writes by a different branch that the parser can skip. Sharing immutable data is fine. Cloning tokens, semantic values or user data containing `Rc<Cell<_>>` can share the same mutable cell across branches. For example, a failed alternative might set a flag that the successful alternative reads. Batch lookahead can skip that write.
+
+RustyLR honors [explicit priorities](SYNTAX.md#rule-priority) and [greedy or lazy choices](SYNTAX.md#greedy-and-lazy-quantifiers). Changing the optimization level may reorder equally ranked alternatives. It preserves the successful value and data pairs with their multiplicities when the actions and merges are independent of tie order. If a particular result matters, express the preference in the grammar or select from all the results. [Merge order](SYNTAX.md#merge) also matters when the operation depends on order.
+
+A batch may skip failed paths visible to an incremental parser. Read-ahead, action counts, checkpoint counts and failure histories may differ. See the [diagnostic contract](SYNTAX.md#reporting-failures) for the guarantees on reported branches.
+
 ## Incremental input
 
 Use `feed(token)` for one token or `feed_many(chunk)` for a batch. Only signal EOF after the last chunk. The first chunk below ends at a dot. It could separate the stem from the extension or be part of the stem.

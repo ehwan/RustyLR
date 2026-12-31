@@ -186,7 +186,7 @@ PrecDef(box PrecDPrecArgs)
     | percent! error {
         data.error_recovered.push( RecoveredError {
             message: "Expected %prec or %dprec".to_string(),
-            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#operator-precedence".to_string(),
+            link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#production-rules".to_string(),
             location: Location::from(@error),
         });
         PrecDPrecArgs::None

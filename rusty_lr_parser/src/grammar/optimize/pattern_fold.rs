@@ -21,7 +21,6 @@ impl Grammar {
         use rusty_lr_core::parser::nonterminal::NonTerminalType::PlusLeft;
         let nt = &self.nonterminals[lhs];
         if !self.optimize
-            || self.custom_location
             || nt.nonterm_type != Some(PlusLeft)
             || !nt.is_auto_generated()
             || nt.is_protected()

@@ -9,7 +9,6 @@ pub static ERROR_NAME: &str = "error";
 pub static USER_DATA_PARAMETER_NAME: &str = "data";
 pub static TERMINAL_STACK_NAME: &str = "__rustylr_generated_terminal_stack";
 pub static OTHERS_TERMINAL_NAME: &str = "__rustylr_other_terminals";
-pub static LOOKAHEAD_PARAMETER_NAME: &str = "lookahead";
 
 /// Match quote's handling of an Ident embedded in a longer generated name.
 pub(crate) fn ident_fragment(name: &str) -> &str {

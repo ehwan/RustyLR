@@ -170,12 +170,9 @@ impl Grammar {
             let custom_action = match &rule.reduce_action {
                 None | Some(ReduceAction::Identity(_)) => None,
                 Some(ReduceAction::Custom(body)) => {
-                    // Inlining runs the action in the enclosing production. Its
-                    // lookahead and mutable reduction location (@$ or @0) may
-                    // differ, even when the single input location (@1) is known.
-                    if rule.reduce_action_contains_ident(utils::LOOKAHEAD_PARAMETER_NAME)
-                        || rule.reduce_action_contains_ident("__rustylr_location0")
-                    {
+                    // Inlining would bind @$ to the enclosing production,
+                    // which may cover more input than the unit production.
+                    if rule.reduce_action_contains_ident("__rustylr_location0") {
                         continue;
                     }
                     let output_type = nonterm
@@ -193,6 +190,15 @@ impl Grammar {
                             m.value().as_str(),
                         ))
                     });
+                    // The helper has a data parameter, so an RHS binding
+                    // with that name must stay in the ordinary reducer.
+                    if uses_named_data
+                        && mapto.as_ref().is_some_and(|m| {
+                            utils::ident_fragment(m.value()) == utils::USER_DATA_PARAMETER_NAME
+                        })
+                    {
+                        continue;
+                    }
                     if (uses_pos_data && uses_named_data) || (uses_pos_loc && uses_named_loc) {
                         continue;
                     }
@@ -208,12 +214,17 @@ impl Grammar {
                     };
 
                     let input_type = if uses_pos_data || uses_named_data {
-                        let ruletype = match totoken {
-                            Symbol::Terminal(_) => Some(self.token_typename.clone()),
-                            Symbol::NonTerminal(to_nonterm_id) => {
-                                self.nonterminals[to_nonterm_id].ruletype.clone()
-                            }
-                        };
+                        // On a later optimization pass the underlying
+                        // symbol may already feed a typed action chain.
+                        let ruletype =
+                            if let Some(&last) = rule.tokens[0].reduce_action_chains.last() {
+                                self.custom_reduce_actions[last].output_type.clone()
+                            } else {
+                                match totoken {
+                                    Symbol::Terminal(_) => Some(self.token_typename.clone()),
+                                    Symbol::NonTerminal(i) => self.nonterminals[i].ruletype.clone(),
+                                }
+                            };
                         let param_name = if uses_pos_data {
                             "__rustylr_data_0".to_string()
                         } else {

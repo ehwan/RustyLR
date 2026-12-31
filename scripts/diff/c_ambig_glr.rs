@@ -361,9 +361,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -373,12 +372,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut stmts = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> { Ok({ stmts }) })()
+        let __res = (|| -> Result<u64, u8> { Ok({ stmts }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -389,9 +385,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -415,7 +410,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut name = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<u64, u8> {
             Ok({
                 let CAmbigToken::Ident(name) = name else { unreachable!() };
                 let h = name.len() as u64;
@@ -433,9 +428,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -465,7 +459,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ty = Self::__take__variant2::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<u64, u8> {
             Ok({
                 let CAmbigToken::Ident(var) = var else { unreachable!() };
                 (ty.len() as u64)
@@ -484,9 +478,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -506,7 +499,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut e = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> { Ok({ e.wrapping_add(3003) }) })()
+        let __res = (|| -> Result<u64, u8> { Ok({ e.wrapping_add(3003) }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -517,9 +510,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -529,12 +521,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<String, u8> {
             Ok({
                 let CAmbigToken::Ident(name) = name else { unreachable!() };
                 if data.strict_types && !data.is_typedef(&name) {
@@ -553,9 +542,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -580,7 +568,9 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> { Ok({ a.wrapping_add(b).wrapping_add(1) }) })()
+        let __res = (|| -> Result<u64, u8> {
+            Ok({ a.wrapping_add(b).wrapping_add(1) })
+        })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -591,9 +581,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -618,7 +607,9 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut a = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> { Ok({ a.wrapping_mul(b).wrapping_add(3) }) })()
+        let __res = (|| -> Result<u64, u8> {
+            Ok({ a.wrapping_mul(b).wrapping_add(3) })
+        })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -629,9 +620,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -660,7 +650,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut ty = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<u64, u8> {
             Ok({ (ty.len() as u64).wrapping_mul(13).wrapping_add(e) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -673,9 +663,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -709,9 +698,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -721,12 +709,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut name = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<u64, u8> {
             Ok({
                 let CAmbigToken::Ident(name) = name else { unreachable!() };
                 if data.strict_types && data.is_typedef(&name) {
@@ -746,9 +731,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -758,12 +742,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, u8> {
+        let __res = (|| -> Result<u64, u8> {
             Ok({
                 let CAmbigToken::Int(v) = n else { unreachable!() };
                 v as u64
@@ -779,9 +760,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -791,9 +771,6 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut A = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = {
@@ -811,9 +788,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<CAmbigToken>,
         data: &mut CAmbigUserData,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<u8>> {
         #[cfg(debug_assertions)]
         {
@@ -896,6 +872,7 @@ impl<
     type UserData = CAmbigUserData;
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -912,9 +889,8 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
@@ -922,7 +898,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -932,7 +907,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -942,7 +916,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -952,7 +925,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -962,7 +934,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -972,7 +943,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -982,7 +952,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -992,7 +961,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -1002,7 +970,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -1012,7 +979,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -1022,7 +988,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -1032,7 +997,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -1042,15 +1006,11 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             13usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
                 }

@@ -154,7 +154,7 @@ impl Grammar {
             }
         }
 
-        // %prec and %dprec in each production rules
+        // Validate production modifiers before lowering patterns and actions.
         for rules in grammar_args.rules.iter() {
             for rule in rules.rule_lines.iter() {
                 let precs: Vec<_> = rule.precs().collect();
@@ -789,6 +789,7 @@ impl Grammar {
             location_typename,
             error_precedence: None,
             custom_reduce_actions: Vec::new(),
+            action_checks: Vec::new(),
 
             span_manager: grammar_args.span_manager,
 
@@ -1267,13 +1268,16 @@ impl Grammar {
                         } {
                             if idx < tokens.len() { Some(idx) } else { None }
                         } else {
+                            let ident = unique_ident.to_string();
                             tokens
                                 .iter()
                                 .enumerate()
                                 .rev()
-                                .find(move |(_, token)| {
-                                    token.mapto.as_ref().map(|m| m.value().as_str())
-                                        == Some(unique_ident.to_string().as_str())
+                                .find(|(_, token)| {
+                                    token.mapto.as_ref().is_some_and(|m| {
+                                        utils::ident_fragment(m.value())
+                                            == utils::ident_fragment(&ident)
+                                    })
                                 })
                                 .map(|(idx, _)| idx)
                         };
@@ -1337,9 +1341,10 @@ impl Grammar {
                 for right_token in 0..tokens.len() {
                     if let Some(right_mapto) = tokens[right_token].mapto.as_ref().cloned() {
                         for left_token in 0..right_token {
-                            if tokens[left_token].mapto.as_ref().map(|m| m.value())
-                                == Some(right_mapto.value())
-                            {
+                            if tokens[left_token].mapto.as_ref().is_some_and(|m| {
+                                utils::ident_fragment(m.value())
+                                    == utils::ident_fragment(right_mapto.value())
+                            }) {
                                 tokens[left_token].mapto = Some(Located::new(
                                     format!("__rustylr_token{}", left_token),
                                     Location::CallSite,
@@ -1405,6 +1410,7 @@ impl Grammar {
         }
 
         grammar.warn_list_allocators(list_declarations, &pattern_map);
+        grammar.record_action_checks();
         drop(pattern_map);
 
         // check start rules are valid
@@ -1572,9 +1578,8 @@ fn is_placeholder_type(ruletype: &Option<TokenStream>) -> bool {
     false
 }
 
-// Rotation changes the grouping of Location::new calls. The built-in Range
-// keeps only the first start and last end. Do not infer that law for aliases
-// or custom implementations, including user types named Range.
+// Some specialized emitters recognize only explicit integer ranges. This
+// is a storage heuristic. All location types permit regrouping spans.
 pub(super) fn is_integer_range(ty: &TokenStream) -> bool {
     let Ok(path) = syn::parse2::<syn::Path>(ty.clone()) else {
         return false;
@@ -1773,7 +1778,7 @@ fn rename_tokenstream_recursive(
                 if production_len.is_none()
                     && matches!(
                         ident.to_string().as_str(),
-                        "lhs" | "rhs" | "lhs_data" | "rhs_data" | "lookahead"
+                        "lhs" | "rhs" | "lhs_data" | "rhs_data"
                     ) =>
             {
                 ident.set_span(ident.span().resolved_at(proc_macro2::Span::call_site()));

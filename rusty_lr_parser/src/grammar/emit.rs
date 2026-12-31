@@ -1,3 +1,5 @@
+mod action_checks;
+pub(super) use action_checks::ActionCheck;
 mod batch;
 mod docs;
 mod explain;
@@ -17,6 +19,18 @@ use quote::quote;
 use crate::grammar::Grammar;
 use crate::grammar::ResolvedTableLayout;
 use crate::utils;
+
+// Give rustc the expected type inside the action. Annotating the value
+// after the closure runs is too late for coercions and closure arguments.
+fn action_result(
+    body: &TokenStream,
+    result: Option<&TokenStream>,
+    error: &TokenStream,
+) -> TokenStream {
+    let inferred = quote!(_);
+    let ty = result.unwrap_or(&inferred);
+    quote!((|| -> Result<#ty, #error> { Ok(#body) })())
+}
 
 enum StackKind {
     Values,
@@ -1220,7 +1234,7 @@ impl Grammar {
             }
             fn merge(symbol:Self::NonTerm,(__left,__left_data):(Self,Self::UserData),
                 (__right,__right_data):(Self,Self::UserData),
-                lookahead:&#module::TerminalSymbol<Self::Term>,__rustylr_location0:&Self::Location,__rustylr_allocator:Self::Allocator
+                __rustylr_location0:&Self::Location,__rustylr_allocator:Self::Allocator
             )->#module::parser::allocation::AllocResult<(Self,Self::UserData)>{
                 Ok(match symbol {#arms _=>unreachable!()})
             }
@@ -1595,7 +1609,11 @@ impl Grammar {
         } else {
             quote!(*__data_stack.allocator())
         };
-        let mut fn_reduce_for_each_rule_stream = TokenStream::new();
+        let mut fn_reduce_for_each_rule_stream = if split {
+            TokenStream::new()
+        } else {
+            self.elided_action_checks()
+        };
 
         for (i, action) in self.custom_reduce_actions.iter().enumerate() {
             let fn_name = format_ident!("custom_reduce_action_{}", i);
@@ -1605,7 +1623,7 @@ impl Grammar {
             let expose_allocator = (!action
                 .input_type
                 .as_ref()
-                .is_some_and(|(name, _)| name == "allocator")
+                .is_some_and(|(name, _)| utils::ident_fragment(name) == "allocator")
                 && action.body.contains_ident("allocator"))
             .then(|| quote!(let allocator = __rustylr_allocator;));
 
@@ -1633,10 +1651,13 @@ impl Grammar {
                 .get(&i)
                 .map_or(&action.body.body, |(_, body)| body);
 
-            let output_type = if let Some(ty) = action.output_type.as_ref() {
-                ty.clone()
+            let (output_type, evaluate) = if let Some(ty) = action.output_type.as_ref() {
+                (ty.clone(), quote!(Ok(#body)))
             } else {
-                quote! { () }
+                // Match an ordinary untyped reduction: discard its expression
+                // but propagate a rejection from the action.
+                let result = action_result(body, None, reduce_error_typename);
+                (quote!(()), quote! { #result?; Ok(()) })
             };
 
             fn_reduce_for_each_rule_stream.extend(quote! {
@@ -1647,7 +1668,7 @@ impl Grammar {
                     #user_data_parameter_name: &mut #user_data_typename,
                 ) -> Result<#output_type, #reduce_error_typename> {
                     #expose_allocator
-                    Ok(#body)
+                    #evaluate
                 }
             });
         }
@@ -1834,7 +1855,7 @@ impl Grammar {
                                 let len = rule.tokens.len();
                                 reduce_action_case_streams.extend(quote!{
                                     #rule_index=>{
-                                        if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+                                        if #len > 1 && !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                                             location_stack.truncate(location_stack.len()-#len);
                                         }
                                         debug_assert!(push_data);
@@ -1846,8 +1867,8 @@ impl Grammar {
                             }
                         }
                     }
-                    // A pure unit production with identical representations
-                    // needs only a location update. Never skip an action chain.
+                    // Pure units with identical representations can keep the
+                    // payload in place. Never skip an action chain.
                     if self.optimize
                         && !has_chains
                         && variant_name != &empty_variant_name
@@ -2014,8 +2035,15 @@ impl Grammar {
                         }
                     }
 
-                    // 1. Generate location pops/truncates (elided at compile time when `Location::IS_NOOP`)
-                    {
+                    // On a unit reduction the runtime moved the sole child
+                    // into location0. Only an owned child binding needs a copy.
+                    if let [child] = location_maptos.as_slice() {
+                        if let Some(name) = child {
+                            extract_data_stream.extend(quote! {
+                                let mut #name = ::core::clone::Clone::clone(__rustylr_location0);
+                            });
+                        }
+                    } else {
                         let mut consecutive_unneeded = 0;
                         for loc_mapto in &location_maptos {
                             if let Some(loc_mapto) = loc_mapto {
@@ -2039,7 +2067,7 @@ impl Grammar {
                                 }
                                 extract_data_stream.extend(quote! {
                                     let mut #loc_mapto = if <Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                                        <#location_typename as #module_prefix::Location>::new(::core::iter::empty(), 0)
+                                        <#location_typename as #module_prefix::Location>::empty_after(::core::option::Option::None)
                                     } else {
                                         __location_stack.pop().unwrap()
                                     };
@@ -2287,7 +2315,7 @@ impl Grammar {
                             };
 
                             custom_reduce_action_stream.extend(quote! {
-                                let #data_varname = Self::#fn_name(
+                                let mut #data_varname = Self::#fn_name(
                                     #data_arg
                                     #location_arg
                                     __rustylr_allocator,
@@ -2316,7 +2344,7 @@ impl Grammar {
                     }
 
                     reduce_action_case_streams.extend(quote! {
-                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, lookahead, user_data, location0 ),
+                        #rule_index => Self::#reduce_fn_ident( data_stack, location_stack, push_data, user_data, location0 ),
                     });
 
                     if split {
@@ -2337,7 +2365,12 @@ impl Grammar {
                                 .actions
                                 .get(&(nonterm_idx, rule_local_id))
                                 .unwrap_or(&custom.body);
-                            quote! { (|| -> Result<_,#reduce_error_typename>{ Ok(#body) })().map_err(#module_prefix::parser::Failure::Syntax)? }
+                            let ty = list
+                                .map(|acc| &acc.ty)
+                                .or(nonterm.ruletype.as_ref())
+                                .or(custom.discarded_type.as_ref());
+                            let result = action_result(body, ty, reduce_error_typename);
+                            quote! { #result.map_err(#module_prefix::parser::Failure::Syntax)? }
                         }
                         Some(ReduceAction::Identity(identity_idx)) => {
                             let ith_ident = rule.token_binding_ident(*identity_idx);
@@ -2478,21 +2511,32 @@ impl Grammar {
                                 let __res = #res_expr;
                                 #store
                             }
-                        } else if reuse_slot {
-                            quote! {
-                                let __res = #res_expr;
-                                if __push_data {
-                                    *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val);
-                                }
-                            }
                         } else {
+                            // A valueless unit bypass can suppress this one
+                            // result even when other callers need the value.
+                            // Input chains have already run unconditionally.
+                            let skip = self.optimize
+                                && matches!(
+                                    &rule.reduce_action,
+                                    Some(ReduceAction::Custom(action)) if action.can_skip_if_unused()
+                                );
+                            let evaluate = quote!(let __res = #res_expr;);
+                            let eager = (!skip).then_some(&evaluate);
+                            let on_demand = skip.then_some(&evaluate);
+                            let store = if reuse_slot {
+                                quote! { *__data_stack.last_mut().unwrap() = Self::#variant_name(#push_val); }
+                            } else {
+                                quote! { __data_stack.push_value(Self::#variant_name(#push_val))?; }
+                            };
+                            let empty = (!reuse_slot).then(
+                                || quote! { else { __data_stack.push_value(Self::Empty)?; } },
+                            );
                             quote! {
-                                let __res = #res_expr;
+                                #eager
                                 if __push_data {
-                                    __data_stack.push_value(Self::#variant_name(#push_val))?;
-                                } else {
-                                    __data_stack.push_value(Self::Empty)?;
-                                }
+                                    #on_demand
+                                    #store
+                                } #empty
                             }
                         };
                         // Pass the result directly to a proven list reduction.
@@ -2542,9 +2586,8 @@ impl Grammar {
                                             __rustylr_local_term:#token_typename,
                                             __data_stack:&mut #stack,
                                             __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
-                                            lookahead:&#module_prefix::TerminalSymbol<#token_typename>,
                                             #user_data_parameter_name:&mut #user_data_typename,
-                                            __rustylr_location0:&mut #location_typename
+                                            __rustylr_location0:&#location_typename
                                         )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                             let __push_data=true;
                                             #bind_allocator
@@ -2566,9 +2609,8 @@ impl Grammar {
                                     fn #name(
                                         __data_stack:&mut #stack,
                                         __location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,
-                                        lookahead:&#module_prefix::TerminalSymbol<#token_typename>,
                                         #user_data_parameter_name:&mut #user_data_typename,
-                                        __rustylr_location0:&mut #location_typename
+                                        __rustylr_location0:&#location_typename
                                     )->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                         let __push_data=true;
                                         #restore
@@ -2608,9 +2650,9 @@ impl Grammar {
                             extra_arg = quote!(__rustylr_local_term:#token_typename,);
                             fn_reduce_for_each_rule_stream.extend(quote!{
                                 #[inline(always)]
-                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                                fn #reduce_fn_ident(data_stack:&mut #stack,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,u:&mut #user_data_typename,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                                     let term=data_stack.#field.pop().unwrap();
-                                    Self::#method(term,data_stack,loc,push,t,u,l)
+                                    Self::#method(term,data_stack,loc,push,u,l)
                                 }
                             });
                         }
@@ -2622,9 +2664,8 @@ impl Grammar {
                                 __data_stack: &mut #stack,
                                 __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
-                                lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
-                                __rustylr_location0: &mut #location_typename,
+                                __rustylr_location0: &#location_typename,
                             ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
                                 {
@@ -2643,11 +2684,14 @@ impl Grammar {
                     } else {
                         let push_empty = (!reuse_slot)
                             .then(|| quote! { __data_stack.push_value(Self::Empty)?; });
-                        let semicolon_or_empty = if reduce_action_body.is_empty() {
-                            quote! {}
-                        } else {
-                            quote! { ; }
-                        };
+                        // Keep must_use diagnostics on untyped action tails.
+                        // A discarded *typed* result is intentionally unused.
+                        let evaluate = rule.reduce_action.as_ref().map(|action| match action {
+                            ReduceAction::Custom(a) if a.discarded_type.is_none() => {
+                                quote!(#reduce_action_body;)
+                            }
+                            _ => quote!(let _ = #reduce_action_body;),
+                        });
                         fn_reduce_for_each_rule_stream.extend(quote! {
                             #[doc = #rule_debug_str]
                             #[inline]
@@ -2655,9 +2699,8 @@ impl Grammar {
                                 __data_stack: &mut #stack,
                                 __location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                                 __push_data: bool,
-                                lookahead: &#module_prefix::TerminalSymbol<#token_typename>,
                                 #user_data_parameter_name: &mut #user_data_typename,
-                                __rustylr_location0: &mut #location_typename,
+                                __rustylr_location0: &#location_typename,
                             ) -> Result<(),#module_prefix::parser::Failure<#reduce_error_typename>> {
                                 #[cfg(debug_assertions)]
                                 {
@@ -2669,7 +2712,7 @@ impl Grammar {
                                 #alias_stream
                                 #custom_reduce_action_stream
 
-                                #reduce_action_body #semicolon_or_empty
+                                #evaluate
                                 #push_empty
 
                                 Ok(())
@@ -2693,9 +2736,6 @@ impl Grammar {
         if !identity_rules.is_empty() {
             reduce_action_case_streams.extend(quote! {
                 #(#identity_rules)|* => {
-                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                        location_stack.pop();
-                    }
                     if !push_data {
                         #clear_slot
                     }
@@ -2712,9 +2752,6 @@ impl Grammar {
                 }
             } else if rhs_len == 1 {
                 quote! {
-                    if !<Self as #module_prefix::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                        location_stack.pop();
-                    }
                     #clear_slot
                     Ok(())
                 }
@@ -3359,8 +3396,8 @@ impl Grammar {
                     #access
                     #cycles
                     #[inline(always)]
-                    fn reduce(&mut self,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,id:usize,t:&#module_prefix::TerminalSymbol<#token_typename>,u:&mut #user_data_typename,l:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
-                        #data_enum_typename::__dispatch(self,loc,push,id,t,u,l)
+                    fn reduce(&mut self,loc:&mut Vec<#location_typename,__RustyLRAllocator>,push:bool,id:usize,u:&mut #user_data_typename,l:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                        #data_enum_typename::__dispatch(self,loc,push,id,u,l)
                     }
                 }
                 #[allow(unused_braces,unused_parens,unused_variables,unused_mut,non_snake_case,unreachable_patterns)]
@@ -3368,7 +3405,7 @@ impl Grammar {
                     #run_methods
                     #fn_reduce_for_each_rule_stream
                     #[inline(always)]
-                    fn __dispatch(data_stack:&mut __Payloads<__RustyLRAllocator>, location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,push_data:bool,rule_index:usize,lookahead:&#module_prefix::TerminalSymbol<#token_typename>,user_data:&mut #user_data_typename,location0:&mut #location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
+                    fn __dispatch(data_stack:&mut __Payloads<__RustyLRAllocator>, location_stack:&mut Vec<#location_typename,__RustyLRAllocator>,push_data:bool,rule_index:usize,user_data:&mut #user_data_typename,location0:&#location_typename)->Result<(),#module_prefix::parser::Failure<#reduce_error_typename>>{
                         match rule_index {#reduce_action_case_streams _=>unreachable!()}
                     }
                 }
@@ -3435,6 +3472,7 @@ impl Grammar {
             #merge_methods
             type Location = #location_typename;
             const ELIDE_NOOP_LOCATION_STACK: bool = <#location_typename as #module_prefix::Location>::IS_NOOP;
+            const MOVE_UNIT_LOCATION: bool = true;
             const HAS_SHARED_REDUCTIONS: bool = #has_shared_reductions;
 
             fn new_empty() -> Self {
@@ -3450,9 +3488,8 @@ impl Grammar {
                 location_stack: &mut Vec<#location_typename,__RustyLRAllocator>,
                 push_data: bool,
                 rule_index: usize,
-                lookahead: &#module_prefix::TerminalSymbol<Self::Term>,
                 user_data: &mut Self::UserData,
-                location0: &mut Self::Location,
+                location0: &Self::Location,
             ) -> Result<(),#module_prefix::parser::Failure<Self::ReduceActionError>> {
                 match rule_index {
                     #reduce_action_case_streams

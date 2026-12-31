@@ -111,7 +111,7 @@ impl Analysis {
             .filter(|_| collect_sets)
             .and_then(FirstFollow::new)
             .map(Box::new);
-        let actions = hover::ActionTypes::new(&args, types.as_ref());
+        let actions = hover::ActionTypes::new(&args);
         // An explicit merge can still offer bindings on a partial grammar.
         // Index the first declaration once even when many rules have merges.
         let mut declarations = HashMap::new();

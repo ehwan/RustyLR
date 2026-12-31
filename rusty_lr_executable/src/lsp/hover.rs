@@ -287,7 +287,6 @@ pub(crate) fn reduce_action_variable_documentation(args: &Analysis, word: &str) 
             "### allocator ({})\n\nThe context allocator passed to generated collections. [Allocator]({SYNTAX_URL}#allocator-type-optional)",
             &args.actions.allocator
         )),
-        "lookahead" => Some(lookahead_documentation(args)),
         "Err" => Some(err_variant_documentation(args)),
         "@0" | "@$" => Some(current_location_documentation(args, word)),
         _ => None,
@@ -298,9 +297,8 @@ pub(crate) fn reduce_action_variable_detail(args: &Analysis, word: &str) -> Opti
     match word {
         "data" => Some(format!("data: &mut {}", &args.actions.userdata)),
         "allocator" => Some(format!("allocator: {}", &args.actions.allocator)),
-        "lookahead" => Some(format!("lookahead: &{}", &args.actions.token)),
         "Err" => Some(format!("Result::Err({})", &args.actions.error)),
-        "@0" | "@$" => Some(format!("{word}: &mut {}", &args.actions.location)),
+        "@0" | "@$" => Some(format!("{word}: &{}", &args.actions.location)),
         _ => None,
     }
 }
@@ -450,15 +448,6 @@ fn data_documentation(args: &Analysis) -> String {
     )
 }
 
-fn lookahead_documentation(args: &Analysis) -> String {
-    let token_type = &args.actions.token;
-    let definition_info = &args.actions.token_def;
-
-    format!(
-        "### `lookahead: &{token_type}`{definition_info}\n\nInspect the token that triggered this reduction.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Inspecting the next token]({SYNTAX_URL}#advanced-glr-reduce-controls)"
-    )
-}
-
 fn err_variant_documentation(args: &Analysis) -> String {
     let error_type = &args.actions.error;
     let definition_info = &args.actions.error_def;
@@ -473,7 +462,7 @@ fn current_location_documentation(args: &Analysis, label: &str) -> String {
     let definition_info = &args.actions.location_def;
 
     format!(
-        "### `{label}: &mut {location_type}`{definition_info}\n\nCurrent production source-location binding available inside reduce actions.\n\nExamples:\n\n```rustylr\nExpr : Term {{ println!(\"{{:?}}\", @$); }};\nExpr : {{ println!(\"{{:?}}\", @0); }};\n```\n\n[Location tracking]({SYNTAX_URL}#location-tracking)"
+        "### `{label}: &{location_type}`{definition_info}\n\nRead-only location of the entire production.\n\nExamples:\n\n```rustylr\nExpr : Term {{ println!(\"{{:?}}\", @$); }};\nExpr : {{ println!(\"{{:?}}\", @0); }};\n```\n\n[Location tracking]({SYNTAX_URL}#location-tracking)"
     )
 }
 
@@ -521,12 +510,6 @@ fn merge_bindings(args: &GrammarArgs) -> Vec<(&'static str, String)> {
         let ty = resolved_userdata_type_name(args);
         bindings.extend([("lhs_data", ty.clone()), ("rhs_data", ty)]);
     }
-    let token = resolve_provider_type_name(args, "tokentype").unwrap_or_else(|| "_".into());
-    let token = token.strip_prefix("box ").unwrap_or(&token);
-    bindings.push((
-        "lookahead",
-        format!("&{}<{token}>", default_module_type(args, "TerminalSymbol")),
-    ));
     for label in ["@$", "@0"] {
         bindings.push((label, format!("&{}", resolved_location_type_name(args))));
     }
@@ -535,31 +518,23 @@ fn merge_bindings(args: &GrammarArgs) -> Vec<(&'static str, String)> {
 
 pub(super) struct ActionTypes {
     pub merge: Vec<(&'static str, String)>,
-    token: String,
     allocator: String,
     userdata: String,
     error: String,
     location: String,
-    token_def: String,
     userdata_def: String,
     error_def: String,
     location_def: String,
 }
 
 impl ActionTypes {
-    pub fn new(args: &GrammarArgs, types: Option<&Types>) -> Self {
-        let token = types
-            .map(|g| normalize_path_spacing(&g.token.replace("__RustyLRAllocator", "A")))
-            .or_else(|| resolve_provider_type_name(args, "tokentype"))
-            .unwrap_or_else(|| grammar_type_name(&args.token_typename, "()"));
+    pub fn new(args: &GrammarArgs) -> Self {
         Self {
-            token,
             merge: merge_bindings(args),
             allocator: resolved_allocator_type_name(args),
             userdata: resolved_userdata_type_name(args),
             error: resolved_error_type_name(args),
             location: resolved_location_type_name(args),
-            token_def: type_definition("tokentype", &args.token_typename),
             userdata_def: type_definition("userdata", &args.userdata_typename),
             error_def: type_definition("error", &args.error_typename),
             location_def: type_definition("location", &args.location_typename),
@@ -760,7 +735,7 @@ fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<S
             }
         }
         LocationType::ReduceAction => {
-            if matches!(word, "data" | "lookahead" | "allocator" | "Err") {
+            if matches!(word, "data" | "allocator" | "Err") {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {

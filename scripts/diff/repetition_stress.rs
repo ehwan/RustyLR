@@ -563,9 +563,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -584,7 +583,7 @@ impl<
         }
         let mut items = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 items
                     .into_iter()
@@ -607,9 +606,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -628,7 +626,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1001 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -641,9 +639,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -662,7 +659,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1002 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -675,9 +672,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -696,7 +692,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1003 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -709,9 +705,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -730,7 +725,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1004 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -743,9 +738,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -764,7 +758,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 1005 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -777,9 +771,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -798,7 +791,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 1);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ *data })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -811,9 +804,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -832,7 +824,7 @@ impl<
         }
         let mut items = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -845,9 +837,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -866,7 +857,7 @@ impl<
         }
         let mut items = Self::__take__variant2::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 items
                     .into_iter()
@@ -889,9 +880,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -910,7 +900,7 @@ impl<
         }
         let mut items = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -923,9 +913,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -944,7 +933,7 @@ impl<
         }
         let mut items = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ items.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -957,9 +946,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -978,7 +966,7 @@ impl<
         }
         let mut chains = Self::__take__variant1::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ chains.wrapping_add(0u64) })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -991,9 +979,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1030,9 +1017,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1056,7 +1042,7 @@ impl<
         __data_stack.truncate(__data_stack.len() - 1);
         let mut it = Self::__take__terminals::<false>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let RepToken::Item(v) = it else { unreachable!() };
                 (v as u64).wrapping_add(1)
@@ -1072,9 +1058,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1084,12 +1069,9 @@ impl<
             );
         }
         let __rustylr_allocator = *__data_stack.allocator();
-        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-            __location_stack.pop();
-        }
         let mut n = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let RepToken::Num(v) = n else { unreachable!() };
                 v
@@ -1105,9 +1087,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1132,7 +1113,7 @@ impl<
         let mut a = Self::__take__variant3::<false>(__data_stack);
         let mut it = Self::__take__terminals::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({
                 let RepToken::Item(v) = it else { unreachable!() };
                 (v as u64)
@@ -1150,9 +1131,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1187,7 +1167,7 @@ impl<
         }
         __data_stack.truncate(__data_stack.len() - 5);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<_, ::rusty_lr::DefaultReduceActionError> {
+        let __res = (|| -> Result<u64, ::rusty_lr::DefaultReduceActionError> {
             Ok({ 6 })
         })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
@@ -1200,9 +1180,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1241,9 +1220,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1287,9 +1265,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1304,9 +1281,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1345,9 +1321,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
         {
@@ -1386,9 +1361,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1403,9 +1377,8 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        lookahead: &::rusty_lr::TerminalSymbol<RepToken>,
         data: &mut u64,
-        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+        __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
         let __rustylr_allocator = *__data_stack.allocator();
@@ -1931,18 +1904,16 @@ impl<
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     15usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2013,18 +1984,16 @@ impl<
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 3usize]
                                     as usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     14usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2046,18 +2015,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32783usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     33usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2106,18 +2073,16 @@ impl<
                                 let depth = states.len() - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32783usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     34usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2204,18 +2169,16 @@ impl<
                                 let base = states[depth - 1].into_usize();
                                 let cell = tables.gotos[base * tables.goto_width + 1usize]
                                     as usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     12usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2241,18 +2204,16 @@ impl<
                                 } else {
                                     32793usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     25usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2295,18 +2256,16 @@ impl<
                                 } else {
                                     32793usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     26usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2379,18 +2338,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32797usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     29usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2449,18 +2406,16 @@ impl<
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32797usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     30usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2553,18 +2508,16 @@ impl<
                                 } else {
                                     32805usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     13usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2586,18 +2539,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32804usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     31usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2639,18 +2590,16 @@ impl<
                                 let depth = states.len() - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32804usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     32usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2795,18 +2744,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32812usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     39usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2875,18 +2822,16 @@ impl<
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32812usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     40usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2940,18 +2885,16 @@ impl<
                                 let depth = states.len() - 0usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32818usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     50usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -2980,18 +2923,16 @@ impl<
                                 break;
                             }
                             12usize => {
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     32819usize & 0x8000 != 0,
                                     52usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     let origin = states[states.len() - 0usize - 1].into_usize();
                                     *look = Some((term, l, class));
@@ -3004,18 +2945,16 @@ impl<
                                 } else {
                                     32822usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     16usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3041,18 +2980,16 @@ impl<
                                 } else {
                                     32822usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     16usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3074,18 +3011,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32821usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     43usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3125,18 +3060,16 @@ impl<
                                 let depth = states.len() - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32821usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     44usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3307,18 +3240,16 @@ impl<
                                 } else {
                                     32829usize
                                 });
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     17usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3340,18 +3271,16 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32828usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     46usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3393,18 +3322,16 @@ impl<
                                 let depth = states.len() - 2usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = 32828usize;
-                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
-                                    ::core::iter::empty(),
-                                    0,
+                                let reduced = <Self::Location as ::rusty_lr::Location>::empty_after(
+                                    ::core::option::Option::None,
                                 );
                                 if let Err(e) = Self::reduce_action(
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
                                     47usize,
-                                    &term,
                                     user,
-                                    &mut reduced,
+                                    &reduced,
                                 ) {
                                     *look = Some((term, l, class));
                                     return Err(e.at(base));
@@ -3438,6 +3365,7 @@ impl<
     }
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
+    const MOVE_UNIT_LOCATION: bool = true;
     const HAS_SHARED_REDUCTIONS: bool = false;
     fn new_empty() -> Self {
         Self::Empty
@@ -3454,9 +3382,8 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        lookahead: &::rusty_lr::TerminalSymbol<Self::Term>,
         user_data: &mut Self::UserData,
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
@@ -3464,7 +3391,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3474,7 +3400,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3484,7 +3409,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3494,7 +3418,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3504,7 +3427,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3514,7 +3436,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3524,7 +3445,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3534,7 +3454,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3544,7 +3463,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3554,7 +3472,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3564,7 +3481,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3574,7 +3490,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3584,7 +3499,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3594,7 +3508,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3604,7 +3517,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3614,7 +3526,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3624,7 +3535,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3634,7 +3544,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3644,7 +3553,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3654,7 +3562,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3664,7 +3571,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3674,7 +3580,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3684,7 +3589,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
@@ -3694,16 +3598,12 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    lookahead,
                     user_data,
                     location0,
                 )
             }
             20usize | 33usize | 35usize | 38usize | 39usize | 41usize | 43usize | 45usize
             | 46usize | 48usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
                 }
@@ -3714,9 +3614,6 @@ impl<
                 Ok(())
             }
             23usize | 25usize | 27usize | 29usize | 31usize => {
-                if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
-                    location_stack.pop();
-                }
                 *data_stack.last_mut().unwrap() = Self::Empty;
                 Ok(())
             }

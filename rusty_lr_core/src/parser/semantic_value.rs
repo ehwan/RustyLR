@@ -88,6 +88,13 @@ pub trait SemanticValue: Sized {
     /// Defaults to `false` for backward compatibility with older generated parsers and hand-written mocks.
     const ELIDE_NOOP_LOCATION_STACK: bool = false;
 
+    /// Generated actions opt into receiving a single child location through
+    /// `location0` alone. Unless the location stack is elided, the runtime
+    /// pops this child before the action. Other RHS widths still leave
+    /// their children on `location_stack` for the action.
+    #[doc(hidden)]
+    const MOVE_UNIT_LOCATION: bool = false;
+
     /// Enables exhaustive, local ambiguity resolution at selected reductions.
     const HAS_MERGES: bool = false;
 
@@ -102,12 +109,13 @@ pub trait SemanticValue: Sized {
     }
 
     /// Combine two alternatives at the same boundary, moving both values
-    /// and both branches' user data. The lookahead and span are shared.
+    /// and both branches' user data. Both alternatives cover the same token
+    /// interval. The location belongs to the first participating branch.
+    /// Empty productions do not extend the span of a nonempty alternative.
     fn merge(
         _lhs: Self::NonTerm,
         _left: (Self, Self::UserData),
         _right: (Self, Self::UserData),
-        _lookahead: &crate::TerminalSymbol<Self::Term>,
         _location: &Self::Location,
         _allocator: Self::Allocator,
     ) -> AllocResult<(Self, Self::UserData)> {
@@ -127,6 +135,9 @@ pub trait SemanticValue: Sized {
 
     /// Performs a reduce action with the given production rule index.
     ///
+    /// `location0` borrows the span of this production. If the result
+    /// needs a different span, store it in the semantic value.
+    ///
     /// Returning `Err` rejects only this reduction path.
     /// Other reductions and any competing shift remain available.
     fn reduce_action(
@@ -139,12 +150,10 @@ pub trait SemanticValue: Sized {
         // the index of the production rule to reduce
         rule_index: usize,
 
-        // the lookahead token that caused this reduce action
-        lookahead: &crate::TerminalSymbol<Self::Term>,
         // user data owned by the parsing context
         userdata: &mut Self::UserData,
         // location of this non-terminal, e.g. `@$`
-        location0: &mut Self::Location,
+        location0: &Self::Location,
     ) -> Result<(), Failure<Self::ReduceActionError>>;
 
     /// Generated contexts use this flag to size each forced reduction's fold
@@ -367,9 +376,8 @@ pub trait PayloadStack<D: SemanticValue> {
         loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
-        t: &crate::TerminalSymbol<D::Term>,
         u: &mut D::UserData,
-        l: &mut D::Location,
+        l: &D::Location,
     ) -> Result<(), Failure<D::ReduceActionError>>;
     #[inline(always)]
     fn has_runs(&self) -> bool {
@@ -429,11 +437,10 @@ impl<D: SemanticValue> PayloadStack<D> for Vec<D, D::Allocator> {
         loc: &mut Vec<D::Location, D::Allocator>,
         push: bool,
         id: usize,
-        t: &crate::TerminalSymbol<D::Term>,
         u: &mut D::UserData,
-        l: &mut D::Location,
+        l: &D::Location,
     ) -> Result<(), Failure<D::ReduceActionError>> {
-        D::reduce_action(self, loc, push, id, t, u, l)
+        D::reduce_action(self, loc, push, id, u, l)
     }
     fn store(&mut self, value: D) -> AllocResult<()> {
         self.push_checked(value)

@@ -34,7 +34,9 @@ pub struct ParseError<
     pub location: Location,
     /// Zero-based logical token position. EOF follows the final token.
     pub input_index: usize,
-    /// Failures from the branches that reached this token.
+    /// Reported failures at this token. Each entry preserves the branch's
+    /// reason and data at failure. Lookahead can prune paths and change
+    /// the reported position, membership, multiplicity and stored order.
     pub branch_errors: Vec<ParseErrorBranch<ReduceActionError, UserData>, A>,
     /// Unique terminal classes in table index order that could shift on the reported
     /// `NoAction` stacks, including EOF when possible. The synthetic recovery
@@ -106,7 +108,7 @@ impl<Term, Location, ReduceActionError, UserData, Class, A: Allocator>
         }
     }
 
-    /// Borrow every rejection at this position in stored branch order,
+    /// Borrow every reported rejection at this position in stored branch order,
     /// including duplicates. No actions run during iteration.
     pub fn action_errors(&self) -> impl Iterator<Item = &ReduceActionError> {
         self.branch_errors
@@ -125,7 +127,9 @@ impl<Term, Location, ReduceActionError, UserData, Class, A: Allocator>
         self.branch_errors.iter().flat_map(|branch| branch.states())
     }
 
-    /// Borrow the [expected terminal classes](Self::expected) in class order.
+    /// Borrow the exact [union of viable classes](Self::expected) for
+    /// the reported `NoAction` stacks in class order. A different collection
+    /// of failures may give a different union.
     pub fn expected_tokens(&self) -> Option<&[Class]> {
         self.expected.as_deref()
     }

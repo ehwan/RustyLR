@@ -102,6 +102,42 @@ macro_rules! parser {
                 }
                 prefixes.push(expected(&ctx.expected_token().0));
             }
+            if option_env!("GRAMMAR_DIFF_FILE").is_none() {
+                if let Ok(all) = &results {
+                    let incremental: Vec<_> =
+                        ctx.accept_all().unwrap().map(Result::unwrap).collect();
+                    assert_eq!(
+                        &incremental,
+                        all,
+                        "{} incremental {input:?}",
+                        stringify!($name)
+                    );
+                    if !recovered(all) {
+                        // Insert a gap before every real token. Nonempty reductions
+                        // start with a token. Empty reductions stay at the prior end.
+                        let mut expected = all.clone();
+                        for (_, trace) in &mut expected {
+                            for (_, span) in trace {
+                                let gap = usize::from(!span.is_empty());
+                                *span = (2 * span.start + gap)..(2 * span.end);
+                            }
+                        }
+                        let spaced = tokens(input).map(|(ch, r)| (ch, 2 * r.start + 1..2 * r.end));
+                        let observed: Vec<_> = RootContext::new(Vec::new())
+                            .parse_all_with_locations(spaced)
+                            .unwrap()
+                            .map(Result::unwrap)
+                            .collect();
+                        assert_eq!(observed, expected, "{} spaced {input:?}", stringify!($name));
+                    }
+                } else if !ctx.is_invalid() {
+                    assert!(
+                        ctx.accept_all().is_err(),
+                        "{} incremental {input:?}",
+                        stringify!($name)
+                    );
+                }
+            }
             Observation { results, prefixes }
         }
         (stringify!($name), observe as fn(&str) -> Observation)

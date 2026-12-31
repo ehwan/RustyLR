@@ -27,6 +27,8 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Actions record their production and byte span in branch-local user data. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals, branch data and action errors.
 
+On generated grammars each parser also compares the ordered successes of single-token feeds with batch enumeration. For ordinary successes it repeats the parse with gaps between token spans. The expected spans move each token start past its gap and leave empty productions at the preceding end. This catches a leading empty child extending its parent, which contiguous input alone cannot reveal.
+
 ## What the oracle checks
 
 The [oracle](src/oracle.rs) expands the finite grammar from `N0` through `N4` without consulting LR tables or running generated parsers. It then applies the surviving `Root` alternatives. For each of the 63 words, including the empty string, the oracle checks all seven inputs.

@@ -230,6 +230,32 @@
 //! # }
 //! ```
 //!
+//! Rust type checks a reduce action even if the generated parser can skip
+//! computing its unused value. Here the action must produce an `i32`.
+#![cfg_attr(feature = "derive", doc = "```compile_fail,E0308")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! # rusty_lr::lr1! {
+//! %tokentype char;
+//! %start Root;
+//! Root: Item!;
+//! Item(i32): 'x' { "wrong" };
+//! # }
+//! ```
+//!
+//! A valueless action still reports a forgotten `?` under `deny(unused_must_use)`.
+#![cfg_attr(feature = "derive", doc = "```compile_fail")]
+#![cfg_attr(not(feature = "derive"), doc = "```ignore")]
+//! #![deny(unused_must_use)]
+//! # fn validate(_: char) -> Result<(), &'static str> { Err("invalid") }
+//! # rusty_lr::lr1! {
+//! %tokentype char;
+//! %error &'static str;
+//! %start Root;
+//! Root: Check;
+//! Check: ch='a' { validate(ch) };
+//! # }
+//! ```
+//!
 //! See the [grammar reference](https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md)
 //! for patterns, Rust actions, source locations and error recovery.
 

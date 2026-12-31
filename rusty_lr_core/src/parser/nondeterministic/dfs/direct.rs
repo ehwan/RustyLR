@@ -120,7 +120,6 @@ impl<
         &mut self,
         state: usize,
         class: P::TermClass,
-        term: &TerminalSymbol<P::Term>,
         following: Option<&mut Preview<'_, P::TermClass>>,
     ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
     where
@@ -180,9 +179,9 @@ impl<
             }
             if keep_reduce && !keep_shift {
                 top.state_stack.truncate(depth);
-                let loc = Data::Location::new(core::iter::empty(), 0);
+                let loc = Data::Location::empty_after(None);
                 return Ok(Some(
-                    Self::apply_reduction(top, rule, goto, term, &mut branch.userdata, loc)
+                    Self::apply_reduction(top, rule, goto, &mut branch.userdata, loc)
                         .separate()?
                         .map(|_| next)
                         .map_err(|source| ReduceFailure {
@@ -193,18 +192,11 @@ impl<
             }
         }
         let mut trial_user = branch.userdata.clone();
-        let loc = Data::Location::new(core::iter::empty(), 0);
+        let loc = Data::Location::empty_after(None);
         let trial = self.pool.trial_suffix(node, info.len)?;
-        if Self::apply_reduction(
-            self.pool.node_mut(trial),
-            rule,
-            goto,
-            term,
-            &mut trial_user,
-            loc,
-        )
-        .separate()?
-        .is_err()
+        if Self::apply_reduction(self.pool.node_mut(trial), rule, goto, &mut trial_user, loc)
+            .separate()?
+            .is_err()
         {
             self.pool.free_exclusive_node(trial);
             return Ok(Some(Ok(shift)));
@@ -233,7 +225,6 @@ impl<
         top: &mut Node<Data, StateIndex>,
         user: &mut Data::UserData,
         class: P::TermClass,
-        term: &TerminalSymbol<P::Term>,
         tables: &P::Tables,
         following: Option<P::TermClass>,
         discard: Option<usize>,
@@ -356,15 +347,14 @@ impl<
         let mut remaining = states.len();
         for &(step, len) in &steps {
             remaining -= len as usize - 1;
-            let mut reduced = Data::Location::new(core::iter::empty(), 0);
+            let reduced = Data::Location::empty_after(None);
             if let Err(source) = Data::reduce_action(
                 &mut top.data_stack,
                 &mut top.location_stack,
                 step.push(),
                 step.rule(),
-                term,
                 user,
-                &mut reduced,
+                &reduced,
             )
             .separate()?
             {
@@ -446,15 +436,14 @@ impl<
             });
         }
         for &(step, base) in &actions {
-            let mut loc = Data::Location::new(core::iter::empty(), 0);
+            let loc = Data::Location::empty_after(None);
             if let Err(source) = Data::reduce_action(
                 &mut top.data_stack,
                 &mut top.location_stack,
                 step.push(),
                 step.rule(),
-                &TerminalSymbol::Eof,
                 user,
-                &mut loc,
+                &loc,
             )
             .separate()?
             {

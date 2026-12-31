@@ -708,3 +708,19 @@ fn binding_shadow_macro_note_points_to_the_previous_name() {
     let primary = tokens.into_iter().next().unwrap().span().start();
     assert_eq!((primary.line, primary.column), (3, 3));
 }
+
+#[test]
+fn production_modifiers_are_limited_to_precedence_and_priority() {
+    let ok = Grammar::parse_args(quote! {
+        %tokentype Token; %start S; %token keep Token::Word;
+        S(Token): keep %dprec 1 { keep };
+    })
+    .unwrap();
+    assert!(ok.error_recovered.is_empty());
+    Grammar::arg_check_error(&ok).unwrap();
+    let old = Grammar::parse_args(quote! {
+        %tokentype char; %start S; S: 'x' %keep { };
+    })
+    .unwrap();
+    assert_eq!(old.error_recovered[0].message, "Expected %prec or %dprec");
+}

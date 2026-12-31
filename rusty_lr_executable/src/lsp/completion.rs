@@ -44,7 +44,7 @@ pub(crate) const SUBSTITUTION_VARIABLES: &[&str] = &[
 ];
 
 /// Keywords that are only valid inside a ReduceAction block.
-const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "lookahead", "allocator", "Err"];
+const REDUCE_ACTION_KEYWORDS: &[&str] = &["data", "allocator", "Err"];
 
 /// Keywords that are only valid outside a ReduceAction (production pattern / symbol list).
 const PATTERN_KEYWORDS: &[&str] = &["error", "$sep"];
@@ -1247,9 +1247,6 @@ pub(crate) fn keyword_documentation(label: &str) -> Option<String> {
             "Mutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"
         ),
         "allocator" => format!("The current context’s allocator. [Allocator]({SYNTAX_URL}#allocator-type-optional)"),
-        "lookahead" => format!(
-            "Inspect the token that triggered this reduction.\n\nExample:\n\n```rustylr\nif let Some(term) = lookahead.to_term() {{ /* ... */ }}\n```\n\n[Inspecting the next token]({SYNTAX_URL}#advanced-glr-reduce-controls)"
-        ),
         // `Err` is a Rust stdlib variant, but the LSP provides grammar-aware context by
         // reflecting the `%error` type as `Result::Err(%error type)` in the detail string.
         "Err" => format!(

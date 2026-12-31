@@ -955,8 +955,8 @@ impl Grammar {
                                             Some((#m::TerminalSymbol::Terminal(_), _, key)) if matches!(*key, #(#keys)|*))
                                         {
                                             let (term, l, class) = current.take().unwrap();
-                                            let mut reduced = <Self::Location as #m::Location>::new(::core::iter::empty(), 0);
-                                            if let Err(e) = Self::reduce_action(values, loc, true, #rule, &term, user, &mut reduced) {
+                                            let reduced = <Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                                            if let Err(e) = Self::reduce_action(values, loc, true, #rule, user, &reduced) {
                                                 // Both RHS states are present, unlike in the run below.
                                                 let base = states[states.len() - 3].into_usize();
                                                 *look = Some((term, l, class));
@@ -997,8 +997,8 @@ impl Grammar {
                                             *consumed += 1;
                                             let term = #m::TerminalSymbol::Terminal(next);
                                             let base = states[states.len() - 2].into_usize();
-                                            let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
-                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,&term,user,&mut reduced){
+                                            let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                                            if let Err(e)=Self::reduce_action(values,loc,true,#rule,user,&reduced){
                                                 *look=Some((term,l,class));return Err(e.at(base));
                                             }
                                             t = next;
@@ -1172,8 +1172,8 @@ impl Grammar {
                         let second = &self.builder.rules[next].rule;
                         if !second.rhs.is_empty() {
                             prefix = quote! {
-                                let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
-                                if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,&term,user,&mut reduced){
+                                let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                                if let Err(e)=Self::reduce_action(values,loc,#goto&0x8000!=0,#rule,user,&reduced){
                                     let origin=states[states.len()-#len-1].into_usize();
                                     *look=Some((term,l,class));return Err(e.at(origin));
                                 }
@@ -1241,8 +1241,8 @@ impl Grammar {
                         let base=states[depth-1].into_usize();
                         #guards
                         let cell=#goto;
-                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
-                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,&term,user,&mut reduced){
+                        let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,#rule,user,&reduced){
                             *look=Some((term,l,class));return Err(e.at(base));
                         }
                         let dest=cell&0x7fff;
@@ -1328,8 +1328,8 @@ impl Grammar {
                         let depth=states.len()-$len;
                         let $base=states[depth-1].into_usize();
                         let cell=$cell;
-                        let mut reduced=<Self::Location as #m::Location>::new(::core::iter::empty(),0);
-                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,&term,user,&mut reduced){
+                        let reduced=<Self::Location as #m::Location>::empty_after(::core::option::Option::None);
+                        if let Err(e)=Self::reduce_action(values,loc,cell&0x8000!=0,$rule,user,&reduced){
                             *look=Some((term,l,class));
                             return Err(e.at($base));
                         }
