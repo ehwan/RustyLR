@@ -5,7 +5,7 @@
 
 **RustyLR is an LR parser generator for Rust.** Write a grammar with typed Rust actions. When input has several valid interpretations, take the first, explore them all or combine them in the grammar.
 
-[Get started](#your-first-parser) · [Playground](playground/README.md) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
+[Get started](#your-first-parser) · [Playground](playground/README.md) · [Grammar reference](SYNTAX.md) · [Runtime](RUNTIME.md) · [CLI](rusty_lr_executable/README.md) · [Verification](#verification-with-lean) · [Benchmarks](#parsing-benchmarks) · [`no_std`](RUNTIME.md#no_std-support) · [Examples](#examples)
 
 ## Expressive grammar syntax
 
@@ -28,6 +28,12 @@ let (name, args) = context.parse("add(x,y);")?;
 assert_eq!(name, "add");
 assert_eq!(args, ["x", "y"]);
 ```
+
+## Verification with Lean
+
+The CLI can [export a certificate](verification/README.md#build-and-replay) for each parser it generates. The [Lean checker](verification/README.md#what-is-checked) replays grammar rewrites and checks LR table optimizations and encoding. It covers every recorded row, including rows your tests never reach.
+
+When installed, the checker runs automatically during CLI generation. Use `--require-verification` in CI to fail if it is missing. The generated parser needs no checker and `parse()` does no extra work.
 
 ## Diagnostics
 
@@ -103,7 +109,7 @@ rustylr src/grammar.rustylr src/parser.rs
 
 Expect a **shift/reduce conflict** on `'.'`. The parser can include a dot in the stem (shift) or finish the stem there (reduce). Both choices are intentional, so keep the generated parser.
 
-During generation, the CLI verifies grammar and table transformations with the [Lean checker](verification/README.md#build-and-replay) or warns and continues if the checker is missing.
+If the [Lean checker](#verification-with-lean) is missing, the CLI warns and continues generating the parser.
 
 ### 4. Parse the filename
 
