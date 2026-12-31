@@ -1,0 +1,79 @@
+# RustyLR research log
+
+Search by problem as well as technique before starting a new experiment. Each entry records what we tried, where it fell short and what would make another attempt worthwhile.
+
+| Previous approach | Outcome |
+|---|---|
+| [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
+| [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
+| [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
+| [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
+| [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
+| [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
+| [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Neither dependency isolation nor reverting to `syn` 2 eliminated slowdowns. |
+| [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
+
+## Parameterized grammar patterns
+
+**2026-12-30 · `2c2731ef`.** We looked for uses of a proposed `%pattern` macro across 37 grammars and 1,007 alternatives. Seven parenthesized lists in one DSL shared a policy. Three ordinary nonterminals already reduced the number of places to edit from seven to four.
+
+In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the condition only in the shorter `if` alternative raised the conflict baseline from 10 entries to 48. Grouping the `else` alternative as well restored 10. A [pattern group](../SYNTAX.md#pattern-groups) can also hide an implicit binding, change a source range or remove the terminal that gave the outer production its precedence.
+
+**Revisit when** several independent grammars need the same abstraction. Show how expansion preserves bindings, positions and precedence, including when only one alternative changes.
+
+## rust-analyzer for embedded Rust actions
+
+**2026-12-30 · `daff79cc` · rust-analyzer 1.101.0 on Linux.** The same generated action called `State::touch` in two modules. One returned `u8`, the other `bool`. An unlinked virtual file lost method completion. Reusing a real module's path under a different URI scheme sent diagnostics for an unsaved edit to the real file.
+
+**Revisit when** an integration can select the owning module and analyze an isolated buffer. Test both modules, incomplete edits and diagnostics on the original file. For now, ordinary Rust helpers and an [inline `lr1!` grammar](../example/glr/src/parser.rs) let rust-analyzer work in the crate's context.
+
+## Predicting which conflicts an edit affects
+
+**2026-12-30.** Following transitive callers marked every conflict as potentially affected in 77–97% of the cases studied. Following only direct references missed a newly ambiguous input. In the [`pqbx` example](../rusty_lr_executable/README.md#track-newly-confirmed-ambiguities), editing the caller changes which inputs both branches accept while the conflicting reductions stay the same.
+
+**Revisit when** a more selective analysis catches changes in the continuation. Compare its predictions with full before-and-after reports. Keep the distinction between a newly confirmed ambiguity and one the bounded search has yet to find.
+
+## Shared packed parse forests
+
+**2026-12-30 · design review.** A shared packed parse forest (SPPF) could reduce repeated work across branches. The difficulty is deciding when to run Rust actions. A caller can stop consuming `parse_all()` after the first success, and two equal values can come from branches with different user data. Eager evaluation can run actions the caller would never reach. Deduplication can discard a success.
+
+**Revisit with** a design that preserves DFS order, duplicate results, branch rejection, recovery and action side effects when iteration stops early. Compare traces against the [enumeration tests](../rusty_lr/tests/integration/accept_all.rs) and [action counts](../rusty_lr/examples/action_counts.rs). A separate syntax-only API could make a narrower promise.
+
+## Mixed dense and sparse tables
+
+**2026-12-30 · `eabe17ed`.** Choosing a representation per state saved an estimated 2.33% in C and 1.92% in Lua beyond sparse tables with a shared rank index. Against the current dense layout, the model predicted more distinct 64-byte cache lines touched in all 42 input and result-mode combinations. The model used lookup traces and four array offsets. It did not measure cache misses or elapsed time.
+
+**Revisit when** a workload shows substantial savings over the [existing layout choices](../rusty_lr_executable/README.md#explain-optimization-decisions) after accounting for tags and indexes. Measure lookup time on that workload before changing automatic selection.
+
+## Sharing identical table rows
+
+**2026-12-30 · [PR #254](https://github.com/ehwan/RustyLR/pull/254) · `f1fe18d6` vs. `a994f015`.** Sharing identical `DenseFlat` action and goto rows for grammars with conflicts or recovery reduced unformatted Rust by 9.95% for C and 8.65% for Lua. Earlier trials had already ruled out sharing sparse rows on whitespace-heavy JSON and deterministic dense rows on a large DSL because of input-specific slowdowns.
+
+The default [real-language benchmark](../benchmark/real/README.md) took 0.98% longer to return the first result for C `for2` on WSL x86-64. All four code layouts slowed down in both runs, including the run with reversed measurement order. The separate `prefixes` binary did not reproduce the slowdown. We closed the PR without merging.
+
+**Revisit with** a different placement strategy or a workload with an explicit size budget. Keep the default binary, first result and full enumeration in the comparison. Verify ordered actions and recovery targets for each state.
+
+## Build dependencies and parser speed
+
+**2026-12-30 · WSL x86-64.** A 470-case comparison from `fc1c6312` to `cd8b94e8` found repeatable slowdowns on the RustyLR side of the [Bison driver](../benchmark/bison/README.md#reproduce). Batch `calc_u8/deep_parens` took 4.30% longer across four layouts and 9.60% longer in a same-path rebuild. Matching function addresses brought that case to −0.15%, while Batch `token_lang/optional_heavy` still took 6.99% longer.
+
+Follow-up experiments at `f1fe18d6` tested two proposed fixes.
+
+- Removing the `build` and `derive` features from the driver's normal dependencies slowed `large_dsl_sparse/sql_queries` by 5.66% in Batch and 8.34% in Speed across four layouts.
+- Restoring the dependency versions used before [the move to `syn` 3](https://github.com/ehwan/RustyLR/pull/228) left Batch `deep_parens` slower than `fc1c6312` in all 24 pairs for one build.
+
+With pregenerated parsers and a fixed consumer build, the baseline and final executables matched byte for byte in all three modes. The original builds remain sensitive to code and data placement. The hardware cause is unresolved.
+
+**Revisit with** a controlled change that isolates a specific cost. Keep [per-input and per-layout results](../benchmark/README.md#reading-a-layout-comparison), a same-binary control and independent rebuilds. A suite average can hide a reproducible slowdown.
+
+## Checking ambiguity certificates
+
+**2026-12-31 · `f1fe18d6` · standalone Rocq prototype.** A checker verified two distinct subtraction trees for `9-3-0` even though both evaluate to 6. After adding left associativity, RustyLR returned only 4 for `9-3-2`. The checker still accepted the tree yielding 8 because its specification covered the underlying grammar alone.
+
+**Next question.** Can a certificate show that both parses reached the same stack and lookahead, took the two reported actions after precedence resolution and accepted the same complete input? That would tie the evidence to a [specific conflict](../example/diagnostics/README.md#inspecting-a-conflict-state). Whether arbitrary Rust actions accept either branch remains a separate question.
+
+## Maintaining this log
+
+Add one row and a short entry when an investigation changes what someone should try next. Include the date, revision or PR, the smallest useful example, the decision and the evidence that could change it. Distinguish a design concern or estimate from a measured regression. Link to durable evidence and keep detailed procedures in the relevant guide.
+
+When revisiting an idea, append a dated result under its existing heading and update the row. Keep the original counterexample so the next design can be tested against it.

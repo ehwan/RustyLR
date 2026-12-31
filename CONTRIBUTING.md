@@ -2,6 +2,8 @@
 
 Issues and pull requests are welcome. For a parser bug, include a small grammar, the input, the expected result and the CLI and runtime versions. Run the commands below from the repository root.
 
+Before proposing a design or optimization, check the [research log](research/README.md) for prior experiments, counterexamples and reasons to revisit an idea.
+
 ## Check a change
 
 Use stable Rust and Python 3. Run tests for the code you changed and `cargo fmt --all -- --check`. Check affected examples, links and generated files. [CI](.github/workflows/bootstrap-test.yml) runs the full bootstrap suite on pull requests and pushes to `main`.

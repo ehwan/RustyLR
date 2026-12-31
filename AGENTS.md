@@ -7,6 +7,10 @@ Read the relevant skill before working on its topics, including related tests an
 - [rustylr-invariants](.agents/skills/rustylr-invariants/SKILL.md) covers the parser runtime, depth-first backtracking, error recovery, grammar validation and optimization, conflict diagnostics, table and code generation, version compatibility and examples.
 - [rustylr-benchmark](.agents/skills/rustylr-benchmark/SKILL.md) covers performance measurements, comparisons between revisions and benchmark maintenance.
 
+## Research
+
+Before brainstorming, check the [research log](research/README.md) for earlier attempts. If you revisit an idea, explain what has changed. Record useful negative results and unresolved questions there when the investigation ends.
+
 ## Documentation
 
 Update the affected documentation alongside specification, API or behavior changes. Keep each detailed explanation in one place. Elsewhere, summarize what the reader needs and link to the details.
