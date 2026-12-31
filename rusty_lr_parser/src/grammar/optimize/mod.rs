@@ -126,7 +126,11 @@ impl Grammar {
         };
         something_changed |= self.prune_unreachable_nonterminals();
         something_changed |= self.prune_unproductive_nonterminals();
-        something_changed |= self.eliminate_unit_productions();
+        // A custom Location::new can change even a single child's span.
+        // Keep that call both here and in the reduce-only state pass.
+        if !self.custom_location {
+            something_changed |= self.eliminate_unit_productions();
+        }
         something_changed
     }
 
@@ -162,7 +166,9 @@ impl Grammar {
         self.compute_terminal_shift_push_flags(&mut states);
 
         if self.optimize {
-            self.bypass_reduce_only_states(&mut states);
+            if !self.custom_location {
+                self.bypass_reduce_only_states(&mut states);
+            }
 
             // Fold unambiguous auto-generated pure pattern reduce-only
             // states directly into their incoming terminal shifts.

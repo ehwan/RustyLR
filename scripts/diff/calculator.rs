@@ -14,16 +14,17 @@ pub enum Token {
 ====================================Grammar=====================================
 
 # of terminal classes: 6
-# of states: 14
+# of states: 16
 
 0: A -> A plus A
 1: A -> M
-2: M -> M star M
+2: M -> M_optim star M_optim
 3: M -> P
-4: P -> num
-5: P -> lparen E rparen
-6: E -> A
-7: Augmented -> VirtualStart(0) E eof
+4: M_optim -> M
+5: P -> num
+6: P -> lparen E rparen
+7: E -> A
+8: Augmented -> VirtualStart(0) E eof
 
 */
 // =============================Generated Codes Begin==============================
@@ -182,6 +183,7 @@ impl ::core::fmt::Debug for TerminalClasses {
 pub enum NonTerminals {
     A,
     M,
+    M_optim,
     P,
     E,
     Augmented,
@@ -189,7 +191,7 @@ pub enum NonTerminals {
 impl NonTerminals {
     #[inline]
     pub const fn from_usize(value: usize) -> Self {
-        assert!(value < 5usize, "Non-terminal index out of bounds");
+        assert!(value < 6usize, "Non-terminal index out of bounds");
         unsafe { ::core::mem::transmute(value as usize) }
     }
 }
@@ -210,6 +212,7 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
         match self {
             NonTerminals::A => "A",
             NonTerminals::M => "M",
+            NonTerminals::M_optim => "M_optim",
             NonTerminals::P => "P",
             NonTerminals::E => "E",
             NonTerminals::Augmented => "Augmented",
@@ -219,6 +222,7 @@ impl ::rusty_lr::parser::nonterminal::NonTerminal for NonTerminals {
         match self {
             NonTerminals::A => None,
             NonTerminals::M => None,
+            NonTerminals::M_optim => None,
             NonTerminals::P => None,
             NonTerminals::E => None,
             NonTerminals::Augmented => {
@@ -288,13 +292,6 @@ for EExtracter {
 impl<
     __RustyLRAllocator: ::rusty_lr::__prelude::Allocator + Copy,
 > __Data<__RustyLRAllocator> {
-    fn custom_reduce_action_0(
-        mut M: i32,
-        __rustylr_allocator: __RustyLRAllocator,
-        data: &mut i32,
-    ) -> Result<i32, String> {
-        Ok({ M * 1 })
-    }
     #[inline(always)]
     fn __take__terminals<const KEEP: bool>(
         stack: &mut ::rusty_lr::__prelude::Vec<Self, __RustyLRAllocator>,
@@ -363,7 +360,7 @@ impl<
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
     }
-    ///M -> M star M
+    ///M -> M_optim star M_optim
     #[inline]
     fn reduce_M_0(
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
@@ -392,25 +389,39 @@ impl<
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
-        let mut __rustylr_data_2 = Self::__take__variant1::<false>(__data_stack);
+        let mut m2 = Self::__take__variant1::<false>(__data_stack);
         __data_stack.truncate(__data_stack.len() - 1);
-        let mut __rustylr_data_0 = Self::__take__variant1::<true>(__data_stack);
-        let __rustylr_data_0 = Self::custom_reduce_action_0(
-                __rustylr_data_0,
-                __rustylr_allocator,
-                data,
-            )
-            .map_err(::rusty_lr::parser::Failure::Syntax)?;
-        let mut M_optim = __rustylr_data_0;
-        let __rustylr_data_2 = Self::custom_reduce_action_0(
-                __rustylr_data_2,
-                __rustylr_allocator,
-                data,
-            )
-            .map_err(::rusty_lr::parser::Failure::Syntax)?;
-        let mut m2 = __rustylr_data_2;
+        let mut M_optim = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
         let __res = (|| -> Result<_, String> { Ok({ M_optim * m2 }) })()
+            .map_err(::rusty_lr::parser::Failure::Syntax)?;
+        *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
+        Ok(())
+    }
+    ///M_optim -> M
+    #[inline]
+    fn reduce_M_optim_0(
+        __data_stack: &mut Vec<Self, __RustyLRAllocator>,
+        __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
+        __push_data: bool,
+        lookahead: &::rusty_lr::TerminalSymbol<Token>,
+        data: &mut i32,
+        __rustylr_location0: &mut ::rusty_lr::DefaultLocation,
+    ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert!(
+                matches!(__data_stack.get(__data_stack.len() - 1 - 0usize), Some(&
+                __Data:: < __RustyLRAllocator > ::__variant1(_)))
+            );
+        }
+        let __rustylr_allocator = *__data_stack.allocator();
+        if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
+            __location_stack.pop();
+        }
+        let mut M = Self::__take__variant1::<true>(__data_stack);
+        debug_assert!(__push_data);
+        let __res = (|| -> Result<_, String> { Ok({ M * 1 }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -588,8 +599,8 @@ impl<
                             1usize | 2usize | 4usize => {
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
-                                let cell = (if base == 8usize {
-                                    32777usize
+                                let cell = (if base == 9usize {
+                                    32778usize
                                 } else {
                                     32775usize
                                 });
@@ -601,7 +612,7 @@ impl<
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
-                                    4usize,
+                                    5usize,
                                     &term,
                                     user,
                                     &mut reduced,
@@ -681,9 +692,9 @@ impl<
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
                                 let cell = (if base == 3usize {
-                                    32778usize
-                                } else {
                                     32780usize
+                                } else {
+                                    32782usize
                                 });
                                 let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
                                     ::core::iter::empty(),
@@ -693,7 +704,7 @@ impl<
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
-                                    6usize,
+                                    7usize,
                                     &term,
                                     user,
                                     &mut reduced,
@@ -778,15 +789,6 @@ impl<
                     }
                     7usize => {
                         match class {
-                            2usize => {
-                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
-                                    unreachable!()
-                                };
-                                values.push_value(Self::new_empty())?;
-                                states.push_value(I::from_usize_unchecked(8usize))?;
-                                state = 8usize;
-                                break;
-                            }
                             1usize | 4usize => {
                                 let depth = states.len() - 1usize;
                                 let base = states[depth - 1].into_usize();
@@ -816,6 +818,35 @@ impl<
                                 states.truncate(depth + 1);
                                 dest
                             }
+                            2usize => {
+                                let depth = states.len() - 1usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 9usize {
+                                    32779usize
+                                } else {
+                                    32776usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::core::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    4usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err(e.at(base));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
                             _ => {
                                 *look = Some((term, l, class));
                                 return Ok(());
@@ -823,6 +854,23 @@ impl<
                         }
                     }
                     8usize => {
+                        match class {
+                            2usize => {
+                                let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
+                                    unreachable!()
+                                };
+                                values.push_value(Self::new_empty())?;
+                                states.push_value(I::from_usize_unchecked(9usize))?;
+                                state = 9usize;
+                                break;
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    9usize => {
                         match class {
                             0usize => {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
@@ -849,13 +897,50 @@ impl<
                             }
                         }
                     }
-                    9usize => {
+                    10usize => {
+                        match class {
+                            1usize | 2usize | 4usize => {
+                                let depth = states.len() - 1usize;
+                                let base = states[depth - 1].into_usize();
+                                let cell = (if base == 9usize {
+                                    32779usize
+                                } else {
+                                    32776usize
+                                });
+                                let mut reduced = <Self::Location as ::rusty_lr::Location>::new(
+                                    ::core::iter::empty(),
+                                    0,
+                                );
+                                if let Err(e) = Self::reduce_action(
+                                    values,
+                                    loc,
+                                    cell & 0x8000 != 0,
+                                    4usize,
+                                    &term,
+                                    user,
+                                    &mut reduced,
+                                ) {
+                                    *look = Some((term, l, class));
+                                    return Err(e.at(base));
+                                }
+                                let dest = cell & 0x7fff;
+                                states[depth] = I::from_usize_unchecked(dest);
+                                states.truncate(depth + 1);
+                                dest
+                            }
+                            _ => {
+                                *look = Some((term, l, class));
+                                return Ok(());
+                            }
+                        }
+                    }
+                    11usize => {
                         match class {
                             1usize | 2usize | 4usize => {
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
-                                let cell = (if base == 8usize {
-                                    32777usize
+                                let cell = (if base == 9usize {
+                                    32778usize
                                 } else {
                                     32775usize
                                 });
@@ -886,15 +971,15 @@ impl<
                             }
                         }
                     }
-                    10usize => {
+                    12usize => {
                         match class {
                             4usize => {
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
                                 values.push_value(Self::new_empty())?;
-                                states.push_value(I::from_usize_unchecked(11usize))?;
-                                state = 11usize;
+                                states.push_value(I::from_usize_unchecked(13usize))?;
+                                state = 13usize;
                                 break;
                             }
                             _ => {
@@ -903,13 +988,13 @@ impl<
                             }
                         }
                     }
-                    11usize => {
+                    13usize => {
                         match class {
                             1usize | 2usize | 4usize => {
                                 let depth = states.len() - 3usize;
                                 let base = states[depth - 1].into_usize();
-                                let cell = (if base == 8usize {
-                                    32777usize
+                                let cell = (if base == 9usize {
+                                    32778usize
                                 } else {
                                     32775usize
                                 });
@@ -921,7 +1006,7 @@ impl<
                                     values,
                                     loc,
                                     cell & 0x8000 != 0,
-                                    5usize,
+                                    6usize,
                                     &term,
                                     user,
                                     &mut reduced,
@@ -997,7 +1082,7 @@ impl<
                 )
             }
             4usize => {
-                Self::reduce_P_0(
+                Self::reduce_M_optim_0(
                     data_stack,
                     location_stack,
                     push_data,
@@ -1007,6 +1092,16 @@ impl<
                 )
             }
             5usize => {
+                Self::reduce_P_0(
+                    data_stack,
+                    location_stack,
+                    push_data,
+                    lookahead,
+                    user_data,
+                    location0,
+                )
+            }
+            6usize => {
                 Self::reduce_P_1(
                     data_stack,
                     location_stack,
@@ -1016,7 +1111,7 @@ impl<
                     location0,
                 )
             }
-            1usize | 6usize => {
+            1usize | 7usize => {
                 if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
                     location_stack.pop();
                 }
@@ -1033,14 +1128,14 @@ impl<
 }
 ::rusty_lr::__rusty_lr_value_sizes! {
     Parser, __Data < __RustyLRAllocator >, (Token, "Token", false, & ["%tokentype"]),
-    (i32, "i32", false, & ["A", "E", "M", "P"])
+    (i32, "i32", false, & ["A", "E", "M", "M_optim", "P"])
 }
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,
     NonTerminals,
     u8,
-    ::rusty_lr::parser::table::PackedActions<u8, 9usize, 5usize>,
+    ::rusty_lr::parser::table::PackedActions<u8, 9usize, 6usize>,
 >;
 /// A lightweight parser struct that references the static parser tables and production rules.
 ///
@@ -1054,26 +1149,30 @@ unsafe impl ::core::marker::Sync for Parser {}
 #[rustfmt::skip]
 impl Parser {
     const __ROWS: ::rusty_lr::parser::table::SerializedRows = ::rusty_lr::parser::table::SerializedRows {
-        rule_names: &[0, 0, 1, 1, 2, 2, 3, 4],
-        rule_lengths: &[3, 1, 3, 1, 1, 3, 1, 3],
+        rule_names: &[0, 0, 1, 1, 2, 3, 3, 4, 5],
+        rule_lengths: &[3, 1, 3, 1, 1, 1, 3, 1, 3],
         shift_term_data: &[
             2147516424, 2147549184, 98307, 2147549184, 98307, 2147647489, 2147549184,
-            98307, 262146, 2147549184, 98307, 360452, 2147909639,
+            98307, 294914, 2147549184, 98307, 425988, 2147975175,
         ],
-        shift_term_offsets: &[0, 1, 3, 3, 5, 6, 8, 8, 9, 11, 11, 12, 12, 13, 13],
+        shift_term_offsets: &[0, 1, 3, 3, 5, 6, 8, 8, 8, 9, 11, 11, 11, 12, 12, 13, 13],
         shift_term_folds: &[],
         shift_nonterm_data: &[
-            2147614720, 2147713025, 2147713026, 2147876867, 2147614720, 2147713025,
-            2147713026, 2147811331, 2147680256, 2147713025, 2147713026, 2147778561,
-            2147778562,
+            2147614720, 2147713025, 2147745794, 2147713027, 2147942404, 2147614720,
+            2147713025, 2147745794, 2147713027, 2147876868, 2147680256, 2147713025,
+            2147745794, 2147713027, 2147811329, 2147844098, 2147811331,
         ],
-        shift_nonterm_offsets: &[0, 0, 4, 4, 8, 8, 11, 11, 11, 13, 13, 13, 13, 13, 13],
+        shift_nonterm_offsets: &[
+            0, 0, 5, 5, 10, 10, 14, 14, 14, 14, 17, 17, 17, 17, 17, 17, 17,
+        ],
         reduce_data: &[
-            1, 1, 4, 2, 1, 4, 4, 1, 4, 7, 1, 4, 4, 1, 6, 7, 1, 6, 1, 1, 0, 4, 1, 0, 7, 1,
-            0, 1, 1, 1, 4, 1, 1, 7, 1, 1, 1, 1, 2, 2, 1, 2, 4, 1, 2, 7, 1, 2, 1, 1, 5, 2,
-            1, 5, 4, 1, 5, 7, 1, 5,
+            1, 1, 5, 2, 1, 5, 4, 1, 5, 7, 1, 5, 4, 1, 7, 7, 1, 7, 1, 1, 0, 4, 1, 0, 7, 1,
+            0, 1, 1, 1, 2, 1, 4, 4, 1, 1, 7, 1, 1, 1, 1, 4, 2, 1, 4, 4, 1, 4, 7, 1, 4, 1,
+            1, 2, 2, 1, 2, 4, 1, 2, 7, 1, 2, 1, 1, 6, 2, 1, 6, 4, 1, 6, 7, 1, 6,
         ],
-        reduce_offsets: &[0, 0, 0, 12, 12, 18, 18, 27, 36, 36, 48, 48, 60, 60, 60],
+        reduce_offsets: &[
+            0, 0, 0, 12, 12, 18, 18, 27, 39, 39, 39, 51, 63, 63, 75, 75, 75,
+        ],
     };
 }
 #[rustfmt::skip]
@@ -1090,13 +1189,13 @@ impl ::rusty_lr::parser::Parser for Parser {
     const HAS_TERMINAL_FOLDS: bool = false;
     #[inline(always)]
     fn default_reduction(state: usize, class: Self::TermClass) -> Option<usize> {
-        static MASKS: [u64; 14usize] = [
-            0u64, 0u64, 150u64, 0u64, 0u64, 0u64, 146u64, 0u64, 0u64, 150u64, 0u64,
-            150u64, 0u64, 0u64,
+        static MASKS: [u64; 16usize] = [
+            0u64, 0u64, 150u64, 0u64, 0u64, 0u64, 146u64, 0u64, 0u64, 0u64, 150u64,
+            150u64, 0u64, 150u64, 0u64, 0u64,
         ];
-        static RULES: [u16; 14usize] = [
-            0u16, 0u16, 5u16, 0u16, 0u16, 0u16, 1u16, 0u16, 0u16, 3u16, 0u16, 6u16, 0u16,
-            0u16,
+        static RULES: [u16; 16usize] = [
+            0u16, 0u16, 6u16, 0u16, 0u16, 0u16, 1u16, 0u16, 0u16, 0u16, 5u16, 3u16, 0u16,
+            7u16, 0u16, 0u16,
         ];
         let rule = RULES[state];
         if rule == 0 {
@@ -1110,11 +1209,11 @@ impl ::rusty_lr::parser::Parser for Parser {
         }
     }
     const DIRECT: Option<::rusty_lr::parser::table::DirectTables> = {
-        static ACTIONS: [u32; 126usize] = Parser::__ROWS.actions::<126usize>(9usize);
-        static GOTOS: [u16; 70usize] = Parser::__ROWS.gotos::<70usize>(5usize);
+        static ACTIONS: [u32; 144usize] = Parser::__ROWS.actions::<144usize>(9usize);
+        static GOTOS: [u16; 96usize] = Parser::__ROWS.gotos::<96usize>(6usize);
         Some(::rusty_lr::parser::table::DirectTables {
             width: 9usize,
-            goto_width: 5usize,
+            goto_width: 6usize,
             actions: &ACTIONS,
             gotos: &GOTOS,
             folds: Self::__ROWS.shift_term_folds,
@@ -1129,17 +1228,17 @@ impl ::rusty_lr::parser::Parser for Parser {
             let mut rules = [RuleInfo {
                 lhs: NonTerminals::from_usize(0),
                 len: 0,
-            }; 8usize];
+            }; 9usize];
             let mut i = 0;
-            while i < 8usize {
+            while i < 9usize {
                 rules[i] = RuleInfo {
                     lhs: NonTerminals::from_usize(names[i] as usize),
                     len: lengths[i] as usize,
                 };
                 i += 1;
             }
-            let mut states = [StaticState::Ordinary; 14usize];
-            states[13usize] = StaticState::Accept;
+            let mut states = [StaticState::Ordinary; 16usize];
+            states[15usize] = StaticState::Accept;
             const CHAINS: &[u16] = &[];
             const STEPS: &[u16] = &[];
             let mut steps = [ChainStep {
@@ -1174,9 +1273,9 @@ impl ::rusty_lr::parser::Parser for Parser {
                 actions: ::rusty_lr::parser::table::PackedActions {
                     direct: <Parser as ::rusty_lr::parser::Parser>::DIRECT.unwrap(),
                     rule_ids: &{
-                        let mut ids = [0; 8usize];
+                        let mut ids = [0; 9usize];
                         let mut i = 0;
-                        while i < 8usize {
+                        while i < 9usize {
                             ids[i] = i as u8;
                             i += 1;
                         }

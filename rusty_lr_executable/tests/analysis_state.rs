@@ -24,38 +24,38 @@ fn analyze(source: &str, args: &[&str]) -> String {
 fn conflict_state_precedes_bypass_and_chain_compression() {
     // The file specifies none. The override must apply to both the report and the lookup.
     let inspect = |flag, index| analyze(MULTIPLE, &["--optimize", "balanced", flag, index]);
-    let report = inspect("--analysis-state", "16");
-    assert!(report.contains("state 16 before compression"), "{report}");
-    assert!(report.contains("--analysis-state 16"), "{report}");
-    let (_, row) = report.split_once("Analysis state 16:").unwrap();
+    let report = inspect("--analysis-state", "20");
+    assert!(report.contains("state 20 before compression"), "{report}");
+    assert!(report.contains("--analysis-state 20"), "{report}");
+    let (_, row) = report.split_once("Analysis state 20:").unwrap();
     assert!(
         row.contains("'d' => { C -> 'p'\n              D -> 'p' }"),
         "{row}"
     );
     assert!(
-        row.contains("From States: {\n    Analysis state 14\n    Analysis state 15\n}"),
+        row.contains("From States: {\n    Analysis state 18\n    Analysis state 19\n}"),
         "{row}"
     );
 
-    let runtime = inspect("--state", "14");
-    let (_, row) = runtime.split_once("State 14:").unwrap();
+    let runtime = inspect("--state", "15");
+    let (_, row) = runtime.split_once("State 15:").unwrap();
     assert!(
         row.contains("'d' => { C -> 'p'\n              D -> 'p' }"),
         "{row}"
     );
     assert!(
-        row.contains("From States: {\n    State 12\n    State 13\n}"),
+        row.contains("From States: {\n    State 13\n    State 14\n}"),
         "{row}"
     );
-    assert!(inspect("--state", "16").contains("'d' => { C -> 'a' C 'd' }"));
+    assert!(inspect("--state", "20").contains("eof => { S -> '3' Nested }"));
 
     // Analysis indices remain valid beyond the last runtime row.
     assert!(inspect("--analysis-state", "49").contains("Analysis state 48"));
     assert!(inspect("--analysis-state", "2").contains("Expr => Analysis state 4"));
     // These rows disappear altogether from the runtime table.
     assert!(inspect("--analysis-state", "3").contains("Expr -> 'n' •"));
-    assert!(inspect("--analysis-state", "9").contains("'c' => Analysis state 10"));
-    assert!(inspect("--state", "7").contains("'b' -> 'c' => State 8"));
+    assert!(inspect("--analysis-state", "11").contains("'c' => Analysis state 12"));
+    assert!(inspect("--state", "9").contains("'b' -> 'c' -> 'x' => State 10"));
 }
 
 #[test]

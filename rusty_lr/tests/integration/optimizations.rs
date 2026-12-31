@@ -2878,7 +2878,7 @@ mod shared_unit_tail {
     rusty_lr::lr1! {
         %tokentype char;
         %start Root;
-        %allow reduce_reduce_conflict($);
+        %allow reduce_reduce_conflict('b');
         Root(u8): X 'b' 'c' {{ 1 }} | Y 'b' 'c' {{ 2 }};
         X: A;
         Y: A;
@@ -2982,5 +2982,157 @@ mod unit_reduction_location {
                 .unwrap();
             assert_eq!(span, expected);
         }
+    }
+}
+
+mod unit_boundaries {
+    // Run the same checks against the source grammar and the optimized parser.
+    macro_rules! cases {
+        ($mode:ident) => {
+            mod $mode {
+                rusty_lr::lr1! {
+                    %optimize $mode;
+                    %tokentype char;
+                    %userdata String;
+                    %error &'static str;
+                    %allow reduce_reduce_conflict(['y' 'c']);
+                    %allow reduce_reduce_conflict($);
+                    %start Language;
+                    %start Reject;
+                    %start Priority;
+                    %start Checked;
+                    %start Recover;
+                    %start Flip;
+                    %start Term;
+
+                    // These priorities apply in separate states after C and D.
+                    Language: High 'c' 'x' | Low 'c' 'y';
+                    High: C %dprec 2;
+                    Low: D %dprec 1;
+                    C: 'p';
+                    D: 'p';
+
+                    Priority: A 'y' %dprec 1 { data.push('L'); }
+                            | B 'y' %dprec 2 { data.push('R'); };
+                    Reject: A 'y' %dprec 1 { data.push('L'); }
+                          | B 'y' %dprec 2 { if data.is_empty() { return Err("rejected"); } };
+                    A: 'x';
+                    B: 'x';
+
+                    // Alias can absorb Inner, but the action must run before
+                    // Check and survive the loss of Recover's first alternative.
+                    Checked: Alias Check { data.push('S'); };
+                    Recover: Alias 'b' 'c' | error ';';
+                    Alias: Inner;
+                    Inner: 'a' { data.push('A'); };
+                    Check: 'b' 'c' {
+                        if data.is_empty() { return Err("missing prefix"); }
+                        data.push('B');
+                    };
+
+                    Flip: F 'y' { data.push('L'); } | G 'y' { data.push('R'); };
+                    G: 'w';
+                    F: 'w';
+                    Term: 'u' | 'z' 'u' | 'z' 'v' | 'v' | 'z' Term { data.push('!'); };
+                }
+
+                #[test]
+                fn priorities_only_compete_in_the_original_cell() {
+                    for input in ["pcx", "pcy"] {
+                        LanguageContext::new(String::new()).parse(input).unwrap();
+                    }
+                    let results: Vec<_> = PriorityContext::new(String::new())
+                        .parse_all("xy")
+                        .unwrap()
+                        .map(|r| r.unwrap().1)
+                        .collect();
+                    assert_eq!(results, ["L", "R"]);
+                    let (_, log) = RejectContext::new(String::new()).parse("xy").unwrap();
+                    assert_eq!(log, "L");
+                }
+
+                #[test]
+                fn a_sibling_can_observe_an_earlier_action() {
+                    let (_, log) = CheckedContext::new(String::new()).parse("abc").unwrap();
+                    assert_eq!(log, "ABS");
+                }
+
+                #[test]
+                fn recovery_keeps_effects_of_completed_reductions() {
+                    let (_, log) = RecoverContext::new(String::new()).parse("ab;").unwrap();
+                    assert_eq!(log, "A");
+                }
+
+                #[test]
+                fn alternatives_keep_their_relative_order() {
+                    let results: Vec<_> = FlipContext::new(String::new())
+                        .parse_all("wy")
+                        .unwrap()
+                        .map(|r| r.unwrap().1)
+                        .collect();
+                    assert_eq!(results, ["R", "L"]);
+                }
+
+                #[test]
+                fn terminal_classes_do_not_reorder_competing_reductions() {
+                    for (input, expected) in [("zu", ["!", ""]), ("zv", ["", "!"])] {
+                        let results: Vec<_> = TermContext::new(String::new())
+                            .parse_all(input)
+                            .unwrap()
+                            .map(|r| r.unwrap().1)
+                            .collect();
+                        assert_eq!(results, expected);
+                    }
+                }
+            }
+        };
+    }
+    cases!(none);
+    cases!(balanced);
+}
+
+mod unit_location_history {
+    use super::TraceLoc;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %location TraceLoc;
+        %start S;
+        S(TraceLoc): A { @A };
+        A: 'a';
+    }
+
+    #[test]
+    fn a_single_child_still_gets_its_own_merged_location() {
+        let (span, _) = SContext::new(())
+            .parse_with_locations([('a', TraceLoc::Token(7))])
+            .unwrap();
+        assert_eq!(span, TraceLoc::Merge(vec![TraceLoc::Token(7)]));
+    }
+}
+
+mod unit_before_choice {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    rusty_lr::lr1! {
+        %tokentype char;
+        %userdata Rc<Cell<usize>>;
+        %start S;
+        %allow reduce_reduce_conflict($);
+        S(u8): Shared {{ 1 }} | Shared {{ 2 }};
+        Shared: 'x' { data.set(data.get() + 1); };
+    }
+
+    #[test]
+    fn a_shared_unit_action_runs_once_before_the_choice() {
+        let count = Rc::new(Cell::new(0));
+        let results: Vec<_> = SContext::new(count.clone())
+            .parse_all("x")
+            .unwrap()
+            .map(|r| r.unwrap().0)
+            .collect();
+        assert_eq!(results, [1, 2]);
+        assert_eq!(count.get(), 1);
     }
 }

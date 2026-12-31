@@ -24,9 +24,65 @@ struct UnitCandidate {
     totoken: SymbolId,
     pre_chains: Vec<usize>,
     custom_action: Option<CustomSingleReduceAction>,
+    can_defer_action: bool,
 }
 
 impl Grammar {
+    /// Overapproximate LR(0) states by grouping kernels with the same incoming
+    /// symbol. Every non-initial item with a nonzero dot has that symbol just
+    /// before the dot. The augmented productions supply the virtual starts.
+    /// Expanding each group once avoids building another LR automaton.
+    fn guard_unit_candidates(&self, candidates: &mut [Option<UnitCandidate>]) {
+        let mut kernels = BTreeMap::new();
+        for nt in &self.nonterminals {
+            for rule in &nt.rules {
+                for (i, pair) in rule.tokens.windows(2).enumerate() {
+                    kernels
+                        .entry(pair[0].symbol)
+                        .or_insert_with(Vec::new)
+                        .push((pair[1].symbol, i + 2 == rule.tokens.len()));
+                }
+            }
+        }
+
+        for mut pending in kernels.into_values() {
+            // Count distinct items expecting each symbol. Closure adds a
+            // production at dot zero only once, even with several callers.
+            let mut uses = BTreeMap::new();
+            while let Some((symbol, last)) = pending.pop() {
+                let count = uses.entry(symbol).or_insert(0);
+                *count += 1;
+                if let Symbol::NonTerminal(nt) = symbol {
+                    if let Some(candidate) = &mut candidates[nt] {
+                        // An action runs in the parent after substitution. The
+                        // parent must reduce immediately, before a sibling,
+                        // another branch, or recovery can observe the delay.
+                        candidate.can_defer_action &= last && *count == 1;
+                    }
+                    if *count == 1 {
+                        for rule in &self.nonterminals[nt].rules {
+                            if let Some(first) = rule.tokens.first() {
+                                pending.push((first.symbol, rule.tokens.len() == 1));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // For A -> B, goto(B) must contain only A -> B . in this
+            // context. Otherwise substituting B can put previously separate
+            // parents in competition and let %dprec discard a valid path.
+            for &symbol in uses.keys() {
+                if let Symbol::NonTerminal(nt) = symbol
+                    && let Some(candidate) = &candidates[nt]
+                    && uses[&candidate.totoken] > 1
+                {
+                    candidates[nt] = None;
+                }
+            }
+        }
+    }
+
     fn resolve_unit_chain(
         &mut self,
         nt_id: usize,
@@ -66,6 +122,15 @@ impl Grammar {
         };
 
         let cand = candidates[nt_id].take().unwrap();
+        // An otherwise silent alias may have acquired an inner action
+        // during this very traversal. Keep the alias as its execution point
+        // while still substituting the inner chain into its production.
+        if !cand.can_defer_action
+            && (!chain.is_empty() || !cand.pre_chains.is_empty() || cand.custom_action.is_some())
+        {
+            resolved[nt_id] = None;
+            return Some((Symbol::NonTerminal(nt_id), Vec::new()));
+        }
         chain.extend(cand.pre_chains);
         if let Some(custom_action) = cand.custom_action {
             let idx = self.custom_reduce_actions.len();
@@ -186,20 +251,24 @@ impl Grammar {
                 totoken,
                 pre_chains: rule.tokens[0].reduce_action_chains.clone(),
                 custom_action,
+                can_defer_action: true,
             });
         }
 
-        let mut resolved: Vec<Option<ResolveState>> = vec![None; num_nonterms];
-        let mut nonterm_replace = BTreeMap::new();
+        if candidates.iter().all(Option::is_none) {
+            return false;
+        }
+        self.guard_unit_candidates(&mut candidates);
+        let mut resolved = vec![None; num_nonterms];
         for nonterm_id in 0..num_nonterms {
-            if candidates[nonterm_id].is_some()
-                || matches!(resolved[nonterm_id], Some(ResolveState::Resolved(_, _)))
-            {
-                if let Some((final_sym, chain)) =
-                    self.resolve_unit_chain(nonterm_id, &mut candidates, &mut resolved)
-                {
-                    nonterm_replace.insert(nonterm_id, (final_sym, chain));
-                }
+            if candidates[nonterm_id].is_some() {
+                self.resolve_unit_chain(nonterm_id, &mut candidates, &mut resolved);
+            }
+        }
+        let mut nonterm_replace = BTreeMap::new();
+        for (id, state) in resolved.into_iter().enumerate() {
+            if let Some(ResolveState::Resolved(symbol, chain)) = state {
+                nonterm_replace.insert(id, (symbol, chain));
             }
         }
 
