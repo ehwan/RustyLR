@@ -7,6 +7,7 @@
   <title>RustyLR Playground</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="bindings.css">
+  <link rel="stylesheet" href="trace.css">
   <script defer src="engine.wasm.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="parser.js"></script>
@@ -18,6 +19,7 @@
   <script defer src="links.js"></script>
   <script defer src="navigation.js"></script>
   <script defer src="lookahead.js"></script>
+  <script defer src="trace.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -194,11 +196,13 @@
           <button id="next" aria-label="Next step" title="Next step"><i data-icon="next"></i></button>
           <button id="feed" title="Play up to the next shift, absorption, backtrack or branch result">Feed</button>
           <button id="nextEvent" title="Jump to the next split, backtrack, recovery, breakpoint or branch result">Next event</button>
-          <div class="track">
-            <div id="marks" aria-hidden="true"></div>
-            <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
+          <div class="tracePosition">
+            <div class="track">
+              <div id="marks" aria-hidden="true"></div>
+              <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
+            </div>
+            <button id="step" aria-haspopup="dialog" title="Go to a step, event or state"></button>
           </div>
-          <span id="step"></span>
           <div class="picker">
             <select id="speed" aria-label="Playback speed">
               <option value="0.5">0.5×</option>
@@ -214,12 +218,64 @@
 
     <section class="panel branches" id="branchPanel" aria-labelledby="branchTitle" hidden>
       <div class="row">
-        <h2 id="branchTitle"><i data-icon="fork"></i><span id="pathTitle">Branches</span> <span id="total"></span></h2>
+        <div class="pathHeader">
+          <h2 id="branchTitle"><i data-icon="fork"></i><span id="pathTitle">Branches</span> <span id="total"></span></h2>
+          <button id="comparePaths" hidden aria-haspopup="dialog">Compare</button>
+        </div>
         <div id="jump"></div>
       </div>
       <div id="paths"></div>
     </section>
   </main>
+
+  <dialog id="events" aria-labelledby="eventsTitle">
+    <form method="dialog"><button aria-label="Close trace navigator"><i data-icon="close"></i></button></form>
+    <h2 id="eventsTitle">Trace navigator</h2>
+    <form id="goToStep">
+      <label for="stepNumber">Step</label>
+      <input id="stepNumber" type="number" min="1" inputmode="numeric" required>
+      <span id="stepCount"></span>
+      <button>Go</button>
+    </form>
+    <div class="traceLinks">
+      <button id="replayStart"><i data-icon="reset"></i>Replay from start</button>
+      <button id="branchEnd"></button>
+      <button id="traceEnd">End of trace</button>
+    </div>
+    <p class="traceHint">Play follows the full search. Select a token below the tree to follow one branch. Numbers on the slider count nearby marks.</p>
+    <div id="eventFilters">
+      <label>Show
+        <select id="eventFilter">
+          <option value="events">Key events</option>
+          <option value="fork">Splits</option>
+          <option value="restore">Backtracks</option>
+          <option value="reject">Rejections</option>
+          <option value="accept">Acceptances</option>
+          <option value="recovery">Recovery</option>
+          <option value="break">Breakpoints</option>
+          <option value="all">All steps</option>
+        </select>
+      </label>
+      <label>State <input id="findState" type="number" min="0" inputmode="numeric" placeholder="Any"></label>
+      <span id="eventCount" aria-live="polite"></span>
+    </div>
+    <div id="stateStops"></div>
+    <div id="eventRows" role="group" aria-label="Trace steps"></div>
+  </dialog>
+
+  <dialog id="branchChooser" aria-labelledby="compareTitle">
+    <form method="dialog"><button aria-label="Close branch comparison"><i data-icon="close"></i></button></form>
+    <h2 id="compareTitle">Compare branches</h2>
+    <p id="sharedChoice" aria-live="polite"></p>
+    <div id="pairPreview">
+      <section><label>First branch<select id="pairA"></select></label><div></div></section>
+      <section><label>Second branch<select id="pairB"></select></label><div></div></section>
+    </div>
+    <div class="traceLinks">
+      <button id="pinPair">Show these two</button>
+      <button id="allBranches">Show all branches</button>
+    </div>
+  </dialog>
 
   <dialog id="analysis" aria-labelledby="analysisTitle">
     <form method="dialog"><button aria-label="Close analysis"><i data-icon="close"></i></button></form>
@@ -347,7 +403,8 @@
     <p>In <strong>Ambiguous arithmetic</strong>, each branch opens its final tree. Reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
     <p>Tab into the tree and use the arrow keys to visit parents, children and siblings. Press Home to return to the top of the stack. In large trees, use the − and + buttons on a node or press C to collapse or expand its subtree. <strong>Center</strong> returns to the current node. <strong>Fit</strong> shows the whole diagram.</p>
     <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
-    <p>Choose <strong>Feed</strong> to watch the steps until the next token shifts or is absorbed into an error range. At EOF, feed again to finish the branch. Feed also stops at breakpoints and when the parser backtracks. Choose <strong>Next step</strong> for one action at a time or <strong>Play</strong> to replay the full trace.</p>
+    <p><strong>Next step</strong>, <strong>Play</strong> and <strong>Feed</strong> continue from the displayed step. Feed stops at a shift, an absorbed token, a breakpoint, a backtrack or a branch result. Select the step counter to replay from the start, jump to a step or filter events. At the end of the trace, Play changes to Replay.</p>
+    <p>With three or more ordinary branches, choose <strong>Compare</strong> to find the first different choice on two paths. Pin the pair to inspect the same token or compare final groupings. Choose <strong>Change pair</strong> to restore the full list.</p>
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>
     <p>The orange node marks the top of the stack. The outlined input token is next. Select a token to play forward or backward to its shift on this branch. Select <strong>EOF</strong> to reach the branch result. In <strong>Backtracking</strong>, try changing <code>aby</code> to <code>abx</code>. Select a node to jump to the step that built it. Use the slider and arrow keys to move through the trace.</p>
     <p>Open <strong>Grammar → Diagram</strong> to explore a rule before precedence or input selects a path. In <strong>Balanced parentheses</strong>, the inner <code>List</code> nests another list. The final <code>List</code> allows another pair to follow. The diagram draws that repetition as a loop.</p>
@@ -364,7 +421,7 @@
     <p>Recovery requires a real token and a syntax failure on every path reaching it. A surviving shift rules it out. The walker saves stacks that fail on the current token. It explores each recovery candidate in depth-first order, including choices on the synthetic symbol. Grammars with merge actions can remain unresolved. EOF can finish a parse but cannot start recovery. Returning <code>Err</code> from a Rust action rejects that branch and does not trigger recovery.</p>
     <p>Under <strong>Optimize → Verification</strong>, open a generator v2 certificate to compare the final grammar and LR table. Run the native checker separately to validate the evidence.</p>
     <p>Choose <strong>Context</strong> under the tree to compare next tokens on this stack and across paths after the same prefix. Select a step to visit another stack or a checkpoint to see it restored. In <strong>Backtracking</strong>, feed twice from the start. Only the second path expects <code>y</code>.</p>
-    <p>In Context, inspect the LR state below the expected tokens. Turn on <strong>Pause here during playback</strong> to stop when the trace next visits this state. Run the parser again to clear breakpoints.</p>
+    <p>In Context, turn on <strong>Pause here during playback</strong> to stop on the next visit to this state. Select the step counter to manage breakpoints. They survive input changes and reset when you change the grammar or table.</p>
     <h3 id="syntax">Grammar and input</h3>
     <p>The Playground uses RustyLR in WebAssembly. It interprets syntax using the selected table with precedence applied. Select the <code>none</code> table to follow panic recovery across syntax paths. Rust actions, token matchers and merges never run. Optimize and ordinary terminal replay skip recovery.</p>
     <p>Use a <code>.rustylr</code> grammar. For multiple <code>%start</code> declarations, choose an entry point in <strong>Start</strong>. Enter text for <code>char</code> or UTF-8 bytes for <code>u8</code>. Spaces and line breaks count. For a custom token type, enter space-separated <code>%token</code> names such as <code>num plus num</code>. Use <code>&lt;Others&gt;</code> for the fallback class.</p>

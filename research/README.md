@@ -11,7 +11,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
 | [Shared packed parse forests](#shared-packed-parse-forests) | Deferred. Sharing must preserve the observable behavior of lazy enumeration. |
-| [Navigating large Playground trees](#navigating-large-playground-trees) | The JSON root opened outside the viewport. Fitting the tree shrank labels and left 79 keyboard stops. |
+| [Navigating large Playground trees](#navigating-large-playground-trees) | Center the current root. Compare branch choices on their shared path, since the last restore can belong to a later split. |
 | [Mixed dense and sparse tables](#mixed-dense-and-sparse-tables) | Deferred after modeling. Small additional savings came with a larger estimated cache footprint. |
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Changes to unused code can move hot functions and affect individual inputs. |
@@ -73,6 +73,8 @@ In the [C grammar](../benchmark/real/README.md#reproduce-a-run), grouping the co
 **2027-01-01 · [`f0ee503d`](https://github.com/ehwan/RustyLR/tree/f0ee503d/playground) · Chromium at 1366 × 768.** Open Examples → JSON with `{"a":[1,true,null]}` and table `none`. At 55% zoom the root started beyond the right edge. Fit reduced the scale to 18%. From the tree viewport, reaching Context took 80 Tab presses through 79 nodes.
 
 **Follow-up.** At the same viewport, a 76% minimum for ordinary trees and scrolling to the active root kept the JSON root visible. [Tree navigation](../playground/README.md#explore-a-parse) now uses one Tab stop. Fitting the entire diagram remains an explicit choice. Collapsing a subtree must also skip its hidden edges when replaying a reduction. [Browser checks](../playground/check-bindings.cjs) exercise that case.
+
+**2027-01-01 · Comparing nested splits.** With the arithmetic grammar in [`e6dde5c9`](https://github.com/ehwan/RustyLR/tree/e6dde5c9/playground) and input `1+2+3+4+5+6`, the search visits 42 leaves in 450 steps. The last restore starts branch 42 at step 441. Using that restore to locate the choice between branches 1 and 42 misses their first difference at step 7. Branches 1 and 2 share that choice and differ at step 22. [Regression tests](../playground/parser.test.js) compare the full paths in both orders.
 
 ## Mixed dense and sparse tables
 

@@ -52,7 +52,7 @@ jobs:
       - name: Stage only the public browser assets
         run: |
           mkdir -p target/site
-          cp playground/{index.html,style.css,engine.wasm.js,engine.js,parser.js,dependencies.js,bindings.css,bindings.js,inspector.js,recovery-examples.js,recovery.js,links.js,navigation.js,lookahead.js,app.js} target/site/
+          cp playground/{index.html,style.css,engine.wasm.js,engine.js,parser.js,dependencies.js,bindings.css,bindings.js,inspector.js,recovery-examples.js,recovery.js,links.js,navigation.js,lookahead.js,trace.css,trace.js,app.js} target/site/
           sed -i -e "s|<!-- build revision -->|<a href=\"https://github.com/ehwan/RustyLR/commit/$GITHUB_SHA\">${GITHUB_SHA:0:8}</a>|" \
             -e "s/\.js\"/.js?v=$GITHUB_SHA\"/g" -e "s/\.css\"/.css?v=$GITHUB_SHA\"/g" target/site/index.html
       - uses: actions/upload-pages-artifact@v4

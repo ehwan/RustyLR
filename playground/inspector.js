@@ -227,11 +227,7 @@ const Inspector = (() => {
       step.onclick = () => {
         // A node in a shared prefix can have been created on an earlier
         // traversal segment. Preserve the selected path for token seeking.
-        stop();
-        showingResult = false;
-        tokenRoute = Playground.tokenRoute(trace, branch);
-        index = node.step;
-        render();
+        seek(node.step, false, branch);
         if (node !== selected) select(node);
         timeline.focus({preventScroll: true});
       };

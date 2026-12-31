@@ -79,6 +79,39 @@ test("branch comparison follows the actual lookahead across a restore", async ()
   assert.equal(Playground.compareBranches(await parse(examples[0].grammar, "1+2+3+4")), undefined);
 });
 
+test("the first different choice depends on both selected paths", async () => {
+  const trace = await parse(examples[0].grammar, "1+2+3+4+5+6");
+  assert.equal(trace.branches.length, 42);
+  assert.deepEqual(Playground.divergence(trace, 0, 1), {fork:21, choices:[0, 1]});
+  assert.deepEqual(Playground.divergence(trace, 41, 0), {fork:6, choices:[1, 0]});
+  assert.deepEqual(Playground.divergence(trace, 1, 2), {fork:16, choices:[0, 1]});
+  assert.equal(Playground.divergence(trace, 1, 1), undefined);
+  assert.equal(Playground.compareBranches(trace, [0, 41]), undefined);
+});
+
+test("pinned paths use actual branch IDs and compare the same token", async () => {
+  const trace = await parse("%start S; S: A 'b' 'x' | B 'b' 'y' | C 'b' 'z'; A:'a'; B:'a'; C:'a';", "abz");
+  assert.deepEqual(Playground.compareBranches(trace, [1, 2]), {pos:2, targets:[9, 12], shared:0});
+  assert.deepEqual(Playground.compareBranches(trace, [2, 0]), {pos:2, targets:[12, 5], shared:0});
+  assert.deepEqual(Playground.compareBranches(trace, [0, 1]), {pos:2, targets:[5, 9], shared:0});
+  assert.equal(Playground.compareBranches(trace, [0, 0]), undefined);
+});
+
+test("nearby timeline marks combine without losing breakpoints or filtering events", () => {
+  const steps = Array.from({length:101}, (_, state) => ({state, type:"shift"}));
+  steps[24].type = "fork";
+  steps[26].type = "restore";
+  steps[90].resume = true;
+  const stops = new Set([25]);
+  const marks = Playground.timelineMarks(steps, stops, 120);
+  assert.deepEqual(marks, [{kind:"break", position:.25, count:3}, {kind:"resume", position:.9, count:1}]);
+  assert.equal(Playground.timelineMarks(steps, stops, 3000).length, 4);
+  assert.equal(Playground.timelineMarks(steps, stops, 0)[0].count, 4);
+  assert.equal(Playground.eventKind(steps[90]), "recovery");
+  assert.equal(Playground.eventKind({type:"recovery", phase:"hold"}), "recovery");
+  assert.deepEqual([0, 24, 25, 26].map(i => Playground.nextEvent(steps, i, stops)), [24, 25, 26, 90]);
+});
+
 test("Next event stops at splits, results, restores and state breakpoints", async () => {
   const {steps} = await parse(fixture("example/diagnostics/multiple.rustylr"), "2pbcy");
   const next = i => Playground.nextEvent(steps, i, new Set());
