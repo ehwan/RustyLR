@@ -239,6 +239,7 @@ kbd {
 #groupings button:first-child span { color: var(--muted); font: 450 13px/1.4 system-ui, sans-serif; letter-spacing: 0 }
 #canvas {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   position: relative;
   background: radial-gradient(#dfe3ea .95px, transparent 1px) center / 18px 18px #fcfdff;
@@ -284,6 +285,13 @@ kbd {
 }
 .node.current { background: var(--accent); color: white; border-color: var(--accent); box-shadow: 0 0 0 5px #ffdfd2 }
 .node:hover:enabled, .node:focus-visible { background: #304462; color: white; border-color: #304462 }
+.node[aria-expanded=false] { flex-direction: column; gap: 0; height: 48px }
+.node[aria-expanded=false] small { font: 12px var(--mono) }
+.treeFold {
+  position: absolute; transform: translate(-50%, -50%); border: 1px solid #a1b1c6;
+  min-width: 25px; min-height: 25px; border-radius: 50%; background: white; color: #24508f;
+  font: 600 18px/1 var(--mono);
+}
 #stackChange {
   position: absolute;
   bottom: 2px;
@@ -539,15 +547,20 @@ dialog a { font-weight: 600; color: #a93813 }
   #status svg, #jump svg { display: none }
 }
 @media (max-width: 405px) {
+  nav { gap: 3px }
   #stackChange { left: 9px; right: 100px; gap: 3px; font-size: 12px }
   #stackChange code { padding-inline: 4px; font-size: 12px }
   #step { grid-column: 6 / -1; grid-row: 1 }
   .track { grid-column: 1 / 6 }
   .controls .picker { grid-column: 7; margin-left: 0 }
 }
+@media (max-width: 345px) {
+  h1 { font-size: 0; gap: 0 }
+}
 @media (max-width: 375px) {
   #groupings code { font-size: 13px }
   nav { gap: 0 }
+  nav button, #openGrammar { padding-inline: 0 }
   header .wrap { gap: 2px }
   #groupings code span, #scale, .top h2 i, nav i, #run i { display: none }
   .wrap { width: 98% }
@@ -557,6 +570,118 @@ dialog a { font-weight: 600; color: #a93813 }
   #jump button { font-size: 12px }
 }
 body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview its diagram" }
+#stage { flex: 1; display: flex; min-height: 0 }
+.viewer:has(.problem) { overflow: hidden }
+.viewer:has(.problem) :is(.trace, .legend) { display: none }
+.viewer:has(.problem) #viewport { bottom: 0 }
+.problem {
+  background: white; color: var(--ink); max-width: min(480px, 95%); margin: 12px;
+  border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+  display: grid; gap: 8px; justify-items: start; overflow-wrap: anywhere;
+}
+.problem p { margin: 0; white-space: pre-wrap; font: 14px/1.5 var(--mono) }
+.problem small { color: var(--muted); font-size: 13px }
+.problem button { color: #214781; background: #eaf2ff; padding: 4px 10px; font-size: 14px }
+#nextEvent { width: auto; padding: 0 10px; white-space: nowrap; font-size: 13px; background: var(--ink); color: white }
+#nextEvent:hover:enabled { background: #3c506a }
+
+/* Ordinary paths share the tree's height. Recovery keeps its separate row
+   below the trace so saved stacks and candidates stay together. */
+#outcomes, #branchMeta { font-size: 13px; color: var(--muted) }
+#branchMeta { display: flex; justify-content: space-between; padding: 10px 16px 0 }
+#branchMeta:not([hidden]) + #viewport { top: 32px }
+#branchItem {
+  position: absolute; inset: auto 10px 46px; text-align: center; overflow: hidden;
+  font: 14px/1.5 var(--mono); white-space: nowrap; text-overflow: ellipsis; color: #24508f;
+}
+#canvas:has(#branchItem:not([hidden])) #viewport { bottom: 70px }
+#stage .branches {
+  flex: none; width: clamp(220px, 26%, 265px); padding: 14px; box-shadow: none;
+  border: 0; border-radius: 0; border-left: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 9px; justify-content: center;
+}
+#stage .branches > .row { display: contents }
+#stage #branchTitle { font-size: 14px; min-width: 0 }
+#stage #branchTitle i { display: none }
+#stage #pathTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#stage #pathTitle code { font: 14px var(--mono) }
+#stage #paths { flex-direction: column; gap: 10px; margin: -4px; padding: 4px; scrollbar-width: thin }
+#stage #paths .path {
+  flex: none; padding: 10px; grid-template-columns: 1fr auto;
+  align-items: center; gap: 6px 3px; box-shadow: none;
+}
+#stage .path .title { font-size: 13px }
+#stage .path .title::before { display: none }
+#stage .path .outcome {
+  display: flex; gap: 2px; align-items: center; font-size: 12px;
+  background: transparent; padding: 0;
+}
+#stage .path code, #stage .path small { grid-column: 1 / -1; justify-self: start; letter-spacing: 0 }
+#stage .path code { font-size: 14px; line-height: 24px }
+#stage .path code b { padding: 2px 4px; border: 1px solid currentColor; border-radius: 5px; background: transparent }
+#stage #jump { order: 1; flex-wrap: wrap; gap: 3px }
+#stage #jump button { flex: 1 0 100%; color: #24508f; padding-inline: 5px; overflow-wrap: anywhere }
+#stage #jump button:first-child { background: #eff5ff }
+#stage #jump button:hover { background: #e1edff }
+#stage #jump button + button { font-size: 12px; min-height: 24px }
+@media (min-width: 781px) {
+  main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) {
+    grid-template-rows: clamp(640px, 100dvh - 125px, 960px);
+  }
+  main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) .editor { grid-row: 1 }
+  @media (max-height: 800px) {
+    main.wrap:has(#stage #branchPanel, > #branchPanel[hidden]) { grid-template-rows: max(595px, 100dvh - 88px) }
+  }
+}
+@media (max-width: 1170px) {
+  #outcomes { font-size: 12px }
+  #stage:has(.branches) .legend { display: none }
+}
+@media (max-width: 1050px) {
+  #stage { flex-direction: column }
+  .viewer:has(#bindingPanel:not([hidden])) #stage:has(.branches) { min-height: 375px }
+  #stage .branches {
+    width: auto; border: 0; border-top: 1px solid var(--line); padding: 8px 12px 10px;
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px;
+  }
+  #stage #paths { flex-direction: row; grid-area: 2 / 1 / 3 / -1; gap: 8px }
+  #stage #jump { flex-wrap: nowrap }
+  #stage #jump button { flex: auto; font-size: 12px; min-height: 27px }
+  #stage #jump svg { display: none }
+  #stage #paths .path { flex: 1 0 46%; padding: 7px 8px; gap: 2px }
+  #stage .path code { font-size: 13px }
+  #stage .path .outcome svg { display: none }
+}
+@media (min-width: 781px) and (max-width: 1050px) {
+  main.wrap:has(#stage #branchPanel):has(#bindingPanel:not([hidden])) {
+    grid-template-rows: minmax(max(680px, 100dvh - 110px), max-content)
+  }
+}
+@media (max-width: 780px) {
+  main .viewer:has(#stage .branches) { height: auto; min-height: 0 }
+  #stage:has(.branches) #canvas { min-height: clamp(245px, 100svh - 605px, 465px) }
+  main .viewer:has(#recovery:not([hidden])) { height: auto }
+  .viewer:has(#recovery:not([hidden])) #stage { min-height: 220px }
+}
+@media (max-width: 620px), (min-width: 781px) and (max-width: 1070px) {
+  #outcomes { grid-row: 1; grid-column: 2; align-self: end; justify-self: end; font-size: 11px }
+  .top:has(#outcomes:not([hidden])) #status { align-self: start; margin-bottom: 16px; grid-row: 1; grid-column: 2 }
+}
+@media (max-width: 560px), (min-width: 781px) and (max-width: 940px) {
+  .viewer .controls { display: grid; grid-template-columns: repeat(4, auto) 1fr auto auto; gap: 3px }
+  .viewer .controls .track { grid-row: 1; grid-column: 1 / 7; margin: 0 6px 6px 0 }
+  .viewer #step { grid-row: 1; grid-column: 7; font-size: 12px; justify-self: end }
+  .viewer .controls .picker { grid-column: 7; margin: 0; justify-self: end }
+  .viewer #feed, #nextEvent { padding: 0 6px; font-size: 13px }
+}
+@media (max-width: 375px) {
+  .viewer .controls button:not(#feed, #nextEvent) { min-width: 29px; width: 29px; height: 32px }
+  .viewer #feed, #nextEvent { padding: 0 4px; font-size: 12px }
+  .viewer .controls { gap: 1px }
+  #stage #jump button + button { display: none }
+  #stage .path .title, #stage .path .outcome { font-size: 12px }
+}
+
 #analysis { width: min(810px, 96%); overflow-wrap: anywhere }
 #analysisTitle i { color: var(--accent) }
 #analysisSummary, #stateRange { color: var(--muted); font-size: 14px }
@@ -1115,7 +1240,7 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 
 /* Keep the stack visible when both the inspector and recovery history
    need vertical space. Let the page grow for wrapped rows on phones. */
-.viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) #canvas { min-height: 235px }
+.viewer:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) #stage { min-height: 235px }
 @media (min-width: 781px) {
   main.wrap:has(#bindingPanel:not([hidden])):has(#recovery:not([hidden])) {
     grid-template-rows: minmax(clamp(760px, 100dvh - 282px, 930px), max-content) auto

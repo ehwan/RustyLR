@@ -34,16 +34,16 @@
         <button id="openGrammar" aria-label="Open .rustylr file" title="Open a .rustylr file in the editor">
           <i data-icon="open"></i><span>Open .rustylr</span>
         </button>
-        <button id="saveGrammar" aria-label="Save a copy of the grammar" title="Download the current .rustylr file">
+        <button id="saveGrammar" aria-label="Save copy of the grammar" title="Download the current .rustylr file">
           <i data-icon="save"></i><span>Save copy</span>
         </button>
         <button id="analyze" aria-label="Analyze grammar" aria-haspopup="dialog" title="Check the grammar and inspect LR states">
           <i data-icon="analyze"></i><span>Analyze</span>
         </button>
-        <button id="optimize" aria-label="Compare optimizations" aria-haspopup="dialog" title="Compare optimized LR tables">
+        <button id="optimize" aria-label="Optimize and compare LR tables" aria-haspopup="dialog" title="Compare optimized LR tables">
           <i data-icon="compare"></i><span>Optimize</span>
         </button>
-        <button class="shareView" title="Save or link this view" aria-label="Save or link this view" aria-haspopup="dialog"><i data-icon="link"></i><span>Share</span></button>
+        <button class="shareView" title="Save or link this view" aria-label="Share this view" aria-haspopup="dialog"><i data-icon="link"></i><span>Share</span></button>
         <button id="help" aria-label="Guide" title="Guide"><i data-icon="book"></i><span>Guide</span></button>
         <a href="https://github.com/ehwan/RustyLR" aria-label="RustyLR on GitHub">
           <i data-icon="github"></i><span>GitHub</span>
@@ -114,9 +114,10 @@
       <div class="top row">
         <h2 id="treeTitle"><i data-icon="tree"></i>Parse tree</h2>
         <span id="status"></span>
+        <span id="outcomes" hidden></span>
         <label class="treeTable" title="Auto uses the grammar’s %optimize setting. Changing the table reruns the current input.">
           Table
-          <select id="treeLevel" aria-label="Parse tree optimization level">
+          <select id="treeLevel" aria-label="Table optimization level">
             <option value="grammar">Auto</option>
             <option selected>none</option>
             <option>balanced</option>
@@ -142,17 +143,22 @@
         </div>
         <div id="stages" role="group" aria-label="Jump to a recovery step"></div>
       </div>
-      <div id="canvas">
-        <div id="viewport" role="region" aria-label="Parser stack and subtrees" tabindex="0">
-          <div id="tree"></div>
+      <div id="stage">
+        <div id="canvas">
+          <div id="branchMeta" hidden><strong id="currentBranch"></strong><span id="currentState"></span></div>
+          <div id="viewport" role="region" aria-label="Parser stack and subtrees. Use the arrow keys to navigate.">
+            <div id="tree"></div>
+          </div>
+          <code id="branchItem" hidden></code>
+          <div id="stackChange" hidden></div>
+          <div class="legend"><span>Nonterminal</span><span>Token</span></div>
+          <div id="treeTools">
+            <button id="centerTree" title="Center the top of the stack" hidden>Center</button>
+            <button id="stateButton" aria-haspopup="dialog" title="Compare expected tokens, checkpoints and LR state" hidden></button>
+            <button id="bindingToggle" aria-expanded="false" aria-controls="bindingPanel" title="Inspect the source and input for a reduction" hidden><i data-icon="bindings"></i>Bindings<i data-icon="down"></i></button>
+          </div>
+          <div id="inspect" hidden></div>
         </div>
-        <div id="stackChange" hidden></div>
-        <div class="legend"><span>Nonterminal</span><span>Token</span></div>
-        <div id="treeTools">
-          <button id="stateButton" aria-haspopup="dialog" title="Compare expected tokens, checkpoints and LR state" hidden></button>
-          <button id="bindingToggle" aria-expanded="false" aria-controls="bindingPanel" title="Inspect the source and input for a reduction" hidden><i data-icon="bindings"></i>Bindings<i data-icon="down"></i></button>
-        </div>
-        <div id="inspect" hidden></div>
       </div>
       <div id="coverage" hidden></div>
       <div id="ranges" role="group" aria-label="Error ranges on this path" hidden></div>
@@ -186,6 +192,7 @@
           <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
           <button id="next" aria-label="Next step" title="Next step"><i data-icon="next"></i></button>
           <button id="feed" title="Play up to the next shift, absorption, backtrack or branch result">Feed</button>
+          <button id="nextEvent" title="Jump to the next split, backtrack, recovery, breakpoint or branch result">Next event</button>
           <div class="track">
             <div id="marks" aria-hidden="true"></div>
             <input type="range" id="timeline" min="0" value="0" aria-label="Trace step">
@@ -204,7 +211,7 @@
       </div>
     </section>
 
-    <section class="panel branches" aria-labelledby="branchTitle">
+    <section class="panel branches" id="branchPanel" aria-labelledby="branchTitle" hidden>
       <div class="row">
         <h2 id="branchTitle"><i data-icon="fork"></i><span id="pathTitle">Branches</span> <span id="total"></span></h2>
         <div id="jump"></div>
@@ -326,7 +333,9 @@
     <p><strong>Table</strong> reruns the current input using the selected optimization. <strong>Auto</strong> follows <code>%optimize</code> and defaults to <code>balanced</code>. Choose <code>none</code> to compare. A <strong>Fold</strong> builds a list during a shift. A <strong>Bypass</strong> skips a forced reduction. An <strong>Inlined</strong> rule appears at its use in the enclosing production. These source links add no parser steps.</p>
     <p>Hover or focus a binding to preview its match. Click, tap or press Enter to pin it. Press Escape to clear. List indices are for navigation. Each item links to the same written binding. <code>@$</code> covers the whole reduction. Highlighted action references are limited to direct names, positions, locations, tuples and arrays.</p>
     <p>All ranges use zero-based input positions with the end excluded. They count Unicode scalars for <code>char</code>, UTF-8 bytes for <code>u8</code> and token names for custom types. Partial UTF-8 characters appear as hex bytes. The inspector shows source text only. Rust values and custom locations are unavailable.</p>
-    <p>Choose a branch to see its final tree. In <strong>Ambiguous arithmetic</strong>, reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
+    <p>The badge above the tree summarizes the entire syntax search. In <strong>Diagnostics → Multiple</strong>, choose each branch under <strong>After 2pbc</strong> to compare what it expects at <code>y</code>. Choose <strong>Next event</strong> to jump to the next split, backtrack, recovery, breakpoint or result.</p>
+    <p>In <strong>Ambiguous arithmetic</strong>, each branch opens its final tree. Reducing before the star groups the addition first. Shifting the star groups the multiplication first.</p>
+    <p>Tab into the tree and use the arrow keys to visit parents, children and siblings. Press Home to return to the top of the stack. In large trees, use the − and + buttons on a node or press C to collapse or expand its subtree. <strong>Center</strong> returns to the current node. <strong>Fit</strong> shows the whole diagram.</p>
     <p>Choose <strong>%left</strong> or <strong>%right</strong> to put both operators at the same precedence level and rerun the example. <strong>Both trees</strong> removes that declaration. These buttons appear for the preset grammar with three single digits joined by <code>+</code> or <code>*</code>. Editing the rules hides them.</p>
     <p>Choose <strong>Feed</strong> to watch the steps until the next token shifts or is absorbed into an error range. At EOF, feed again to finish the branch. Feed also stops at breakpoints and when the parser backtracks. Choose <strong>Next step</strong> for one action at a time or <strong>Play</strong> to replay the full trace.</p>
     <p>Use <strong>Show split</strong> to choose an action or play through the trace. Gray diamonds mark splits. Orange diamonds mark backtracking. A shift reads the next input token. A reduction combines stack entries. Backtracking restores the saved stack and input position, even after a successful parse.</p>

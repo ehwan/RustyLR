@@ -24,8 +24,6 @@ function clearCase() {
   $("evidence").replaceChildren();
 }
 function highlightCase() {
-  if (index === active?.caseData?.fork && !$("evidence").hidden)
-    statusLabel("Split " + trace.steps[index].number);
   for (const b of $("evidence").querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(+b.dataset.step === index));
 }

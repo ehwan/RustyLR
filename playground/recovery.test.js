@@ -5,7 +5,7 @@ require("./engine.wasm.js");
 const json = require("node:fs").readFileSync(require("node:path").join(__dirname, "../example/json/src/parser.rustylr"), "utf8");
 const recoveryCases = require("./recovery-examples.js")(json);
 const engine = require("./engine.js");
-const { feedTarget, tokenRoute } = require("./parser.js");
+const { feedTarget, tokenRoute, outcome, nextEvent } = require("./parser.js");
 const { prepare, range } = require("./recovery.js");
 
 async function replay(id, text) {
@@ -17,6 +17,9 @@ const phases = trace => trace.steps.map(step => step.phase ?? (step.resume ? "re
 
 test("Block keeps pre-token states, two separate retries and persistent error locations", async () => {
   const trace = await replay("block");
+  assert.equal(outcome(trace).label, "Recovered");
+  assert.equal(nextEvent(trace.steps, 0, new Set()), 3);
+  assert.equal(nextEvent(trace.steps, 12, new Set()), 13);
   assert.deepEqual(phases(trace), [
     "start", "shift", "shift", "detect", "unwind", "insert", "retry", "absorb",
     "detect", "unwind", "insert", "retry", "absorb", "resume", "reduce", "accept",
@@ -223,6 +226,7 @@ test("Merge actions leave recovery unresolved without inventing a result", async
   const t = prepare(await engine.recover(grammar, "?b"), grammar);
   assert.deepEqual(phases(t), ["start", "deferred", "reject"]);
   assert.ok(t.branches[0].limited);
+  assert.equal(outcome(t).label, "Unresolved");
   assert.equal(t.results.length, 0);
   assert.equal(t.attempts.length, 0);
 });

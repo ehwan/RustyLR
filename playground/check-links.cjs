@@ -32,10 +32,12 @@ async function check(browser) {
     await p.waitForSelector("#evidence button");
     assert.equal(await p.inputValue("#input"), "1n+n+n");
     assert.equal(await p.inputValue("#timeline"), "7");
+    assert.equal(await p.textContent("#status"), "Syntax accepted");
     for (const n of [2, 3, 1]) {
       const choice = p.locator("#evidence button").nth(n-1);
       await choice.click();
       assert.equal(await choice.getAttribute("aria-pressed"), "true");
+      assert.equal(await p.textContent("#status"), "Syntax accepted");
     }
     const cases = reports("example/diagnostics/three.rustylr", path.join(dir, "out.rs"));
     assert.equal(cases.length, 3);

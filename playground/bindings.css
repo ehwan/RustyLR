@@ -28,6 +28,8 @@
 #viewport { bottom: 37px }
 #stackChange { bottom: 5px; right: 290px }
 #inspect { pointer-events: none; right: 290px }
+#canvas:has(#centerTree:not([hidden])) .legend { display: none }
+#canvas:has(#centerTree:not([hidden])) :is(#stackChange, #inspect) { right: 360px }
 .viewer:has(#bindingPanel:not([hidden])) .node { height: 36px; font-size: 16px }
 .node.scope { outline: 2px solid #e56a3c; outline-offset: 3px }
 .node.bound { background: var(--bind); color: white; border-color: var(--bind); box-shadow: 0 0 0 3px #d8e7fd }
@@ -97,6 +99,7 @@
   #stateButton span { display: none }
   #treeTools { right: 9px }
   #stackChange, #inspect { right: 210px }
+  #canvas:has(#centerTree:not([hidden])) :is(#stackChange, #inspect) { right: 280px }
 }
 @media (max-width: 780px) {
   .viewer:has(#bindingPanel:not([hidden])) { height: clamp(630px, 80svh, 850px) }
@@ -119,7 +122,7 @@
   #bindList:has(.nested) { max-height: 145px }
   #bindRows .bindRow { grid-template-columns: minmax(62px, .87fr) minmax(53px,.65fr) minmax(0,1.6fr) 12px }
   .legend { display: none }
-  #inspect { max-width: none; right: 8px; bottom: 45px; background: #fffffff5 }
+  #inspect, #canvas:has(#centerTree:not([hidden])) #inspect { max-width: none; right: 8px; bottom: 45px; background: #fffffff5 }
   .viewer:has(#bindingPanel:not([hidden])) { min-height: 720px }
   .viewer:has(#bindingPanel:not([hidden])) .node { font-size: 19px }
   .viewer:has(#bindingPanel:not([hidden])) .node:not(.leaf) { height: 43px }
