@@ -107,6 +107,8 @@ pub struct Report {
     pub message: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lookahead: Vec<lookahead::Pair>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<lookahead::Conflict>,
 }
 
 pub struct Project {
@@ -191,9 +193,13 @@ impl Project {
     // Use the same renderers and suppression policy as the native grammar
     // checker. This report describes the table, independent of any input.
     pub fn analysis(&self) -> Analysis {
+        self.reports(false)
+    }
+
+    fn reports(&self, interactive: bool) -> Analysis {
         use rusty_lr_parser::grammar::{DiagnosticLevel, RenderedDiagnostic};
         let g = &self.grammar;
-        let report = |d: RenderedDiagnostic, lookahead| Report {
+        let report = |d: RenderedDiagnostic, info: Option<&rusty_lr_parser::error::Info>| Report {
             level: match d.level {
                 DiagnosticLevel::Error => "error",
                 DiagnosticLevel::Warning => "warning",
@@ -211,18 +217,21 @@ impl Project {
                         .line
                 }),
             message: d.format_plain(false),
-            lookahead,
+            lookahead: info.map(|i| lookahead::pairs(g, i)).unwrap_or_default(),
+            conflict: info
+                .filter(|_| interactive)
+                .and_then(|i| lookahead::conflict(g, i)),
         };
         let warnings = g
             .warnings
             .iter()
             .filter(|w| !g.is_warning_allowed(w))
-            .map(|w| report(g.render_warning(w), Vec::new()));
+            .map(|w| report(g.render_warning(w), None));
         let infos = g
             .infos
             .iter()
             .filter(|i| !g.is_info_allowed(i))
-            .map(|i| report(g.render_info(i), lookahead::pairs(g, i)));
+            .map(|i| report(g.render_info(i), Some(i)));
         Analysis {
             algorithm: if g.lalr { "LALR(1)" } else { "LR(1)" },
             states: g.states.len(),
@@ -305,6 +314,8 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
         Analyze {
             source: String,
             level: Option<String>,
+            #[serde(default)]
+            interactive: bool,
         },
         Diagram {
             source: String,
@@ -357,9 +368,18 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             input,
             start,
         } => json(&Project::build(&source)?.parse(&input, start.as_deref())?),
-        Request::Analyze { source, level } => {
+        Request::Analyze {
+            source,
+            level,
+            interactive,
+        } => {
             let level = level.as_deref().unwrap_or("none").parse::<Optimization>()?;
-            json(&Project::build_table(arguments(&source)?, level)?.analysis())
+            let project = Project::build_table(arguments(&source)?, level)?;
+            json(&if interactive {
+                project.reports(true)
+            } else {
+                project.analysis()
+            })
         }
         Request::Diagram { source } => json(&diagram(&source)?),
         Request::Outline { source } => outline(&source),

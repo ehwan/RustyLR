@@ -440,6 +440,8 @@ pub(super) fn inspect(
         bypasses: std::collections::BTreeMap<usize, Vec<usize>>,
         #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         single_items: std::collections::BTreeMap<usize, (usize, usize)>,
+        #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        cells: std::collections::BTreeMap<usize, (usize, String)>,
         origins: Vec<Origin>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         recovery_unavailable: bool,
@@ -466,8 +468,20 @@ pub(super) fn inspect(
     // The compact branch view can show one LR item without guessing which
     // production the stack belongs to. Leave multi-item states to Context.
     let mut single_items = std::collections::BTreeMap::new();
+    let mut cells = std::collections::BTreeMap::new();
     if trace.branches.len() > 1 {
-        for step in &trace.steps {
+        use super::timeline::{Event, classify};
+        use rusty_lr_core::TerminalSymbol;
+        let tokens = classify(&project.grammar, input)?;
+        for (i, step) in trace.steps.iter().enumerate() {
+            if let Event::Fork { on_error: None, .. } = &step.event
+                && let Some(analysis) = project.grammar.analysis_index(step.state)
+            {
+                let term = tokens
+                    .get(step.pos)
+                    .map_or(TerminalSymbol::Eof, |(id, _)| TerminalSymbol::Terminal(*id));
+                cells.insert(i, (analysis, term.to_string()));
+            }
             let state = &project.grammar.states[step.state];
             if let [item] = state.ruleset.as_slice() {
                 single_items.insert(step.state, (item.production_idx, item.dot));
@@ -478,6 +492,7 @@ pub(super) fn inspect(
         recovery_unavailable,
         bypasses: bypasses(&project, &trace, input)?,
         single_items,
+        cells,
         trace,
         level: match selected {
             Optimization::None => None,

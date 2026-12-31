@@ -179,6 +179,8 @@ pub struct Grammar {
     pub nonterminals: Vec<NonTerminalInfo>,
     #[cfg(feature = "playground-bindings")]
     track_bindings: bool,
+    #[cfg(feature = "playground-bindings")]
+    analysis_indices: Vec<usize>,
     // A sparse syntax observer of the bypass pass, before state numbering
     // changes. No row is consulted to choose an action in the inspector.
     #[cfg(feature = "playground-bindings")]

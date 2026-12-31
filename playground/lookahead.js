@@ -15,7 +15,6 @@ function compareLookahead(report, initial, select, inspect, close) {
   choices.setAttribute("role", "group");
   choices.setAttribute("aria-label", "Action pairs in this diagnostic");
   const content = element("div", "pairContent");
-  content.setAttribute("aria-live", "polite");
   panel.replaceChildren(title, element("p", "pairSource", report.level + " · " +
     (report.line ? "Line " + report.line + " · " : "") + report.message.split("\n")[0]), choices, content);
   panel.hidden = false;
@@ -33,6 +32,7 @@ function compareLookahead(report, initial, select, inspect, close) {
       b.setAttribute("aria-pressed", String(report.lookahead[i] === pair));
 
     const label = element("div", "pairVerdict");
+    label.setAttribute("role", "status");
     label.append(element("strong", result.kind, verdict), element("span", "", "Token 1"),
       element("code", "", token));
     const context = element("div", "pairPrefix");
