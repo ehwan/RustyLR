@@ -27,7 +27,7 @@ Each seed builds a finite grammar over `a` and `β`. Four levels combine earlier
 - parentheses with and without an injected error or closing delimiter
 - a trailing unexpected token
 
-The build dependency enables [generator verification](../../CONTRIBUTING.md#verify-lr-table-transformations) for every seed, layout and optimization level. A failed check stops generation before the runtime comparisons below.
+The [build script](build.rs) requires [generator verification](../../CONTRIBUTING.md#verify-lr-table-transformations) for every seed, layout and optimization level. A failed check stops generation before the runtime comparisons below.
 
 The test uses `none` with sparse tables as its reference. It checks all four optimization levels with both explicit table layouts. It compares the first parse against the first item of the full enumeration, then checks every result in order, including duplicates. Each production synthesizes the word and a postorder trace of production IDs and byte spans. Recovery records the span of `error`. Failures retain the offending token, logical index, byte span, expected terminals and action errors with their own traces.
 

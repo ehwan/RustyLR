@@ -722,6 +722,14 @@ impl Grammar {
             state_certificates: Vec::new(),
             #[cfg(feature = "verification")]
             evidence: Default::default(),
+            #[cfg(feature = "verification")]
+            // Generator unit tests exercise the intermediate checks as well as
+            // complete emissions. Library callers always opt in per grammar.
+            checker: if cfg!(all(test, feature = "verification-tests")) {
+                Some(super::verification::find_checker().expect("generator tests need rustylr-check"))
+            } else {
+                None
+            },
             analysis_state: None,
             can_inspect_states: false,
 

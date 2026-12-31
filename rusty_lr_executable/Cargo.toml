@@ -17,7 +17,7 @@ rusty_lr_buildscript = { version = "0.77.0", path = "../rusty_lr_buildscript" }
 rusty_lr_core = { version = "5.2.0", path = "../rusty_lr_core", features = [
     "builder",
 ] }
-rusty_lr_parser = { version = "5.2.0", path = "../rusty_lr_parser" }
+rusty_lr_parser = { version = "5.2.0", path = "../rusty_lr_parser", features = ["verification"] }
 lsp-server = "0.8.0"
 lsp-types = "0.97.0"
 prettyplease = "0.3"
@@ -25,10 +25,7 @@ proc-macro2 = { version = "1.0.86", features = ["span-locations"] }
 quote = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-same-file = { version = "1.0", optional = true }
+same-file = "1.0"
 syn = { version = "3.0", features = ["full", "extra-traits", "visit"] }
 tempfile = "3.27"
 unicode-ident = "1"
-
-[features]
-verification = ["dep:same-file", "rusty_lr_buildscript/verification", "rusty_lr_parser/verification"]

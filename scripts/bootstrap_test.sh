@@ -45,9 +45,11 @@ expanded="$rustylr_path/$parser_rel"
 
 process_and_compare() {
     local config="$1"
-    cargo run --quiet --bin rustylr --features verification -- "$grammar" out.tab.rs $config > /dev/null || exit 1
+    cargo run --quiet --bin rustylr -- --require-verification "$grammar" out.tab.rs $config > /dev/null || exit 1
     mv out.tab.rs "$expanded" || exit 1
-    cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
+    # Exercise the optional path with the same binary and a missing checker.
+    RUSTYLR_CHECKER="$rustylr_path/target/missing-bootstrap-checker" \
+        cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
     compare_files "$expanded" out.tab.rs || exit 1
     local test_out=$(mktemp)
     # Each bootstrapped parser must parse the grammar language. Exercise
@@ -72,14 +74,14 @@ check_diff_sample() {
     local target_file="$rustylr_path/scripts/diff/${stem}.rs"
 
     if [ "$is_from_github_actions" = "true" ]; then
-        if ! "$rustylr_bin" --check "$rustylr_path/$grammar_rel" "$target_file" > /dev/null; then
+        if ! "$rustylr_bin" --require-verification --check "$rustylr_path/$grammar_rel" "$target_file" > /dev/null; then
             echo "Check failed for ${stem}.rs. Run scripts/bootstrap_test.sh locally to refresh snapshots."
             exit 1
         fi
         return
     fi
 
-    "$rustylr_bin" "$rustylr_path/$grammar_rel" "$new_file" > /dev/null
+    "$rustylr_bin" --require-verification "$rustylr_path/$grammar_rel" "$new_file" > /dev/null
     if [ $? -ne 0 ]; then
         echo "Error: failed to generate diff snapshot for '$grammar_rel'"
         rm -f "$new_file"
@@ -99,7 +101,7 @@ fi
 # Always rebuild after source changes. Lake reuses the CI build when current.
 (cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean) || exit 1
 export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
-cargo build --quiet --bin rustylr --features verification --manifest-path "$rustylr_path/Cargo.toml"
+cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
 if [ $? -ne 0 ]; then
     echo "Error: failed to build rustylr binary"
     exit 1
@@ -174,11 +176,12 @@ fi
 echo "Running ordinary workspace tests"
 run_tests --workspace
 
-# Keep the published feature set covered. Then exercise generator fixtures
-# and check every integration grammar at macro expansion time with Lean.
+# Exercise incomplete translations in generator tests, then opt all macros
+# in the integration suite into strict checks without changing the fixtures.
 echo "Checking generator translations"
-run_tests -p rusty_lr_parser --features verification --lib
-cargo check --tests --quiet -p rusty_lr --features derive,verification --manifest-path "$rustylr_path/Cargo.toml" || exit 1
+run_tests -p rusty_lr_parser --features verification-tests --lib
+RUSTYLR_REQUIRE_MACRO_VERIFICATION=1 cargo check --tests --quiet -p rusty_lr \
+    --features derive,verification --manifest-path "$rustylr_path/Cargo.toml" || exit 1
 
 echo "Comparing generated parsers across optimization levels and layouts"
 GRAMMAR_SEED=42 cargo test --quiet --manifest-path "$rustylr_path/scripts/grammar-diff/Cargo.toml" || exit 1

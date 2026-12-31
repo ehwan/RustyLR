@@ -50,6 +50,7 @@ pub struct Builder {
     /// Row to inspect before runtime table compression.
     analysis_state: Option<usize>,
     track_ambiguity: bool,
+    require_verification: bool,
 
     /// Report conflicts and recursive merge cost notes. Denied conflicts always fail generation.
     note_conflicts: bool,
@@ -82,6 +83,7 @@ impl Builder {
             input_file: None,
             analysis_state: None,
             track_ambiguity: false,
+            require_verification: false,
             note_conflicts: true,
             cargo_conflict_warnings: None,
             note_conflicts_resolving: true,
@@ -94,6 +96,15 @@ impl Builder {
             layout: None,
             dense_limit: None,
         }
+    }
+
+    /// Fail generation if the Lean checker is missing. The default is to
+    /// warn and continue. A checker failure always stops generation.
+    /// Set `RUSTYLR_CHECKER` to its absolute path on the build host.
+    /// This option requires code generation, so it cannot be combined with [`Self::analyze`].
+    pub fn require_verification(&mut self, required: bool) -> &mut Self {
+        self.require_verification = required;
+        self
     }
 
     /// Retain one conflict analysis row before compression without changing
@@ -280,10 +291,16 @@ impl Builder {
 
     /// Check the grammar and report diagnostics without emitting parser code.
     pub fn analyze(&self) -> Result<rusty_lr_parser::grammar::Grammar, String> {
-        self.analyze_impl().map(|(_, grammar)| grammar)
+        if self.require_verification {
+            return Err("verification requires generating a parser".into());
+        }
+        self.analyze_impl(false).map(|(_, grammar)| grammar)
     }
 
-    fn analyze_impl(&self) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
+    fn analyze_impl(
+        &self,
+        emit: bool,
+    ) -> Result<(TokenStream, rusty_lr_parser::grammar::Grammar), String> {
         if self.input_file.is_none() {
             eprintln!("Input file not set");
             return Err("Input file not set".to_string());
@@ -967,6 +984,18 @@ impl Builder {
             }
         };
 
+        if emit {
+            let warning = grammar
+                .prepare_verification(self.require_verification)
+                .map_err(|msg| self.verification_error(msg))?;
+            if let Some(warning) = warning {
+                if self.is_executable {
+                    eprintln!("warning: {warning}");
+                } else {
+                    self.print_summary(&warning, None);
+                }
+            }
+        }
         // diagnostics for optimization
         grammar.optimize(25);
 
@@ -1161,10 +1190,28 @@ impl Builder {
         Ok((output_stream, grammar))
     }
 
+    fn verification_error(&self, message: String) -> String {
+        if self.is_executable {
+            eprintln!("{message}");
+        }
+        message
+    }
+
     /// Generate parser code in memory.
     pub fn build_impl(&self) -> Result<output::Output, String> {
-        let (output_stream, grammar) = self.analyze_impl()?;
+        self.build_with_certificate().map(|(output, _)| output)
+    }
+
+    /// Generate a parser and return the certificate accepted by the checker.
+    /// A missing optional checker produces a warning and `None`.
+    pub fn build_with_certificate(&self) -> Result<(output::Output, Option<String>), String> {
+        let (output_stream, grammar) = self.analyze_impl(true)?;
         let expanded_stream = grammar.emit_compiletime();
+        // The envelope covers every intermediate transformation. Retain the
+        // exact bytes we checked so export and replay need only one process.
+        let certificate = grammar.verify_emission().map_err(|err| {
+            self.verification_error(format!("Generator verification failed: {err}"))
+        })?;
 
         let num_classes = grammar.terminal_classes.len();
         let num_states = grammar.states.len();
@@ -1201,12 +1248,15 @@ impl Builder {
         println!("# of terminal classes: {num_classes}");
         println!("# of states: {num_states}");
 
-        Ok(output::Output {
-            user_stream: output_stream,
-            generated_stream: expanded_stream,
-            debug_comments,
-            grammar,
-        })
+        Ok((
+            output::Output {
+                user_stream: output_stream,
+                generated_stream: expanded_stream,
+                debug_comments,
+                grammar,
+            },
+            certificate,
+        ))
     }
 }
 

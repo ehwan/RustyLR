@@ -330,14 +330,16 @@ impl Grammar {
         plain: &Table,
         start: usize,
         first: usize,
-        #[cfg(feature = "verification")] trace: &mut Trace,
+        #[cfg(feature = "verification")] trace: &mut Option<Trace>,
     ) -> Result<Table, BTreeSet<Change>> {
         let trial = self
             .optional_table(start, None)
             .map_err(|_| BTreeSet::from([Change::Build]))?;
         // The replay needs all attempted grammars, including rejected prefixes.
         #[cfg(feature = "verification")]
-        trace.attempt(&trial.builder, &trial.states, &trial.collector);
+        if let Some(trace) = trace {
+            trace.attempt(&trial.builder, &trial.states, &trial.collector);
+        }
         let mut changes = trial.changes(plain, start, first, self);
         if self.find_glr_reduction_cycle(&trial.states).is_some() {
             changes.insert(Change::Cycle);
@@ -356,10 +358,12 @@ impl Grammar {
         start: usize,
         first: usize,
         plain: Table,
-        #[cfg(feature = "verification")] trace: &mut Trace,
+        #[cfg(feature = "verification")] trace: &mut Option<Trace>,
     ) -> Result<Table, ParseError> {
         #[cfg(feature = "verification")]
-        trace.plain(&plain.builder, &plain.states, &plain.collector);
+        if let Some(trace) = trace {
+            trace.plain(&plain.builder, &plain.states, &plain.collector);
+        }
         self.guard_recovery(&plain, first);
         let mut changes = match self.try_takes(
             &plain,

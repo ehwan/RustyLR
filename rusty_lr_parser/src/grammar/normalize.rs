@@ -564,7 +564,10 @@ impl Grammar {
 
     pub(super) fn normalize_glr_rules(&mut self) -> Result<(), ParseError> {
         #[cfg(feature = "verification")]
-        let mut trace = super::verification::normalization::Trace::new(self);
+        let mut trace = self
+            .checker
+            .is_some()
+            .then(|| super::verification::normalization::Trace::new(self));
         let first_marker = self.nonterminals.len();
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut plain = None;
@@ -619,7 +622,9 @@ impl Grammar {
             }
             // The unmarked table owns the exact builder input before expansion.
             #[cfg(feature = "verification")]
-            trace.expansion(&table.builder, states, &table.collector);
+            if let Some(trace) = &mut trace {
+                trace.expansion(&table.builder, states, &table.collector);
+            }
         }
 
         // A marker is only a search preference. It cannot rescue a cycle
@@ -657,7 +662,9 @@ impl Grammar {
             let mut blocked = Self::blocked_repetitions(&builder, &states, &collector);
             self.try_left_recursive_repetitions(augmented_idx, &builder, &mut blocked);
             #[cfg(feature = "verification")]
-            trace.before_rotation(self, &builder, &states, &collector);
+            if let Some(trace) = &mut trace {
+                trace.before_rotation(self, &builder, &states, &collector);
+            }
             // This set controls folds attached to terminal shifts. Nonterminal
             // lists must wait for the item action and the DFS ownership check.
             use rusty_lr_core::parser::nonterminal::NonTerminalType::{
@@ -687,7 +694,9 @@ impl Grammar {
             self.repetition_barriers = blocked;
         }
         #[cfg(feature = "verification")]
-        trace.finish(self);
+        if let Some(trace) = trace {
+            trace.finish(self);
+        }
         Ok(())
     }
 

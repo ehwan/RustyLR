@@ -120,11 +120,13 @@ impl Grammar {
     /// Run one fixed-point Grammar IR optimization iteration.
     fn optimize_iterate(
         &mut self,
-        #[cfg(feature = "verification")] trace: &mut evidence::Trace,
+        #[cfg(feature = "verification")] trace: &mut Option<evidence::Trace>,
     ) -> bool {
         let merged = self.merge_equivalent_terminal_classes();
         #[cfg(feature = "verification")]
-        trace.after(self, "terminal");
+        if let Some(trace) = trace {
+            trace.after(self, "terminal");
+        }
         let Some(mut something_changed) = merged else {
             // Duplicate rule (reduce/reduce conflict) detected during terminal partitioning;
             // stop optimization early without modifying remaining passes.
@@ -132,24 +134,35 @@ impl Grammar {
         };
         something_changed |= self.prune_unreachable_nonterminals();
         #[cfg(feature = "verification")]
-        trace.after(self, "reach");
+        if let Some(trace) = trace {
+            trace.after(self, "reach");
+        }
         something_changed |= self.prune_unproductive_nonterminals();
         #[cfg(feature = "verification")]
-        trace.after(self, "productive");
+        if let Some(trace) = trace {
+            trace.after(self, "productive");
+        }
         // Unit reductions preserve the child location by construction.
         something_changed |= self.eliminate_unit_productions();
         #[cfg(feature = "verification")]
-        trace.after(self, "unit");
+        if let Some(trace) = trace {
+            trace.after(self, "unit");
+        }
         something_changed
     }
 
     fn optimize_data_liveness(&mut self) {
         #[cfg(feature = "verification")]
-        let required = super::verification::values::Requirements::capture(self);
+        let required = self
+            .checker
+            .is_some()
+            .then(|| super::verification::values::Requirements::capture(self));
         self.eliminate_unused_nonterm_data();
         self.compute_terminal_data_liveness();
         #[cfg(feature = "verification")]
-        self.record_certificate("values", required.payload(self));
+        if let Some(required) = required {
+            self.record_certificate("values", required.payload(self));
+        }
     }
 
     pub fn optimize(&mut self, max_iter: usize) {
@@ -159,12 +172,12 @@ impl Grammar {
             return;
         }
 
-        #[cfg(feature = "verification")]
+        #[cfg(all(test, feature = "verification-tests"))]
         let start = self.evidence.borrow().len();
         self.optimize_data_liveness();
 
         #[cfg(feature = "verification")]
-        let mut trace = evidence::Trace::new(self);
+        let mut trace = self.checker.is_some().then(|| evidence::Trace::new(self));
         for _ in 0..max_iter {
             if !self.optimize_iterate(
                 #[cfg(feature = "verification")]
@@ -176,11 +189,13 @@ impl Grammar {
 
         self.compact_nonterminals();
         #[cfg(feature = "verification")]
-        trace.finish(self);
+        if let Some(trace) = trace {
+            trace.finish(self);
+        }
         self.optimize_data_liveness();
         self.coalesce_terminal_ranges();
         self.collect_terminal_merge_diagnostics();
-        #[cfg(feature = "verification")]
+        #[cfg(all(test, feature = "verification-tests"))]
         self.verify_grammar(start);
     }
 
@@ -192,7 +207,10 @@ impl Grammar {
         >,
     ) -> Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> {
         #[cfg(feature = "verification")]
-        let raw = super::verification::normalization::raw(self, &states, collector);
+        let raw = self
+            .checker
+            .is_some()
+            .then(|| super::verification::normalization::raw(self, &states, collector));
         // Populate terminal shift push flags before state-level optimizations so bypass/folding
         // passes can inspect and refine `push` without being overwritten later.
         self.compute_terminal_shift_push_flags(&mut states);
@@ -201,13 +219,15 @@ impl Grammar {
             self.bypass_reduce_only_states(&mut states);
         }
         #[cfg(feature = "verification")]
-        self.record_certificate(
-            "early",
-            serde_json::json!({
-                "raw": raw,
-                "bypassed": states.iter().map(super::verification::row).collect::<Vec<_>>(),
-            }),
-        );
+        if let Some(raw) = raw {
+            self.record_certificate(
+                "early",
+                serde_json::json!({
+                    "raw": raw,
+                    "bypassed": states.iter().map(super::verification::row).collect::<Vec<_>>(),
+                }),
+            );
+        }
         if self.optimize {
             // Fold unambiguous auto-generated pure pattern reduce-only
             // states directly into their incoming terminal shifts.
@@ -217,25 +237,31 @@ impl Grammar {
         }
 
         #[cfg(feature = "verification")]
-        let input = states.clone();
+        let input = self.checker.is_some().then(|| states.clone());
         let mut new_states = Self::prune_unreachable_states(states);
         #[cfg(feature = "verification")]
-        self.certify(StatePass::Prune, input, &new_states);
+        if let Some(input) = input {
+            self.certify(StatePass::Prune, input, &new_states);
+        }
         self.mark_used_rules(&new_states);
 
         if self.optimize {
             self.prune_dead_custom_reduce_actions();
             #[cfg(feature = "verification")]
-            let input = new_states.clone();
+            let input = self.checker.is_some().then(|| new_states.clone());
             new_states = Self::minimize_equivalent_states(new_states);
             #[cfg(feature = "verification")]
-            self.certify(StatePass::Minimize, input, &new_states);
+            if let Some(input) = input {
+                self.certify(StatePass::Minimize, input, &new_states);
+            }
 
             #[cfg(feature = "verification")]
-            let input = new_states.clone();
+            let input = self.checker.is_some().then(|| new_states.clone());
             new_states = Self::compress_linear_shift_chains(new_states);
             #[cfg(feature = "verification")]
-            self.certify(StatePass::Compress, input, &new_states);
+            if let Some(input) = input {
+                self.certify(StatePass::Compress, input, &new_states);
+            }
         }
 
         new_states

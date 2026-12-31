@@ -11,17 +11,36 @@ use quote::quote;
 /// groups. Use `lr1_with_diagnostics!` for individual reports.
 #[proc_macro]
 pub fn lr1(input: TokenStream) -> TokenStream {
-    expand(input, false)
+    expand(input, Expansion::Summary)
 }
 
 /// Generate the same parser as `lr1!` and report every visible conflict group.
 /// Only confirmed ambiguities use Rust's `deprecated` lint.
 #[proc_macro]
 pub fn lr1_with_diagnostics(input: TokenStream) -> TokenStream {
-    expand(input, true)
+    expand(input, Expansion::All)
 }
 
-fn expand(input: TokenStream, per_group: bool) -> TokenStream {
+/// Generate the same parser as [`lr1!`] and check this expansion when
+/// `rustylr-check` is available. A missing checker produces a warning.
+/// An invalid certificate or checker failure is a compilation error.
+/// Enable the `derive` and `verification` features on `rusty_lr`.
+#[cfg(feature = "verification")]
+#[proc_macro]
+pub fn lr1_with_verification(input: TokenStream) -> TokenStream {
+    expand(input, Expansion::Verify)
+}
+
+#[derive(PartialEq)]
+enum Expansion {
+    Summary,
+    All,
+    #[cfg(feature = "verification")]
+    Verify,
+}
+
+fn expand(input: TokenStream, mode: Expansion) -> TokenStream {
+    let per_group = mode == Expansion::All;
     let input = input.into();
     use rusty_lr_parser::grammar::Grammar;
     let grammar_args = match Grammar::parse_args(input) {
@@ -61,6 +80,19 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
         }
         Err((e, None)) => return e.to_compile_error(&span_manager).into(),
     };
+    // Cargo can unify the host-side generator features with a build script.
+    // Require an explicit invocation or a dedicated verification build of
+    // the test suite. Cargo tracks option_env! when reusing the proc macro.
+    #[cfg(feature = "verification")]
+    let required = matches!(option_env!("RUSTYLR_REQUIRE_MACRO_VERIFICATION"), Some("1"));
+    #[cfg(feature = "verification")]
+    if required || mode == Expansion::Verify {
+        match grammar.prepare_verification(required) {
+            Ok(Some(warning)) => eprintln!("warning: {warning}"),
+            Ok(None) => {}
+            Err(err) => return quote! { compile_error!(#err); }.into(),
+        }
+    }
     grammar.optimize(15);
     grammar.builder = match grammar.create_builder() {
         Ok(builder) => builder,
@@ -89,6 +121,13 @@ fn expand(input: TokenStream, per_group: bool) -> TokenStream {
     }
 
     let mut output = grammar.emit_compiletime();
+    #[cfg(feature = "verification")]
+    if (required || mode == Expansion::Verify)
+        && let Err(err) = grammar.verify_emission()
+    {
+        let message = format!("Generator verification failed: {err}");
+        return quote! { compile_error!(#message); }.into();
+    }
     for warning in &grammar.warnings {
         if matches!(
             warning,

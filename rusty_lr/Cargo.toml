@@ -17,7 +17,7 @@ rusty_lr_buildscript = { version = "0.77.0", path = "../rusty_lr_buildscript", o
 
 [features]
 default = ["std"]
-verification = ["rusty_lr_buildscript?/verification", "rusty_lr_derive?/verification"]
+verification = ["rusty_lr_derive?/verification"]
 source = ["rusty_lr_core/source"]
 std = ["rusty_lr_core/std"]
 build = ["std", "dep:rusty_lr_buildscript"]

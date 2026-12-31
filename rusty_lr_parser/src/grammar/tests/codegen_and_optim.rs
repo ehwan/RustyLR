@@ -994,9 +994,9 @@ fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
     g.states[0].shift_goto_map_nonterm = vec![(0, IntermediateShift::new(0, false))];
     g.resolved_layout = g.resolve_table_layout();
     assert!(!shares_direct(g.emit_fixture()));
-    #[cfg(feature = "verification")]
+    #[cfg(feature = "verification-tests")]
     assert!(
-        g.certificate_json().is_err(),
+        g.verify_emission().is_err(),
         "a hand-edited state has no valid compression witness"
     );
     assert!(g.explain_optimization().contains("goto zero would be lost"));

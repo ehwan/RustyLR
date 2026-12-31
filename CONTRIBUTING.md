@@ -23,17 +23,17 @@ If a change affects a terminal image or the first parser tutorial, follow the [e
 
 ### Verify LR table transformations
 
-Build the [Lean checker](verification/README.md) before enabling `verification`, running the grammar comparison or starting the full bootstrap suite. The project pins Lean in [lean-toolchain](verification/lean-toolchain). With elan available, run these commands from the repository root.
+The CLI and build scripts check generated parsers automatically when [`rustylr-check`](verification/README.md#build-and-replay) is available. The grammar comparison, the full bootstrap suite and the generator's `verification-tests` require it. With elan installed, run these commands from the repository root.
 
 ```sh
 (cd verification && lake build)
-cargo test -p rusty_lr_parser --features verification --lib grammar::verification
-cargo test -p rusty_lr --features derive,verification --test integration
+export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
+cargo test -p rusty_lr_parser --features verification-tests --lib
+cargo build -p rustylr
+python3 -B verification/check.py target/debug/rustylr
 ```
 
-Enable `verification` with `derive` on a macro dependency or with `build` on a build dependency. Cargo can resolve these separately. Building generators with `--all-features` also enables verification. The generators stop on failed checks even in release builds. Ordinary builds and generated parsers have no Lean dependency. See [certificate replay](verification/README.md) for exporting evidence, checking an existing parser and understanding the trust boundary.
-
-Verification runs when the generator runs. Cargo may reuse a macro expansion or build script output after a change to the external checker alone. For a fresh check, rebuild the checker and use the CLI replay command in the verification guide or rebuild the consuming package.
+The generator unit tests also check intermediate stages of incomplete grammars. The [verification guide](verification/README.md) explains build-script and macro behavior, replay and what the checker trusts.
 
 ## Reproduce a failure
 

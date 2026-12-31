@@ -51,14 +51,16 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
-    /// Write a versioned Lean certificate alongside the generated Rust.
-    #[cfg(feature = "verification")]
+    /// Fail if the checker is missing. By default generation continues with a warning.
+    #[arg(long, requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub require_verification: bool,
+
+    /// Verify and write a versioned Lean certificate alongside the generated Rust.
     #[arg(long, value_name = "FILE", requires = "input_file",
           conflicts_with_all = ["check", "verify_certificate", "locate", "analyze", "conflict_baseline"])]
     pub emit_certificate: Option<std::path::PathBuf>,
 
     /// Check the certificate and the generated file against a fresh build. Writes neither file.
-    #[cfg(feature = "verification")]
     #[arg(long, value_name = "FILE", requires = "input_file",
           conflicts_with_all = ["analyze", "conflict_baseline"])]
     pub verify_certificate: Option<std::path::PathBuf>,

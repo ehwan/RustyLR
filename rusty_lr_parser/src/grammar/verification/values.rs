@@ -39,7 +39,7 @@ impl Requirements {
         Value::Array(vec![self.0, Self::capture(g).0])
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "verification-tests"))]
     pub(super) fn check(&self, g: &Grammar) -> Result<(), String> {
         super::check_fragments(&[json!(["values", [self.0, Self::capture(g).0]])])
     }

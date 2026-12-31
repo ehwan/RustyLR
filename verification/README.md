@@ -1,27 +1,63 @@
 # Lean verification and certificates
 
-With the Cargo feature `verification`, RustyLR exports snapshots of the transformations it actually performed. One native Lean executable checks them. A new grammar built through the CLI, derive macro or build script exercises the same checks. A grammar with only one parse still exercises every row of each recorded table.
+**Unreleased.** RustyLR can check each parser it generates against the actual grammar rewrites, table transformations and encoding. The native Lean checker sees every recorded row, even for a grammar with only one parse. Generated Rust contains neither the checker nor a certificate. Running a parser never requires Lean.
 
 ## Build and replay
 
-Install [elan](https://github.com/leanprover/elan) and use the [pinned toolchain](lean-toolchain). Run the following from the repository root. Rebuild with Lake after changing Lean sources.
+The CLI and `build.rs` look for a separate, trusted `rustylr-check` executable on the build host. If it is missing, they warn and generate the parser without verification. If a checker is found but fails to run or rejects the evidence, generation fails before replacing the output. A successful ordinary build alone does not establish that verification ran.
+
+| Entry point | When the checker runs |
+| --- | --- |
+| CLI generation, `--check` and `--locate` | Automatically when available. Pass `--require-verification` to fail on absence. |
+| `--emit-certificate FILE` and `--verify-certificate FILE` | Always required. |
+| `build.rs` | Automatically during generation. Use `Builder::new().require_verification(true)` for a required check. |
+| `lr1!` and `lr1_with_diagnostics!` | Off by default even with all features. The [test suite](#development-checks) opts in explicitly. |
+| `lr1_with_verification!` | Explicit opt-in for one macro. A missing checker produces a warning. |
+| LSP and analysis without code generation | Never. No parser is emitted. |
+
+Use a compatible checker built from the same revision. A prebuilt executable for your host needs no Lean installation. Set `RUSTYLR_CHECKER` to its absolute path, or put `rustylr-check` on `PATH`. An explicit setting overrides all other locations. A CLI or build script running inside the checkout that built the generator checks its local Lake output before `PATH`. Macro expansion runs in the compiler process. For macros or an external target directory, set `RUSTYLR_CHECKER` or use `PATH`. Only absolute `PATH` entries are searched. The host executable receives the grammar and Rust action text on standard input.
+
+To build it yourself, install [elan](https://github.com/leanprover/elan) and use the [pinned toolchain](lean-toolchain). Run the following from the repository root. Rebuild with Lake after changing Lean sources.
 
 ```sh
-(cd verification && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
-cargo build -p rustylr --features verification
+(cd verification && lake build)
+export RUSTYLR_CHECKER="$PWD/verification/.lake/build/bin/rustylr-check"
+cargo build -p rustylr
 mkdir -p target/certificates
 grammar=example/calculator/src/parser.rustylr
 out=target/certificates/calculator
+target/debug/rustylr --require-verification "$grammar" "$out.rs"
 target/debug/rustylr --emit-certificate "$out.json" "$grammar" "$out.rs"
-verification/.lake/build/bin/rustylr-check "$out.json"
+"$RUSTYLR_CHECKER" "$out.json"
 target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 ```
 
-The generator looks for the executable in the checkout that built `rusty_lr_parser`. Set `RUSTYLR_CHECKER` to the absolute path of a compatible, trusted binary when using another checkout or a packaged generator. Ordinary builds need neither the executable nor Lean. Generator builds with `--all-features` include `verification` and require the checker. See the [Cargo feature instructions](../CONTRIBUTING.md#verify-lr-table-transformations).
-
 * **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
 * **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
-* **Automatic verification** runs at grammar optimization, table construction and emission. Analysis can stop before emission. A complete emitted parser must pass full replay even when no file is requested. Internal fragments support earlier hooks and deliberate mutations. The ordinary file reader rejects fragments.
+* **Generation** sends one complete certificate to the checker, including when no file was requested. The CLI exports or compares the same bytes. The generator's own tests also use internal fragments to cover earlier stages and deliberate mutations. The ordinary file reader rejects fragments.
+
+### Compile-time generation
+
+Enable `build` on the `rusty_lr` build dependency for a [build script](../example/calculator/build.rs). A strict build can use the following call.
+
+```rust
+rusty_lr::build::Builder::new()
+    .file("src/parser.rustylr")
+    .require_verification(true)
+    .build(&output);
+```
+
+To check one macro, enable `derive` and `verification` on the `rusty_lr` dependency and use the following form. The feature makes the macro available. Other invocations can share the same generator without recording snapshots or starting the checker.
+
+```rust
+rusty_lr::lr1_with_verification! {
+    %tokentype char;
+    %start S;
+    S: 'x';
+}
+```
+
+Cargo can reuse build-script output or a macro expansion after a change to the external checker alone. A cached macro expansion may not repeat a warning. For a fresh check, rerun the CLI or rebuild the consuming package. A build script can track the checker setting with `println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");` alongside its grammar inputs.
 
 ## Shared semantics
 
@@ -75,9 +111,13 @@ Arbitrary Rust callbacks and shared-state effects remain subject to the [action]
 ## Development checks
 
 ```sh
-cargo test -p rusty_lr_parser --features verification --lib
+(cd verification && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
+cargo test -p rusty_lr_parser --features verification-tests --lib
+RUSTYLR_REQUIRE_MACRO_VERIFICATION=1 cargo check -p rusty_lr --features derive,verification --tests
 python3 -B verification/check.py target/debug/rustylr
 ```
+
+The explicit CI setting `RUSTYLR_REQUIRE_MACRO_VERIFICATION=1` compiles the `verification`-enabled proc macro with mandatory checking for all expansions, including existing `lr1!` fixtures. Set `RUSTYLR_CHECKER` first. Ordinary builds do not set this variable.
 
 [Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
 

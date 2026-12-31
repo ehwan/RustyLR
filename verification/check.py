@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,8 +13,8 @@ ROOT = HERE.parent
 CHECKER = HERE / ".lake/build/bin/rustylr-check"
 
 
-def run(*args, reject=False, data=None):
-    result = subprocess.run(args, input=data, capture_output=True)
+def run(*args, reject=False, data=None, env=None):
+    result = subprocess.run(args, input=data, capture_output=True, env=env)
     if result.returncode != (1 if reject else 0):
         raise RuntimeError(f"{args} exited {result.returncode}\n{result.stderr.decode()[-1200:]}")
     return result
@@ -214,7 +215,117 @@ def early_mutations(records, calculator, sparse, optional, chain, inline, ties, 
     print(f"Rejected {count} early-stage mutations")
 
 
+def generation_policy(cli, tmp):
+    """Optional absence must be distinguishable from a failed or required check."""
+    grammar = ROOT / "example/calculator/src/parser.rustylr"
+    parser = tmp / "policy.rs"
+    cert = tmp / "policy.json"
+    missing = dict(os.environ, RUSTYLR_CHECKER=str(tmp / "absent"))
+    args = cli, grammar, parser
+    skipped = b"RustyLR skipped verification"
+    if run(*args, env=missing).stderr.count(skipped) != 1:
+        raise RuntimeError("expected one warning for generation without a checker")
+    run(*args, "--check", env=missing)
+    original = parser.read_bytes()
+    cert.write_bytes(b"previous")
+    for flags in (["--require-verification"], ["--emit-certificate", cert],
+                  ["--verify-certificate", cert]):
+        failed = run(*args, *flags, env=missing, reject=True)
+        if b"RUSTYLR_CHECKER" not in failed.stderr:
+            raise RuntimeError("failed for a reason other than the missing checker")
+    # An existing directory cannot be executed. Never downgrade this error.
+    broken = dict(os.environ, RUSTYLR_CHECKER=str(tmp))
+    run(*args, env=broken, reject=True)
+    if cert.read_bytes() != b"previous" or parser.read_bytes() != original:
+        raise RuntimeError("failed verification changed the outputs")
+    if os.name != "posix":
+        return
+
+    reject = tmp / "reject"
+    reject.write_text("#!/bin/sh\nexit 1\n")
+    reject.chmod(0o755)
+    log = tmp / "checks"
+    wrapper = tmp / "checker"
+    wrapper.write_text('#!/bin/sh\necho checked >> "$LOG"\nexec "$CHECKER" "$@"\n')
+    wrapper.chmod(0o755)
+    env = dict(os.environ, RUSTYLR_CHECKER=str(wrapper), LOG=str(log), CHECKER=str(CHECKER))
+    for flags in ([], ["--require-verification"], ["--emit-certificate", cert],
+                  ["--verify-certificate", cert]):
+        log.write_text("")
+        run(*args, *flags, env=env)
+        if log.read_text().splitlines() != ["checked"] or parser.read_bytes() != original:
+            raise RuntimeError(f"expected one complete verification for {flags}")
+    # Reject valid input to show that a failed check prevents replacement.
+    parser.write_bytes(b"untouched")
+    run(*args, env=dict(env, CHECKER=str(reject)), reject=True)
+    if parser.read_bytes() != b"untouched":
+        raise RuntimeError("published a parser after checker failure")
+    mixed_consumer(tmp, grammar, env, log, reject)
+
+
+def mixed_consumer(tmp, grammar, env, log, reject):
+    """The build script and procedural macros share the host-side parser crate."""
+    app = tmp / "mixed"
+    app.mkdir()
+    dep = json.dumps(str(ROOT / "rusty_lr"))
+    (app / "Cargo.toml").write_text(f"""[workspace]
+[package]
+name = "mixed-consumer"
+version = "0.0.0"
+edition = "2024"
+[lib]
+path = "lib.rs"
+[dependencies]
+rusty_lr = {{ path = {dep}, features = ["derive", "verification"] }}
+[build-dependencies]
+rusty_lr = {{ path = {dep}, features = ["build"] }}
+""")
+    (app / "build.rs").write_text(f"""
+fn main() {{
+    println!("cargo::rerun-if-env-changed=RUSTYLR_CHECKER");
+    rusty_lr::build::Builder::new().file({json.dumps(str(grammar))}).build_impl().unwrap();
+}}
+""")
+    source = app / "lib.rs"
+
+    def expansion(name):
+        return f"mod test_{name} {{ rusty_lr::{name}! {{ %tokentype char; %start S; S: 'x'; }} }}\n"
+
+    source.write_text(expansion("lr1") + expansion("lr1_with_diagnostics"))
+    target = env.get("CARGO_TARGET_DIR", ROOT / "target")
+    env = dict(env, CARGO_TARGET_DIR=str(Path(target).resolve()))
+    env.pop("RUSTYLR_REQUIRE_MACRO_VERIFICATION", None)
+    cmd = "cargo", "check", "--offline", "--manifest-path", app / "Cargo.toml"
+    log.write_text("")
+    run(*cmd, env=env)
+    if log.read_text().splitlines() != ["checked"]:
+        raise RuntimeError("expected only the build script to run the checker")
+    source.write_text(source.read_text() + expansion("lr1_with_verification"))
+    log.write_text("")
+    run(*cmd, env=env)
+    if log.read_text().splitlines() != ["checked"]:
+        raise RuntimeError("expected just the explicit macro to run the checker")
+    # Changing only the Rust input leaves the build script cached. The
+    # rejection must be a compile error at the opted-in invocation.
+    source.write_text(source.read_text() + "// expand the macros again\n")
+
+    def rejected(environment, expected):
+        result = subprocess.run(cmd, env=environment, capture_output=True)
+        if (result.returncode == 0 or expected not in result.stderr
+                or b"Generator verification failed" not in result.stderr
+                or b"proc macro panicked" in result.stderr):
+            raise RuntimeError(result.stderr.decode()[-1200:])
+
+    rejected(dict(env, CHECKER=str(reject)), b"lr1_with_verification!")
+    # A changed checker location forces the build script to run first.
+    rejected(dict(env, RUSTYLR_CHECKER=str(reject)), b"failed to run custom build command")
+    absent = dict(env, RUSTYLR_CHECKER=str(tmp / "absent"))
+    if run(*cmd, env=absent).stderr.count(b"RustyLR skipped verification") != 2:
+        raise RuntimeError("expected warnings for the build script and explicit macro only")
+
+
 def main(cli, tmp):
+    generation_policy(cli, tmp)
     # Keep real layouts and optimization levels in the integration path.
     helper = tmp / "inline.rustylr"
     helper.write_text("""%%

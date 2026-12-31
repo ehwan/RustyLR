@@ -101,7 +101,6 @@ fn resolve_target(path: &Path) -> io::Result<PathBuf> {
     Err(io::Error::other("too many symbolic links in output path"))
 }
 
-#[cfg(feature = "verification")]
 pub(super) fn write_pair(
     input: &Path,
     output: &Path,

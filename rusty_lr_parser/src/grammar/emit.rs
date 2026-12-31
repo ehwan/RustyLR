@@ -502,7 +502,7 @@ impl Grammar {
     fn emit_continuations(
         &self,
         width: usize,
-        #[cfg(feature = "verification")] evidence: &mut serde_json::Value,
+        #[cfg(feature = "verification")] evidence: Option<&mut serde_json::Value>,
     ) -> TokenStream {
         let wide = (self.optimization == crate::Optimization::Speed
             || self.optimization == crate::Optimization::Balanced)
@@ -566,7 +566,7 @@ impl Grammar {
         let actions = self.states.len() * width;
         let sources = rows[..=last].iter().map(|x| x.unwrap_or(0));
         #[cfg(feature = "verification")]
-        {
+        if let Some(evidence) = evidence {
             *evidence = serde_json::json!({
                 "sources": sources.clone().collect::<Vec<_>>(),
                 "offsets": offsets, "wide": wide, "count": count,
@@ -831,7 +831,7 @@ impl Grammar {
         let error_used = self.error_used;
 
         #[cfg(feature = "verification")]
-        let mut encoding = {
+        let mut encoding = self.checker.is_some().then(|| {
             use rusty_lr_core::parser::table::BorrowedRows;
             let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
                 let rows = BorrowedRows {
@@ -860,7 +860,7 @@ impl Grammar {
                 "direct": direct, "flat": null, "defaults": null,
                 "continuation": null, "hasContinuation": false
             })
-        };
+        });
 
         // to remove suffix from generated data
         let rule_names = rule_names
@@ -923,7 +923,7 @@ impl Grammar {
                     }
                 }
                 #[cfg(feature = "verification")]
-                {
+                if let Some(encoding) = &mut encoding {
                     encoding["defaults"] = serde_json::json!([defaults, masks]);
                 }
                 let size = masks.len();
@@ -951,10 +951,10 @@ impl Grammar {
             let continuation = self.emit_continuations(
                 width,
                 #[cfg(feature = "verification")]
-                &mut encoding["continuation"],
+                encoding.as_mut().map(|e| &mut e["continuation"]),
             );
             #[cfg(feature = "verification")]
-            {
+            if let Some(encoding) = &mut encoding {
                 encoding["hasContinuation"] = serde_json::json!(!continuation.is_empty());
             }
             quote! {
@@ -1009,12 +1009,12 @@ impl Grammar {
                     w,
                     n,
                     #[cfg(feature = "verification")]
-                    &mut encoding["flat"],
+                    encoding.as_mut().map(|e| &mut e["flat"]),
                 ),
             )
         };
         #[cfg(feature = "verification")]
-        {
+        if let Some(mut encoding) = encoding {
             encoding["hasDefaults"] = serde_json::json!(defaults.is_some());
             self.record_certificate("encoding", encoding);
         }
@@ -3549,8 +3549,8 @@ impl Grammar {
 
     pub fn emit_compiletime(&self) -> TokenStream {
         let stream = self.emit_code();
-        #[cfg(feature = "verification")]
-        self.certificate_json()
+        #[cfg(all(test, feature = "verification-tests"))]
+        self.verify_emission()
             .unwrap_or_else(|e| panic!("emission validation failed: {e}"));
         stream
     }
@@ -3560,7 +3560,7 @@ impl Grammar {
     #[cfg(test)]
     pub(super) fn emit_fixture(&self) -> TokenStream {
         let stream = self.emit_code();
-        #[cfg(feature = "verification")]
+        #[cfg(feature = "verification-tests")]
         if !self.states.is_empty() {
             self.verify_fixture();
         }

@@ -174,7 +174,11 @@ pub struct Grammar {
     pub builder: rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
     /// Final states used by the generated parser.
     pub states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
-    /// Evidence retained only by verification-enabled generators.
+    /// Feature unification can compile verification into unrelated generators.
+    /// Only the caller building this grammar may request evidence.
+    #[cfg(feature = "verification")]
+    checker: Option<std::path::PathBuf>,
+    /// Evidence retained only for the requested grammar.
     #[cfg(feature = "verification")]
     evidence: std::cell::RefCell<Vec<serde_json::Value>>,
     /// Checked translations in application order for the most recent table build.
@@ -535,7 +539,7 @@ impl Grammar {
             #[cfg(feature = "verification")]
             &collector,
         );
-        #[cfg(feature = "verification")]
+        #[cfg(all(test, feature = "verification-tests"))]
         self.verify_translation();
         self.resolved_layout = self.resolve_table_layout();
         self.note_recursive_merges();

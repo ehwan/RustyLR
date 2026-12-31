@@ -6,9 +6,10 @@ use super::{Grammar, TerminalClass};
 use rusty_lr_core::TerminalSymbol;
 use rusty_lr_core::parser::state::IntermediateState;
 use rusty_lr_core::parser::table::FoldAction;
-#[cfg(test)]
+#[cfg(all(test, feature = "verification-tests"))]
 use rusty_lr_core::parser::table::IntermediateShift;
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 type Term = TerminalSymbol<TerminalClass>;
@@ -164,7 +165,7 @@ impl StateCertificate {
     }
 
     /// Replay an individual witness using the same checker as full builds.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "verification-tests"))]
     fn check(&self, output: &[Row]) -> Result<(), String> {
         check_fragments(&[self.record(output)])
     }
@@ -184,11 +185,13 @@ impl Grammar {
         self.evidence.borrow_mut().retain(|r| r[0] != "encoding");
     }
 
+    #[cfg(all(test, feature = "verification-tests"))]
     pub(super) fn verify_grammar(&self, start: usize) {
         check_fragments(&[json!(["rewrite", &self.evidence.borrow()[start..]])])
             .unwrap_or_else(|e| panic!("grammar validation failed: {e}"));
     }
 
+    #[cfg(all(test, feature = "verification-tests"))]
     pub(super) fn verify_translation(&self) {
         self.clear_encoding();
         // Analysis can stop here, before code generation. Replay the same
@@ -202,7 +205,7 @@ impl Grammar {
             .unwrap_or_else(|e| panic!("table validation failed: {e}"));
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "verification-tests"))]
     pub(super) fn verify_fixture(&self) {
         let evidence = self.evidence.borrow();
         let encoding = evidence.last().expect("missing encoding");
@@ -218,36 +221,103 @@ impl Grammar {
         json!({"optimized": self.optimize, "final": values::Requirements::capture(self).0, "used": used})
     }
 
-    /// Versioned certificate for the most recent parser emission.
-    pub fn certificate_json(&self) -> Result<String, String> {
+    /// Select the checker for this grammar before any transformations run.
+    /// Returns a warning if the checker is absent and optional. Once found,
+    /// failure to execute it or a rejected certificate is always an error.
+    pub fn prepare_verification(&mut self, required: bool) -> Result<Option<String>, String> {
+        match find_checker() {
+            Ok(path) => {
+                self.checker = Some(path);
+                Ok(None)
+            }
+            Err(err) if !required && err.kind() == std::io::ErrorKind::NotFound => {
+                self.checker = None;
+                Ok(Some(format!("RustyLR skipped verification. {err}")))
+            }
+            Err(err) => Err(format!("RustyLR verification failed. {err}")),
+        }
+    }
+
+    /// Verify the complete translation and return the exact checked bytes.
+    /// Returns `None` if verification was skipped before code generation.
+    pub fn verify_emission(&self) -> Result<Option<String>, String> {
+        self.checker
+            .as_ref()
+            .map(|path| self.certificate_json(path))
+            .transpose()
+    }
+
+    fn certificate_json(&self, path: &Path) -> Result<String, String> {
         let mut records = vec![json!(["version", 2]), json!(["generator", self.header()])];
         let evidence = self.evidence.borrow();
         records.extend(evidence.iter().filter(|r| r[0] != "encoding").cloned());
         records.extend(self.tables());
         records.extend(evidence.iter().filter(|r| r[0] == "encoding").cloned());
         let text = serde_json::to_string(&records).map_err(|e| e.to_string())?;
-        run_checker(false, &text)?;
+        run_checker(path, false, &text)?;
         Ok(text)
     }
 }
 
+#[cfg(all(test, feature = "verification-tests"))]
 fn check_fragments(records: &[Value]) -> Result<(), String> {
     run_checker(
+        &find_checker().map_err(|err| err.to_string())?,
         true,
         &serde_json::to_string(records).map_err(|e| e.to_string())?,
     )
 }
 
-fn run_checker(fragment: bool, text: &str) -> Result<(), String> {
+// Never discover a binary by looking next to an input grammar or in the
+// editor's current directory. An explicit setting overrides every fallback.
+pub(super) fn find_checker() -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind};
+    let missing = |detail: &str| {
+        Error::new(
+            ErrorKind::NotFound,
+            format!(
+                "{detail} Set RUSTYLR_CHECKER to the absolute path of rustylr-check or install it on PATH."
+            ),
+        )
+    };
+    if let Some(value) = std::env::var_os("RUSTYLR_CHECKER") {
+        let path = PathBuf::from(value);
+        if !path.is_absolute() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "RUSTYLR_CHECKER must be an absolute path",
+            ));
+        }
+        return if path.try_exists()? {
+            Ok(path)
+        } else {
+            Err(missing(&format!("No checker at {}.", path.display())))
+        };
+    }
+    let name = format!("rustylr-check{}", std::env::consts::EXE_SUFFIX);
+    // Keep source builds convenient without trusting a developer-machine
+    // path baked into a CLI installed on another computer.
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    if std::env::current_exe().is_ok_and(|exe| exe.starts_with(checkout)) {
+        let local = checkout.join("verification/.lake/build/bin").join(&name);
+        if local.try_exists()? {
+            return Ok(local);
+        }
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths).filter(|dir| dir.is_absolute()) {
+            let path = dir.join(&name);
+            if path.is_file() {
+                return Ok(path);
+            }
+        }
+    }
+    Err(missing("Could not find rustylr-check."))
+}
+
+fn run_checker(path: &Path, fragment: bool, text: &str) -> Result<(), String> {
     use std::io::Write;
-    let path = std::env::var_os("RUSTYLR_CHECKER")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../verification/.lake/build/bin/rustylr-check")
-                .with_extension(std::env::consts::EXE_EXTENSION)
-        });
-    let mut cmd = Command::new(&path);
+    let mut cmd = Command::new(path);
     if fragment {
         cmd.arg("--fragment");
     }
@@ -256,15 +326,13 @@ fn run_checker(fragment: bool, text: &str) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!(
-            "could not start {} ({e}). Run 'cd verification && lake build' or set RUSTYLR_CHECKER",
-            path.display()
-        ))?;
+        .map_err(|e| format!("could not start {} ({e})", path.display()))?;
     let sent = child.stdin.take().unwrap().write_all(text.as_bytes());
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(format!(
-            "{}: {}",
+            "{} failed ({}). Check that rustylr-check matches the generator revision.\n{}",
+            path.display(),
             out.status,
             String::from_utf8_lossy(&out.stderr)
         ));
@@ -272,5 +340,5 @@ fn run_checker(fragment: bool, text: &str) -> Result<(), String> {
     sent.map_err(|e| e.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "verification-tests"))]
 mod tests;

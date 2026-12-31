@@ -1,6 +1,6 @@
 # Grammar optimization certificates
 
-With the `verification` feature, [the emitter](../rusty_lr_parser/src/grammar/optimize/evidence.rs)
+When a checker is selected, [the emitter](../rusty_lr_parser/src/grammar/optimize/evidence.rs)
 records one `grammar` trace between the two semantic liveness passes.
 An invalid start or disabled optimization bypasses this stage. The source
 snapshot follows the first liveness pass. Every pass is observed, even on an

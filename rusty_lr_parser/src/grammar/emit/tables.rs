@@ -276,7 +276,7 @@ impl Grammar {
         cap: usize,
         width: usize,
         nt_width: usize,
-        #[cfg(feature = "verification")] evidence: &mut serde_json::Value,
+        #[cfg(feature = "verification")] evidence: Option<&mut serde_json::Value>,
     ) -> TokenStream {
         let sparse = self.resolved_layout == ResolvedTableLayout::SparseFlat;
         let mut terms = Rows::default();
@@ -340,7 +340,7 @@ impl Grammar {
 
         let ranks = self.sparse_terminal_ranks();
         #[cfg(feature = "verification")]
-        {
+        if let Some(evidence) = evidence {
             *evidence = serde_json::json!({
                 "stride": width, "ntStride": nt_width, "sparse": sparse, "cap": cap,
                 "terms": terms.snapshot(), "gotos": gotos.snapshot(),

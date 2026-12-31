@@ -25,7 +25,6 @@ fn main() -> ExitCode {
 }
 
 fn run(args: arg::GenerateArgs) -> Result<(), ()> {
-    #[cfg(feature = "verification")]
     let args = arg::GenerateArgs {
         check: args.check || args.verify_certificate.is_some(),
         ..args
@@ -42,6 +41,11 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
     let mut builder = rusty_lr_buildscript::Builder::new();
     builder.is_executable = true;
     builder.file(input_file);
+    builder.require_verification(
+        args.require_verification
+            || args.emit_certificate.is_some()
+            || args.verify_certificate.is_some(),
+    );
     builder.track_ambiguity(args.track_ambiguity);
     if args.no_conflict {
         builder.note_conflicts(false);
@@ -81,7 +85,7 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         return Ok(());
     }
 
-    let out = builder.build_impl().map_err(drop)?;
+    let (out, certificate) = builder.build_with_certificate().map_err(drop)?;
     print_reports(&out.grammar, &args)?;
 
     // format the generated code
@@ -129,16 +133,13 @@ fn run(args: arg::GenerateArgs) -> Result<(), ()> {
         "Generated Codes End"
     );
     let path = Path::new(&args.output_file);
-    #[cfg(feature = "verification")]
     if let Some(file) = args
         .emit_certificate
         .as_ref()
         .or(args.verify_certificate.as_ref())
     {
-        let certificate = out
-            .grammar
-            .certificate_json()
-            .map_err(|e| eprintln!("Certificate validation failed: {e}"))?;
+        let certificate =
+            certificate.ok_or_else(|| eprintln!("Missing verified generator certificate"))?;
         if args.verify_certificate.is_some() {
             // Byte equality binds the supplied witness to a fresh, checked translation.
             if !output::matches(file, certificate.as_bytes())
