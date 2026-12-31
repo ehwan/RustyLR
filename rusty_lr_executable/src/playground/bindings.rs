@@ -430,6 +430,7 @@ pub(super) fn inspect(
     input: &str,
     start: Option<&str>,
     level: &str,
+    recovery: bool,
 ) -> Result<Vec<u8>, String> {
     #[derive(Serialize)]
     struct View {
@@ -438,6 +439,8 @@ pub(super) fn inspect(
         #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         bypasses: std::collections::BTreeMap<usize, Vec<usize>>,
         origins: Vec<Origin>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        recovery_unavailable: bool,
         explicit_location: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         level: Option<&'static str>,
@@ -452,8 +455,14 @@ pub(super) fn inspect(
     let mut project = Project::resolve(args.clone())?;
     project.grammar.track_binding_origins();
     let project = project.finish_table()?;
-    let trace = project.parse(input, start)?;
+    // Recovery needs complete pre-token stacks. Compressed shifts and
+    // bypassed reductions currently only support ordinary inspection.
+    let recovery_unavailable =
+        recovery && project.grammar.error_used && selected != Optimization::None;
+    let trace =
+        project.walk_with_recovery(input, start, None, recovery && !recovery_unavailable)?;
     json(&View {
+        recovery_unavailable,
         bypasses: bypasses(&project, &trace, input)?,
         trace,
         level: match selected {

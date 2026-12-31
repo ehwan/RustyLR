@@ -122,9 +122,9 @@ impl Preview {
         c: &mut Cursor,
         g: &Grammar,
         tokens: &[usize],
+        term: Term,
         choices: &mut Vec<Action>,
     ) -> Result<Vec<Event>, String> {
-        let term = tokens.get(c.pos).copied().map_or(Term::Eof, Term::Terminal);
         let states = std::iter::once(c.initial)
             .chain(c.stack.iter().map(|&n| trace.nodes[n].state))
             .collect::<Vec<_>>();

@@ -216,10 +216,15 @@ fn token_label(trace: &Trace, pos: usize) -> String {
 fn show(trace: &Trace, at: usize) {
     let step = &trace.steps[at];
     let event = match &step.event {
+        Event::Decision { .. } | Event::Candidate { .. } | Event::Recovery { .. } => {
+            unreachable!("only browser recovery traces contain recovery events")
+        }
         Event::Start => "start".into(),
         Event::Shift { .. } => format!("shift {}", token_label(trace, step.pos - 1)),
         Event::Reduce { rule } => action_label(trace, Action::Reduce { id: *rule }),
-        Event::Fork { number, actions } => {
+        Event::Fork {
+            number, actions, ..
+        } => {
             let choices = actions
                 .iter()
                 .enumerate()

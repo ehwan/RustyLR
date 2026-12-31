@@ -238,6 +238,8 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
     enum Request {
         Samples,
         Bindings {
+            #[serde(default)]
+            recovery: bool,
             source: String,
             level: Option<String>,
             input: String,
@@ -285,6 +287,7 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
         } => json(&certificate::inspect(&source, level.as_deref(), &document)?),
         Request::Samples => Ok(SAMPLES.as_bytes().to_vec()),
         Request::Bindings {
+            recovery,
             source,
             input,
             start,
@@ -294,6 +297,7 @@ pub fn request(bytes: &[u8]) -> Vec<u8> {
             &input,
             start.as_deref(),
             level.as_deref().unwrap_or("none"),
+            recovery,
         ),
         Request::Parse {
             source,

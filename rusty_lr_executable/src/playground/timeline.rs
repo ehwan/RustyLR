@@ -2,9 +2,11 @@
 //! of the JSON transport. Immutable node indices survive branch restores.
 
 mod preview;
+mod recovery;
 use super::Project;
 use super::replay::Mode;
 pub(super) use preview::WINDOW;
+use recovery::Phase;
 use rusty_lr_core::{Symbol, TerminalSymbol};
 use rusty_lr_parser::grammar::Grammar;
 use rusty_lr_parser::terminal_info::TerminalName;
@@ -67,6 +69,19 @@ pub enum Action {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
     Start,
+    Decision {
+        sources: Vec<usize>,
+    },
+    Candidate {
+        decision: usize,
+        rank: usize,
+        source: usize,
+    },
+    Recovery {
+        phase: Phase,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        discarded: Vec<usize>,
+    },
     Shift {
         #[serde(skip_serializing_if = "Option::is_none")]
         fold: Option<usize>,
@@ -81,6 +96,8 @@ pub enum Event {
         blocked_at: usize,
     },
     Fork {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        on_error: Option<usize>,
         number: usize,
         actions: Vec<Action>,
     },
@@ -135,6 +152,8 @@ struct Cursor {
     stack: Vec<usize>,
     // One checkpoint per unfinished fork, even with three or more choices.
     pending: Vec<Choice>,
+    // (Decision step, candidate rank) in reverse discovery order.
+    parked: Vec<(usize, usize)>,
     path: Vec<Choice>,
     budget: usize,
     detailed: bool,
@@ -205,13 +224,62 @@ fn viable(g: &Grammar, stack: &[usize], term: Term, budget: &mut usize) -> Resul
 }
 
 impl Trace {
+    // On a synthetic lookahead the retained stack can end before the
+    // discarded input, even though the input cursor has not moved.
+    fn reduction(
+        &self,
+        c: &mut Cursor,
+        g: &Grammar,
+        id: usize,
+        end: usize,
+    ) -> Result<Node, String> {
+        let rule = &g.builder.rules[id].rule;
+        let keep = c
+            .stack
+            .len()
+            .checked_sub(rule.rhs.len())
+            .ok_or("Invalid reduction width.")?;
+        let children = c.stack.split_off(keep);
+        let state = goto(g, self.state(c), rule.lhs)?;
+        let depth = 1 + children
+            .iter()
+            .map(|&i| self.nodes[i].depth)
+            .max()
+            .unwrap_or(0);
+        // Each shift fold can retain one extra level without a stack slot.
+        let depth_limit = if g.optimize { MAX_INPUT + 64 } else { 64 };
+        if c.detailed && depth > depth_limit {
+            return Err(format!(
+                "Tree deeper than {depth_limit} levels. Simplify the grammar or input."
+            ));
+        }
+        let from = children.first().map_or(end, |&i| self.nodes[i].from);
+        Ok(Node {
+            label: self.rules[id].lhs.clone(),
+            state,
+            from,
+            to: end,
+            step: self.steps.len(),
+            depth,
+            children: c.detailed.then_some(children),
+        })
+    }
+
     // Only a complete search can account for every path to a prefix. A
     // reduction or restore already depends on the *next* lookahead and
     // must not be counted as another arrival at the prefix.
     fn index_contexts(&mut self) {
         let mut arrivals = Vec::<Vec<usize>>::new();
         for (i, step) in self.steps.iter().enumerate() {
-            if matches!(step.event, Event::Start | Event::Shift { .. }) {
+            if matches!(
+                step.event,
+                Event::Start
+                    | Event::Shift { .. }
+                    | Event::Recovery {
+                        phase: Phase::Absorb,
+                        ..
+                    }
+            ) {
                 if step.pos == arrivals.len() {
                     arrivals.push(Vec::new());
                 }
@@ -240,11 +308,15 @@ impl Trace {
             debug_assert_eq!(step.restores.len(), step.checkpoints);
             match step.event {
                 Event::Restore { fork, .. } => {
-                    pending.insert(fork, i);
+                    pending.insert((fork, 0), i);
                 }
                 Event::Fork { .. } => {
-                    pending.remove(&i);
+                    pending.remove(&(i, 0));
                 }
+                Event::Candidate { decision, rank, .. } if rank > 0 => {
+                    pending.insert((decision, usize::MAX - rank), i);
+                }
+                Event::Decision { .. } => pending.clear(),
                 _ => {}
             }
         }
@@ -276,7 +348,7 @@ impl Trace {
             pos: c.pos,
             stack: c.stack.clone(),
             state,
-            checkpoints: c.pending.len(),
+            checkpoints: c.pending.len() + c.parked.len(),
             restores: vec![],
             expected,
         });
@@ -336,7 +408,18 @@ impl Project {
         requested: Option<&str>,
         replay: Option<Mode>,
     ) -> Result<Trace, String> {
+        self.walk_with_recovery(input, requested, replay, false)
+    }
+
+    pub(super) fn walk_with_recovery(
+        &self,
+        input: &str,
+        requested: Option<&str>,
+        replay: Option<Mode>,
+        recovery: bool,
+    ) -> Result<Trace, String> {
         let detailed = replay.is_none();
+        let recovery = recovery && detailed && self.grammar.error_used;
         let planned = replay.is_some_and(|mode| mode != Mode::Paths);
         let mut preview = preview::Preview::default();
         let g = &self.grammar;
@@ -388,6 +471,7 @@ impl Project {
             pos: 0,
             stack: vec![],
             pending: vec![],
+            parked: vec![],
             path: vec![],
             budget: 200_000,
             detailed,
@@ -395,9 +479,26 @@ impl Project {
         };
         let mut forks = 0;
         let mut start = 0;
+        // A checkpoint replaying buffered input can fail before reaching
+        // the current feed. Only failures at the frontier can be recovered.
+        let mut frontier = 0;
+        let mut waiting = Vec::new();
+        let mut from_candidate = false;
+        let mut on_error = None;
+        let merges = recovery && g.list_fold_plan().has_merges;
         trace.record(&mut c, g, empty, Event::Start)?;
         loop {
-            let term = tokens.get(c.pos).copied().map_or(Term::Eof, Term::Terminal);
+            if recovery && c.pos > frontier {
+                // A normal shift cancels all failures saved for that feed.
+                // Leave pending checkpoints available for later tokens.
+                frontier = c.pos;
+                waiting.clear();
+            }
+            let term = if on_error.is_some() {
+                Term::Error
+            } else {
+                tokens.get(c.pos).copied().map_or(Term::Eof, Term::Terminal)
+            };
             let state = trace.state(&c);
             // A compressed row consumes one token per offset. It cannot
             // fork or reduce until the last shift reaches the target row.
@@ -416,25 +517,55 @@ impl Project {
             } else {
                 actions(g, state, term)
             };
-            if planned && choices.iter().any(|a| matches!(a, Action::Reduce { .. })) {
-                for event in preview.filter(&trace, &mut c, g, &tokens, &mut choices)? {
-                    trace.record(&mut c, g, empty, event)?;
+            if (planned || recovery) && choices.iter().any(|a| matches!(a, Action::Reduce { .. })) {
+                for event in preview.filter(&trace, &mut c, g, &tokens, term, &mut choices)? {
+                    if planned {
+                        trace.record(&mut c, g, empty, event)?;
+                    }
+                }
+            }
+            // Validate the lookahead before committing its reductions, so
+            // recovery sees the original stack on NoAction.
+            let mut held = false;
+            if recovery && choices.is_empty() && term != Term::Eof {
+                if on_error.is_some() {
+                    return Err("The planned synthetic shift became unreachable.".into());
+                }
+                if std::mem::take(&mut from_candidate) {
+                    on_error = trace.unwind(&mut c, g, empty)?;
+                } else if c.pos < frontier {
+                    trace.record(&mut c, g, empty, Phase::Past.event())?;
+                } else if merges {
+                    // A merge can change the number of surviving candidates.
+                    trace.record(&mut c, g, empty, Phase::Deferred.event())?;
+                } else if !c.pending.is_empty() || !c.parked.is_empty() || !waiting.is_empty() {
+                    waiting.push(trace.steps.len());
+                    trace.record(&mut c, g, empty, Phase::Hold.event())?;
+                    held = true;
+                } else {
+                    trace.record(&mut c, g, empty, Phase::Detect.event())?;
+                    on_error = trace.unwind(&mut c, g, empty)?;
+                }
+                if on_error.is_some() {
+                    continue;
                 }
             }
             let action = if choices.is_empty()
                 || (term == Term::Eof && matches!(choices[0], Action::Shift { .. }))
             {
                 let accepted = !choices.is_empty();
-                trace.record(
-                    &mut c,
-                    g,
-                    empty,
-                    if accepted {
-                        Event::Accept
-                    } else {
-                        Event::Reject
-                    },
-                )?;
+                if !held {
+                    trace.record(
+                        &mut c,
+                        g,
+                        empty,
+                        if accepted {
+                            Event::Accept
+                        } else {
+                            Event::Reject
+                        },
+                    )?;
+                }
                 trace.branches.push(Branch {
                     start,
                     end: trace.steps.len() - 1,
@@ -444,26 +575,36 @@ impl Project {
                 if accepted && replay == Some(Mode::First) {
                     break;
                 }
-                let Some(Choice { fork, choice }) = c.pending.pop() else {
+                if c.pending.is_empty() && c.parked.is_empty() && waiting.is_empty() {
                     break;
-                };
+                }
                 if trace.branches.len() >= MAX_BRANCHES {
                     return Err("More than 64 branches. Try a shorter input.".into());
                 }
                 start = trace.steps.len();
-                let saved = &trace.steps[fork];
-                // The saved fork necessarily belongs to an ordinary row.
                 c.offset = 0;
                 preview.restore();
+                let Some(Choice { fork, choice }) = c.pending.pop() else {
+                    trace.next_candidate(&mut c, g, empty, &mut waiting)?;
+                    from_candidate = true;
+                    continue;
+                };
+                let saved = &trace.steps[fork];
                 c.pos = saved.pos;
                 c.stack.clone_from(&saved.stack);
                 // A completed outer choice may have no live checkpoint.
                 // Keep its path entry while restoring a nested choice.
                 c.path.retain(|p| p.fork < fork);
                 c.path.push(Choice { fork, choice });
-                let Event::Fork { actions, .. } = &saved.event else {
+                let Event::Fork {
+                    actions,
+                    on_error: saved_error,
+                    ..
+                } = &saved.event
+                else {
                     unreachable!()
                 };
+                on_error = *saved_error;
                 if choice + 1 < actions.len() {
                     c.pending.push(Choice {
                         fork,
@@ -485,6 +626,7 @@ impl Project {
                         g,
                         empty,
                         Event::Fork {
+                            on_error,
                             number: forks,
                             actions: choices,
                         },
@@ -495,6 +637,12 @@ impl Project {
             let step = trace.steps.len();
             let (node, event) = match action {
                 Action::Shift { target, fold } => {
+                    if let Some(from) = on_error.take() {
+                        debug_assert!(fold.is_none());
+                        let retry = Term::Terminal(tokens[c.pos]);
+                        trace.retry(&mut c, g, empty, retry, from, target)?;
+                        continue;
+                    }
                     let mut from = c.pos;
                     let mut children = None;
                     let mut depth = 0;
@@ -552,38 +700,9 @@ impl Project {
                     )
                 }
                 Action::Reduce { id } => {
-                    let rule = &g.builder.rules[id].rule;
-                    let keep = c
-                        .stack
-                        .len()
-                        .checked_sub(rule.rhs.len())
-                        .ok_or("Invalid reduction width.")?;
-                    let children = c.stack.split_off(keep);
-                    let state = goto(g, trace.state(&c), rule.lhs)?;
-                    let depth = 1 + children
-                        .iter()
-                        .map(|&i| trace.nodes[i].depth)
-                        .max()
-                        .unwrap_or(0);
-                    // Each shift fold may retain one extra list level
-                    // without occupying a stack slot.
-                    let depth_limit = if g.optimize { MAX_INPUT + 64 } else { 64 };
-                    if detailed && depth > depth_limit {
-                        return Err(format!(
-                            "Tree deeper than {depth_limit} levels. Simplify the grammar or input."
-                        ));
-                    }
-                    let from = children.first().map_or(c.pos, |&i| trace.nodes[i].from);
+                    let end = on_error.unwrap_or(c.pos);
                     (
-                        Node {
-                            label: trace.rules[id].lhs.clone(),
-                            state,
-                            from,
-                            to: c.pos,
-                            step,
-                            depth,
-                            children: detailed.then_some(children),
-                        },
+                        trace.reduction(&mut c, g, id, end)?,
                         Event::Reduce { rule: id },
                     )
                 }

@@ -8,7 +8,27 @@
 
 Use the selector above the editor. **Guided** includes a list folding example. **Examples**, **Diagnostics**, **Benchmarks** and **Repository** load the project's tracked `.rustylr` files with editable inputs. **Reset** restores the original grammar and input.
 
-Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmarks → Repetition stress** for folded shifts or **Examples → JSON** for nested values. **Diagnostics → Recovery** deliberately shows a rejected input. The grammar needs error recovery to continue, which the Playground skips.
+Try **Diagnostics → Multiple** with `2pbcy` to watch backtracking, **Benchmarks → Repetition stress** for folded shifts or **Examples → JSON** for nested values. Choose **Error recovery** to [step through a syntax error](#follow-error-recovery). **Diagnostics → Recovery** also exercises competing reductions on the synthetic symbol.
+
+## Follow error recovery
+
+Use the default **none** table and select **Error recovery → Block recovery**. The [recovery production](../SYNTAX.md#panic-mode-error-recovery) lets the parser finish `{a??}`. Choose **First error** and step forward, or use the buttons above the tree.
+
+| Step | What changes |
+| --- | --- |
+| Detect | The first `?` blocks at token 2. The stack still holds `{ a`. |
+| Unwind | The parser pops `a` to reach a state that can shift `error`. Dashed nodes show the discarded subtree. |
+| Shift error | A synthetic symbol covers `1..2`. The cursor stays on the same `?`. |
+| Retry and Absorb | The retry fails. Absorbing the first `?` extends the range to `1..3`. The next `?` triggers a second recovery. |
+| Resume | The closing brace shifts normally. `@error` covers `1..4`, or `a??`. |
+
+Select a discarded node to revisit its creation. Click the violet `@error` range to see its last update. At the final reduction, open **Bindings** to compare the synthetic symbol with the range of the entire block. **Feed** counts a shift or an absorption as one input token. The half-open ranges count Unicode scalar values for `char`, bytes for `u8` and token names for other token types.
+
+Try **Another branch survives** with `aby`. A sibling can shift `y`, so recovery is unnecessary. In **Duplicate recoveries** with `ab?y`, both branches block. Select **All blocked** to see the saved stacks, then follow each candidate. Two results remain separate even when the resulting trees are identical. **Context** links to pending alternatives.
+
+Compare **JSON · Inner error discarded** and **JSON · Both errors retained**. Select a discarded range to visit the outer unwind that removed it. **Error paths** keeps the stack roots and productions containing error symbols. Dotted edges skip intermediate symbols. Toggle it off to see the complete tree.
+
+The browser models syntax only. A real token and a missing action on every path reaching it are required for recovery. EOF cannot trigger it. A Rust action returning `Err` rejects that branch. The browser never evaluates those actions. Recorded results refer to specific unedited examples. Recovery involving `%merge` can remain **Unresolved**. Optimized trees, ordinary CLI traces and **Optimize → Input replay** skip recovery. When a table compresses or bypasses stack transitions, choose **none** to replay the full unwind.
 
 ## Open a project grammar
 
@@ -171,7 +191,7 @@ The graph describes the grammar before precedence, Rust actions or an input choo
 
 ## Scope
 
-The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The tree uses the selected LR table with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions, `%merge` actions and error recovery are inactive. Context describes a complete syntax replay. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
+The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The tree uses the selected LR table with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions and `%merge` actions are inactive. The unoptimized tree models [panic recovery](#follow-error-recovery). Context describes the syntax paths explored. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
 
 Full files use `%%` and `%tokentype`. A fragment without `%%`, `%tokentype` or `%token` defaults to `char`.
 
@@ -187,7 +207,7 @@ The [WASM adapter](wasm/src/lib.rs) compiles the [shared Rust module](../rusty_l
 rustup target add wasm32-unknown-unknown
 python3 playground/build_wasm.py
 cargo build -p rustylr
-node --test playground/parser.test.js playground/parity.test.js playground/bindings.test.js
+node --test playground/parser.test.js playground/parity.test.js playground/bindings.test.js playground/recovery.test.js
 ```
 
 The WASM build refreshes the [sample catalog](../rusty_lr_executable/src/playground/samples.json) from [guided examples](guided.json) and `git ls-files "*.rustylr"`. New tracked grammars appear on rebuild. Add a suggested input in [build_samples.py](build_samples.py) and a start symbol if needed. For a native-only update, run `python3 playground/build_samples.py` before building the CLI. Use `--check` to detect stale sources. Opening a private file in the browser never adds it to the catalog.
@@ -198,6 +218,6 @@ The parity test compares bundled sources, paired replays and optimization report
 
 ## Verification
 
-Run `node --test playground/parser.test.js playground/bindings.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
+Run `node --test playground/parser.test.js playground/bindings.test.js playground/recovery.test.js` with Node.js 22 or newer from the repository root. With Playwright and Chromium available, run `node playground/check-bindings.cjs` for offline desktop and simulated touch checks. Supply a screenshot directory as an optional argument. Set `CHROME_PATH` to use a local Chrome executable. For UI changes, open the page at desktop and phone widths. Switch branches, try a split, select each arithmetic grouping, scrub through a restore and set a state breakpoint. Edit both fields and check keyboard navigation. Refresh [the preview](preview.png) from the initial desktop view if it changes.
 
 Open the calculator above through both the picker and a drop. Inspect a state, follow a diagnostic to its rule and download an edited copy. Switch files and check that both edits and input survive. Check the [JSON grammar](../example/json/src/parser.rustylr) for nested groups, ranges and separated lists. Try a long name alongside a short alternative, scroll horizontally and reopen at the start. Drop an invalid file, then reopen a valid one. Verify that closing a preview leaves the editor intact.

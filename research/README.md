@@ -5,6 +5,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | Previous approach | Outcome |
 |---|---|
 | [Inspecting bindings in the Playground](#inspecting-bindings-in-the-playground) | Tracking syntax roles and rewrites recovers item spans on optimized tables, including valueless lists. |
+| [Playground error recovery](#playground-error-recovery) | Recovering a failed branch too early introduces spurious results. Combining equal stacks loses duplicates. |
 | [Parameterized grammar patterns](#parameterized-grammar-patterns) | Deferred. Grouping can change precedence, bindings and conflicts. |
 | [rust-analyzer for embedded Rust actions](#rust-analyzer-for-embedded-rust-actions) | Deferred. Virtual files lost module context or leaked diagnostics. |
 | [Predicting which conflicts an edit affects](#predicting-which-conflicts-an-edit-affects) | Deferred. Transitive references selected too much and direct references missed an ambiguity. |
@@ -22,6 +23,12 @@ Search by problem as well as technique before starting a new experiment. Each en
 **2027-01-01 · [Playground bindings](../playground/README.md#inspect-bindings).** Matching by input span confused two parses of `xxx` with different splits. Vector actions also disappear for valueless items. For `S: xs=$sep(A, ','); A: 'a';` on `a,a`, optimization folds both items and bypasses the start reduction. Track the branch and production occurrence, carry item roles through optional expansion and list rotation, and record forced reductions on the transition that skipped them.
 
 A representative production alone mislabeled `(A|B)+` on `abba` after terminal merging. Retain original terminal identities on generated groups and project source slots through subsequent rewrites. [Regression tests](../playground/bindings.test.js) compare all three optimized walks with All paths replay. The other replay modes can prune choices or stop early. Their event indices cannot be reused directly. Measure the cost of retaining snapshots before extending this to more requests.
+
+## Playground error recovery
+
+The [browser timeline](../playground/README.md#follow-error-recovery) keeps the failed stacks for the current token until all ordinary alternatives have been exhausted. Recovering immediately would add a result for `aby`. Deduplicating stacks would lose one of the two results for `ab?y`. An earlier replay failure on a buffered token is ineligible. Explore choices on the synthetic symbol before resuming the next saved stack.
+
+The last `@error` alone hides earlier ranges. [Nested JSON recovery](optimization-contracts.md#recovery-and-diagnostic-lifetime) can discard a completed subtree and its diagnostic. Track the synthetic nodes on the selected path and retain the unwind that removed each one. The [tests](../playground/recovery.test.js) cover both surviving and discarded errors. Revisit semantic rejection and merges if the generated parser can supply trusted events.
 
 ## Parameterized grammar patterns
 
