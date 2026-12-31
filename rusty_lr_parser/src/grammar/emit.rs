@@ -20,6 +20,26 @@ use crate::grammar::Grammar;
 use crate::grammar::ResolvedTableLayout;
 use crate::utils;
 
+#[cfg(feature = "certificate-data")]
+impl tables::PackedTables {
+    fn certificate_name(&self) -> &'static str {
+        match self {
+            Self::Shared => "shared",
+            Self::Separate(_) => "separate",
+            Self::Disabled(_) => "disabled",
+        }
+    }
+}
+
+#[cfg(feature = "certificate-data")]
+impl Grammar {
+    /// The packing strategy selected for the current table, as recorded in
+    /// version 2 certificates. Distinct optimization levels can share a strategy.
+    pub fn certificate_packing(&self) -> &'static str {
+        self.table_plan().packed.certificate_name()
+    }
+}
+
 // Give rustc the expected type inside the action. Annotating the value
 // after the closure runs is too late for coercions and closure arguments.
 fn action_result(
@@ -314,7 +334,7 @@ impl Grammar {
             quote! { u8 }
         } else if max_variants <= (u16::MAX as usize) + 1 {
             quote! { u16 }
-        } else if max_variants <= (u32::MAX as usize) + 1 {
+        } else if max_variants <= (u32::MAX as usize).saturating_add(1) {
             quote! { u32 }
         } else {
             quote! { usize }
@@ -438,7 +458,7 @@ impl Grammar {
             quote! { u8 }
         } else if max_variants <= (u16::MAX as usize) + 1 {
             quote! { u16 }
-        } else if max_variants <= (u32::MAX as usize) + 1 {
+        } else if max_variants <= (u32::MAX as usize).saturating_add(1) {
             quote! { u32 }
         } else {
             quote! { usize }
@@ -847,13 +867,9 @@ impl Grammar {
                 };
                 tables::certificate::direct(&rows, num_states, width, nt_width)
             });
-            let packing = match packed {
-                tables::PackedTables::Shared => "shared",
-                tables::PackedTables::Separate(_) => "separate",
-                tables::PackedTables::Disabled(_) => "disabled",
-            };
+            let packing = packed.certificate_name();
             serde_json::json!({
-                "source": self.table_source(), "packing": packing,
+                "source": self.certificate_table_source(), "packing": packing,
                 "names": rule_names, "lengths": rule_lengths,
                 "chains": chain_state_meta, "steps": chain_steps,
                 "width": width, "ntWidth": nt_width,

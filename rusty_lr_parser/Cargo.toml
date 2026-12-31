@@ -21,6 +21,8 @@ syn = { version = "3.0", features = ["extra-traits", "full", "visit"] }
 
 [features]
 default = []
-verification = ["dep:serde_json"]
+# The browser can compare snapshots without the native checker.
+certificate-data = ["dep:serde_json"]
+verification = ["certificate-data"]
 # Exercise every intermediate grammar in the generator's own unit tests.
 verification-tests = ["verification"]
