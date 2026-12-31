@@ -51,8 +51,16 @@ async function check(browser) {
     assert.match(await p.innerText(".pairVerdict"), /k ≤ 3/);
     await p.click(".pairTraces summary");
     assert.match(await p.innerText(".pairTraces"), /S -> • A /);
+    // A pair button always opens its own state, even after an unsent edit.
+    await p.fill("#stateNumber", "0");
     await p.click(".pairState");
     await p.waitForFunction(() => document.querySelector("#analysisState").textContent.includes("Analysis state 2"));
+    assert.equal(await p.inputValue("#stateNumber"), "2");
+    await p.fill("#stateNumber", "1");
+    await p.click("#analysis .shareView");
+    const shared = links.decode((await p.inputValue("#viewUrl")).split("#")[1]).target;
+    assert.deepEqual(shared, {op:"state", index:2, level:"none", analysis:true});
+    await p.keyboard.press("Escape");
 
     await p.click(".pairBack");
     assert.equal(await p.isVisible("#lookahead"),false);
@@ -89,6 +97,30 @@ async function check(browser) {
     await p.waitForFunction(() => document.querySelector("#viewUrl").value.includes("recovery"));
     assert.equal(links.decode((await p.inputValue("#viewUrl")).split("#")[1]).target.recovery, false);
     await p.keyboard.press("Escape");
+
+    // Switching tables must not introduce recovery events, nor seed the
+    // unoptimized inspector with a state from the optimized trace.
+    await p.selectOption("#treeLevel", "balanced");
+    await p.waitForFunction(() => !document.querySelector("#timeline").disabled);
+    await p.click("#analyze");
+    await p.waitForSelector("#stateNumber");
+    assert.equal(await p.inputValue("#stateNumber"), "0");
+    await p.keyboard.press("Escape");
+    await p.selectOption("#treeLevel", "none");
+    await p.waitForFunction(() => !document.querySelector("#timeline").disabled);
+    assert.equal(await p.textContent("#status"), "Syntax rejected");
+    await p.click("#run");
+    await p.waitForFunction(() => !document.querySelector("#timeline").disabled);
+    assert.equal(await p.textContent("#status"), "Syntax rejected");
+
+    // Inspecting the unoptimized column must land on the same rejection.
+    await p.goto(reports("playground", source, "a?b", "--replay", "balanced")[0]);
+    await p.waitForSelector(".inspectReplay");
+    await p.locator("#replayTime").press("End");
+    await p.locator(".inspectReplay").first().click();
+    await p.waitForFunction(() => !document.querySelector("#timeline").disabled);
+    assert.equal(await p.textContent("#status"), "Syntax rejected");
+    assert.equal(await p.textContent("#message strong"), "Reject");
 
     const cases = reports("example/diagnostics/three.rustylr", path.join(dir, "out.rs"));
     assert.equal(cases.length, 3);

@@ -28,7 +28,7 @@ Try **Another branch survives** with `aby`. A sibling can shift `y`, so recovery
 
 Compare **JSON · Inner error discarded** and **JSON · Both errors retained**. Select a discarded range to visit the outer unwind that removed it. **Error paths** keeps the stack roots and productions containing error symbols. Dotted edges skip intermediate symbols. Toggle it off to see the complete tree.
 
-The browser models syntax only. A real token and a missing action on every path reaching it are required for recovery. EOF cannot trigger it. A Rust action returning `Err` rejects that branch. The browser never evaluates those actions. Recorded results refer to specific unedited examples. Recovery involving `%merge` can remain **Unresolved**. Optimized trees, ordinary CLI traces and **Optimize → Input replay** skip recovery. When a table compresses or bypasses stack transitions, choose **none** to replay the full unwind.
+The browser models syntax only. A real token and a missing action on every path reaching it are required for recovery. EOF cannot trigger it. A Rust action returning `Err` rejects that branch. The browser never evaluates those actions. Recorded results refer to specific unedited examples. Recovery involving `%merge` can remain **Unresolved**. Optimized trees, ordinary CLI traces and **Optimize → Input replay** skip recovery. A CLI trace keeps recovery off when you rerun it or change tables. Open the grammar as a separate file to try recovery. When a table compresses or bypasses stack transitions, choose **none** to replay the full unwind.
 
 ## Open a project grammar
 
@@ -78,7 +78,7 @@ Choose **Analyze** to check the grammar without test input. The report shows the
 
 ### Compare lookahead
 
-Choose **Compare lookahead** in an unresolved conflict or follow a [Lookahead link from the CLI](../rusty_lr_executable/README.md#open-a-result-in-the-playground). Choose an action pair to see the two rows side by side. **Inspect analysis state** opens the cell's table row before compression. **Compare production backtraces** shows each action's LR items from the diagnostic. The dot marks a position in a production.
+Choose **Compare lookahead** in an unresolved conflict or follow a [Lookahead link from the CLI](../rusty_lr_executable/README.md#open-a-result-in-the-playground). Choose an action pair to see the two rows side by side. **Inspect analysis state** opens the cell's table row before compression. **Share view** saves the state on display, even if you have typed a different number without submitting it. **Compare production backtraces** shows each action's LR items from the diagnostic. The dot marks a position in a production.
 
 - **k ≤ N** is an upper bound for this pair in this cell across incoming stacks. Column 1 is the conflict token. The example shows one stack prefix and the terminals the branches can share. The next terminals are representative possibilities. They can lead to dead ends.
 - **No fixed bound** means the analyzer proved that both branches can read arbitrarily long common prefixes and still finish. Adjust **Shared tokens** to expand the two repeating patterns. The endings may differ. A repeated block in the input before the conflict describes the entry stack separately.

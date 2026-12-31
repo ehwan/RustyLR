@@ -1311,7 +1311,8 @@ function replayColumn(track, side, animate) {
       analysis.close();
       $("treeLevel").value = track.level;
       $("bindingToggle").setAttribute("aria-expanded", "true");
-      if (await run()) {
+      // Replay skips recovery. Keep exactly the same sequence of steps.
+      if (await run(undefined, false)) {
         jumpTo(index);
         timeline.focus();
       }
@@ -1560,8 +1561,9 @@ $("certificateFile").onchange = e => {
 };
 $("certificateLevel").onchange = () => { if (artifact) inspectCertificate(); };
 
-let analysisLevel = "none", beforeCompression = false, selectedPair;
+let analysisLevel = "none", beforeCompression = false, selectedPair, inspectedState;
 function setInspector(pre, state, count) {
+  ++analysisRequest;
   beforeCompression = pre;
   $("analysisState").hidden = true;
   $("stateNumber").labels[0].textContent = pre ? "Analysis state" : "LR state";
@@ -1620,7 +1622,9 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
     const count = diagnostics.length;
     $("analysisSummary").textContent = algorithm + " · " + states + " states · " + (table === "none" ? "Unoptimized" : table) + " · "
       + (count ? count + (count === 1 ? " diagnostic" : " diagnostics") : "No diagnostics");
-    const initialState = trace?.steps[index]?.state ?? 0;
+    // Trace states belong to one final table, never to its analysis table.
+    const sameTable = !pre && (trace?.level ?? "none") === table;
+    const initialState = sameTable ? (trace?.steps[index]?.state ?? 0) : 0;
     setInspector(pre, initialState, states);
     $("inspectState").hidden = false;
     let match;
@@ -1635,7 +1639,8 @@ async function showAnalysis(compare, replay = false, certificate = false, table 
       const showPair = first => compareLookahead(report, first, current => {
         selectedPair = current;
         setInspector(true, current.selection.state);
-      }, () => {
+      }, state => {
+        setInspector(true, state);
         $("inspectState").requestSubmit();
         $("analysisState").focus();
         $("inspectState").scrollIntoView({block:"nearest"});
@@ -1672,14 +1677,18 @@ $("inspectState").onsubmit = async event => {
   details.hidden = false;
   details.textContent = "Loading LR items…";
   const state = $("stateNumber").valueAsNumber;
-  let text;
+  // Only share a rendered state. The number field may contain an unsent edit.
+  inspectedState = null;
+  const level = $("stateTable").hidden ? analysisLevel : $("stateLevel").value;
+  const target = {op:"state", index:state, level, analysis:beforeCompression};
   try {
-    const level = $("stateTable").hidden ? analysisLevel : $("stateLevel").value;
-    text = await engine().state(grammar.value, state, level, beforeCompression);
+    const text = await engine().state(grammar.value, state, level, target.analysis);
+    if (request !== analysisRequest || !analysis.open) return;
+    details.textContent = text;
+    inspectedState = target;
   } catch (error) {
-    text = error.message;
+    if (request === analysisRequest && analysis.open) details.textContent = error.message;
   }
-  if (request === analysisRequest && analysis.open) details.textContent = text;
 };
 
 const breakpoints = new Set();
@@ -2001,7 +2010,8 @@ function edited(event) {
 const treeLevel = $("treeLevel");
 treeLevel.onchange = () => run();
 
-async function run(initialStart, recovery = true) {
+// A linked CLI trace remains syntax-only on reruns and table changes.
+async function run(initialStart, recovery = active?.recovery !== false) {
   const request = ++revision;
   selection++;
   const source = grammar.value, text = input.value;
@@ -2086,7 +2096,7 @@ async function loadExample(reset = false) {
   }
   highlight();
   configureInput(null);
-  if (!active.file || example.input || active.parse) return run(active.draft ? undefined : example.start, example.recovery);
+  if (!active.file || example.input || active.parse) return run(active.draft ? undefined : example.start);
 
   clearTrace("Opening", "Reading grammar…");
   try {

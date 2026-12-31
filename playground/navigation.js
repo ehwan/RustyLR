@@ -86,12 +86,12 @@ const Navigation = (() => {
       const level = compare ? $("optimizationLevel").value : analysisLevel;
       if (replayData) return {op:"replay", input:input.value, start:replayData.start,
         level, mode:$("replayMode").value, frame:frame+1, frameKey:links.frameKey(replayData, frame)};
-      if (!$("analysisState").hidden) return {op:"state", index:$("stateNumber").valueAsNumber,
-        level:compare ? $("stateLevel").value : level, analysis:beforeCompression};
+      if (!$("analysisState").hidden && inspectedState) return inspectedState;
       if (selectedPair) return {op:"lookahead", level, selection:selectedPair.selection};
       return {op:compare ? "optimization" : "analyze", level};
     }
-    if (!trace) return input.value ? {op:"parse",input:input.value,start:startRule.value || undefined} : {op:"grammar"};
+    if (!trace) return input.value ? {op:"parse", input:input.value, start:startRule.value || undefined,
+      recovery:active?.recovery} : {op:"grammar"};
     const target = {op:"parse", input:input.value, start:trace.start, ...links.position(trace, index),
       level:treeLevel.value, context:statePanel.open, recovery:trace.recovery};
     if (!$("evidence").hidden) {
