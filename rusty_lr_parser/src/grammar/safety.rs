@@ -49,6 +49,15 @@ impl Grammar {
         self.derivable(true)
     }
 
+    /// Which nonterminals can derive the empty string in the current grammar.
+    ///
+    /// The result uses the indices in [`Grammar::nonterminals`], including
+    /// generated patterns. It is independent of reachability, LR actions and
+    /// semantic rejection. Recompute it after rewriting the grammar.
+    pub fn nullable_nonterminals(&self) -> Vec<bool> {
+        self.derivable(false)
+    }
+
     // Count unresolved occurrences, including repeated occurrences of the same symbol.
     pub(super) fn derivable(&self, allow_terminals: bool) -> Vec<bool> {
         let mut result = vec![false; self.nonterminals.len()];

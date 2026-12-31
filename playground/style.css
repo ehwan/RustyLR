@@ -715,6 +715,104 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 #railroad h2 i { color: var(--accent) }
 #railroad .row { gap: 14px }
 #railroad .picker { flex: 1; min-width: 0 }
+#railroad:has(#graphPanel:not([hidden])) { width: min(1240px, 96%); max-height: 94dvh }
+#railroad #diagramControls { flex-wrap: wrap; gap: 10px }
+#diagramControls .picker { min-width: 115px; flex-basis: 115px }
+#diagramControls select { height: 38px }
+#diagramMode, #graphModes, #graphTools, #graphKey, .ruleTags {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+#diagramMode { background: #edf1f6; padding: 3px; border-radius: 9px }
+#diagramMode button, #graphModes button { color: #445775; padding-inline: 10px; font-size: 14px; gap: 6px }
+#diagramMode [aria-pressed=true] { background: white; color: var(--ink); box-shadow: 0 1px 4px #1b325728 }
+#diagramMode [aria-pressed=true] svg { color: var(--accent) }
+#graphPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(265px, 26%);
+  gap: 16px;
+  margin-top: 15px;
+  height: clamp(390px, 92dvh - 236px, 710px);
+  --route: #2b63ce;
+  --cycle: #087b6b;
+  --left: #8540b9;
+  --link: #788ba5;
+}
+#graphBoard, #ruleInfo { border: 1px solid var(--line); border-radius: 11px; min-width: 0; min-height: 0 }
+#graphBoard { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: hidden }
+#graphTools { padding: 9px 12px; border-bottom: 1px solid var(--line) }
+#graphModes [aria-pressed=true] { color: #154ba9; background: #e7efff }
+#graphView {
+  overflow: auto; position: relative; display: grid; grid-template-columns: max-content;
+  justify-content: safe center; align-content: safe center;
+  background: radial-gradient(#dfe3ea .95px, transparent 1px) center / 18px 18px #fcfdff;
+}
+#graphView:focus-visible { outline-offset: -3px }
+#graphView p { max-width: 270px; padding: 16px }
+#graphView g { cursor: pointer; outline: none }
+#graphView rect { fill: white; stroke: #8ca0be; stroke-width: 1.6 }
+#graphView .entry rect { fill: #eef4ff; stroke: var(--route) }
+#graphView .cycle rect { fill: #edfaf7; stroke: var(--cycle) }
+#graphView .left rect { fill: #f7f1ff; stroke: var(--left) }
+#graphView .component rect { fill: var(--mint); stroke: var(--cycle); stroke-dasharray: 6 3 }
+#graphView text { font: 600 15px var(--mono); fill: #223c61 }
+#graphView [aria-pressed=true] rect { fill: #284f89; stroke: #203e6a; stroke-width: 2 }
+#graphView [aria-pressed=true] text { fill: white }
+#graphView g:is(:hover, :focus-visible) rect { stroke: var(--accent); stroke-width: 3 }
+#graphPanel .route { color: var(--route) }
+#graphPanel .cycle { color: var(--cycle) }
+#graphPanel .left { color: var(--left) }
+#graphPanel .link { color: var(--link) }
+#graphView marker path { fill: currentColor }
+#graphView svg > path { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linejoin: round }
+#graphView svg > path.link { stroke-width: 1.7 }
+#graphKey { gap: 6px 15px; padding: 10px 15px 0; border-top: 1px solid var(--line); font-size: 13px }
+#graphKey span:not(:last-child)::before { content: "→"; font: 700 16px var(--mono); margin-right: 5px }
+#graphKey .link, #graphCount, #graphHint, #ruleInfo p { color: var(--muted) }
+#graphCount { margin-left: auto }
+#graphStats { color: var(--muted); font-size: 13px }
+#graphHint { margin: 6px 15px 12px; font-size: 13px }
+#ruleInfo { overflow: auto; padding: 17px; scrollbar-width: thin }
+#ruleInfo h3 { margin: 0 0 10px; font: 600 19px var(--mono) }
+#ruleInfo h4 { margin: 16px 0 6px; font-size: 13px }
+#ruleInfo p { margin: 8px 0; font-size: 13px }
+.ruleTags span { font-size: 12px; background: var(--bg); border-radius: 5px; padding: 3px 6px }
+.ruleTags .cycle { background: var(--mint) }
+.ruleTags .left { background: #f7eeff }
+.ruleList, .ruleLine { color: #43516a; font: 13px/1.7 var(--mono) }
+.ruleLine { white-space: pre-wrap; padding-block: 2px }
+#ruleInfo button { display: inline; color: #2055aa; min-height: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere }
+.ruleList button { background: #edf3ff; padding: 2px 5px; margin: 2px 3px 2px 0; border-radius: 5px }
+#ruleInfo button:hover { color: #9b3414; background: var(--peach) }
+.ruleLine .corner { text-decoration: underline; text-underline-offset: 3px }
+.ruleLine .unused { text-decoration: line-through }
+#ruleInfo details { margin-top: 14px; min-height: 0 }
+#ruleInfo summary { height: 40px; font-size: 13px; font-weight: 600; display: list-item; list-style: disclosure-closed; padding-block: 10px }
+#ruleInfo details[open] summary { list-style: disclosure-open }
+@media (max-width: 1010px) {
+  #graphPanel { grid-template-columns: 1fr; height: auto; gap: 10px }
+  #graphBoard { min-height: 440px; height: 60dvh }
+  #ruleInfo { max-height: 42dvh }
+}
+@media (max-width: 720px) {
+  #graphStats { flex-basis: 100% }
+  #diagramMode { flex-basis: 100% }
+  #diagramMode button { flex: 1 0 auto; padding-inline: 5px }
+  #graphModes { gap: 2px }
+  #graphModes button { font-size: 13px; padding-inline: 6px }
+  #graphTools, #graphKey { padding: 6px }
+  #graphKey { font-size: 12px; gap: 3px 10px }
+  #graphHint { margin: 2px 8px 8px }
+  #graphBoard { min-height: 470px }
+}
+@media (forced-colors: active) {
+  #graphView rect { fill: Canvas; stroke: ButtonText }
+  #graphView text { fill: ButtonText }
+  #graphView [aria-pressed=true] rect { fill: Highlight }
+  #graphView [aria-pressed=true] text { fill: HighlightText }
+  #graphView g:focus-visible rect { stroke: Highlight; stroke-dasharray: 3 3 }
+  #graphView svg > path.left { stroke-dasharray: 4 4 }
+  #diagramMode [aria-pressed=true], #graphModes [aria-pressed=true] { outline: 2px solid Highlight }
+}
 #railRule { font: 600 15px var(--mono); text-overflow: ellipsis }
 #railIntro, #railHint { color: var(--muted); font-size: 14px }
 #railError { color: #aa2437 }

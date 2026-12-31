@@ -18,7 +18,7 @@ Try the [calculator](../example/calculator/src/parser.rustylr). Enter `num plus 
 
 Use **Ctrl+O** to open a file, **Ctrl+S** to download a copy and **Ctrl+Enter** to run. On macOS, use **Command** instead of **Ctrl**.
 
-For grammars with multiple start symbols, select one in **Start**. If you select a start rule in the diagram before importing, the parser uses it. Input depends on the grammar's [token type](../SYNTAX.md#token-type).
+For grammars with multiple start symbols, select one in **Start**. When importing a diagram preview, the parser uses the selected rule if it is a start symbol. Otherwise it uses the [dependency graph](#follow-rule-dependencies)'s **From** selection, initially the first start. Input depends on the grammar's [token type](../SYNTAX.md#token-type).
 
 | Token type | What to enter |
 | --- | --- |
@@ -119,7 +119,7 @@ Below the paths, inspect LR items and transitions. **Next visit** jumps to the n
 
 ## Read a railroad diagram
 
-Expand **Grammar** and choose **Diagram** to see the current rules before parsing. Underlined names open the referenced rule. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
+Expand **Grammar** and choose **Diagram → Railroad** to see the current rules before parsing. Underlined names open the referenced rule. To preview another file, use **Open .rustylr** inside the diagram or drop it there. Choose **Use in parser** to import it, or close the preview to keep your current position.
 
 Follow a track from the left dot to the right. Each row is an alternative. Groups can contain nested choices. The return arrow shows repetition, including the separator for [lists](../SYNTAX.md#repetition-and-lists). The text below shows the patterns from the rule.
 
@@ -128,6 +128,28 @@ Follow a track from the left dot to the right. Each row is an alternative. Group
 Try **Balanced parentheses**. The upper track matches the empty string (`ε`). On the lower track, the inner `List` lets you nest a pair, as in `(())`. Take the return arrow to add another pair, as in `()()`. The loop represents the final `List` in the production printed below the diagram.
 
 The diagram folds a two-alternative rule into a loop when one alternative starts or ends with a reference to itself and the other contains none. References at both ends, as in `Expr '+' Expr`, stay explicit. Compare **Ambiguous arithmetic** under `%left` and `%right`. The diagram shows the same written alternatives in both cases. The parse tree shows the grouping chosen for the current input and branch.
+
+## Follow rule dependencies
+
+Choose **Grammar → Diagram → Dependency graph**. Both diagrams share the **Rule** selector. Follow a node or a name in the side panel and switch to **Railroad** to read that rule. These views use the current editor text or the file being previewed. No sample ID, input or successful parse is required.
+
+Try **Examples → JSON** and select `Value`. An arrow from A to B means that a production of A uses B. The array path goes from `Value` through `Array`, `Elements` and `Element` back to `Value`. This is indirect recursion. The opening bracket prevents left recursion. Select `Members` to see a direct self-reference as well.
+
+![The JSON graph shows two paths back to Value, through an array and through an object.](dependencies.png)
+
+| View | What it shows |
+|---|---|
+| **Selected path** | One shortest path from the start and all rules mutually reachable with the selection. For the start or a component with just one rule, this also includes its direct dependencies. |
+| **Direct** | One step in both directions. Repeated references between a pair of rules share one arrow. |
+| **All rules** | The entire source graph, including rules unreachable from this start. |
+| **Fold SCCs** | Each strongly connected component becomes a single node. Internal edges disappear. Select a group marked `+N` to expand it. |
+| **Left recursion** | Calls possible before consuming a token, including calls after a prefix that can derive the empty string. Purple cycles indicate left recursion. LR grammars can use it. |
+
+For multiple starts, **From** changes the graph's entry point without rerunning the parser. The side panel shows when a rule is unreachable. Use the zoom buttons and scroll to explore a large drawing. **Fit graph** restores the overview. A single drawing is limited to 500 nodes and 1,500 edges. For larger views, choose another rule or narrow the view. The limit applies after computing reachability and recursion.
+
+In **Alternatives**, underlined names mark the exact calls possible before the first token. In `Expr: Expr '+' Expr | 'n';` only the first `Expr` on the right is underlined. A crossed-out name inside [zero repetitions](../SYNTAX.md#counted-repetition) remains navigable but contributes no edge. **Generated helpers** lists the internal patterns used by the selected rule. A helper may refer to itself to implement repetition without making the source rule directly recursive.
+
+The graph describes the grammar before precedence, Rust actions or an input choose a branch. It cannot establish a conflict or ambiguity. Use [Analyze](#analyze-a-grammar) for diagnostics.
 
 ## Scope
 
