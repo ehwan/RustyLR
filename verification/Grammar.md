@@ -51,21 +51,45 @@ or recovery. Actions reading `@$` stay in their original production.
 
 [Normalization.lean](RustyLR/Normalization.lean) starts from the second
 value pass, or the unoptimized grammar when optimization is disabled.
-The trace
-includes the ordered reductions in states with a self goto for each
-mandatory expansion. Lean identifies the optional whose empty alternative
-returns to that state. It checks that the value and location of the
-occurrence are unused, excludes positional references and delayed actions,
-and generates the present and absent variants, including repeated occurrences
-and their remapped named inputs. A shared helper can retain unexpanded uses.
+Each expansion includes the production list and LR rows seen by the
+builder with earlier choice markers stripped from right sides. Lean derives
+the first optional whose empty alternative returns to the same state.
+It checks that the value and location of the occurrence are unused, excludes
+positional references and delayed actions, and generates the present and
+absent variants with their remapped named inputs. A shared helper can
+retain unexpanded uses. In particular, an inner `P?` stays intact in
+the definition of `(P?)?` until the outer occurrence expands. Otherwise
+one of the two empty derivations can disappear. An expansion exposes
+at most one new child helper. With `n` original optionals, the trace
+allows up to `n²` steps across their nested chains. The present child
+must also be free of delayed actions, since moving one to the caller
+could let a sibling run before a rejection.
 
 For [greedy and lazy choices](../SYNTAX.md#greedy-and-lazy-quantifiers),
 reducing the original empty rule means skipping the item. In the expansion
 a fresh empty rule before the item means taking it. Its preference reverses
-the shift/reduce decision. The rule has no payload or location extent.
-The checker rules out cycles of empty right sides by tracking the goto
-and unchanged lookahead across any number of states. The generator
-separately rejects more general cycles involving nonempty productions.
+the shift/reduce decision. This marker has no payload or location extent.
+
+* [Contexts](RustyLR/Contexts.lean) checks whether a consuming item can
+  revisit its own choice or encounter recovery before its first shift.
+  On the unmarked table it also identifies occurrences that could duplicate
+  recovery, using stack reachability, nullable prefixes and first tokens.
+* [Choices](RustyLR/Choices.lean) reconstructs the candidate grammar for
+  each trial, including unsuccessful trials. Lean first tries the remaining
+  markers together. On a discrepancy it replays the search for adjacent
+  prefixes differing on that action, removes just one occurrence and tries
+  again. It checks the renumbering of retained markers, the final table
+  and the exact number of trials. An absent table, including a failed
+  builder invocation, cannot justify a removal.
+* [Actions](RustyLR/Actions.lean) compares ordinary actions from the
+  augmented start in the unmarked and candidate tables. It resumes a
+  parent only after a common child reduction on the same lookahead.
+  Unproductive productions cannot witness completion. Their effects on
+  conflict resolution remain in the supplied tables.
+* [Cycles](RustyLR/Cycles.lean) checks zero-input cycles on candidate and
+  selected tables, including both sides of a rotation. It uses reductions
+  enabled on a fixed lookahead to build two graphs for unbounded stack
+  growth and repeated replacement of the top nonterminal.
 
 For each change from right to left recursion, replay checks the nonempty
 base, list item, optional separator, value demand and action shapes.
@@ -82,10 +106,15 @@ shift/reduce preference.
 [Early.lean](RustyLR/Early.lean) takes the builder's rows as input.
 Before reachability pruning, row numbers stay fixed.
 
-* **Local order.** Check that surviving reductions in a cell have the same
-  priority and appear in increasing production order in this grammar.
-  Recompute the shift preference. The later table passes preserve this
-  order. This does not establish that the original LR closure was complete.
+* **Local order.** Surviving ordinary reductions in one cell must agree
+  on priority. Without markers, check increasing production IDs. In a cell
+  with markers, check four groups in order — ordinary reduce-first rules,
+  greedy markers, remaining ordinary rules and lazy markers. Within a group
+  check increasing IDs. Recompute the shift preference from explicit
+  ordinary preferences when present, otherwise from markers. A reduce-first
+  preference wins within the selected group. Later table passes preserve
+  this order. Completeness of the LR closure and priority resolution
+  remain assumptions.
 * **Payloads and bypasses.** Recompute terminal payload demand from LR items.
   Walk each redirected edge through the original predecessor's gotos. Each
   skipped row must force a single unit reduction on every lookahead enabled
@@ -116,8 +145,12 @@ walk to evaluation in forward order. `helpers_sound` preserves the first
 error even when the result is dead. `reduction_sound` allows differences
 in unused child values under the declared dependency assumptions.
 
-`marker_choice` checks the local preference inversion. `continuation_sound`
-proves that bypassing a forced row preserves the enabled continuations of
+`marker_choice` proves local preference inversion. `native_preference` shows
+that explicit ordinary preferences take precedence over markers.
+`priority_agreement` proves pairwise equality of the checked priorities.
+`no_infinite_path` excludes infinite paths in either graph accepted by
+the cycle detector. Constructing those graphs and comparing paired LR
+actions are executable checks. `continuation_sound` proves that bypassing a forced row preserves the enabled continuations of
 the destination. [Shortcuts.lean](RustyLR/Shortcuts.lean) proves payload
 and extent properties for the unit and fold operations. The other checks
 above are executable validations.
@@ -137,3 +170,8 @@ From this directory, `lake build RustyLR.Grammar` checks the unit proofs and
 the embedded mutation guards. These include an incomplete terminal family,
 a duplicate, a competing reduction, a mistyped helper, reordered helpers
 and a delay past a sibling.
+
+[ChoiceTests.lean](ChoiceTests.lean) exercises the replay boundaries,
+including missing trials, disconnected tables, reordered markers and
+cycles before and after a rotation. Run `lake env lean ChoiceTests.lean`
+from this directory after building the checker.

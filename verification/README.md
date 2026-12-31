@@ -5,13 +5,14 @@ input. Install [elan](https://github.com/leanprover/elan) and run these
 commands from the repository root with the [pinned toolchain](lean-toolchain).
 
 ```sh
-(cd verification && lake build && lake env lean Audit.lean)
+(cd verification && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
 verification/.lake/build/bin/rustylr-check /path/to/certificate.json
 ```
 
 A valid document yields exit code 0. A failed check returns 1. The Rust
-producer is a separate integration. The checker alone cannot authenticate
-the source of a certificate.
+producer is a separate integration. Building this checker is independent
+of the normal Cargo build and does not affect generated parser APIs.
+The checker alone cannot authenticate the source of a certificate.
 
 ## Shared semantics
 
@@ -44,7 +45,7 @@ must use the checked rows and production metadata.
 | --- | --- |
 | [Value demand](RustyLR/Values.lean) | Start results, merge bodies, required actions, types, bindings and every retained computation's inputs. A backwards walk at each occurrence allows dropping unused pure helpers. The helper and reduction proofs preserve rejection and demanded results when input and effect summaries are sound and locations agree. |
 | [Grammar rewrites](Grammar.md) | Replay terminal partitions, reachability, productivity, unit substitution and compaction. The unit proofs cover nested helper execution order for any interpreter. |
-| [Normalization](Grammar.md#normalization) | Replay optional expansion and repetition rotation. Match the ordered productions and priorities supplied to the LR builder. |
+| [Normalization](Grammar.md#normalization) | Replay optional expansions, marker trials, reduction cycle checks and repetition rotations. Match the ordered productions and priorities supplied to the LR builder. |
 | [Early LR states](Grammar.md#early-lr-states) | Recompute preferences and payload requirements. Check forced unit reductions, terminal folds, production usage and helper renumbering. |
 | [LR and LALR tables](RustyLR/Tables.lean) | Expand chains into single shifts, check the root, reachable domain, coverage and successor maps. Only minimization may identify rows. Pruning may omit unreachable input. Virtual starts cannot enter a compressed cursor. |
 | [Table encoding](Encoding.md) | Compare decoded actions, packing, ranks, folds, default masks and continuations. Field extraction and conflict preference have separate theorems. |

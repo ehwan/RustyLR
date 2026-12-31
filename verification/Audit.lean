@@ -7,12 +7,14 @@ open Lean
 -- a proof containing a hole would introduce sorryAx.
 run_cmd do
   let proofs := #[``RustyLR.Tables.check_sound, ``RustyLR.Early.permits_sound,
+    ``RustyLR.Early.native_preference, ``RustyLR.Early.priority_agreement,
     ``RustyLR.Early.continuation_sound, ``RustyLR.Shortcuts.unit_sound,
     ``RustyLR.Shortcuts.fold_sound, ``RustyLR.Shortcuts.append_extent, ``RustyLR.Values.demandSteps_sound,
     ``RustyLR.Values.helpers_sound,
     ``RustyLR.Values.action_sound, ``RustyLR.Values.reduction_sound,
     ``RustyLR.Semantics.embed, ``RustyLR.Semantics.extent_append, ``RustyLR.Semantics.empty_reduction,
     ``RustyLR.Semantics.fixed_order, ``RustyLR.Semantics.same_results,
+    ``RustyLR.Normalization.no_infinite_path,
     ``RustyLR.Semantics.child_rejection, ``RustyLR.Normalization.marker_choice,
     ``RustyLR.GrammarEvidence.expand_execution, ``RustyLR.GrammarEvidence.splice_execution,
     ``RustyLR.Encoding.target_fields, ``RustyLR.Encoding.fold_fields,

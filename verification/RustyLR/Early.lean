@@ -8,14 +8,6 @@ namespace RustyLR.Early
 open Lean GrammarEvidence Normalization
 open Encoding (State Shift Goto Reduction Words Symbol)
 
-structure BuilderRule where
-  lhs : Nat
-  rhs : Array Symbol
-  prec : String
-  priority : Nat
-  order : Option String
-  deriving FromJson, ToJson, BEq
-
 structure Raw where
   rules : Array BuilderRule
   states : Array State
@@ -28,19 +20,10 @@ structure Evidence where
   bypassed : Array State
   deriving FromJson, ToJson
 
-def tagged (i : Nat) : Symbol :=
-  match i % 4 with
-  | 0 => (4,i/4)
-  | 1 => (0,i/4)
-  | 2 => if i == 2 then (1,0) else (3,i/4 - 1)
-  | _ => (2,0)
-
-def builderRule (r : Nat × Production) : BuilderRule :=
-  ⟨r.1, r.2.rhs.map (tagged ·.sym), r.2.prec.getD "None", r.2.dprec.getD 0, r.2.order⟩
-
 def contexts (raw : Raw) : Contexts :=
   ⟨raw.states.zipWith (fun s items =>
-     ⟨items, s.shifts.map (·.term), s.reductions.map fun r => (r.term,r.rules)⟩) raw.items,
+     ⟨items, s.shifts.map fun a => (a.term, a.dst), s.gotos.map fun a => (a.nt, a.dst),
+       s.reductions.map fun r => (r.term,r.rules.qsort (· < ·))⟩) raw.items,
    raw.resolved⟩
 
 abbrev Key := String × Bool
@@ -290,28 +273,49 @@ def finish (g final : Values.Snapshot) (optimized : Bool)
   unless {g with ir := {g.ir with helpers, nts}} == final do
     throw "emitted grammar or helper remap mismatch"
 
-/-- A chain of zero-length reductions keeps the lookahead and pushes
-    a goto at every step. Peel sinks for at most one pass per state.
-    Every remaining path would have to revisit a (state, lookahead) pair.
-    Cycles involving nonempty right sides use the generator's full check. -/
-private def emptyCycles (rs : Rules) (rows : Array State) : Check := do
-  let mut paths := #[]
-  for row in rows, i in [:rows.size] do
-    for r in row.reductions do
-      for id in r.rules do
-        let (n,p) := rs[id]!
-        if p.rhs.isEmpty then
-          let some edge := row.gotos.find? (·.nt == n) | throw "missing empty goto"
-          paths := paths.push (i, r.term, edge.dst)
-  for _ in [:rows.size] do
-    if paths.isEmpty then return
-    let mut sources : Std.HashMap (Nat × Symbol) Unit := {}
-    for (i,t,_) in paths do sources := sources.insert (i,t) ()
-    let next := paths.filter fun (_,t,j) => sources.contains (j,t)
-    if next.size == paths.size then throw "empty reduction cycle"
-    paths := next
-  unless paths.isEmpty do throw "empty reduction cycle"
+/-- An explicit native preference wins. A reduction wins when both
+    preferences occur in the selected group. -/
+def shiftFirst (ordinary takes : Array String) : Bool :=
+  let prefs := if ordinary.isEmpty then takes else ordinary
+  prefs.contains "ShiftFirst" && !prefs.contains "ReduceFirst"
 
+theorem native_preference {ordinary : Array String} (specified : ordinary.isEmpty = false)
+    (a b : Array String) : shiftFirst ordinary a = shiftFirst ordinary b := by
+  simp [shiftFirst, specified]
+
+def samePriority (priorities : Array Nat) : Bool :=
+  priorities.all fun p => priorities[0]?.getD p == p
+
+theorem priority_agreement {ps : Array Nat} (ok : samePriority ps = true)
+    {x y : Nat} (hx : x ∈ ps) (hy : y ∈ ps) : x = y := by
+  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hx
+  obtain ⟨j, hj, rfl⟩ := Array.mem_iff_getElem.mp hy
+  have h : 0 < ps.size := by omega
+  simp only [samePriority, Array.all_eq_true, getElem?_pos ps 0 h,
+    Option.getD_some, beq_iff_eq] at ok
+  exact (ok i hi).symm.trans (ok j hj)
+
+/-- Only reconstructed trailing definitions can be markers. In cells with
+    none, retain production order even for explicit native preferences. -/
+def checkOrder (rs : Rules) (initial : Nat) (ids : Words) : Except String Bool := do
+  if ids.isEmpty || !ids.all (· < rs.size) then throw "invalid reduction"
+  let ordinary := ids.filter fun i => rs[i]!.1 < initial
+  let takes := ids.filter fun i => rs[i]!.1 >= initial
+  let priorities := ordinary.map fun i => rs[i]!.2.dprec.getD 0
+  let order := fun i : Nat => rs[i]!.2.order
+  let rank := fun i : Nat =>
+    if takes.isEmpty then 0
+    else if rs[i]!.1 >= initial then
+      if order i == some "ReduceFirst" then 1 else 3
+    else if order i == some "ReduceFirst" then 0 else 2
+  unless samePriority priorities && ids.toList.Pairwise
+      (fun i j => rank i < rank j ∨ (rank i = rank j ∧ i < j)) do
+    throw "inconsistent reduction order or priority"
+  let native := ordinary.filterMap order
+  let markers := takes.filterMap order
+  unless (native ++ markers).all (fun p => p == "ReduceFirst" || p == "ShiftFirst") do
+    throw "unknown preference"
+  return shiftFirst native markers
 
 def check (opt : Bool) (t : Normalization.Trace) (e : Evidence) (folded : Array State) :
     Check := do
@@ -320,21 +324,11 @@ def check (opt : Bool) (t : Normalization.Trace) (e : Evidence) (folded : Array 
   unless rs.map builderRule == e.raw.rules do throw "LR builder received a different grammar"
   unless e.raw.states.size == e.raw.items.size do throw "missing item sets"
   let blocked ← Normalization.check opt t (contexts e.raw)
-  emptyCycles rs e.raw.states
   for row in e.raw.states do
     let mut first := #[]
     for r in row.reductions do
-      -- The builder enumerates surviving reductions by production ID.
-      -- These are local to the normalized grammar. Inlining can change
-      -- both the IDs and the point at which two alternatives compete.
-      if r.rules.size > 1 then
-        let priority := rs[r.rules[0]!]!.2.dprec.getD 0
-        unless r.rules.toList.Pairwise (· < ·) &&
-            r.rules.all (fun id => rs[id]!.2.dprec.getD 0 == priority) do
-          throw "inconsistent reduction order or priority"
-      let prefs := r.rules.map (fun id => rs[id]!.2.order)
-      let shift := row.shifts.any (·.term == r.term) && prefs.contains (some "ShiftFirst") &&
-        !prefs.contains (some "ReduceFirst")
+      let preference ← checkOrder rs t.source.ir.nts.size r.rules
+      let shift := row.shifts.any (·.term == r.term) && preference
       if shift != r.first then throw "shift preference mismatch"
       if shift then first := first.push r.term
     unless row.preferences == first do throw "inconsistent preference list"
