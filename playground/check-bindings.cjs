@@ -40,6 +40,83 @@ async function check(browser) {
   assert.equal(await p.inputValue("#treeLevel"), "none");
   assert.equal(await p.isVisible("#bindingPanel"), false);
   await shot("preview");
+  const paths = p.locator("#paths .path");
+  await example("diagnostics/multiple");
+  await paths.first().click();
+  assert.equal(await p.textContent("#status"), "Syntax accepted");
+  assert.equal(await p.textContent("#outcomes"), "1 success · 2 branches");
+  assert.equal(await p.textContent("#pathTitle"), "After 2pbc");
+  assert.equal(await p.textContent("#step"), "Step 8 / 16");
+  assert.match(await p.textContent("#message"), /Branch 1 rejected/);
+  assert.equal(await p.textContent("#branchItem"), "Short → A 'b' 'c' • 'x'");
+  await shot("branches");
+  await paths.last().click();
+  assert.equal(await p.textContent("#step"), "Step 12 / 16");
+  assert.equal(await p.textContent("#branchItem"), "Short → B 'b' 'c' • 'y'");
+  await p.locator("#jump button").first().click();
+  assert.equal(await p.textContent("#currentBranch"), "Shared prefix");
+  for (const step of [8, 9, 16]) {
+    await click("#nextEvent");
+    assert.equal(await p.textContent("#step"), "Step " + step + " / 16");
+  }
+  await example("json");
+  assert.equal(await p.isVisible("#branchPanel"), false);
+  const rootVisible = () => p.locator("#viewport").evaluate(view => {
+    const r = view.querySelector(".node.current").getBoundingClientRect(), v = view.getBoundingClientRect();
+    return v.x <= r.x && v.y <= r.y && r.right <= v.right && r.bottom <= v.bottom;
+  });
+  assert.ok(await rootVisible());
+  const nodes = await p.locator("#tree .node").count();
+  assert.equal(await p.locator('#tree button[tabindex="0"]').count(), 1);
+  await p.focus("#tree .node.current");
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await p.textContent("#tree :focus"), "Element");
+  await p.keyboard.press("Home");
+  await p.keyboard.press("c");
+  assert.equal(await p.locator("#tree .node").count(), 1);
+  assert.match(await p.textContent("#tree :focus"), /hidden · 0\.\.19/);
+  await p.keyboard.press("c");
+  assert.equal(await p.locator("#tree .node").count(), nodes);
+  await p.keyboard.press("Tab");
+  assert.equal(await p.locator("#viewport :focus").count(), 0);
+  await p.locator("#viewport").evaluate(view => view.scrollTo(0, view.scrollHeight));
+  assert.equal(await rootVisible(), false);
+  await click("#centerTree");
+  assert.ok(await rootVisible());
+  // Replaying a reduction with a folded parent must not animate missing edges.
+  await click("#tree .node.current + .treeFold");
+  await p.emulateMedia({reducedMotion:"no-preference"});
+  await click("#prev");
+  await click("#prev");
+  await click("#next");
+  assert.equal(await p.locator("#tree .node").count(), 1);
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await click("#tree .node.current + .treeFold");
+  await click("#fit");
+  assert.ok(await p.locator("#viewport").evaluate(view => view.scrollWidth <= view.clientWidth + 1));
+  await example("recovery/semantic");
+  assert.equal(await p.textContent("#message strong"), "Recorded Rust result");
+  await p.fill("#grammar", await p.inputValue("#grammar") + " ");
+  await click("#run");
+  await p.waitForSelector("#bindingToggle");
+  assert.equal(await p.textContent("#status"), "Syntax accepted");
+  assert.doesNotMatch(await p.textContent("#message"), /Recorded/);
+  await example("calculator");
+  await p.fill("#input", "num + num");
+  await click("#run");
+  await p.waitForSelector(".problem");
+  assert.equal(await p.textContent("#status"), "Input error");
+  await click(".problem button");
+  assert.equal(await p.locator("#input").evaluate(e => e.value.slice(e.selectionStart, e.selectionEnd)), "+");
+  await example("guided/arithmetic");
+  await p.fill("#input", "1+2+3+4+5+6+7");
+  await click("#run");
+  await p.waitForSelector(".problem");
+  assert.equal(await p.textContent("#status"), "Trace limit reached");
+  assert.equal(await p.isVisible("#branchPanel"), false);
+  await click("#reset");
+  await p.waitForSelector("#bindingToggle");
+  console.log("Passed branch comparison, tree navigation, syntax results, input errors and trace limits.");
   await click("#bindingToggle");
   assert.equal(await p.isVisible("#bindingPanel"), true);
   await click("#bindingToggle");
@@ -214,7 +291,6 @@ async function check(browser) {
   assert.equal(await bound(), "ef");
   await shot("nested");
   await example("bindings/3");
-  const paths = p.locator("#paths .path");
   assert.equal(await paths.count(), 3);
   await rows.first().click();
   assert.equal(await bound(), "x");
@@ -278,16 +354,19 @@ async function check(browser) {
   assert.equal(await p.locator("#inputMark mark").count(), 0);
   await click("#run");
   await p.waitForSelector(".emptyText");
-  await p.fill("#grammar", "%start S; S: [");
+  await p.fill("#grammar", "%start S;\nS: Missing;");
   await click("#run");
-  await p.waitForFunction(() => document.getElementById("status").textContent === "Error");
+  await p.waitForSelector(".problem");
+  assert.equal(await p.textContent("#status"), "Grammar error");
+  await click(".problem button");
+  assert.equal(await p.locator("#grammar").evaluate(e => e.value.slice(e.selectionStart, e.selectionEnd)), "S: Missing;");
   assert.equal(await p.locator("#bindingPanel").isVisible(), false);
   await click("#reset");
   await p.waitForSelector("#bindingToggle");
   await p.emulateMedia({reducedMotion:"no-preference"});
   await click("#first");
   for (let i = 1; i < 38; i++) await click("#next");
-  assert.equal(await p.textContent("#status"), "Accepted");
+  assert.equal(await p.textContent("#status"), "Syntax accepted");
   console.log("Passed arithmetic grouping, edits, invalid grammar, reset and animated traversal checks.");
 
   const mobile = await start(390, 844, true);
@@ -313,6 +392,17 @@ async function check(browser) {
   for (const width of [360, 412, 768, 820, 1024]) {
     await mobile.setViewportSize({width, height: 844});
     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), String(width));
+  }
+  await mobile.locator("#bindingToggle").tap();
+  await mobile.selectOption("#example", "diagnostics/multiple");
+  await mobile.waitForSelector("#bindingToggle");
+  for (const width of [320, 390, 820]) {
+    await mobile.setViewportSize({width, height:844});
+    await mobile.locator("#paths .path").first().tap();
+    assert.equal(await mobile.textContent("#step"), "Step 8 / 16");
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), String(width));
+    await mobile.locator("#paths .path").last().tap();
+    assert.equal(await mobile.textContent("#step"), "Step 12 / 16");
   }
   assert.deepEqual(errors, []);
   console.log("Passed touch, grammar reveal and responsive width checks. No page errors or HTTP requests.");

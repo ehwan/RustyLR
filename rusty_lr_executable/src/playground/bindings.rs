@@ -438,6 +438,8 @@ pub(super) fn inspect(
         trace: super::timeline::Trace,
         #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         bypasses: std::collections::BTreeMap<usize, Vec<usize>>,
+        #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        single_items: std::collections::BTreeMap<usize, (usize, usize)>,
         origins: Vec<Origin>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         recovery_unavailable: bool,
@@ -461,9 +463,21 @@ pub(super) fn inspect(
         recovery && project.grammar.error_used && selected != Optimization::None;
     let trace =
         project.walk_with_recovery(input, start, None, recovery && !recovery_unavailable)?;
+    // The compact branch view can show one LR item without guessing which
+    // production the stack belongs to. Leave multi-item states to Context.
+    let mut single_items = std::collections::BTreeMap::new();
+    if trace.branches.len() > 1 {
+        for step in &trace.steps {
+            let state = &project.grammar.states[step.state];
+            if let [item] = state.ruleset.as_slice() {
+                single_items.insert(step.state, (item.production_idx, item.dot));
+            }
+        }
+    }
     json(&View {
         recovery_unavailable,
         bypasses: bypasses(&project, &trace, input)?,
+        single_items,
         trace,
         level: match selected {
             Optimization::None => None,
