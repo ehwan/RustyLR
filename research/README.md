@@ -12,6 +12,7 @@ Search by problem as well as technique before starting a new experiment. Each en
 | [Sharing identical table rows](#sharing-identical-table-rows) | Withdrawn. Smaller generated parsers repeatedly took longer on one C input. |
 | [Build dependencies and parser speed](#build-dependencies-and-parser-speed) | Open. Neither dependency isolation nor reverting to `syn` 2 eliminated slowdowns. |
 | [Checking ambiguity certificates](#checking-ambiguity-certificates) | Prototype. The checker accepts derivations that precedence can rule out. |
+| [Single-token edit suggestions](#single-token-edit-suggestions) | Withdrawn. The parser can consume the token that needs deleting before it detects an error. |
 
 ## Parameterized grammar patterns
 
@@ -71,6 +72,12 @@ With pregenerated parsers and a fixed consumer build, the baseline and final exe
 **2026-12-31 · `f1fe18d6` · standalone Rocq prototype.** A checker verified two distinct subtraction trees for `9-3-0` even though both evaluate to 6. After adding left associativity, RustyLR returned only 4 for `9-3-2`. The checker still accepted the tree yielding 8 because its specification covered the underlying grammar alone.
 
 **Next question.** Can a certificate show that both parses reached the same stack and lookahead, took the two reported actions after precedence resolution and accepted the same complete input? That would tie the evidence to a [specific conflict](../example/diagnostics/README.md#inspecting-a-conflict-state). Whether arbitrary Rust actions accept either branch remains a separate question.
+
+## Single-token edit suggestions
+
+**2026-12-31 · [PR #240](https://github.com/ehwan/RustyLR/pull/240).** The query could suggest inserting `)` before `;` in `add(x,y;`. In `add(x,);`, the [call grammar](../README.md#expressive-grammar-syntax) accepts the comma as a separator and blocks on `)`. By then the query can no longer suggest deleting the comma. It also requires a live context and a suffix that can reach EOF after one edit. Callers handling a returned parse error and editors working with incomplete input often lack one of those conditions.
+
+**Revisit when** a concrete editor or diagnostic workflow can use suggestions at the positions it needs. Test both inputs and incomplete lines without replaying Rust actions or changing recovery.
 
 ## Maintaining this log
 

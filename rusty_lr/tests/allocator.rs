@@ -1378,26 +1378,3 @@ fn release_large_replay_buffer_after_short_inputs() {
     }
     assert!(RELEASED.get() >= 1024 * 1024);
 }
-
-#[cfg(feature = "repair")]
-#[test]
-fn failed_repair_queries_preserve_every_result() {
-    inject(|| {
-        let mut ctx = ambiguous::SContext::try_new_in((), Budget(47))?;
-        ctx.feed_many("x+x+").map_err(failure)?;
-        let result = ctx.try_cfg_repairs(&['+', 'x'], &['x']);
-        if result.is_err() {
-            ctx.debug_check();
-            let values = ctx
-                .parse_all("x")
-                .unwrap()
-                .map(|r| r.unwrap().0)
-                .collect::<Vec<_>>();
-            assert_eq!(values, [3, 3]);
-        }
-        let edits = result?;
-        assert_eq!(*edits.allocator(), Budget(47));
-        assert_eq!(edits.len(), 2);
-        Ok(())
-    });
-}
