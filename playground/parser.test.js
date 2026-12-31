@@ -58,6 +58,45 @@ test("Feed includes reductions and splits, then stops at one shift or a branch b
   assert.deepEqual(await replay({ grammar: "%start Empty; Empty: ;", input: "" }), ["reduce accept"]);
 });
 
+test("branch comparison follows the actual lookahead across a restore", async () => {
+  const grammar = fixture("example/diagnostics/multiple.rustylr");
+  for (const [input, targets] of [["2pbcy", [7, 11]], ["2pbcx", [6, 15]], ["2pbcz", [7, 12]], ["2pbc", [7, 12]]]) {
+    const trace = await parse(grammar, input);
+    assert.deepEqual(Playground.compareBranches(trace), {pos: 4, targets, shared: 1});
+    assert.deepEqual(targets.map(i => trace.steps[i].expected), [["'x'"], ["'y'"]]);
+    assert.deepEqual(targets.map(i => {
+      const [id, dot] = trace.single_items[trace.steps[i].state];
+      const {lhs, rhs} = trace.rules[id];
+      return [lhs, rhs[0], rhs[dot]];
+    }), [["Short", "A", "'x'"], ["Short", "B", "'y'"]]);
+    const ok = input.endsWith("x") || input.endsWith("y");
+    assert.deepEqual(Playground.outcome(trace), ok ? {label:"Syntax accepted", kind:"good", count:1} :
+      {label:"Syntax rejected", kind:"bad", count:0});
+  }
+  const both = await parse(grammar, "1n+n+n");
+  assert.equal(Playground.compareBranches(both), undefined);
+  assert.equal(Playground.outcome(both).count, 2);
+  assert.equal(Playground.compareBranches(await parse(examples[0].grammar, "1+2+3+4")), undefined);
+});
+
+test("Next event stops at splits, results, restores and state breakpoints", async () => {
+  const {steps} = await parse(fixture("example/diagnostics/multiple.rustylr"), "2pbcy");
+  const next = i => Playground.nextEvent(steps, i, new Set());
+  assert.deepEqual([0, 3, 7, 8, 15].map(next), [3, 7, 8, 15, 15]);
+  assert.equal(Playground.nextEvent(steps, 3, new Set([steps[5].state])), 5);
+});
+
+test("grammar lines, token positions and trace limits offer distinct fixes", async () => {
+  const problem = (source, input) => parse(source, input).then(
+    () => assert.fail("Expected the parser to report a problem"),
+    error => Playground.problem(error.message));
+  assert.deepEqual(await problem("%start S;\nS: Missing;", ""), {label:"Grammar error", line:2});
+  assert.deepEqual(await problem(fixture("example/calculator/src/parser.rustylr"), "num + num"),
+    {label:"Input error", input:true, token:1});
+  assert.deepEqual(await problem(examples[0].grammar, "1+2+3+4+5+6+7"),
+    {label:"Trace limit reached", limit:true, input:true});
+});
+
 test("token replay follows a selected branch back through its own restores", async () => {
   const trace = await parse(examples[1].grammar, "aby");
   const failed = Playground.tokenRoute(trace, 0), matched = Playground.tokenRoute(trace, 1);

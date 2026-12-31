@@ -183,7 +183,7 @@ const Recovery = (() => {
         (repair.resumed != null ? "Resumed on " + token(repair.resumed) + "." : "Accepted at EOF after recovery.")];
     }
     if (step.type === "accept" && trace.actionExample)
-      return ["Syntax match", "The generated parser rejects this input. Its Rust action returns Err."];
+      return ["Recorded Rust result", "The generated parser rejected this input because its Rust action returned Err."];
   }
 
   function cohort(step) {
@@ -209,7 +209,7 @@ const Recovery = (() => {
       gate.onclick = () => jumpTo(decision);
       bar.append("→", gate);
       if (trace.native) {
-        const values = element("span", "native", "Recorded result");
+        const values = element("span", "native", "Recorded Rust result");
         values.title = "Recorded parse_all results for this exact example. Rust is disabled in the browser.";
         values.append(element("code", "", trace.native.map(v => v.length === 1 ? "'" + v + "'" : v).join("  ·  ")));
         bar.append(values);

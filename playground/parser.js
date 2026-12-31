@@ -71,6 +71,27 @@ const Playground = (() => {
     return i;
   }
 
+  function nextEvent(steps, from, breakpoints) {
+    for (let i = from + 1; i < steps.length; i++) {
+      const step = steps[i];
+      if (step.resume || step.phase || breakpoints.has(step.state) ||
+          !["shift", "reduce"].includes(step.type)) return i;
+    }
+    return steps.length - 1;
+  }
+
+  // The badge describes the whole recorded search. A rejected path or an
+  // intermediate recovery event must never replace another path's success.
+  function outcome({ branches, steps }) {
+    const matches = branches.filter(b => b.accepted);
+    if (matches.length) {
+      const recovered = matches.every(b => steps[b.end].repair?.node);
+      return { label: recovered ? "Recovered" : "Syntax accepted", kind: "good", count: matches.length };
+    }
+    if (branches.some(b => b.limited)) return { label: "Unresolved", kind: "" };
+    return { label: "Syntax rejected", kind: "bad", count: 0 };
+  }
+
   // A restore starts a new DFS segment at an earlier split. Follow those
   // links back to the shared prefix, skipping the other branches' events.
   function predecessor(step, i) {
@@ -94,6 +115,45 @@ const Playground = (() => {
     return { branch, indices: indices.reverse(), targets };
   }
 
+  // Compare the first rejected lookahead with the other path at the same
+  // token boundary. Use the actual shift on that path, including reductions
+  // leading to it. A branch number alone misses shared and restored steps.
+  function compareBranches(trace) {
+    const { branches, steps } = trace;
+    if (branches.length !== 2 || branches.some(b => b.limited || !b.path.length)) return;
+    const fork = branches[0].path[0].fork;
+    if (branches[1].path[0].fork !== fork || steps[fork].on_error != null) return;
+    const failed = branches.filter(b => !b.accepted);
+    if (!failed.length) return;
+    const pos = Math.min(...failed.map(b => steps[b.end].pos));
+    const targets = branches.map(({ end }, n) => {
+      if (steps[end].pos === pos) return end;
+      const { indices, targets } = tokenRoute(trace, n);
+      return indices[indices.indexOf(targets[pos]) - 1];
+    });
+    if (targets.some(i => i == null || steps[i].pos !== pos || i <= fork)) return;
+    const [a, b] = targets.map(i => steps[i].stack);
+    let shared = 0;
+    while (shared < a.length && a[shared] === b[shared]) shared++;
+    return { pos, targets, shared };
+  }
+
+  // The offline adapter and CLI currently report the same plain messages.
+  // Keep their detail intact and only classify known limits and input errors.
+  function problem(message) {
+    const line = /^Line (\d+) · /.exec(message);
+    if (line) return { label: "Grammar error", line: Number(line[1]) };
+    if (/^(More than \d+ branches|Trace limit reached|Expected token search limit reached|Tree deeper than|Use at most \d+ input tokens)/.test(message))
+      return { label: "Trace limit reached", limit: true, input: true };
+    if (/^(Grammar nested more than|Keep the grammar within|Analysis timed out)/.test(message))
+      return { label: "Analysis limit reached", limit: true };
+    const token = /^unknown %token name .* at token (\d+)$/.exec(message);
+    if (token) return { label: "Input error", input: true, token: Number(token[1]) };
+    if (/^(Missing browser engine|Unable to run|WebAssembly)/.test(message))
+      return { label: "Engine error", engine: true };
+    return { label: "Grammar error" };
+  }
+
   // Identify the exact occurrence in the trace. Equivalent actions may
   // appear again at a later fork with a different saved stack.
   function choiceStep(steps, fork, choice) {
@@ -101,7 +161,8 @@ const Playground = (() => {
     return steps.findIndex(step => step.type === "restore" && step.fork === fork && step.choice === choice);
   }
 
-  return { predecessor, compareArithmetic, tracks, choiceStep, feedTarget, tokenRoute, readFile, downloadText };
+  return { predecessor, compareArithmetic, tracks, choiceStep, feedTarget, tokenRoute, readFile, downloadText,
+    nextEvent, outcome, compareBranches, problem };
 })();
 
 if (typeof module !== "undefined") module.exports = Playground;

@@ -98,22 +98,24 @@ function highlight(marks = []) {
 }
 
 // Reserve disjoint intervals so even asymmetric subtrees cannot overlap.
-const gap = () => Inspector.open() ? (viewWidth <= 580 ? 8 : 14) : 44;
+const collapsed = new Set();
+const gap = () => Inspector.open() ? (viewWidth <= 580 ? 8 : 14) : viewWidth <= 540 ? 16 : 44;
 const space = items => items.reduce((sum, c) => sum + c.span + gap(), -gap());
 function measure(node, focus = false, skipped = false) {
   const all = node.children ?? [];
-  const shown = focus ? Recovery.paths(node) : Inspector.children(node);
+  const folded = !Inspector.open() && !focus && collapsed.has(node);
+  const shown = folded ? [] : focus ? Recovery.paths(node) : Inspector.children(node);
   const children = shown.map(child => measure(child, focus, focus && !all.includes(child)));
   const depth = children.length ? 1 + Math.max(...children.map(child => child.depth)) : 0;
   const label = Inspector.label(node);
-  const width = node.children ? Math.max(74, label.length * 11 + 28) : Math.max(Inspector.open() ? 36 : 42, label.length * 11 + 22);
+  const width = node.children ? Math.max(folded ? 154 : 74, label.length * 11 + 28) : Math.max(Inspector.open() ? 36 : 42, label.length * 11 + 22);
   const span = Math.max(width, space(children));
   const first = children[0], last = children.at(-1);
   // Center the parent over the outer child nodes, even if one subtree
   // stretches much further than the other.
   const mid = children.length ? (span + first.center - last.span + last.center) / 2 : span / 2;
   const center = Math.max(width / 2, Math.min(mid, span - width / 2));
-  return { node, width, span, children, center, depth, skipped };
+  return { node, width, span, children, center, depth, skipped, folded };
 }
 
 function inspect(node, discarded = false) {
@@ -208,6 +210,7 @@ function animateStep(top, before) {
   if (top.children) {
     // Draw the new edges from the previous stack roots up to the parent.
     for (const child of Inspector.children(top)) {
+      if (!placed.has(child)) continue; // The parent can still be collapsed on replay.
       const { button, line } = placed.get(child);
       button.animate([{ boxShadow: "0 0 0 5px #f48e52" }, { boxShadow: "0 0 0 4px #f9bb9480" }], { duration });
       line.setAttribute("pathLength", 1);
@@ -263,7 +266,27 @@ function showStackChange(step) {
   bar.scrollLeft = bar.scrollWidth;
 }
 
-function drawTree(before, follow) {
+function centerNode(node, force = false) {
+  const button = placed.get(node)?.button;
+  if (!button) return;
+  const box = button.getBoundingClientRect(), view = $("viewport");
+  const bounds = view.getBoundingClientRect();
+  if (force || box.right > bounds.right || box.left < bounds.left ||
+      box.top < bounds.top || box.bottom > bounds.bottom) {
+    view.scrollBy(box.left + box.width / 2 - bounds.left - view.clientWidth / 2,
+      box.top + box.height / 2 - bounds.top - view.clientHeight / 2);
+  }
+}
+
+function toggleSubtree(node) {
+  if (collapsed.has(node)) collapsed.delete(node);
+  else collapsed.add(node);
+  drawTree();
+  placed.get(node).button.focus({ preventScroll: true });
+  centerNode(node, true);
+}
+
+function drawTree(before, follow = false) {
   movingToken?.remove();
   movingToken = null;
   placed.clear();
@@ -272,6 +295,8 @@ function drawTree(before, follow) {
   viewWidth = clientWidth;
   viewHeight = clientHeight;
   tree.replaceChildren();
+  view.tabIndex = -1;
+  $("centerTree").hidden = true;
   inspect(null);
   tree.style.width = tree.style.height = "";
   if (!trace) return;
@@ -291,12 +316,17 @@ function drawTree(before, follow) {
   const live = Math.max(space(forest), repair ? 50 : 0) + 48;
   const history = ghosts.length ? Math.max(126, space(ghosts) + 46) : 0;
   const width = live + (history ? history + 36 : 0);
-  const pitch = focus ? 74 : Inspector.open() ? 72 : 90;
-  const height = Math.max(...[...forest, ...ghosts].map(t => t.depth)) * pitch + (repair ? 132 : 78);
+  const depth = Math.max(...[...forest, ...ghosts].map(t => t.depth));
+  const compact = depth > 0 && !focus && !repair && !Inspector.open() && (depth * 90 + 78) * .76 > clientHeight;
+  const pitch = focus ? 74 : Inspector.open() ? 72 :
+    compact ? Math.min(90, Math.max(56, (clientHeight / .76 - 56) / depth)) : 90;
+  const height = depth * pitch + (repair ? 132 : compact ? 56 : 78);
   const fit = Math.min(1, clientWidth / width, clientHeight / height);
   // Auto-size short traces for reading. Explicit Fit can shrink further to
   // show a complete overview. Manual zoom remains stable across steps.
-  const scale = zoom === "fit" ? fit : zoom ?? Math.max(Inspector.open() ? .43 : focus ? .44 : .55, fit);
+  const scale = zoom === "fit" ? fit : zoom ?? Math.max(Inspector.open() ? .43 : focus ? .44 : repair ? .55 : .76, fit);
+  const overflow = width * scale > clientWidth + 1 || height * scale > clientHeight + 1;
+  $("centerTree").hidden = !overflow;
   const ratio = zoom && actualScale ? scale / actualScale : 1;
   actualScale = scale;
   $("minus").disabled = scale <= Math.min(.4, fit);
@@ -312,8 +342,14 @@ function drawTree(before, follow) {
   const edges = svg("svg", { width, height, "aria-hidden": true });
   diagram.append(edges);
   const active = stack.at(-1);
-  function place(items, left, y, parentX, ghost = false) {
-    for (const { node, children, width, span, center, skipped } of items) {
+  const first = active ?? discarded[0];
+  let tabStop;
+  // Folding only affects the ordinary tree. Recovery and Bindings always
+  // need their complete set of targets, including discarded subtrees.
+  const canFold = !Inspector.open() && !trace.attempts.length && !focus &&
+    (fit < .76 || collapsed.size > 0);
+  function place(items, left, y, parentX, ghost = false, parent) {
+    for (const [i, { node, children, width, span, center, skipped, depth, folded }] of items.entries()) {
       // Center an infix token on its parent when its neighbors allow it.
       let x = left + center;
       if (items.length === 3 && items[1].node === node && !node.children && parentX !== undefined) {
@@ -359,7 +395,15 @@ function drawTree(before, follow) {
         }
         if (selected) mark(node);
       }
-      btn.onpointerenter = btn.onfocus = () => preview(true);
+      btn.tabIndex = node === first ? 0 : -1;
+      if (node === first) tabStop = btn;
+      btn.onfocus = () => {
+        tabStop.tabIndex = -1;
+        tabStop = btn;
+        btn.tabIndex = 0;
+        preview(true);
+      };
+      btn.onpointerenter = () => preview(true);
       btn.onpointerleave = btn.onblur = () => preview(false);
       btn.onclick = () => {
         if (ghost || !Inspector.canSelect(node)) return jumpTo(node.step);
@@ -368,11 +412,42 @@ function drawTree(before, follow) {
         Inspector.select(node);
       };
       diagram.append(btn);
-      place(children, left + (span - space(children)) / 2, y + pitch, x, ghost);
+      const foldable = canFold && (depth > 1 || folded);
+      if (foldable) {
+        const toggle = element("button", "treeFold", folded ? "+" : "−");
+        toggle.style.left = x + width / 2 - 5 + "px";
+        toggle.style.top = y - 15 + "px";
+        toggle.tabIndex = -1;
+        toggle.title = (folded ? "Expand " : "Collapse ") + label + " (C)";
+        toggle.setAttribute("aria-label", toggle.title);
+        btn.setAttribute("aria-expanded", !folded);
+        btn.setAttribute("aria-keyshortcuts", "c");
+        if (folded) {
+          const count = node => (node.children ?? []).reduce((n, child) => n + 1 + count(child), 0);
+          const caption = count(node) + " hidden · " + node.from + ".." + node.to;
+          btn.append(element("small", "", caption));
+          btn.setAttribute("aria-label", btn.getAttribute("aria-label") + ", " + caption);
+        }
+        toggle.onclick = () => toggleSubtree(node);
+        diagram.append(toggle);
+      }
+      btn.onkeydown = event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (foldable && event.key.toLowerCase() === "c") return toggleSubtree(node);
+        const moves = { ArrowUp: parent, ArrowDown: children[0]?.node,
+          ArrowLeft: items[i - 1]?.node ?? (!parent && ghost ? active : undefined),
+          ArrowRight: items[i + 1]?.node ?? (!parent && !ghost ? discarded[0] : undefined), Home: first };
+        if (!Object.hasOwn(moves, event.key)) return;
+        event.preventDefault();
+        const next = moves[event.key];
+        placed.get(next)?.button.focus({ preventScroll: true });
+        centerNode(next);
+      };
+      place(children, left + (span - space(children)) / 2, y + pitch, x, ghost, node);
       left += span + gap();
     }
   }
-  const y = repair ? 58 : 39;
+  const y = repair ? 58 : compact ? 28 : 39;
   place(forest, (live - space(forest)) / 2, y);
   if (history) {
     // Show the removed forest as a sibling outside the active tree. It
@@ -391,12 +466,8 @@ function drawTree(before, follow) {
   // Clearing the diagram can reset scroll offsets during layout.
   view.scrollTo((scrollLeft + clientWidth / 2) * ratio - clientWidth / 2,
     (scrollTop + clientHeight / 2) * ratio - clientHeight / 2);
-  if (follow && active) {
-    const current = placed.get(active).button.getBoundingClientRect();
-    const bounds = view.getBoundingClientRect();
-    if (current.right > bounds.right || current.left < bounds.left || current.top < bounds.top)
-      view.scrollBy(current.left + current.width / 2 - bounds.left - clientWidth / 2, -view.scrollTop);
-  }
+  if (follow) centerNode(first);
+  $("centerTree").onclick = () => centerNode(first, true);
   // Focused paths can omit operands of a reduction. Animate moves only
   // with the full operand set or a non-reducing recovery step.
   if (before && (!focus || before.phase)) animateStep(active, before);
@@ -960,7 +1031,27 @@ function choiceLabel(action, split) {
 
 function makePaths() {
   const results = trace.multi && trace.results.length;
+  // Recovery has its own candidate and result navigation. Keep that panel
+  // separate from comparisons of ordinary DFS paths.
+  const side = trace.branches.length > 1 && !trace.multi && !trace.attempts.length && trace.blocked < 0;
+  const panel = $("branchPanel");
+  if (side) $("stage").append(panel);
+  panel.hidden = trace.branches.length === 1 && !trace.attempts.length && !trace.decisions.length;
+  $("branchMeta").hidden = !side;
+  const outcome = Playground.outcome(trace);
+  statusLabel(outcome.label, outcome.kind);
+  $("outcomes").hidden = !side;
+  $("outcomes").textContent = side ? outcome.count + (outcome.count === 1 ? " success" : " successes") +
+    " · " + trace.branches.length + " branches" : "";
+  const comparison = side && Playground.compareBranches(trace);
+  trace.comparison = comparison;
   $("pathTitle").textContent = results ? "Results" : "Branches";
+  if (comparison) {
+    const prefix = trace.chars.slice(0, comparison.pos).map(visible).join(trace.mode === "char" ? "" : " ");
+    $("pathTitle").replaceChildren("After ", element("code", "", prefix || "ε"));
+    $("pathTitle").title = prefix;
+  }
+  $("total").hidden = Boolean(comparison);
   $("total").textContent = results || trace.branches.length;
   trace.branches.forEach(({ path, end, accepted, result: rank }, n) => {
     if (results && !accepted) return;
@@ -974,7 +1065,22 @@ function makePaths() {
     badge.append(held ? "↺" : limited ? "?" : icon(accepted ? "check" : "close"));
     badge.setAttribute("role", "img");
     badge.setAttribute("aria-label", held ? "Saved stack" : limited ? "Unresolved" : accepted ? "Syntax accepted" : "Rejected");
+    if (side) badge.append(accepted ? "Accept" : "Reject");
     btn.append(badge);
+    if (comparison) {
+      const target = comparison.targets[n];
+      const step = trace.steps[target];
+      const symbols = step.stack.slice(comparison.shared).map(node => visible(node.stackLabel ?? node.label));
+      const expected = step.expected.map(expectedLabel).join(", ") || "∅";
+      const code = element("code", "", symbols.join(" ") + " • ");
+      code.append(element("b", step.type === "reject" ? "bad" : "good", expected));
+      const detail = "Expected " + expected + ", saw " + token(comparison.pos);
+      btn.append(code, element("small", "", detail));
+      btn.title = code.textContent + " · " + detail + " · Step " + (target + 1);
+      btn.onclick = () => seek(target);
+      $("paths").append(btn);
+      return;
+    }
     const result = results && stack[0]?.children ? stack[0].children.map(n => visible(n.label)).join(" ") :
       stack.map(node => grouping(node)).join(" ") || "∅";
     const choices = path.map(({ fork, choice }) => {
@@ -997,14 +1103,28 @@ function makePaths() {
 // Earlier checkpoints can be shared with branches already visited.
 function showBranch(n) {
   const branch = trace.branches[n];
+  const side = !$("branchMeta").hidden;
+  const shared = side && index <= trace.branches[0].path[0]?.fork && !tokenRoute;
+  $("currentBranch").textContent = shared ? "Shared prefix" : "Branch " + (n + 1);
+  const step = trace.steps[index];
+  $("currentState").textContent = "State " + step.state;
+  const item = trace.comparison && trace.single_items?.[step.state];
+  const caption = $("branchItem");
+  caption.hidden = !item || step.type === "accept";
+  if (!caption.hidden) {
+    const [id, dot] = item;
+    const rule = trace.rules[id], rhs = rule.rhs.map(symbolLabel);
+    rhs.splice(dot, 0, "•");
+    caption.textContent = caption.title = rule.lhs + " → " + rhs.join(" ");
+  }
   for (const button of $("paths").children) {
-    const selected = Number(button.dataset.branch) === n;
+    const selected = !shared && Number(button.dataset.branch) === n;
     button.setAttribute("aria-pressed", selected);
     if (selected) {
       const container = $("paths");
-      const offset = button.getBoundingClientRect().left - container.getBoundingClientRect().left;
-      if (offset < 0 || offset + button.offsetWidth > container.clientWidth)
-        container.scrollLeft += offset - 5;
+      const box = button.getBoundingClientRect(), bounds = container.getBoundingClientRect();
+      if (box.left < bounds.left || box.right > bounds.right) container.scrollLeft += box.left - bounds.left - 5;
+      if (box.top < bounds.top || box.bottom > bounds.bottom) container.scrollTop += box.top - bounds.top - 5;
     }
   }
   $("jump").replaceChildren();
@@ -1020,7 +1140,7 @@ function showBranch(n) {
     // A recovery candidate can start a new segment without a fork restore.
     const restore = branch.start || trace.branches[1]?.start;
     const fork = trace.steps[restore]?.fork ?? branch.path.at(-1).fork;
-    jump("Show split", fork, "fork");
+    jump("Show split" + (side ? " · " + token(trace.steps[fork].pos) : ""), fork, "fork");
     if (!trace.decisions.length && trace.steps[restore]?.type === "restore")
       jump("Backtrack", restore, "reset");
   }
@@ -1054,6 +1174,15 @@ function statusLabel(label, kind = "") {
 
 const analysis = $("analysis");
 let analysisRequest = 0;
+function selectLine(line) {
+  $("source").open = true;
+  grammar.focus();
+  const lines = grammar.value.split("\n");
+  const before = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
+  grammar.setSelectionRange(before, before + (lines[line - 1]?.length ?? 0));
+  grammar.scrollTop = (line - 3) * parseFloat(getComputedStyle(grammar).lineHeight);
+  scrollEditor();
+}
 function showReport({ level, message, line }) {
   const item = element("article");
   const row = element("div", "row");
@@ -1062,13 +1191,7 @@ function showReport({ level, message, line }) {
     const jump = element("button", "", "Line " + line);
     jump.onclick = () => {
       analysis.close();
-      $("source").open = true;
-      grammar.focus();
-      const lines = grammar.value.split("\n");
-      const before = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
-      grammar.setSelectionRange(before, before + (lines[line - 1]?.length ?? 0));
-      grammar.scrollTop = (line - 3) * parseFloat(getComputedStyle(grammar).lineHeight);
-      scrollEditor();
+      selectLine(line);
     };
     row.append(jump);
   }
@@ -1680,19 +1803,11 @@ function render(forward = false, undo) {
   timeline.setAttribute("aria-valuetext", $("step").textContent);
   $("prev").disabled = $("first").disabled = index === 0;
   $("next").disabled = index === trace.steps.length - 1;
-  if (step.type === "accept" && trace.actionExample) statusLabel("Syntax only");
-  else if (step.type === "accept") statusLabel(step.repair?.node ? "Recovered" : "Accepted", "good");
-  else if (step.type === "reject" && trace.branches[step.branch].limited) statusLabel("Unresolved");
-  else if (step.type === "reject") statusLabel("Rejected", "bad");
-  else if (step.type === "candidate") statusLabel("Candidate " + (step.rank + 1));
-  else if (step.type === "decision") statusLabel("All blocked");
-  else if (step.phase === "hold") statusLabel("Blocked");
-  else if (step.phase === "detect") statusLabel("Syntax error", "bad");
-  else if (step.phase === "missing") statusLabel("No target", "bad");
-  else if (step.type === "recovery") statusLabel(step.phase === "deferred" ? "Blocked" : "Recovery");
-  else statusLabel("Branch " + (n + 1));
+  $("nextEvent").disabled = $("next").disabled;
   const [action, detail] = describe(step, n);
-  $("message").replaceChildren(element("strong", step.phase || (step.resume ? "resume" : step.type), action), detail);
+  const title = action === "Reject" && trace.branches.length > 1 ? "Branch " + (n + 1) + " rejected" : action;
+  const kind = step.type === "accept" && trace.actionExample ? "reject" : step.phase || (step.resume ? "resume" : step.type);
+  $("message").replaceChildren(element("strong", kind, title), detail);
   if (undo) $("message").prepend(element("span", "rewind", "◀ Rewind"));
   if (step.type === "fork") {
     // Jump to the exact occurrence in the DFS trace, so subsequent steps
@@ -1719,7 +1834,7 @@ function render(forward = false, undo) {
   showBranch(n);
   Inspector.follow(step, n);
   highlightCase();
-  drawTree(before, forward || !!undo);
+  drawTree(before, true);
 }
 
 let showingResult, playbackEnd, tokenRoute;
@@ -1789,12 +1904,46 @@ function startPlayback() {
   advance();
 }
 
+function showProblem(message) {
+  const issue = Playground.problem(message);
+  statusLabel(issue.label, issue.limit ? "" : "bad");
+  const panel = element("div", "problem");
+  panel.setAttribute("role", "alert");
+  panel.append(element("strong", "", issue.limit ? "No complete trace" : issue.label),
+    element("p", "", message));
+  if (issue.limit) panel.append(element("small", "", issue.input ?
+    "Shorten the input or simplify the grammar to get a complete result." :
+    "Simplify the grammar before running the analysis again."));
+  if (issue.token != null) {
+    panel.append(element("small", "", "Enter space-separated %token names without Rust payloads."));
+    if (active?.path && grammar.value === active.grammar && active.input)
+      panel.append(element("code", "", active.input));
+  }
+  if (!issue.engine) {
+    const fix = element("button", "", issue.input ? "Edit input" : issue.line ? "Go to line " + issue.line : "Edit grammar");
+    fix.onclick = () => {
+      if (!issue.input) return selectLine(issue.line ?? 1);
+      input.focus();
+      if (issue.token != null) {
+        const part = [...input.value.matchAll(/\S+/g)][issue.token];
+        if (part) input.setSelectionRange(part.index, part.index + part[0].length);
+      }
+    };
+    panel.append(fix);
+  }
+  $("tree").append(panel);
+}
+
 function clearTrace(label, message) {
   clearCase();
   stop();
   Inspector.reset();
   trace = tokenRoute = null;
+  collapsed.clear();
   breakpoints.clear();
+  $("branchPanel").hidden = $("branchMeta").hidden = $("branchItem").hidden = $("outcomes").hidden = true;
+  $("branchPanel").closest("main").append($("branchPanel"));
+  $("pathTitle").removeAttribute("title");
   $("stateButton").hidden = true;
   $("stackChange").hidden = true;
   $("focusErrors").hidden = $("ranges").hidden = $("cohort").hidden = $("recovery").hidden = $("coverage").hidden = true;
@@ -1805,13 +1954,14 @@ function clearTrace(label, message) {
   zoom = null;
   statusLabel(label);
   drawTree();
-  $("tree").append(element("p", "", label === "Error" ? "Check the grammar and input." : "No active parse"));
-  $("message").textContent = message;
-  $("total").textContent = "0";
+  $("message").textContent = label === "Error" ? "" : message;
+  $("total").textContent = "";
   for (const id of ["paths", "jump", "tokens", "marks", "step", "scale"]) $(id).replaceChildren();
   timeline.value = 0;
   timeline.removeAttribute("aria-valuetext");
   for (const el of document.querySelectorAll(".viewer button, #timeline")) el.disabled = true;
+  if (label === "Error") showProblem(message);
+  else $("tree").append(element("p", "", "No active parse"));
 }
 const startRule = $("startRule"), examplePicker = $("example");
 let mode, selectedStart, revision = 0;
@@ -2013,6 +2163,7 @@ $("speed").onchange = () => { if (timer) scheduleStep(); };
 $("first").onclick = () => seek(0);
 $("prev").onclick = () => seek(index - 1);
 $("next").onclick = () => seek(index + 1, true);
+$("nextEvent").onclick = () => seek(Playground.nextEvent(trace.steps, index, breakpoints));
 timeline.oninput = () => {
   const target = Number(timeline.value);
   seek(target, target === index + 1 && !timeline.matches(":active"));
@@ -2022,7 +2173,7 @@ $("focusErrors").onclick = () => {
   button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") !== "true");
   zoom = null;
   $("viewport").scrollTo(0, 0);
-  drawTree();
+  drawTree(undefined, true);
 };
 $("fit").onclick = () => { zoom = "fit"; drawTree(); };
 $("plus").onclick = () => { zoom = Math.min(4, actualScale * 1.25); drawTree(); };
@@ -2031,7 +2182,7 @@ const viewport = $("viewport");
 new ResizeObserver(() => {
   // The message can wrap between steps. A redraw at the same dimensions
   // would discard the animation just started by render().
-  if (trace && (viewWidth !== viewport.clientWidth || viewHeight !== viewport.clientHeight)) drawTree();
+  if (trace && (viewWidth !== viewport.clientWidth || viewHeight !== viewport.clientHeight)) drawTree(undefined, true);
 }).observe(viewport);
 $("help").onclick = $("subset").onclick = event => {
   stop();

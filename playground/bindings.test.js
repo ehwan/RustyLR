@@ -18,9 +18,13 @@ const brief = rows => rows.map(r => [r.label, r.span, r.raw]);
 
 test("the inspection request preserves every unoptimized node and DFS event", async () => {
   for (const { grammar: source, input } of [...examples, ...require("./guided.json")]) {
-    const { origins, explicit_location, ...base } = await engine.raw({ op: "bindings", source, input });
+    const { origins, explicit_location, single_items, ...base } = await engine.raw({ op: "bindings", source, input });
     assert.deepEqual(base, await engine.raw({ op: "parse", source, input }));
     assert.equal(origins.length, base.rules.length);
+    for (const [state, [id, dot]] of Object.entries(single_items ?? {})) {
+      assert.ok(base.steps.some(step => step.state === Number(state)));
+      assert.ok(dot >= 0 && dot <= base.rules[id].rhs.length);
+    }
   }
 });
 

@@ -153,11 +153,23 @@ The inspector compares the final grammar snapshot, including action text, the LR
 
 ## Explore a parse
 
+The badge above the tree summarizes the entire syntax search. **Syntax accepted** means at least one branch matched. **Recovered** means every successful path needed error recovery. The message below the tree describes the selected step. Only exact presets can show a separately recorded Rust result. Editing the grammar or input removes that recording.
+
+In **Diagnostics → Multiple**, run `2pbcy` with the **none** table. Under **After 2pbc**, select **Branch 1** to see the rejection at step 8. The stack expects `x` and the input has `y`. **Branch 2** opens at step 12, just before shifting that same `y`. Choose **Show split** to go back to the choice at `b`. The input stays accepted throughout.
+
+![Two stacks after 2pbc. Branch 1 rejects y and Branch 2 can shift it.](branches.png)
+
+For two ordinary paths with a rejection, the cards compare the first rejected token at the same input position on both paths. They omit identical stack entries at the bottom and show the expected tokens after the dot. The badges give the final outcomes. Select **EOF** for the selected branch's result. A state with one LR item shows it below the tree during comparison. Open **Context** to see all items. Other branch lists open each branch's result directly.
+
+When the tree extends beyond the viewport, **Center** returns to the top of the stack. **Fit** shows the whole drawing. On large trees, use **−** and **+** on a nonterminal to hide or show its descendants. A collapsed node shows their count and the half-open input range. Bindings and recovery keep their own views. Tab into the tree once, then use ↑ and ↓ for parent and first child, ← and → for siblings, Home for the top of the stack, C to toggle a subtree and Enter to select a node.
+
+**Next event** jumps from the current step to the next split, backtrack, recovery event, state breakpoint or branch result. Use **Next step** for a single action or **Play** for continuous playback.
+
 Choose **Feed** to advance by one token. In **Ambiguous arithmetic**, the first press shifts `2` from the input onto the stack. The second shows `2 → Expr` before shifting `+`. A reduction highlights the affected stack entries and their input span, then draws edges up to the new parent. An empty reduction shows `ε`. The stack change stays visible when your system requests reduced motion.
 
 Click an input token below the tree to play forward or backward to the step that shifted it. Click **EOF** for the current branch's result. With the keyboard, Tab to the tokens, use the arrow keys to pick one and press Enter. If the branch rejects before reaching the selected token, playback stops at the rejection. Selecting another token changes the destination immediately. Playback respects the speed and state breakpoints. Rewinding past a split keeps the branch selected for the next token click.
 
-Use **Next step** for a single action or **Play** for continuous playback. After **Run parser**, Feed and Play begin at the start of the trace. Select a node or move the slider to continue from a specific step. At EOF, choose Feed to finish the branch. Feed also stops at a breakpoint, a rejected branch or a restored checkpoint.
+After **Run parser**, Feed and Play begin at the start of the trace. Select a node or move the slider to continue from a specific step. At EOF, choose Feed to finish the branch. Feed also stops at a breakpoint, a rejected branch or a restored checkpoint.
 
 In **Ambiguous arithmetic**, select **Branch 2** to compare the other grouping. Choose **Show split** to try shifting or reducing at the star.
 
@@ -210,6 +222,8 @@ In **Alternatives**, underlined names mark the exact calls possible before the f
 The graph describes the grammar before precedence, Rust actions or an input choose a branch. It cannot establish a conflict or ambiguity. Use [Analyze](#analyze-a-grammar) for diagnostics.
 
 ## Scope
+
+**Syntax rejected** means the completed search found no matching path. **Grammar error** links to the reported line when available. **Input error** lets you select an unknown token name. **Trace limit reached** and **Analysis limit reached** leave the outcome unknown. Shorten the input or simplify the grammar and run again.
 
 The Playground uses the same Rust syntax engine as the CLI through WebAssembly. The tree uses the selected LR table with precedence applied. Input replay also walks the selected optimized table. It never compiles or runs Rust supplied in the grammar. Token matchers, reduce actions and `%merge` actions are inactive. The unoptimized tree models [panic recovery](#follow-error-recovery). Context describes the syntax paths explored. Hitting a search limit stops the trace before reporting any prefix results. Semantic rejection, synthesized values and optimizations can change the behavior of a generated parser. Check the full grammar with `rustylr --analyze --optimize none example.rustylr` using the [RustyLR CLI](../rusty_lr_executable/README.md).
 
