@@ -1,20 +1,66 @@
-// Realistic C-style type-vs-expression GLR ambiguity grammar with non-Copy String tokens
-// and optional semantic branch pruning (UserData typedef table).
-//
-// `T * x ;` is syntactically ambiguous between:
-// - Pointer declaration (`Decl`): `T * x;`
-// - Multiplication expression statement (`ExprStmt`): `a * b;`
-//
-// In `strict_types = true` mode, UserData enforces typedef membership via `Err(())`,
-// exercising GLR semantic branch pruning, NodePool subtree cleanup, and non-Copy String cloning.
-// In `strict_types = false` mode, both interpretations survive for ambiguous parse-tree stress.
+// In strict mode a completed statement checks its unresolved names against
+// the preceding declarations. Each alternative owns its prefix. The loose
+// start keeps both interpretations of e.g. T * x; for ambiguity stress.
+use crate::tokens::CAmbigToken;
 
-use crate::tokens::{CAmbigToken, CAmbigUserData};
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Prefix {
+    hash: u64,
+    names: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Summary {
+    hash: u64,
+    checks: Vec<(String, bool)>,
+    definition: Option<String>,
+}
+
+impl Summary {
+    fn value(hash: u64) -> Self {
+        Self {
+            hash,
+            checks: vec![],
+            definition: None,
+        }
+    }
+
+    fn typed(ty: String, hash: u64) -> Self {
+        Self {
+            checks: vec![(ty, true)],
+            ..Self::value(hash)
+        }
+    }
+
+    fn binary(mut self, right: Self, hash: u64) -> Self {
+        self.hash = hash;
+        self.checks.extend(right.checks);
+        self
+    }
+}
+
+impl Prefix {
+    fn append(mut self, stmt: Summary, strict: bool) -> Result<Self, u8> {
+        if strict
+            && stmt
+                .checks
+                .iter()
+                .any(|(name, is_type)| self.names.contains(name) != *is_type)
+        {
+            return Err(1);
+        }
+        if let Some(name) = stmt.definition {
+            self.names.push(name);
+        }
+        self.hash = self.hash.wrapping_mul(31).wrapping_add(stmt.hash);
+        Ok(self)
+    }
+}
 
 %%
 
 %tokentype CAmbigToken;
-%userdata CAmbigUserData;
+%start Strict;
 %error u8;
 %start Program;
 
@@ -30,54 +76,59 @@ use crate::tokens::{CAmbigToken, CAmbigUserData};
 %left plus;
 %left star;
 
-Program(u64)
-    : stmts=Stmt+ {
-        stmts.into_iter().fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v))
-    }
+Program(u64): Loose { Loose.hash };
+Strict(u64): Checked { Checked.hash };
+
+Loose(Prefix)
+    : Stmt { Prefix::default().append(Stmt, false)? }
+    | Loose Stmt { Loose.append(Stmt, false)? }
+    ;
+Checked(Prefix)
+    : Stmt { Prefix::default().append(Stmt, true)? }
+    | Checked Stmt { Checked.append(Stmt, true)? }
     ;
 
-Stmt(u64)
+Stmt(Summary)
     : kw_typedef! name=ident semi! {
         let CAmbigToken::Ident(name) = name else { unreachable!() };
-        let h = name.len() as u64;
-        data.typedefs.push(name);
-        h.wrapping_add(1001)
+        Summary { definition: Some(name.clone()), ..Summary::value((name.len() as u64).wrapping_add(1001)) }
     }
     | ty=TypeName star! var=ident semi! {
         let CAmbigToken::Ident(var) = var else { unreachable!() };
-        (ty.len() as u64).wrapping_mul(17).wrapping_add(var.len() as u64).wrapping_add(2002)
+        let hash = (ty.len() as u64).wrapping_mul(17).wrapping_add(var.len() as u64).wrapping_add(2002);
+        Summary::typed(ty, hash)
     }
-    | e=Expr semi! {
-        e.wrapping_add(3003)
-    }
-    ;
-
-TypeName(String)
-    : name=ident {
-        let CAmbigToken::Ident(name) = name else { unreachable!() };
-        if data.strict_types && !data.is_typedef(&name) {
-            return Err(1);
-        }
-        name
+    | mut_e=Expr semi! {
+        let mut e = mut_e;
+        e.hash = e.hash.wrapping_add(3003);
+        e
     }
     ;
-
-Expr(u64)
-    : a=Expr plus! b=Expr { a.wrapping_add(b).wrapping_add(1) }
-    | a=Expr star! b=Expr { a.wrapping_mul(b).wrapping_add(3) }
+TypeName(String): name=ident {
+    let CAmbigToken::Ident(name) = name else { unreachable!() };
+    name
+};
+Expr(Summary)
+    : a=Expr plus! b=Expr {
+        let hash = a.hash.wrapping_add(b.hash).wrapping_add(1);
+        a.binary(b, hash)
+    }
+    | a=Expr star! b=Expr {
+        let hash = a.hash.wrapping_mul(b.hash).wrapping_add(3);
+        a.binary(b, hash)
+    }
     | lparen! ty=TypeName rparen! e=Expr {
-        (ty.len() as u64).wrapping_mul(13).wrapping_add(e)
+        let hash = (ty.len() as u64).wrapping_mul(13).wrapping_add(e.hash);
+        Summary::typed(ty, 0).binary(e, hash)
     }
     | lparen! e=Expr rparen! { e }
     | name=ident {
         let CAmbigToken::Ident(name) = name else { unreachable!() };
-        if data.strict_types && data.is_typedef(&name) {
-            return Err(1);
-        }
-        name.bytes().fold(0u64, |acc, b| acc.wrapping_mul(7).wrapping_add(b as u64))
+        let hash = name.bytes().fold(0u64, |acc, b| acc.wrapping_mul(7).wrapping_add(b as u64));
+        Summary { checks: vec![(name, false)], ..Summary::value(hash) }
     }
     | n=int_lit {
         let CAmbigToken::Int(v) = n else { unreachable!() };
-        v as u64
+        Summary::value(v as u64)
     }
     ;

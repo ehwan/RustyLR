@@ -10,17 +10,17 @@ rusty_lr::lr1! {
 }
 
 fn run(input: &str, all: bool) -> usize {
-    let mut ctx = SContext::new(());
+    let mut ctx = SContext::new();
     if all {
-        ctx.parse_all(input).unwrap().map(|r| r.unwrap().0).sum()
+        ctx.parse_all(input).unwrap().map(Result::unwrap).sum()
     } else {
-        ctx.parse(input).unwrap().0
+        ctx.parse(input).unwrap()
     }
 }
 
 fn verify(input: &str) {
-    let mut ctx = SContext::new(());
-    let mut values = ctx.parse_all(input).unwrap().map(|r| r.unwrap().0);
+    let mut ctx = SContext::new();
+    let mut values = ctx.parse_all(input).unwrap().map(Result::unwrap);
     assert_eq!(Some(run(input, false)), values.next());
     assert!(values.eq(1..1 << (input.len() - 1)));
 }

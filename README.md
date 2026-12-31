@@ -23,8 +23,8 @@ Word(String) : letters=['a'-'z']+ { letters.into_iter().collect() };
 RustyLR [infers the result type](SYNTAX.md#result-types) of `Call(_)` from `(name, args)`.
 
 ```rust
-let mut context = parser::CallContext::new(());
-let ((name, args), _) = context.parse("add(x,y);")?;
+let mut context = parser::CallContext::new();
+let (name, args) = context.parse("add(x,y);")?;
 assert_eq!(name, "add");
 assert_eq!(args, ["x", "y"]);
 ```
@@ -112,8 +112,8 @@ Expect a **shift/reduce conflict** on `'.'`. The parser can include a dot in the
 mod parser;
 
 fn main() -> Result<(), parser::ParseError> {
-    let mut context = parser::NameContext::new(());
-    let ((stem, extension), _) = context.parse("archive.tar.gz")?;
+    let mut context = parser::NameContext::new();
+    let (stem, extension) = context.parse("archive.tar.gz")?;
     println!("{stem} -> {extension}");
     Ok(())
 }
@@ -132,7 +132,7 @@ The [greedy `.+`](SYNTAX.md#greedy-and-lazy-quantifiers) tries the longest stem 
 
 ```rust
 for item in context.parse_all("archive.tar.gz")? {
-    let ((stem, extension), _) = item?;
+    let (stem, extension) = item?;
     println!("{stem} -> {extension}");
 }
 ```
@@ -162,7 +162,7 @@ Suppose your archive tool must reject `gz` on its own. Add `%error &'static str;
 
 Regenerate the parser. With the original greedy rule, `parse("archive.tar.gz")` now returns `archive` and `tar.gz`. The action rejected only the first interpretation.
 
-The `_` in the example ignores the successful branch's [user data](SYNTAX.md#userdata-type-optional). RustyLR clones that data at checkpoints so each branch can collect its own diagnostics. Backtracking cannot undo a message already printed by an action.
+Each result is the start symbol’s value. To distinguish interpretations, include a label in the value, as in the [date parser](rusty_lr/examples/debugger.rs). See [values in reduce actions](SYNTAX.md#values-in-reduce-actions) for how to pass information from children to parents.
 
 <a name="conflict-diagnostics"></a>
 
@@ -196,9 +196,10 @@ If no branch can process a token, an [`error` production](SYNTAX.md#panic-mode-e
 - [Calculator with lexer tokens](example/calculator/src/parser.rustylr) and [calculator with character input](example/calculator_u8/src/parser.rustylr)
 - [JSON validator](example/json/src/parser.rustylr)
 - [Configuration parser](rusty_lr/examples/zero_copy.rs) with [zero-copy keys and values](SYNTAX.md#borrowing-text-from-the-source)
-- [Step through a live date parser](RUNTIME.md#stepping-through-a-live-parser) to inspect branch data and action errors
+- [Step through a live date parser](RUNTIME.md#stepping-through-a-live-parser) to inspect checkpoints and action errors
 - [Travel search](rusty_lr/examples/completion.rs) with [keyword completion](RUNTIME.md#suggesting-the-next-word)
-- [Symbol table](rusty_lr/examples/shared_userdata.rs) with [copy-on-write user data](SYNTAX.md#sharing-large-user-data-fields)
+- [Symbol table](rusty_lr/examples/shared_values.rs) with [copy-on-write semantic values](SYNTAX.md#sharing-large-semantic-values)
+- [Expression groupings](rusty_lr/examples/groupings.rs) under enumeration, merging and left associativity
 - [RGB parser with source diagnostics](rusty_lr/examples/rgb.rs)
 - [Conflict diagnostics and example grammars](example/diagnostics/README.md)
 - [RustyLR's own grammar](rusty_lr_parser/src/parser/parser.rustylr)

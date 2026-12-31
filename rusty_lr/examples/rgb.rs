@@ -22,9 +22,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let tokens = input.char_indices().map(|(i, c)| (c, i..i + c.len_utf8()));
-    let mut context = ColorContext::new(());
+    let mut context = ColorContext::new();
     let error = match context.parse_with_locations(tokens) {
-        Ok((rgb, ())) => {
+        Ok(rgb) => {
             println!("{rgb:?}");
             return ExitCode::SUCCESS;
         }

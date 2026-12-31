@@ -152,8 +152,8 @@ mod static_tables {
             }
             assert!(rules.next().is_none());
         }
-        assert!(RootContext::new(()).parse(b"aahello").is_ok());
-        assert!(RootContext::new(()).parse(b"aahell!").is_err());
+        assert!(RootContext::new().parse(b"aahello").is_ok());
+        assert!(RootContext::new().parse(b"aahell!").is_err());
     }
 }
 
@@ -186,16 +186,11 @@ mod static_conflicts_and_recovery {
             .map(|i| tables.rule(i.into_usize()).lhs)
             .collect();
         assert_eq!(lhs, [NonTerminals::A, NonTerminals::B]);
-        let mut ctx = RootContext::new(());
-        let values: Vec<_> = ctx
-            .parse_all("ab!;")
-            .unwrap()
-            .map(Result::unwrap)
-            .map(|r| r.0)
-            .collect();
+        let mut ctx = RootContext::new();
+        let values: Vec<_> = ctx.parse_all("ab!;").unwrap().map(Result::unwrap).collect();
         assert_eq!(values, [1, 2]);
-        ctx.reset(());
-        assert_eq!(ctx.parse("z").unwrap().0, 3);
+        ctx.reset();
+        assert_eq!(ctx.parse("z").unwrap(), 3);
     }
 }
 
@@ -226,7 +221,6 @@ mod linear_shift_chains {
                     lr1! {
                         $($extra)*
                         %tokentype Tok;
-                        %userdata Vec<String>;
                         %start Stmt;
 
                         %token kw_let  Tok::KwLet;
@@ -242,13 +236,13 @@ mod linear_shift_chains {
                             : kw_let kw_mut id=ident colon kw_type eq val=num semi {
                                 let Tok::Ident(name) = id else { unreachable!() };
                                 let Tok::Num(n) = val else { unreachable!() };
-                                data.push(format!("mut:{name}={n}"));
+
                                 (name, n)
                             }
                             | kw_let id=ident eq val=num semi {
                                 let Tok::Ident(name) = id else { unreachable!() };
                                 let Tok::Num(n) = val else { unreachable!() };
-                                data.push(format!("let:{name}={n}"));
+
                                 (name, n)
                             }
                             ;
@@ -299,8 +293,8 @@ mod linear_shift_chains {
             ];
 
             for seq in sequences {
-                let mut o = opt::StmtContext::new(Vec::new());
-                let mut n = noopt::StmtContext::new(Vec::new());
+                let mut o = opt::StmtContext::new();
+                let mut n = noopt::StmtContext::new();
                 for tok in &seq {
                     assert_eq!(o.can_accept(), n.can_accept());
                     assert_eq!(o.can_panic(), n.can_panic());
@@ -346,17 +340,16 @@ mod linear_shift_chains {
                     lr1! {
                         $($extra)*
                         %tokentype char;
-                        %userdata Vec<&'static str>;
                         %start Root;
 
                         Root(String): p=Prefix v=Val { format!("{}:{}", p, v) } | v=Val { v };
-                        Prefix(&'static str): '!' { data.push("prefix:!"); "bang" } | '?' { data.push("prefix:?"); "quest" };
+                        Prefix(&'static str): '!' { "bang" } | '?' { "quest" };
                         Val(String)
-                            : "true" { data.push("true"); "T".into() }
-                            | "false" { data.push("false"); "F".into() }
-                            | "null" { data.push("null"); "N".into() }
-                            | "for" { data.push("for"); "FOR".into() }
-                            | "format" { data.push("format"); "FORMAT".into() }
+                            : "true" { "T".into() }
+                            | "false" { "F".into() }
+                            | "null" { "N".into() }
+                            | "for" { "FOR".into() }
+                            | "format" { "FORMAT".into() }
                             ;
                     }
                 }
@@ -390,7 +383,7 @@ mod linear_shift_chains {
             assert!(noopt_char::Parser::DIRECT.is_none());
             for input in ["!false", "?true", "format", "null"] {
                 for split in 0..=input.len() {
-                    let mut ctx = opt_char::RootContext::new(Vec::new());
+                    let mut ctx = opt_char::RootContext::new();
                     ctx.feed_many(input[..split].chars()).unwrap();
                     ctx.debug_check();
                     let mut check = ctx.clone();
@@ -406,7 +399,7 @@ mod linear_shift_chains {
                     assert_eq!(ctx.accept().unwrap(), check.accept().unwrap());
                 }
             }
-            let mut ctx = opt_char::RootContext::new(Vec::new());
+            let mut ctx = opt_char::RootContext::new();
             ctx.feed_many("!fa".chars()).unwrap();
             assert!(ctx.clone().accept().is_err());
             let mut remaining = "lxse".chars();
@@ -430,8 +423,8 @@ mod linear_shift_chains {
                 "true", "false", "null", "for", "format", "!true", "!false", "!null", "!for",
                 "!format", "tru", "forma", "forx", "trxe", "!falsx", "",
             ] {
-                let mut o = opt_char::RootContext::new(Vec::new());
-                let mut n = noopt_char::RootContext::new(Vec::new());
+                let mut o = opt_char::RootContext::new();
+                let mut n = noopt_char::RootContext::new();
                 let mut failed = false;
                 for ch in input.chars() {
                     assert_eq!(o.can_accept(), n.can_accept());
@@ -471,8 +464,8 @@ mod linear_shift_chains {
                 b"forz",
                 b"nulx",
             ] {
-                let mut o = opt_u8::ValContext::with_default_userdata();
-                let mut n = noopt_u8::ValContext::with_default_userdata();
+                let mut o = opt_u8::ValContext::new();
+                let mut n = noopt_u8::ValContext::new();
                 let mut failed = false;
                 for &b in input {
                     for &p in b"trufalsenomxyz" {
@@ -578,8 +571,8 @@ mod linear_shift_chains {
             assert!(count_chain_states::<plain_opt::Parser>() >= 2);
             assert_eq!(count_chain_states::<plain_noopt::Parser>(), 0);
 
-            let mut o = plain_opt::ProgramContext::with_default_userdata();
-            let mut n = plain_noopt::ProgramContext::with_default_userdata();
+            let mut o = plain_opt::ProgramContext::new();
+            let mut n = plain_noopt::ProgramContext::new();
             let mut saw_nonzero_offset = false;
             for (idx, ch) in "abc!;ghijkl;ghij?;abcdef".chars().enumerate() {
                 if ch == '!' || ch == '?' {
@@ -604,8 +597,8 @@ mod linear_shift_chains {
             assert!(count_chain_states::<etc_opt::Parser>() > 0);
             assert_eq!(count_chain_states::<etc_noopt::Parser>(), 0);
             for input in ["true;xxxsynctrue;", "tr!synctrue;", "tr!abcsyncfalse?sync"] {
-                let mut o = etc_opt::DocContext::with_default_userdata();
-                let mut n = etc_noopt::DocContext::with_default_userdata();
+                let mut o = etc_opt::DocContext::new();
+                let mut n = etc_noopt::DocContext::new();
                 for (idx, ch) in input.chars().enumerate() {
                     let span = CustomSpan {
                         start: idx,
@@ -630,8 +623,8 @@ mod linear_shift_chains {
                 "pabcd!;pabcdef;pabc?;pabcdxy",
                 "1abcd!;2abcdxy;pabcd!;1abcdef",
             ] {
-                let mut o_dfs = glr_opt::ProgramDfsContext::with_default_userdata();
-                let mut n_dfs = glr_noopt::ProgramDfsContext::with_default_userdata();
+                let mut o_dfs = glr_opt::ProgramDfsContext::new();
+                let mut n_dfs = glr_noopt::ProgramDfsContext::new();
                 let mut saw_glr_offset = false;
 
                 for (idx, ch) in input.chars().enumerate() {
@@ -674,27 +667,22 @@ mod linear_shift_chains {
                         %allow reduce_reduce_conflict('s');
                         %allow reduce_reduce_conflict('f');
                         %tokentype char;
-                        %userdata Vec<&'static str>;
                         %error &'static str;
                         %start S;
 
                         S(String)
-                            : A "true" { data.push("A:true"); "A:true".into() }
-                            | B "trim" { data.push("B:trim"); "B:trim".into() }
-                            | C "false" { data.push("C:false"); "C:false".into() }
-                            | A "same" { data.push("A:same"); "A:same".into() }
-                            | B "same" { data.push("B:same"); "B:same".into() }
-                            | D "fail" {
-                                data.push("D:fail");
-                                if !data.is_empty() { return Err("semantic_fail"); }
-                                String::new()
-                            }
-                            | B "fail" { data.push("B:fail"); "B:fail".into() }
+                            : A "true" { "A:true".into() }
+                            | B "trim" { "B:trim".into() }
+                            | C "false" { "C:false".into() }
+                            | A "same" { "A:same".into() }
+                            | B "same" { "B:same".into() }
+                            | D "fail" { Err("semantic_fail")? }
+                            | B "fail" { "B:fail".into() }
                             ;
-                        A(()): 'x' { data.push("rA:x"); } | '1' { data.push("rA:1"); };
-                        B(()): 'x' { data.push("rB:x"); } | '2' { data.push("rB:2"); };
-                        C(()): 'x' { data.push("rC:x"); } | '3' { data.push("rC:3"); };
-                        D(()): 'x' { data.push("rD:x"); } | '4' { data.push("rD:4"); };
+                        A(()): 'x' { } | '1' {};
+                        B(()): 'x' { } | '2' {};
+                        C(()): 'x' { } | '3' {};
+                        D(()): 'x' { } | '4' {};
                     }
                 }
             };
@@ -709,8 +697,8 @@ mod linear_shift_chains {
 
             let probes: Vec<char> = "xtruimfalsenqz".chars().collect();
             for input in ["xtrue", "xtrim", "xfalse", "xsame", "xfail", "xtrz", "xtr"] {
-                let mut o_dfs = opt::SDfsContext::new(Vec::new());
-                let mut n_dfs = noopt::SDfsContext::new(Vec::new());
+                let mut o_dfs = opt::SDfsContext::new();
+                let mut n_dfs = noopt::SDfsContext::new();
 
                 let mut failed = false;
                 for ch in input.chars() {
@@ -757,8 +745,8 @@ mod linear_shift_chains {
             }
 
             // Mid-chain NoAction reports all branches
-            let mut o_dfs = opt::SDfsContext::new(Vec::new());
-            let mut n_dfs = noopt::SDfsContext::new(Vec::new());
+            let mut o_dfs = opt::SDfsContext::new();
+            let mut n_dfs = noopt::SDfsContext::new();
             for ch in "xtr".chars() {
                 o_dfs.feed(ch).unwrap();
                 n_dfs.feed(ch).unwrap();
@@ -949,7 +937,7 @@ mod pattern_reduce_folding {
             "0;",
         ] {
             let tokens = lex(input);
-            let mut direct = pat_opt::RootContext::with_default_userdata();
+            let mut direct = pat_opt::RootContext::new();
             let mut planned = direct.clone();
             for (i, token) in tokens.iter().enumerate() {
                 planned
@@ -1018,8 +1006,8 @@ mod pattern_reduce_folding {
             "0[a],[b],!",
         ];
         for input in cases {
-            let mut o = pat_opt::RootContext::with_default_userdata();
-            let mut n = pat_noopt::RootContext::with_default_userdata();
+            let mut o = pat_opt::RootContext::new();
+            let mut n = pat_noopt::RootContext::new();
             assert_pat_match(&o, &n);
             let mut failed = false;
             for (i, tok) in lex(input).into_iter().enumerate() {
@@ -1053,8 +1041,8 @@ mod pattern_reduce_folding {
         }
 
         // NoAction probe & mid-fold clone
-        let mut o = pat_opt::RootContext::with_default_userdata();
-        let mut n = pat_noopt::RootContext::with_default_userdata();
+        let mut o = pat_opt::RootContext::new();
+        let mut n = pat_noopt::RootContext::new();
         for (i, &(ch, ok)) in [
             ('4', true),
             ('a', true),
@@ -1085,10 +1073,10 @@ mod pattern_reduce_folding {
                 let mut nc = n.clone();
                 oc.feed_location(Tok::Semi, TraceLoc::token(99)).unwrap();
                 nc.feed_location(Tok::Semi, TraceLoc::token(99)).unwrap();
-                assert_eq!(oc.accept().unwrap().0, nc.accept().unwrap().0);
+                assert_eq!(oc.accept().unwrap(), nc.accept().unwrap());
             }
         }
-        assert_eq!(o.accept().unwrap().0, n.accept().unwrap().0);
+        assert_eq!(o.accept().unwrap(), n.accept().unwrap());
     }
 
     mod edge_cases {
@@ -1118,12 +1106,11 @@ mod pattern_reduce_folding {
                     lr1! {
                         $($extra)*
                         %tokentype char;
-                        %userdata Vec<char>;
                         %error String;
                         %start Root;
                         Elem(char): c=['a'-'z'] {
-                            data.push(c);
-                            if c == 'x' { return Err(format!("boom at {}", data.len())); }
+
+                            if c == 'x' { return Err("boom".to_owned()); }
                             c
                         };
                         Root(String): '1' xs=Elem+ ';' { xs.into_iter().collect() } | '2' xs=$sep(Elem, ',', +) ';' { xs.into_iter().collect() };
@@ -1164,18 +1151,17 @@ mod pattern_reduce_folding {
                         $($extra)*
                         %tokentype char;
                         %location std::ops::Range<usize>;
-                        %userdata Vec<std::ops::Range<usize>>;
                         %start Root;
                         Item(char): '(' c='a' ')' { c };
                         LitChain(char): "key" c='w' { c };
                         Abc: "abc";
                         Root((String, Vec<std::ops::Range<usize>>))
                             : '1' xs='a'+ ';' { (format!("1:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
-                            | '1' error ';' { data.push(@error.clone()); ("1:err".into(), vec![(@$).clone()]) }
-                            | '2' xs='a'+ error ';' { data.push(@error.clone()); (format!("2:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | '1' error ';' { ("1:err".into(), vec![(@$).clone()]) }
+                            | '2' xs='a'+ error ';' { (format!("2:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
                             | '2' xs='a'+ ';' { (format!("2:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
                             | '3' xs=$sep(Item, ',', +) ';' { (format!("3:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
-                            | '3' xs=$sep(Item, ',', +) ',' error ';' { data.push(@error.clone()); (format!("3:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
+                            | '3' xs=$sep(Item, ',', +) ',' error ';' { (format!("3:err:{}", xs.into_iter().collect::<String>()), vec![(@$).clone()]) }
                             | "begin" xs=$sep('x', "->", +) "end" { (format!("sep:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
                             | "kw" xs=LitChain+ ';' { (format!("kw:{}", xs.into_iter().collect::<String>()), vec![(@xs).clone()]) }
                             | "loop" Abc+ ';' { ("loop".into(), vec![(@$).clone()]) }
@@ -1191,8 +1177,8 @@ mod pattern_reduce_folding {
         fn nonassoc_reduce_errors_nested_boxed_recovery_and_chain_coexistence_match_nooptim() {
             // nonassoc
             for input in ["a", "abc", "a=b", "ab=cd", "a=b=c", "ab=cd=ef", "a=", "=a"] {
-                let mut o = na_opt::ExprContext::with_default_userdata();
-                let mut n = na_noopt::ExprContext::with_default_userdata();
+                let mut o = na_opt::ExprContext::new();
+                let mut n = na_noopt::ExprContext::new();
                 let mut failed = false;
                 for ch in input.chars() {
                     let (ro, rn) = (o.feed(ch), n.feed(ch));
@@ -1207,14 +1193,14 @@ mod pattern_reduce_folding {
                 }
             }
 
-            // ReduceAction error + userdata
+            // ReduceAction error
             for input in ["1abc;", "1x;", "1abxc;", "2a,b,c;", "2x;", "2a,b,x,c;"] {
-                let mut o = re_opt::RootContext::new(Vec::new());
-                let mut n = re_noopt::RootContext::new(Vec::new());
+                let mut o = re_opt::RootContext::new();
+                let mut n = re_noopt::RootContext::new();
                 let mut errored = false;
                 for ch in input.chars() {
                     match (o.feed(ch), n.feed(ch)) {
-                        (Ok(()), Ok(())) => assert_eq!(o.userdata(), n.userdata()),
+                        (Ok(()), Ok(())) => (),
                         (Err(e1), Err(e2)) => {
                             let [a] = e1.as_syntax().unwrap().branch_errors.as_slice() else {
                                 panic!("{e1:?}")
@@ -1224,7 +1210,6 @@ mod pattern_reduce_folding {
                             };
                             assert!(a.reduce_action_error().is_some());
                             assert_eq!(a.reduce_action_error(), b.reduce_action_error());
-                            assert_eq!(a.userdata(), b.userdata());
                             #[cfg(not(debug_assertions))]
                             assert!(
                                 o.feed(';')
@@ -1263,8 +1248,8 @@ mod pattern_reduce_folding {
                 "2aaa;",
                 "2a!",
             ] {
-                let mut o = nb_opt::RootContext::with_default_userdata();
-                let mut n = nb_noopt::RootContext::with_default_userdata();
+                let mut o = nb_opt::RootContext::new();
+                let mut n = nb_noopt::RootContext::new();
                 let mut failed = false;
                 for (i, ch) in input.chars().enumerate() {
                     let (ro, rn) = (
@@ -1298,8 +1283,8 @@ mod pattern_reduce_folding {
                 "loopabcabc;",
                 "loopabcab;",
             ] {
-                let mut o = rc_opt::RootContext::new(Vec::new());
-                let mut n = rc_noopt::RootContext::new(Vec::new());
+                let mut o = rc_opt::RootContext::new();
+                let mut n = rc_noopt::RootContext::new();
                 let mut failed = false;
                 for (i, ch) in input.chars().enumerate() {
                     assert_eq!(o.can_panic(), n.can_panic());
@@ -1346,21 +1331,16 @@ mod pattern_reduce_folding {
                 ("3é글;", "3é글"),
                 ("kw€!;", "recovered"),
             ] {
-                let mut dfs = glr::RootDfsContext::with_default_userdata();
+                let mut dfs = glr::RootDfsContext::new();
                 for ch in input.chars() {
                     dfs.feed(ch).unwrap();
                 }
-                let res: Vec<_> = dfs
-                    .accept_all()
-                    .unwrap()
-                    .map(Result::unwrap)
-                    .map(|(v, _)| v)
-                    .collect();
+                let res: Vec<_> = dfs.accept_all().unwrap().map(Result::unwrap).collect();
                 assert_eq!(res, [expected]);
             }
 
             for bad in ["5€가;", "5a€;", "€a가;"] {
-                let mut d = glr::RootContext::with_default_userdata();
+                let mut d = glr::RootContext::new();
                 assert!(bad.chars().any(|ch| d.feed(ch).is_err()));
             }
         }
@@ -1404,7 +1384,6 @@ mod valueless_left_recursion {
                         $($extra)*
                         %tokentype char;
                         %location std::ops::Range<usize>;
-                        %userdata Vec<std::ops::Range<usize>>;
                         %start Root;
                         Item: '(' 'a' ')';
                         Root((&'static str, std::ops::Range<usize>)):
@@ -1414,12 +1393,12 @@ mod valueless_left_recursion {
                             | '3' $sep('a', ',', +) ';' { ("sep+", (@$).clone()) }
                             | '4' $sep('a', ',', *) ';' { ("sep*", (@$).clone()) }
                             | '5' 'a'!+ ';' { ("5:ok", (@$).clone()) }
-                            | '5' error ';' { data.push(@error.clone()); ("5:err", (@$).clone()) }
-                            | '6' 'a'!+ error ';' { data.push(@error.clone()); ("6:err_after", (@$).clone()) }
+                            | '5' error ';' { ("5:err", (@$).clone()) }
+                            | '6' 'a'!+ error ';' { ("6:err_after", (@$).clone()) }
                             | '7' $sep(Item, ',', +) ';' { ("7:ok", (@$).clone()) }
-                            | '7' $sep(Item, ',', +) ',' error ';' { data.push(@error.clone()); ("7:err_after_comma", (@$).clone()) }
+                            | '7' $sep(Item, ',', +) ',' error ';' { ("7:err_after_comma", (@$).clone()) }
                             | '8' Item* ';' { ("8:ok", (@$).clone()) }
-                            | '8' error ';' { data.push(@error.clone()); ("8:err", (@$).clone()) }
+                            | '8' error ';' { ("8:err", (@$).clone()) }
                             ;
                     }
                 }
@@ -1447,8 +1426,8 @@ mod valueless_left_recursion {
                 "8(a)(a);",
                 "8(a)(x);",
             ] {
-                let mut o = opt::RootContext::new(Vec::new());
-                let mut n = noopt::RootContext::new(Vec::new());
+                let mut o = opt::RootContext::new();
+                let mut n = noopt::RootContext::new();
                 for (i, ch) in input.chars().enumerate() {
                     assert_eq!(o.can_panic(), n.can_panic());
                     o.feed_location(ch, i..(i + 1)).unwrap();
@@ -1484,19 +1463,19 @@ mod valueless_left_recursion {
 
         // t+ ('1') and t* ('2')
         for prefix in ['1', '2'] {
-            let mut ctx = o1_stack::RootContext::with_default_userdata();
+            let mut ctx = o1_stack::RootContext::new();
             ctx.feed_location(prefix, 0..1).unwrap();
             for i in 0..N {
                 ctx.feed_location('a', (i + 1)..(i + 2)).unwrap();
                 assert!(ctx.state_stack().count() <= 4);
             }
             ctx.feed_location(';', (N + 1)..(N + 2)).unwrap();
-            let (loc, _) = ctx.accept().unwrap();
+            let loc = ctx.accept().unwrap();
             assert_eq!(loc, 0..(N + 2));
         }
 
         // $sep(t!, ',', +) ('3')
-        let mut ctx = o1_stack::RootContext::with_default_userdata();
+        let mut ctx = o1_stack::RootContext::new();
         let mut pos = 0;
         ctx.feed_location('3', pos..(pos + 1)).unwrap();
         pos += 1;
@@ -1511,7 +1490,7 @@ mod valueless_left_recursion {
             assert!(ctx.state_stack().count() <= 4);
         }
         ctx.feed_location(';', pos..(pos + 1)).unwrap();
-        let (loc, _) = ctx.accept().unwrap();
+        let loc = ctx.accept().unwrap();
         assert_eq!(loc, 0..(pos + 1));
     }
 
@@ -1520,7 +1499,7 @@ mod valueless_left_recursion {
         const N: usize = 20_000;
         // Both quantifiers share the same nonempty core, with or without a separator.
         for (prefix, is_sep) in [('3', false), ('4', false), ('7', true), ('8', true)] {
-            let mut ctx = opt::RootContext::with_default_userdata();
+            let mut ctx = opt::RootContext::new();
             let mut pos = 0;
             ctx.feed_location(prefix, pos..(pos + 1)).unwrap();
             pos += 1;
@@ -1537,7 +1516,7 @@ mod valueless_left_recursion {
                 }
             }
             ctx.feed_location(';', pos..(pos + 1)).unwrap();
-            let ((_, items, loc), _) = ctx.accept().unwrap();
+            let (_, items, loc) = ctx.accept().unwrap();
             assert_eq!(items, 1..pos);
             assert_eq!(loc, 0..(pos + 1));
         }
@@ -1564,46 +1543,12 @@ mod valueless_left_recursion {
         #[test]
         fn keep_dfs_splits_and_intermediate_recovery_points() {
             for (input, expected) in [("g()()()();", 7), ("l()()()();", 3), ("r[][]!;", 3)] {
-                let mut ctx = RootContext::with_default_userdata();
+                let mut ctx = RootContext::new();
                 for (i, ch) in input.chars().enumerate() {
                     ctx.feed_location(ch, i..i + 1).unwrap();
                 }
-                assert_eq!(ctx.accept().unwrap().0, expected, "{input}");
+                assert_eq!(ctx.accept().unwrap(), expected, "{input}");
             }
-        }
-    }
-
-    mod item_lifetime {
-        use rusty_lr::lr1;
-        use std::rc::{Rc, Weak};
-
-        lr1! {
-            %tokentype char;
-            %start Root;
-            %userdata Weak<u8>;
-            %error &'static str;
-            Root(u8): Item!+ ';' {{ 0 }} | 'x' v=Item { *v };
-            Item(Rc<u8>): '(' ')' {
-                if data.upgrade().is_some() {
-                    return Err("previous item still alive");
-                }
-                let v = Rc::new(1);
-                *data = Rc::downgrade(&v);
-                v
-            };
-        }
-
-        #[test]
-        fn discarding_an_item_does_not_drop_it_before_the_next_action() {
-            let mut ctx = RootContext::with_default_userdata();
-            for ch in "()()".chars() {
-                ctx.feed(ch).unwrap();
-            }
-            let error = ctx.feed(';').unwrap_err().into_syntax().unwrap();
-            assert_eq!(
-                error.branch_errors[0].reduce_action_error(),
-                Some(&"previous item still alive")
-            );
         }
     }
 
@@ -1612,20 +1557,19 @@ mod valueless_left_recursion {
         lr1! {
             %tokentype char;
             %start Root;
-            %userdata Vec<usize>;
             %location std::ops::Range<usize>;
-            Root: Item+ ';';
-            Item: '(' ')' { data.push(@1.start); };
+            Root(Vec<usize,$allocator>): items=Item+ ';' {items};
+            Item(usize): '(' ')' { @1.start };
         }
 
         #[test]
-        fn item_actions_run_once_in_input_order() {
-            let mut ctx = RootContext::with_default_userdata();
+        fn item_locations_arrive_in_input_order() {
+            let mut ctx = RootContext::new();
             for (i, ch) in "()".repeat(32).chars().chain([';']).enumerate() {
                 ctx.feed_location(ch, i..i + 1).unwrap();
                 assert!(ctx.state_stack().count() <= 6);
             }
-            let (_, starts) = ctx.accept().unwrap();
+            let starts = ctx.accept().unwrap();
             assert_eq!(starts, (0..64).step_by(2).collect::<Vec<_>>());
         }
     }
@@ -1664,8 +1608,8 @@ mod valueless_left_recursion {
             "8,(a);",
         ];
         for input in cases {
-            let mut o = opt::RootContext::with_default_userdata();
-            let mut n = noopt::RootContext::with_default_userdata();
+            let mut o = opt::RootContext::new();
+            let mut n = noopt::RootContext::new();
             let mut failed = false;
             for (i, ch) in input.chars().enumerate() {
                 assert_eq!(o.can_accept(), n.can_accept());
@@ -1691,8 +1635,8 @@ mod valueless_left_recursion {
         }
 
         // NoAction probe matching noopt
-        let mut o = opt::RootContext::with_default_userdata();
-        let mut n = noopt::RootContext::with_default_userdata();
+        let mut o = opt::RootContext::new();
+        let mut n = noopt::RootContext::new();
         let mut pos = 0;
         for &(ch, ok) in &[
             ('7', true),
@@ -1720,8 +1664,8 @@ mod valueless_left_recursion {
                 pos += 1;
             }
         }
-        let vo = o.accept().unwrap().0;
-        assert_eq!(vo, n.accept().unwrap().0);
+        let vo = o.accept().unwrap();
+        assert_eq!(vo, n.accept().unwrap());
 
         stripped_and_recovery::check_all();
     }
@@ -1736,7 +1680,6 @@ mod grammar_ir_unit_and_merge_equivalence {
         lr1! {
             %tokentype char;
             %location CustomSpan;
-            %userdata Vec<String>;
             %start Root;
 
             Root((usize, usize, (char, char)))
@@ -1744,25 +1687,25 @@ mod grammar_ir_unit_and_merge_equivalence {
                 ;
             Wrap(usize)
                 : 'w' {
-                    data.push(format!("wrap:{}-{}", @1.start, @1.end));
+
                     ($1 as usize) * 10 + @1.start
                 }
                 ;
             A(usize)
                 : b=B {
-                    data.push("A".into());
+
                     b + 1
                 }
                 ;
             B(usize)
                 : c=C {
-                    data.push("B".into());
+
                     c + 2
                 }
                 ;
             C(usize)
                 : ch='a' {
-                    data.push("C".into());
+
                     ch as usize
                 }
                 ;
@@ -1776,7 +1719,6 @@ mod grammar_ir_unit_and_merge_equivalence {
             %optimize none;
             %tokentype char;
             %location CustomSpan;
-            %userdata Vec<String>;
             %start Root;
 
             Root((usize, usize, (char, char)))
@@ -1784,25 +1726,25 @@ mod grammar_ir_unit_and_merge_equivalence {
                 ;
             Wrap(usize)
                 : 'w' {
-                    data.push(format!("wrap:{}-{}", @1.start, @1.end));
+
                     ($1 as usize) * 10 + @1.start
                 }
                 ;
             A(usize)
                 : b=B {
-                    data.push("A".into());
+
                     b + 1
                 }
                 ;
             B(usize)
                 : c=C {
-                    data.push("B".into());
+
                     c + 2
                 }
                 ;
             C(usize)
                 : ch='a' {
-                    data.push("C".into());
+
                     ch as usize
                 }
                 ;
@@ -1812,8 +1754,8 @@ mod grammar_ir_unit_and_merge_equivalence {
     #[test]
     fn runtime_positional_unit_chain_and_pure_tuple_merge_match_nooptim() {
         for input in ["wapx", "waqx"] {
-            let mut o = opt::RootContext::new(Vec::new());
-            let mut n = noopt::RootContext::new(Vec::new());
+            let mut o = opt::RootContext::new();
+            let mut n = noopt::RootContext::new();
             for (idx, ch) in input.chars().enumerate() {
                 let loc = CustomSpan {
                     start: idx,
@@ -1822,11 +1764,7 @@ mod grammar_ir_unit_and_merge_equivalence {
                 o.feed_location(ch, loc).unwrap();
                 n.feed_location(ch, loc).unwrap();
             }
-            let (o_val, o_log) = o.accept().unwrap();
-            let (n_val, n_log) = n.accept().unwrap();
-            assert_eq!(o_val, n_val);
-            assert_eq!(o_log, n_log);
-            assert_eq!(o_log, vec!["wrap:0-1", "C", "B", "A"]);
+            assert_eq!(o.accept().unwrap(), n.accept().unwrap());
         }
     }
 }
@@ -1902,8 +1840,8 @@ mod state_minimization_equivalence {
         );
 
         for input in ["axz", "bxz", "ayz"] {
-            let mut o = plain_opt::RootContext::with_default_userdata();
-            let mut n = plain_noopt::RootContext::with_default_userdata();
+            let mut o = plain_opt::RootContext::new();
+            let mut n = plain_noopt::RootContext::new();
             for ch in input.chars() {
                 assert_eq!(o.can_feed(&ch), n.can_feed(&ch));
                 o.feed(ch).unwrap();
@@ -1913,25 +1851,15 @@ mod state_minimization_equivalence {
         }
 
         for input in ["axz", "bxz", "axw"] {
-            let mut od = glr_opt::RootDfsContext::with_default_userdata();
-            let mut nd = glr_noopt::RootDfsContext::with_default_userdata();
+            let mut od = glr_opt::RootDfsContext::new();
+            let mut nd = glr_noopt::RootDfsContext::new();
             for ch in input.chars() {
                 od.feed(ch).unwrap();
                 nd.feed(ch).unwrap();
             }
             assert_eq!(od.clone().accept().unwrap(), nd.clone().accept().unwrap());
-            let mut ob_vals: Vec<_> = od
-                .accept_all()
-                .unwrap()
-                .map(Result::unwrap)
-                .map(|(v, _)| v)
-                .collect();
-            let mut nb_vals: Vec<_> = nd
-                .accept_all()
-                .unwrap()
-                .map(Result::unwrap)
-                .map(|(v, _)| v)
-                .collect();
+            let mut ob_vals: Vec<_> = od.accept_all().unwrap().map(Result::unwrap).collect();
+            let mut nb_vals: Vec<_> = nd.accept_all().unwrap().map(Result::unwrap).collect();
             ob_vals.sort_unstable();
             nb_vals.sort_unstable();
             assert_eq!(ob_vals, nb_vals);
@@ -1952,7 +1880,7 @@ mod glr_terminal_repetitions {
     #[test]
     #[cfg(feature = "tree")]
     fn tree_retains_all_folded_terminals() {
-        let mut dfs = RootContext::with_default_userdata();
+        let mut dfs = RootContext::new();
         for t in "paaa".chars() {
             dfs.feed(t).unwrap();
         }
@@ -1968,7 +1896,7 @@ mod glr_terminal_repetitions {
     fn repeated_shifts_bound_the_stack_and_preserve_lookahead() {
         for (prefix, n, expected) in [('p', 1, 42), ('p', 10000, 42), ('s', 0, 0), ('s', 10000, 0)]
         {
-            let mut dfs = RootContext::with_default_userdata();
+            let mut dfs = RootContext::new();
             dfs.feed(prefix).unwrap();
             assert_eq!(dfs.can_feed(&';'), prefix == 's');
             for _ in 0..n {
@@ -1977,7 +1905,7 @@ mod glr_terminal_repetitions {
             }
             assert!(!dfs.can_feed(&'p'));
             dfs.feed(';').unwrap();
-            assert_eq!(dfs.accept().unwrap().0, expected);
+            assert_eq!(dfs.accept().unwrap(), expected);
         }
     }
 }
@@ -2001,17 +1929,12 @@ mod glr_valueless_overlap {
     #[test]
     fn overlapping_valueless_repetitions_preserve_dfs_order_and_all_splits() {
         for (input, expected) in [("gaaaa", 1), ("laaaa", 3)] {
-            let mut dfs = RootContext::with_default_userdata();
+            let mut dfs = RootContext::new();
             for t in input.chars() {
                 dfs.feed(t).unwrap();
             }
-            assert_eq!(dfs.clone().accept().unwrap().0, expected);
-            let mut splits: Vec<_> = dfs
-                .accept_all()
-                .unwrap()
-                .map(Result::unwrap)
-                .map(|(n, _)| n)
-                .collect();
+            assert_eq!(dfs.clone().accept().unwrap(), expected);
+            let mut splits: Vec<_> = dfs.accept_all().unwrap().map(Result::unwrap).collect();
             splits.sort_unstable();
             assert_eq!(splits, [1, 2, 3]);
         }
@@ -2019,7 +1942,7 @@ mod glr_valueless_overlap {
 
     #[test]
     fn folded_loop_survives_checkpoints_and_shared_prefixes() {
-        let mut dfs = RootContext::with_default_userdata();
+        let mut dfs = RootContext::new();
         for t in "pqbbbbbbbbbbbbbbbb".chars() {
             dfs.feed(t).unwrap();
         }
@@ -2041,7 +1964,7 @@ mod glr_valueless_overlap {
             let mut d = dfs.clone();
             assert!(d.can_feed(&suffix));
             d.feed(suffix).unwrap();
-            assert_eq!(d.accept().unwrap().0, value);
+            assert_eq!(d.accept().unwrap(), value);
         }
     }
 }
@@ -2073,8 +1996,8 @@ mod glr_repetition_recovery {
         for input in [
             "a;", "aax;", "aaaaxxx;", "s;", "sb;", "sbbbb;", "sbbbbxx;", "cccx;",
         ] {
-            let mut d = optimized::RootContext::with_default_userdata();
-            let mut rd = reference::RootContext::with_default_userdata();
+            let mut d = optimized::RootContext::new();
+            let mut rd = reference::RootContext::new();
             for (i, t) in input.chars().enumerate() {
                 assert_eq!(d.can_panic(), rd.can_panic(), "{input} at {i}");
                 let loc = 3 * i..3 * i + 1;
@@ -2086,10 +2009,10 @@ mod glr_repetition_recovery {
             }
             let expected = rd.accept().unwrap();
             if input == "aax;" {
-                assert_eq!(expected.0.0, 2);
+                assert_eq!(expected.0, 2);
             }
             if input == "sbbbb;" {
-                assert_eq!(expected.0.1, 3..13);
+                assert_eq!(expected.1, 3..13);
             }
             assert_eq!(d.accept().unwrap(), expected, "{input}");
         }
@@ -2129,8 +2052,8 @@ mod glr_list_folds {
             "vabc;",
             "vcba!;",
         ] {
-            let mut d = optimized::RootContext::with_default_userdata();
-            let mut rd = reference::RootContext::with_default_userdata();
+            let mut d = optimized::RootContext::new();
+            let mut rd = reference::RootContext::new();
             for (i, t) in input.chars().enumerate() {
                 for next in "abc,xy;".chars() {
                     assert_eq!(d.can_feed(&next), rd.can_feed(&next), "{input} {i} {next}");
@@ -2164,7 +2087,6 @@ mod glr_nonterminal_append {
                 rusty_lr::lr1! {
                     $($flags)*
                     %tokentype char;
-                    %userdata Vec<char>;
                     %location std::ops::Range<usize>;
                     %start Root;
                     Root((usize,Vec<String, $allocator>,std::ops::Range<usize>)):
@@ -2173,7 +2095,7 @@ mod glr_nonterminal_append {
                       | 's' xs=Item+ ';' { (3,xs,@2.clone()) };
                     Left: 'p' 'q';
                     Right: 'p' 'q';
-                    Item(String): '(' c=['a'-'z'] ')' { data.push(c); c.to_string() };
+                    Item(String): '(' c=['a'-'z'] ')' { c.to_string() };
                 }
             }
         }
@@ -2184,8 +2106,8 @@ mod glr_nonterminal_append {
     #[test]
     fn preserve_list_values_actions_and_spans_after_replay() {
         for input in ["pq(a),(b),(c)x", "pq(a),(b),(c)y", "s(a)(b)(c);"] {
-            let mut d = optimized::RootContext::new(Vec::new());
-            let mut rd = reference::RootContext::new(Vec::new());
+            let mut d = optimized::RootContext::new();
+            let mut rd = reference::RootContext::new();
             for (i, c) in input.chars().enumerate() {
                 let span = 2 * i..2 * i + 1;
                 d.feed_location(c, span.clone()).unwrap();
@@ -2194,8 +2116,7 @@ mod glr_nonterminal_append {
             #[cfg(feature = "tree")]
             assert_eq!(d.to_tree_list().to_string(), rd.to_tree_list().to_string());
             let expected = rd.accept().unwrap();
-            assert_eq!(expected.1, ['a', 'b', 'c']);
-            assert_eq!(expected.0.1, ["a", "b", "c"]);
+            assert_eq!(expected.1, ["a", "b", "c"]);
             assert_eq!(d.accept().unwrap(), expected);
         }
     }
@@ -2205,45 +2126,40 @@ mod planned_list_folds {
     #[test]
     fn only_nonterminal_folds_need_a_plan_slot() {
         use rusty_lr::parser::nondeterministic::DfsContext;
-        let _: DfsContext<_, _, _, _, 1, 0> =
-            super::glr_terminal_repetitions::RootContext::with_default_userdata();
-        let _: DfsContext<_, _, _, _, 1, 1> = prefix::RootContext::with_default_userdata();
+        let _: DfsContext<_, _, _, _, 1, 0> = super::glr_terminal_repetitions::RootContext::new();
+        let _: DfsContext<_, _, _, _, 1, 1> = prefix::RootContext::new();
     }
 
     mod prefix {
         rusty_lr::lr1! {
             %tokentype char;
             %start Root;
-            %userdata Vec<char>;
             %error &'static str;
             Root(Vec<char, $allocator>): '[' xs=Item+ End ']' { xs };
             Item(char): '(' v=Middle {
-                data.push('i');
+
                 if v == 'x' { return Err("item"); }
                 v
             };
-            Middle(char): '<' v=Inner { data.push('m'); v };
-            Inner(char): ':' c=['a'-'z'] { data.push(c); c };
-            End: { data.push('e'); };
+            Middle(char): '<' v=Inner { v };
+            Inner(char): ':' c=['a'-'z'] { c };
+            End: {};
         }
     }
 
     #[test]
     fn forced_prefix_reaches_a_list_fold_and_an_empty_rule() {
-        let mut ctx = prefix::RootContext::with_default_userdata();
+        let mut ctx = prefix::RootContext::new();
         for c in "[(<:a(<:b]".chars() {
             assert!(ctx.can_feed(&c));
             ctx.feed(c).unwrap();
         }
-        assert_eq!(
-            ctx.accept().unwrap(),
-            (vec!['a', 'b'], "amibmie".chars().collect())
-        );
+        assert_eq!(ctx.accept().unwrap(), vec!['a', 'b']);
     }
 
     #[test]
     fn rejected_prefix_reports_state_below_the_whole_item() {
-        let mut ctx = prefix::RootContext::with_default_userdata();
+        let mut ctx = prefix::RootContext::new();
         ctx.feed('[').unwrap();
         let before_item = ctx.state();
         for c in "(<:x".chars() {
@@ -2252,7 +2168,6 @@ mod planned_list_folds {
         let err = ctx.feed(']').unwrap_err().into_syntax().unwrap();
         assert_eq!(err.branch_errors[0].state(), before_item);
         assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"item"));
-        assert_eq!(err.branch_errors[0].userdata(), &['x', 'm', 'i']);
     }
 
     macro_rules! conflict_after_prefix {
@@ -2275,8 +2190,8 @@ mod planned_list_folds {
 
     #[test]
     fn conflict_after_forced_reduction_preserves_both_parses() {
-        let mut opt = planned::RootContext::with_default_userdata();
-        let mut plain = ordinary::RootContext::with_default_userdata();
+        let mut opt = planned::RootContext::new();
+        let mut plain = ordinary::RootContext::new();
         // The second '+' forces the atom reduction before a shift/reduce
         // conflict. Both continuations need the pending goto on the stack.
         for c in "(x+(x+(x,;".chars() {
@@ -2288,13 +2203,11 @@ mod planned_list_folds {
             .accept_all()
             .unwrap()
             .map(Result::unwrap)
-            .map(|(v, _)| v)
             .collect::<Vec<_>>();
         let actual = opt
             .accept_all()
             .unwrap()
             .map(Result::unwrap)
-            .map(|(v, _)| v)
             .collect::<Vec<_>>();
         assert_eq!(actual, expected);
         assert_eq!(actual.len(), 2);
@@ -2322,7 +2235,7 @@ mod planned_list_folds {
         // The conflict on ')' splits the stack before Item reduces on the next feed.
         // The leaf owns the item, but its list and separator can still be in a parent.
         for (input, expected_span) in [("(xy),(xy);", 0..9), ("u(xy)(xy);", 1..9)] {
-            let mut ctx = shared::RootContext::with_default_userdata();
+            let mut ctx = shared::RootContext::new();
             for (i, c) in input.chars().enumerate() {
                 assert!(ctx.can_feed(&c));
                 ctx.feed_location(c, i..i + 1).unwrap();
@@ -2331,7 +2244,7 @@ mod planned_list_folds {
                 .accept_all()
                 .unwrap()
                 .map(Result::unwrap)
-                .map(|((xs, span), _)| {
+                .map(|(xs, span)| {
                     assert_eq!(span, expected_span);
                     xs
                 })
@@ -2348,11 +2261,10 @@ mod planned_list_folds {
         rusty_lr::lr1! {
             %tokentype char;
             %start Root;
-            %userdata Vec<char>;
             %error &'static str;
             Root(Vec<char, $allocator>): xs=Item+ ';' { xs };
             Item(char): '(' c=['a'-'z'] ')' {
-                data.push(c);
+
                 if c=='x' { return Err("rejected"); }
                 c
             };
@@ -2360,9 +2272,9 @@ mod planned_list_folds {
     }
 
     #[test]
-    fn probe_and_rejection_leave_item_action_timing_unchanged() {
+    fn probe_allows_either_item_and_rejection_uses_its_span() {
         for last in ['b', 'x'] {
-            let mut ctx = fallible::RootContext::with_default_userdata();
+            let mut ctx = fallible::RootContext::new();
             for c in ['(', 'a', ')', '(', last, ')'] {
                 ctx.feed(c).unwrap();
             }
@@ -2370,17 +2282,15 @@ mod planned_list_folds {
             assert!(!ctx.can_feed(&')'));
             assert!(ctx.clone().feed(')').is_err());
             assert_eq!(ctx.state_stack().collect::<Vec<_>>(), before);
-            assert_eq!(ctx.userdata(), &['a']);
             if last == 'x' {
                 let err = ctx.feed(';').unwrap_err().into_syntax().unwrap();
                 assert_eq!(
                     err.branch_errors[0].reduce_action_error(),
                     Some(&"rejected")
                 );
-                assert_eq!(err.branch_errors[0].userdata(), &['a', 'x']);
             } else {
                 ctx.feed(';').unwrap();
-                assert_eq!(ctx.accept().unwrap(), (vec!['a', 'b'], vec!['a', 'b']));
+                assert_eq!(ctx.accept().unwrap(), vec!['a', 'b']);
             }
         }
     }
@@ -2388,47 +2298,42 @@ mod planned_list_folds {
 
 mod reduction_slots {
     use rusty_lr::lr1;
-    use std::rc::{Rc, Weak};
+    use std::rc::Rc;
 
     lr1! {
         %tokentype box char;
         %location std::ops::Range<usize>;
         %start Root;
-        %userdata Weak<String>;
         %error &'static str;
 
         Root(String): pair=Pair ';' { pair };
         Pair(String): first=Word ':' last=['a'-'z'] {
             assert_eq!(@first, 0..2);
             assert_eq!(@last, 3..4);
-            assert!(Rc::ptr_eq(&first, &data.upgrade().unwrap()));
             if last == 'x' { return Err("reject"); }
             format!("{first}{last}")
         };
         Word(box Rc<String>): a='a' b='b' {
             let word = Rc::new(format!("{}{}", a, b));
-            *data = Rc::downgrade(&word);
             word
         };
     }
 
     #[test]
-    fn boxed_inputs_are_released_after_success_or_rejection() {
+    fn boxed_inputs_keep_their_spans_through_success_and_rejection() {
         for input in ["ab:c;", "ab:x;"] {
-            let mut ctx = RootContext::new(Weak::new());
+            let mut ctx = RootContext::new();
             let tokens = input.chars().enumerate().map(|(i, ch)| (ch, i..i + 1));
             let result = ctx.feed_many_with_locations(tokens);
             if input == "ab:x;" {
                 let err = result.unwrap_err().into_syntax().unwrap();
                 assert_eq!(err.location(), &(4..5));
                 assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"reject"));
-                assert!(err.branch_errors[0].userdata().upgrade().is_none());
                 assert!(ctx.is_invalid());
             } else {
                 result.unwrap();
-                let (value, weak) = ctx.accept().unwrap();
+                let value = ctx.accept().unwrap();
                 assert_eq!(value, "abc");
-                assert!(weak.upgrade().is_none());
             }
         }
     }
@@ -2440,7 +2345,6 @@ mod list_accumulators {
     lr1! {
         %tokentype u8;
         %start Root;
-        %userdata Vec<u8>;
         %error &'static str;
         %location std::ops::Range<usize>;
 
@@ -2452,7 +2356,7 @@ mod list_accumulators {
         Count(u64): xs=b'b'* { xs.len() as u64 };
         Item(u8): c=[b'0'-b'9'] {
             assert_eq!(@c.end - @c.start, 1);
-            data.push(c);
+
             if c==b'9' { return Err("reject"); }
             c - b'0'
         };
@@ -2472,7 +2376,7 @@ mod list_accumulators {
             ),
             ("+aaaa;", 4 * b'a' as u64),
         ] {
-            let mut planned = RootContext::new(Vec::new());
+            let mut planned = RootContext::new();
             let mut direct = planned.clone();
             let tokens = input.bytes().enumerate().map(|(i, c)| (c, i..i + 1));
             for (t, loc) in tokens.clone() {
@@ -2481,11 +2385,7 @@ mod list_accumulators {
             direct.feed_many_with_locations(tokens).unwrap();
             direct.debug_check();
             let result = planned.accept().unwrap();
-            assert_eq!(result.0, expected);
-            assert_eq!(
-                result.1,
-                input.bytes().filter(u8::is_ascii_digit).collect::<Vec<_>>()
-            );
+            assert_eq!(result, expected);
             assert_eq!(
                 direct
                     .accept_all()
@@ -2495,14 +2395,13 @@ mod list_accumulators {
                 vec![result]
             );
         }
-        let mut ctx = RootContext::new(Vec::new());
+        let mut ctx = RootContext::new();
         let err = ctx
             .feed_many_with_locations("(1,9)".bytes().enumerate().map(|(i, c)| (c, i..i + 1)))
             .unwrap_err()
             .into_syntax()
             .unwrap();
         assert_eq!(err.branch_errors[0].reduce_action_error(), Some(&"reject"));
-        assert_eq!(err.branch_errors[0].userdata(), b"19");
     }
 }
 
@@ -2518,15 +2417,14 @@ mod list_checkpoint {
 
     #[test]
     fn checkpoints_keep_independent_partial_counts() {
-        let mut ctx = RootContext::with_default_userdata();
+        let mut ctx = RootContext::new();
         ctx.feed_many(*b"aaa").unwrap();
         let mut copy = ctx.clone();
-        assert_eq!(copy.accept().unwrap().0, 3);
+        assert_eq!(copy.accept().unwrap(), 3);
         assert_eq!(
             ctx.accept_all()
                 .unwrap()
                 .map(Result::unwrap)
-                .map(|(n, _)| n)
                 .collect::<Vec<_>>(),
             vec![3, 2, 1, 0]
         );
@@ -2537,6 +2435,7 @@ mod semantic_slot_ownership {
     use rusty_lr::lr1;
     use std::cell::RefCell;
     use std::rc::Rc;
+    thread_local! {static DROPS:Rc<RefCell<Vec<char>>>=Rc::default();}
 
     #[derive(Clone, Debug)]
     pub struct Value(char, Rc<RefCell<Vec<char>>>, [u8; 128]);
@@ -2550,7 +2449,6 @@ mod semantic_slot_ownership {
     lr1! {
         %tokentype char;
         %start Root;
-        %userdata Rc<RefCell<Vec<char>>>;
         %error &'static str;
         Root(Value): pair=Pair ';' {pair};
         Pair(Value): left=Item right=Boxed {
@@ -2562,16 +2460,17 @@ mod semantic_slot_ownership {
                 _ => left,
             }
         };
-        Item(Value): 'a' '1' {Value('a',data.clone(),[1;128])};
-        Boxed(box Value): c=['b' 'x' 'p'] '2' {Value(c,data.clone(),[2;128])};
+        Item(Value): 'a' '1' {Value('a',DROPS.with(Clone::clone),[1;128])};
+        Boxed(box Value): c=['b' 'x' 'p'] '2' {Value(c,DROPS.with(Clone::clone),[2;128])};
     }
 
     #[test]
     fn large_payloads_drop_once_on_success_error_and_unwind() {
         for ch in ['b', 'x', 'p'] {
-            let drops = Rc::new(RefCell::new(Vec::new()));
+            let drops = DROPS.with(Clone::clone);
+            drops.borrow_mut().clear();
             let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut ctx = RootContext::new(drops.clone());
+                let mut ctx = RootContext::new();
                 let result = ctx.feed_many(['a', '1', ch, '2', ';']);
                 if ch == 'x' {
                     let err = result.unwrap_err().into_syntax().unwrap();
@@ -2581,7 +2480,7 @@ mod semantic_slot_ownership {
                     );
                 } else {
                     result.unwrap();
-                    let (v, _) = ctx.accept().unwrap();
+                    let v = ctx.accept().unwrap();
                     assert_eq!(v.0, 'a');
                     assert_eq!(&*drops.borrow(), &['b']);
                 }
@@ -2600,37 +2499,31 @@ mod local_list_folds {
     lr1! {
         %tokentype u8;
         %start Root;
-        %userdata Vec<u8>;
         Root(u8): seed=Seed xs=$sep(Item, b',', *) {
-            xs.into_iter().fold(seed, |a,b| a.wrapping_add(b))
-        } | b'[' xs=$sep(Item,b',',*) b']' ys=$sep(Item,b',',*) b';' {
-            data.push(100);
-            let x = xs.into_iter().fold(251u8, |a,b| a.wrapping_add(b));
-            data.push(x);
-            let y = ys.into_iter().fold(9u8, |a,b| a.wrapping_add(b));
-            data.push(y);
+            xs.into_iter().fold(seed, |a, b| a.wrapping_add(b))
+        } | b'[' xs=$sep(Item, b',',*) b']' ys=$sep(Item, b',',*) b';' {
+
+            let x = xs.into_iter().fold(251u8, |a, b| a.wrapping_add(b));
+
+            let y = ys.into_iter().fold(9u8, |a, b| a.wrapping_add(b));
+
             x.wrapping_sub(y)
         };
-        Seed(u8): b'!' b'+' { data.push(99); 255 };
-        Item(u8): c=[b'0'-b'9'] { data.push(c); c-b'0' };
+        Seed(u8): b'!' b'+' {{255}};
+        Item(u8): c=[b'0'-b'9'] { c-b'0' };
     }
 
     #[test]
-    fn seeded_sums_and_surrounding_actions_keep_their_order() {
-        for (text, expected, trace) in [
-            ("!+", 255, vec![99]),
-            ("!+8,9", 16, vec![99, b'8', b'9']),
-            ("[];", 242, vec![100, 251, 9]),
-            ("[8,9]3,4;", 252, vec![b'8', b'9', b'3', b'4', 100, 12, 16]),
-        ] {
-            let mut planned = RootContext::new(vec![]);
+    fn seeded_sums_match_eager_and_planned_reductions() {
+        for (text, expected) in [("!+", 255), ("!+8,9", 16), ("[];", 242), ("[8,9]3,4;", 252)] {
+            let mut planned = RootContext::new();
             let mut eager = planned.clone();
             for c in text.bytes() {
                 planned.feed(c).unwrap();
             }
             eager.feed_many(text.bytes()).unwrap();
             let result = planned.accept().unwrap();
-            assert_eq!(result, (expected, trace));
+            assert_eq!(result, expected);
             assert_eq!(
                 eager
                     .accept_all()
@@ -2651,13 +2544,12 @@ mod optional_sum_seed {
                 lr1! {
                     %tokentype u8;
                     %start Root;
-                    %userdata Vec<u8>;
                     $($opt)*
-                    Root(u8): seed=Seed? xs=$sep(Item,b',',+) b';' {
-                        xs.into_iter().fold(seed.unwrap_or(17), |a,b|a.wrapping_add(b))
+                    Root(u8): seed=Seed? xs=$sep(Item, b',',+) b';' {
+                        xs.into_iter().fold(seed.unwrap_or(17), |a, b|a.wrapping_add(b))
                     };
-                    Seed(u8): b'+' b':' {data.push(42); 254};
-                    Item(u8): d=[b'0'-b'9'] {data.push(d); d-b'0'};
+                    Seed(u8): b'+' b':' {{254}};
+                    Item(u8): d=[b'0'-b'9'] {d-b'0'};
                 }
             }
         };
@@ -2668,16 +2560,16 @@ mod optional_sum_seed {
     #[test]
     fn forwarding_keeps_first_item_and_applies_seed_once() {
         for (s, expected) in [("0;", 17), ("8,7;", 32), ("+:9;", 7), ("+:1,9,3;", 11)] {
-            let mut eager = fast::RootContext::new(vec![]);
-            let mut planned = fast::RootContext::new(vec![]);
-            let mut ordinary = plain::RootContext::new(vec![]);
+            let mut eager = fast::RootContext::new();
+            let mut planned = fast::RootContext::new();
+            let mut ordinary = plain::RootContext::new();
             eager.feed_many(s.bytes()).unwrap();
             for t in s.bytes() {
                 planned.feed(t).unwrap();
                 ordinary.feed(t).unwrap();
             }
             let reference = ordinary.accept().unwrap();
-            assert_eq!(reference.0, expected);
+            assert_eq!(reference, expected);
             assert_eq!(planned.accept().unwrap(), reference);
             assert_eq!(eager.accept().unwrap(), reference);
         }
@@ -2699,12 +2591,12 @@ mod optional_list_consumers {
     #[test]
     fn absent_and_present_empty_lists_have_distinct_results() {
         for (input, expected) in [(";", 42), ("();", 250), ("(3);", 253), ("(4,5);", 3)] {
-            let mut regular = SContext::new(());
+            let mut regular = SContext::new();
             for token in input.bytes() {
                 regular.feed(token).unwrap();
             }
-            assert_eq!(regular.accept().unwrap().0, expected);
-            assert_eq!(SContext::new(()).parse(input.bytes()).unwrap().0, expected);
+            assert_eq!(regular.accept().unwrap(), expected);
+            assert_eq!(SContext::new().parse(input.bytes()).unwrap(), expected);
         }
     }
 }
@@ -2736,7 +2628,7 @@ mod counted_tokens {
             (vec![Open, Item, Item, Close, End], 2),
             (vec![Item, Item, End], 3),
         ] {
-            assert_eq!(SContext::new(()).parse(input).unwrap().0, expected);
+            assert_eq!(SContext::new().parse(input).unwrap(), expected);
         }
     }
 }
@@ -2760,7 +2652,7 @@ mod retained_tokens {
     #[test]
     fn length_only_non_copy_tokens_live_until_their_consumer() {
         let value = Rc::new(());
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         let first = Token::Value(value.clone());
         assert!(matches!(&first, Token::Value(v) if Rc::ptr_eq(&value,v)));
         ctx.feed_many([first, Token::Value(value.clone()), Token::End])
@@ -2769,9 +2661,9 @@ mod retained_tokens {
         assert!(references >= 3);
         let mut copy = ctx.clone();
         assert_eq!(Rc::strong_count(&value), 2 * references - 1);
-        assert_eq!(copy.accept().unwrap().0, 2);
+        assert_eq!(copy.accept().unwrap(), 2);
         assert_eq!(Rc::strong_count(&value), references);
-        assert_eq!(ctx.accept().unwrap().0, 2);
+        assert_eq!(ctx.accept().unwrap(), 2);
         assert_eq!(Rc::strong_count(&value), 1);
     }
 }
@@ -2784,13 +2676,12 @@ mod incremental_numbers {
                     %optimize $level;
                     %tokentype u8;
                     %start S;
-                    %userdata Vec<u8>;
                     %error &'static str;
                     S(u32): WS n=Number b';' { n } | WS b'(' s=S b')' { s };
                     WS: b' '*!;
-                    Number(u32): d=[b'0'-b'9'] { data.push(d); (d-b'0') as u32 }
+                    Number(u32): d=[b'0'-b'9'] { (d-b'0') as u32 }
                         | n=Number d=[b'0'-b'9'] {
-                            data.push(d);
+
                             if d == b'9' { return Err("rejected digit"); }
                             n*10 + (d-b'0') as u32
                         };
@@ -2810,21 +2701,20 @@ mod incremental_numbers {
             "1234;", "(123;)", "  123;", "1", "12!", "  (12;", "193;", "129;", "((193;))", "12",
             "12 ", "12345;",
         ] {
-            let reference = plain::SContext::new(Vec::new()).parse(input.as_bytes());
+            let reference = plain::SContext::new().parse(input.as_bytes());
             // State numbers belong to the generated tables. Compare the
             // reported state against a single chunk with the same tables.
-            let whole = fast::SContext::new(Vec::new()).parse(input.as_bytes());
+            let whole = fast::SContext::new().parse(input.as_bytes());
             let bytes = input.as_bytes();
             for i in 0..=bytes.len() {
                 for j in i..=bytes.len() {
-                    let mut ctx = fast::SContext::new(Vec::new());
+                    let mut ctx = fast::SContext::new();
                     let result = ctx
                         .feed_many(&bytes[..i])
                         .and_then(|_| ctx.feed_many(&bytes[i..j]))
                         .and_then(|_| bytes[j..].iter().try_for_each(|&t| ctx.feed(t)))
                         .and_then(|_| ctx.accept());
                     if let Ok(expected) = &reference {
-                        // The returned user data records every action in order.
                         assert_eq!(&result.unwrap(), expected, "{input} at {i}, {j}");
                     } else {
                         let a = reference.as_ref().unwrap_err().as_syntax().unwrap();
@@ -2835,7 +2725,6 @@ mod incremental_numbers {
                         assert_eq!(b.branch_errors.len(), 1);
                         assert_eq!(b.branch_errors[0].state(), bulk.branch_errors[0].state());
                         let (a, b) = (&a.branch_errors[0], &b.branch_errors[0]);
-                        assert_eq!(a.userdata(), b.userdata());
                         assert_eq!(a.reduce_action_error(), b.reduce_action_error());
                     }
                 }
@@ -2855,11 +2744,11 @@ mod incremental_numbers {
 
         #[test]
         fn resume_inside_multibyte_text() {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_many("αβ").unwrap();
             ctx.feed('γ').unwrap();
             ctx.feed_many("δε!").unwrap();
-            assert_eq!(ctx.accept().unwrap().0, "αβγδε");
+            assert_eq!(ctx.accept().unwrap(), "αβγδε");
         }
     }
 }
@@ -2887,20 +2776,20 @@ mod speed_batches {
         use rusty_lr::parser::semantic_value::SemanticValue;
         assert!(recursive::Data::TYPED_STACK);
         assert!(compact::Data::COMPILED_BATCH);
-        let mut ctx = recursive::ExprContext::new(());
+        let mut ctx = recursive::ExprContext::new();
         let tokens = (0..139)
             .map(|i| if i % 2 == 0 { b'x' } else { b'+' })
             .collect::<Vec<_>>();
         for chunk in [1, 31, 32, 55, 139] {
-            ctx.reset(());
+            ctx.reset();
             for part in tokens.chunks(chunk) {
                 ctx.feed_many(part.iter().copied()).unwrap();
             }
-            assert_eq!(ctx.accept().unwrap().0, [70; 12]);
+            assert_eq!(ctx.accept().unwrap(), [70; 12]);
         }
-        let mut word = compact::WordContext::new(());
-        assert_eq!(word.parse("aaa;".bytes()).unwrap().0, 3);
-        word.reset(());
+        let mut word = compact::WordContext::new();
+        assert_eq!(word.parse("aaa;".bytes()).unwrap(), 3);
+        word.reset();
         assert_eq!(
             word.parse("aaax".bytes())
                 .unwrap_err()
@@ -2924,14 +2813,14 @@ mod shared_unit_tail {
     }
     #[test]
     fn resolving_a_shared_unit_chain_preserves_both_alternatives() {
-        let mut ctx = RootContext::new(());
+        let mut ctx = RootContext::new();
         ctx.feed_many("abc".chars()).unwrap();
         assert_eq!(
             ctx.accept_all()
                 .unwrap()
                 .map(Result::unwrap)
                 .collect::<Vec<_>>(),
-            [(1, ()), (2, ())]
+            [1, 2]
         );
     }
 }
@@ -2956,8 +2845,8 @@ mod speed_replay_boundaries {
         let bad = "x+".repeat(37) + "x";
         for (text, valid) in [(good, true), (bad, false)] {
             for split in [1, 32, 40, 41, 42, 43, text.len()] {
-                let mut ctx = ExprContext::new(());
-                let mut single = ExprContext::new(());
+                let mut ctx = ExprContext::new();
+                let mut single = ExprContext::new();
                 let expected = text.bytes().try_for_each(|t| single.feed(t));
                 let actual = ctx
                     .feed_many(text[..split].bytes())
@@ -2990,9 +2879,9 @@ mod speed_chain_chunks {
     fn resume_each_literal_offset() {
         for (text, expected) in [("abcdef", 1), ("az", 2)] {
             for split in 0..=text.len() {
-                let mut ctx = WordContext::new(());
+                let mut ctx = WordContext::new();
                 ctx.feed_many(text[..split].chars()).unwrap();
-                assert_eq!(ctx.parse(text[split..].chars()).unwrap().0, expected);
+                assert_eq!(ctx.parse(text[split..].chars()).unwrap(), expected);
             }
         }
     }
@@ -3018,8 +2907,8 @@ mod unit_reduction_location {
     #[test]
     fn unit_actions_read_their_own_location() {
         for (first, last, expected) in [('s', 'x', 0..1), ('t', 'y', 0..1)] {
-            let mut ctx = SContext::new(());
-            let (span, _) = ctx
+            let mut ctx = SContext::new();
+            let span = ctx
                 .parse_with_locations([(first, 0..1), (last, 1..2)])
                 .unwrap();
             assert_eq!(span, expected);
@@ -3035,7 +2924,6 @@ mod unit_boundaries {
                 rusty_lr::lr1! {
                     %optimize $mode;
                     %tokentype char;
-                    %userdata String;
                     %error &'static str;
                     %allow reduce_reduce_conflict(['y' 'c']);
                     %allow reduce_reduce_conflict($);
@@ -3054,63 +2942,55 @@ mod unit_boundaries {
                     C: 'p';
                     D: 'p';
 
-                    Priority: A 'y' %dprec 1 { data.push('L'); }
-                            | B 'y' %dprec 2 { data.push('R'); };
-                    Reject: A 'y' %dprec 1 { data.push('L'); }
-                          | B 'y' %dprec 2 { if data.is_empty() { return Err("rejected"); } };
+                    Priority(&'static str): A 'y' %dprec 1 {"L"} | B 'y' %dprec 2 {"R"};
+                    Reject(&'static str): A 'y' %dprec 1 {"L"} | B 'y' %dprec 2 {Err("rejected")?};
                     A: 'x';
                     B: 'x';
 
-                    // Alias can absorb Inner, but the action must run before
-                    // Check and survive the loss of Recover's first alternative.
-                    Checked: Alias Check { data.push('S'); };
-                    Recover: Alias 'b' 'c' | error ';';
-                    Alias: Inner;
-                    Inner: 'a' { data.push('A'); };
-                    Check: 'b' 'c' {
-                        if data.is_empty() { return Err("missing prefix"); }
-                        data.push('B');
-                    };
-
-                    Flip: F 'y' { data.push('L'); } | G 'y' { data.push('R'); };
+                    Checked(String): Alias Check {format!("{Alias}{Check}S")};
+                    Recover(&'static str): Alias 'b' 'c' {Alias} | error ';' {""};
+                    Alias(&'static str): Inner;
+                    Inner(&'static str): 'a' {"A"};
+                    Check(&'static str): 'b' 'c' {"B"};
+                    Flip(&'static str): F 'y' {"L"} | G 'y' {"R"};
                     G: 'w';
                     F: 'w';
-                    Term: 'u' | 'z' 'u' | 'z' 'v' | 'v' | 'z' Term { data.push('!'); };
+                    Term(&'static str): 'u' {""} | 'z' 'u' {""} | 'z' 'v' {""} | 'v' {""} | 'z' Term {"!"};
                 }
 
                 #[test]
                 fn priorities_only_compete_in_the_original_cell() {
                     for input in ["pcx", "pcy"] {
-                        LanguageContext::new(String::new()).parse(input).unwrap();
+                        LanguageContext::new().parse(input).unwrap();
                     }
-                    let results: Vec<_> = PriorityContext::new(String::new())
+                    let results: Vec<_> = PriorityContext::new()
                         .parse_all("xy")
                         .unwrap()
-                        .map(|r| r.unwrap().1)
+                        .map(Result::unwrap)
                         .collect();
                     assert_eq!(results, ["L", "R"]);
-                    let (_, log) = RejectContext::new(String::new()).parse("xy").unwrap();
+                    let log = RejectContext::new().parse("xy").unwrap();
                     assert_eq!(log, "L");
                 }
 
                 #[test]
-                fn a_sibling_can_observe_an_earlier_action() {
-                    let (_, log) = CheckedContext::new(String::new()).parse("abc").unwrap();
+                fn sibling_values_reach_the_parent_in_order() {
+                    let log = CheckedContext::new().parse("abc").unwrap();
                     assert_eq!(log, "ABS");
                 }
 
                 #[test]
-                fn recovery_keeps_effects_of_completed_reductions() {
-                    let (_, log) = RecoverContext::new(String::new()).parse("ab;").unwrap();
-                    assert_eq!(log, "A");
+                fn recovery_discards_popped_values() {
+                    let log = RecoverContext::new().parse("ab;").unwrap();
+                    assert_eq!(log, "");
                 }
 
                 #[test]
                 fn alternatives_keep_their_relative_order() {
-                    let results: Vec<_> = FlipContext::new(String::new())
+                    let results: Vec<_> = FlipContext::new()
                         .parse_all("wy")
                         .unwrap()
-                        .map(|r| r.unwrap().1)
+                        .map(Result::unwrap)
                         .collect();
                     assert_eq!(results, ["R", "L"]);
                 }
@@ -3118,10 +2998,10 @@ mod unit_boundaries {
                 #[test]
                 fn terminal_classes_do_not_reorder_competing_reductions() {
                     for (input, expected) in [("zu", ["!", ""]), ("zv", ["", "!"])] {
-                        let results: Vec<_> = TermContext::new(String::new())
+                        let results: Vec<_> = TermContext::new()
                             .parse_all(input)
                             .unwrap()
-                            .map(|r| r.unwrap().1)
+                            .map(Result::unwrap)
                             .collect();
                         assert_eq!(results, expected);
                     }
@@ -3152,7 +3032,7 @@ mod unit_location {
 
     #[test]
     fn a_single_child_preserves_its_location() {
-        let (span, _) = SContext::new(())
+        let span = SContext::new()
             .parse_with_locations([('a', TraceLoc::token(7))])
             .unwrap();
         assert_eq!(span, TraceLoc::token(7));
@@ -3161,10 +3041,9 @@ mod unit_location {
     #[test]
     fn empty_spans_start_after_the_previous_token_even_across_gaps() {
         let parse = |s: &str| {
-            SContext::new(())
+            SContext::new()
                 .parse_with_locations(s.chars().enumerate().map(|(i, t)| (t, TraceLoc::token(i))))
                 .unwrap()
-                .0
         };
         assert_eq!(
             parse("b"),
@@ -3188,25 +3067,25 @@ mod unit_location {
 }
 
 mod unit_before_choice {
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
     use std::cell::Cell;
-    use std::rc::Rc;
 
     rusty_lr::lr1! {
         %tokentype char;
-        %userdata Rc<Cell<usize>>;
         %start S;
         %allow reduce_reduce_conflict($);
         S(u8): Shared {{ 1 }} | Shared {{ 2 }};
-        Shared: 'x' { data.set(data.get() + 1); };
+        Shared: 'x' { CALLS.set(CALLS.get()+1); };
     }
 
     #[test]
     fn a_shared_unit_action_runs_once_before_the_choice() {
-        let count = Rc::new(Cell::new(0));
-        let results: Vec<_> = SContext::new(count.clone())
+        CALLS.set(0);
+        let count = &CALLS;
+        let results: Vec<_> = SContext::new()
             .parse_all("x")
             .unwrap()
-            .map(|r| r.unwrap().0)
+            .map(Result::unwrap)
             .collect();
         assert_eq!(results, [1, 2]);
         assert_eq!(count.get(), 1);

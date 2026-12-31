@@ -102,7 +102,7 @@ through EOF, consuming and dropping the requested results, and dropping
 the iterator and context. `parse_all` finds the first result before
 returning, so `take_1` includes the cost of retaining any alternatives
 until drop. The untimed checks compare each prefix with the
-[ordered fingerprints](cases.tsv) and verify the returned user data.
+[ordered fingerprints](cases.tsv).
 The real-language tests run these checks by default.
 
 Compare revisions with the same feature settings. Enabling `prefixes`
@@ -111,10 +111,6 @@ including for the original `parse` and `parse_all` rows.
 
 ### Additional workloads
 
-* `userdata/*` repeats the REPL case with a second Lua parser whose only
-  grammar change is `%userdata Vec<u8>;`. Empty and 64 KiB vectors share
-  those tables. Both results must return the original bytes. This measures
-  checkpoint costs for owned data without simulating a symbol table.
 * `lua/editor` measures a syntax error at token index 6 in `a:b(1,)` and
   separately queries `can_feed` and `expected_token` on the prefix `a:b(1,`.
   The diagnostic and query must agree on expected terminals. Completing
@@ -126,7 +122,7 @@ including for the original `parse` and `parse_all` rows.
   through this public entry point. This row excludes table generation.
 
 Each median covers 30 samples after five warmups. File I/O, preprocessing,
-input clones, initial user data, AST checks and stack sampling stay outside
+input clones, AST checks and stack sampling stay outside
 the clock. Timed AST runs include parser execution, semantic actions and
 destruction of returned values. Compare like rows across revisions with
 the same compiler, inputs, result order and host conditions. Repeat short

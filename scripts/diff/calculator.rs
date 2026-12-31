@@ -32,13 +32,12 @@ pub enum Token {
 use ::rusty_lr::__prelude::*;
 /**Parse `E` from an iterator of `Token` tokens.
 
-`EContext::new(data).parse(input)` returns the first successful `(value, userdata)` pair or a [`ParseError`]. Use `parse_all` for all results.
+`EContext::new().parse(input)` returns the first successful value or a [`ParseError`]. Use `parse_all` for all results.
 
 - **Value** `i32`
-- **User data** `i32`
 - **Location** `::rusty_lr::DefaultLocation`. Use `parse_with_locations` to supply `(token, location)` pairs.
 
-`new` uses `Global`. If the user data implements `Default`, `default()` also works. `new_in(data, allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
+`new` uses `Global`. `default()` is equivalent. `new_in(allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
 #[allow(non_camel_case_types, dead_code)]
 pub type EContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = EDfsContext<
     __RustyLRAllocator,
@@ -66,7 +65,7 @@ pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals
 /// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
 ///
 /// Check each `parse_all` item for a late allocation failure.
-/// Call `reset(data)` before reusing the context.
+/// Call `reset()` before reusing the context.
 pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
     SyntaxError<__RustyLRAllocator>,
 >;
@@ -77,12 +76,11 @@ use ::rusty_lr::parser::allocation::PushValue as _;
 
 At a failing position, `term()` identifies the `Token` token or EOF. `location()` borrows the location of type `::rusty_lr::DefaultLocation`. `expected_token_str()` lists expected terminal classes when available.
 
-`action_errors()` borrows rejections of type `String`. Each entry in `branch_errors` owns user data of type `i32`. Branch storage uses the context allocator.*/
+`action_errors()` borrows rejections of type `String`. Branch storage uses the context allocator.*/
 pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     Token,
     ::rusty_lr::DefaultLocation,
     String,
-    i32,
     TerminalClasses,
     __RustyLRAllocator,
 >;
@@ -322,7 +320,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut i32,
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
         #[cfg(debug_assertions)]
@@ -333,7 +330,7 @@ impl<
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 1usize), Some(&
-                __Data:: < __RustyLRAllocator > ::__terminals(_)))
+                __Data:: < __RustyLRAllocator > ::Empty))
             );
             debug_assert!(
                 matches!(__data_stack.get(__data_stack.len() - 1 - 2usize), Some(&
@@ -344,17 +341,11 @@ impl<
         if !<Self as ::rusty_lr::parser::semantic_value::SemanticValue>::ELIDE_NOOP_LOCATION_STACK {
             __location_stack.truncate(__location_stack.len() - 3);
         }
-        let mut a2 = Self::__take__variant1::<false>(__data_stack);
-        let mut plus = Self::__take__terminals::<false>(__data_stack);
-        let mut A = Self::__take__variant1::<true>(__data_stack);
+        let mut right = Self::__take__variant1::<false>(__data_stack);
+        __data_stack.truncate(__data_stack.len() - 1);
+        let mut left = Self::__take__variant1::<true>(__data_stack);
         debug_assert!(__push_data);
-        let __res = (|| -> Result<i32, String> {
-            Ok({
-                println!("{:?} {:?} {:?}", A, plus, a2);
-                *data += 1;
-                A + a2
-            })
-        })()
+        let __res = (|| -> Result<i32, String> { Ok({ left + right }) })()
             .map_err(::rusty_lr::parser::Failure::Syntax)?;
         *__data_stack.last_mut().unwrap() = Self::__variant1(__res);
         Ok(())
@@ -365,7 +356,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut i32,
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
         #[cfg(debug_assertions)]
@@ -402,7 +392,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut i32,
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
         #[cfg(debug_assertions)]
@@ -426,7 +415,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut i32,
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
         #[cfg(debug_assertions)]
@@ -458,7 +446,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut i32,
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<String>> {
         #[cfg(debug_assertions)]
@@ -527,7 +514,6 @@ impl<
     type Term = Token;
     type NonTerm = NonTerminals;
     type ReduceActionError = String;
-    type UserData = i32;
     ::rusty_lr::__rusty_lr_spare_stack!(
         Data, < Parser as ::rusty_lr::parser::Parser > ::StateIndex
     );
@@ -546,7 +532,6 @@ impl<
         let ::rusty_lr::parser::semantic_value::BinaryRun {
             states,
             tables,
-            user,
             input,
             consumed,
             look,
@@ -601,7 +586,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     5usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -669,8 +653,7 @@ impl<
                                 let ::rusty_lr::TerminalSymbol::Terminal(t) = term else {
                                     unreachable!()
                                 };
-                                values
-                                    .push_value(Self::new_terminal(t, *values.allocator())?)?;
+                                values.push_value(Self::new_empty())?;
                                 states.push_value(I::from_usize_unchecked(5usize))?;
                                 state = 5usize;
                                 break;
@@ -691,7 +674,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     7usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -753,7 +735,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     0usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -788,7 +769,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     1usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -815,7 +795,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     4usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -894,7 +873,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     4usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -929,7 +907,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     2usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -981,7 +958,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     6usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -1030,55 +1006,16 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        user_data: &mut Self::UserData,
         location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
-            0usize => {
-                Self::reduce_A_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
-            }
-            2usize => {
-                Self::reduce_M_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
-            }
+            0usize => Self::reduce_A_0(data_stack, location_stack, push_data, location0),
+            2usize => Self::reduce_M_0(data_stack, location_stack, push_data, location0),
             4usize => {
-                Self::reduce_M_optim_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_M_optim_0(data_stack, location_stack, push_data, location0)
             }
-            5usize => {
-                Self::reduce_P_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
-            }
-            6usize => {
-                Self::reduce_P_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
-            }
+            5usize => Self::reduce_P_0(data_stack, location_stack, push_data, location0),
+            6usize => Self::reduce_P_1(data_stack, location_stack, push_data, location0),
             1usize | 7usize => {
                 if !push_data {
                     *data_stack.last_mut().unwrap() = Self::Empty;
@@ -1117,8 +1054,8 @@ impl Parser {
         rule_names: &[0, 0, 1, 1, 2, 3, 3, 4, 5],
         rule_lengths: &[3, 1, 3, 1, 1, 1, 3, 1, 3],
         shift_term_data: &[
-            2147516424, 2147549184, 98307, 2147549184, 98307, 2147647489, 2147549184,
-            98307, 294914, 2147549184, 98307, 425988, 2147975175,
+            2147516424, 2147549184, 98307, 2147549184, 98307, 163841, 2147549184, 98307,
+            294914, 2147549184, 98307, 425988, 2147975175,
         ],
         shift_term_offsets: &[0, 1, 3, 3, 5, 6, 8, 8, 8, 9, 11, 11, 11, 12, 12, 13, 13],
         shift_term_folds: &[],

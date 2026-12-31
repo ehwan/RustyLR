@@ -79,13 +79,12 @@ use crate::tokens::LangToken;
 use ::rusty_lr::__prelude::*;
 /**Parse `Program` from an iterator of `LangToken` tokens.
 
-`ProgramContext::new(()).parse(input)` returns the first successful `(value, userdata)` pair or a [`ParseError`]. Use `parse_all` for all results.
+`ProgramContext::new().parse(input)` returns the first successful value or a [`ParseError`]. Use `parse_all` for all results.
 
 - **Value** `u64`
-- **User data** `()`
 - **Location** `::rusty_lr::DefaultLocation`. Use `parse_with_locations` to supply `(token, location)` pairs.
 
-`new` uses `Global`. If the user data implements `Default`, `default()` also works. `new_in((), allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
+`new` uses `Global`. `default()` is equivalent. `new_in(allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
 #[allow(non_camel_case_types, dead_code)]
 pub type ProgramContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ProgramDfsContext<
     __RustyLRAllocator,
@@ -113,7 +112,7 @@ pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals
 /// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
 ///
 /// Check each `parse_all` item for a late allocation failure.
-/// Call `reset(data)` before reusing the context.
+/// Call `reset()` before reusing the context.
 pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
     SyntaxError<__RustyLRAllocator>,
 >;
@@ -124,12 +123,11 @@ use ::rusty_lr::parser::allocation::PushValue as _;
 
 At a failing position, `term()` identifies the `LangToken` token or EOF. `location()` borrows the location of type `::rusty_lr::DefaultLocation`. `expected_token_str()` lists expected terminal classes when available.
 
-`action_errors()` borrows rejections of type `::rusty_lr::DefaultReduceActionError`. Each entry in `branch_errors` owns user data of type `()`. Branch storage uses the context allocator.*/
+`action_errors()` borrows rejections of type `::rusty_lr::DefaultReduceActionError`. Branch storage uses the context allocator.*/
 pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     LangToken,
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
-    (),
     TerminalClasses,
     __RustyLRAllocator,
 >;
@@ -623,7 +621,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -649,7 +646,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -718,7 +714,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -772,7 +767,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -865,7 +859,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -954,7 +947,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1000,7 +992,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1043,7 +1034,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1086,7 +1076,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1124,7 +1113,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1192,7 +1180,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1230,7 +1217,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1277,7 +1263,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1311,7 +1296,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1337,7 +1321,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1376,7 +1359,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1415,7 +1397,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1454,7 +1435,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1493,7 +1473,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1541,7 +1520,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1570,7 +1548,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1599,7 +1576,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1634,7 +1610,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1662,7 +1637,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1704,7 +1678,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1749,7 +1722,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1789,7 +1761,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1834,7 +1805,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -1850,7 +1820,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1880,7 +1849,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1903,7 +1871,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -1919,7 +1886,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -1935,7 +1901,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -1951,7 +1916,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -1967,7 +1931,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -1995,7 +1958,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2037,7 +1999,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2053,7 +2014,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2069,7 +2029,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2099,7 +2058,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2122,7 +2080,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2138,7 +2095,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2161,7 +2117,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2177,7 +2132,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2207,7 +2161,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2230,7 +2183,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2246,7 +2198,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -2291,7 +2242,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -2367,7 +2317,6 @@ impl<
     type Term = LangToken;
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
-    type UserData = ();
     ::rusty_lr::__rusty_lr_spare_stack!(
         Data, < Parser as ::rusty_lr::parser::Parser > ::StateIndex
     );
@@ -2386,7 +2335,6 @@ impl<
         let ::rusty_lr::parser::semantic_value::BinaryRun {
             states,
             tables,
-            user,
             input,
             consumed,
             look,
@@ -2448,7 +2396,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     39usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -2679,7 +2626,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     6usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -2710,7 +2656,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     25usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -2750,7 +2695,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     27usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -2799,7 +2743,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     26usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -2882,7 +2825,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     1usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3048,7 +2990,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     2usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3159,7 +3100,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     5usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3191,7 +3131,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     22usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3222,7 +3161,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     28usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3291,7 +3229,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     39usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3322,7 +3259,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     23usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3362,7 +3298,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     30usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3393,7 +3328,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     29usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3591,7 +3525,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     34usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3677,7 +3610,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     7usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3708,7 +3640,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     31usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3752,7 +3683,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     33usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3801,7 +3731,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     32usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3858,7 +3787,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     37usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3906,7 +3834,6 @@ impl<
                                     loc,
                                     32804usize & 0x8000 != 0,
                                     35usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     let origin = states[states.len() - 2usize - 1].into_usize();
@@ -3928,7 +3855,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     36usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -3963,7 +3889,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     36usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4094,7 +4019,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     47usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4175,7 +4099,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     19usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4235,7 +4158,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     61usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4270,7 +4192,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     20usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4392,7 +4313,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     58usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4480,7 +4400,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     14usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4550,7 +4469,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     16usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4620,7 +4538,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     17usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4708,7 +4625,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     15usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4748,7 +4664,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     60usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4855,7 +4770,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     59usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4905,7 +4819,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     18usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -4991,7 +4904,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     21usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5086,7 +4998,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     49usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5143,7 +5054,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     52usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5191,7 +5101,6 @@ impl<
                                     loc,
                                     32834usize & 0x8000 != 0,
                                     50usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     let origin = states[states.len() - 2usize - 1].into_usize();
@@ -5209,7 +5118,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     51usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5243,7 +5151,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     51usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5389,7 +5296,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     9usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5449,7 +5355,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     54usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5518,7 +5423,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     53usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5574,7 +5478,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     10usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5610,7 +5513,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     13usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5642,7 +5544,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     44usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5731,7 +5632,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     12usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5827,7 +5727,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     46usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5862,7 +5761,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     45usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5913,7 +5811,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     8usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -5951,7 +5848,6 @@ impl<
                                     loc,
                                     32855usize & 0x8000 != 0,
                                     57usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     let origin = states[states.len() - 0usize - 1].into_usize();
@@ -5973,7 +5869,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     11usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6019,7 +5914,6 @@ impl<
                                     loc,
                                     32854usize & 0x8000 != 0,
                                     55usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     let origin = states[states.len() - 2usize - 1].into_usize();
@@ -6037,7 +5931,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     56usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6066,7 +5959,6 @@ impl<
                                     loc,
                                     32855usize & 0x8000 != 0,
                                     56usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     let origin = states[states.len() - 1usize - 1].into_usize();
@@ -6088,7 +5980,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     11usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6124,7 +6015,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     11usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6160,7 +6050,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     3usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6202,7 +6091,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     41usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6243,7 +6131,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     43usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6359,7 +6246,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     34usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6418,7 +6304,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     37usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6473,7 +6358,6 @@ impl<
                                     loc,
                                     cell & 0x8000 != 0,
                                     4usize,
-                                    user,
                                     &reduced,
                                 ) {
                                     *look = Some((term, l, class));
@@ -6522,214 +6406,80 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        user_data: &mut Self::UserData,
         location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
-                Self::reduce_Program_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Program_0(data_stack, location_stack, push_data, location0)
             }
             1usize => {
-                Self::reduce_Item_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Item_0(data_stack, location_stack, push_data, location0)
             }
             2usize => {
-                Self::reduce_Item_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Item_1(data_stack, location_stack, push_data, location0)
             }
             3usize => {
-                Self::reduce_Item_2(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Item_2(data_stack, location_stack, push_data, location0)
             }
             4usize => {
-                Self::reduce_Item_3(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Item_3(data_stack, location_stack, push_data, location0)
             }
             5usize => {
-                Self::reduce_Attr_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Attr_0(data_stack, location_stack, push_data, location0)
             }
             6usize => {
-                Self::reduce_Column_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Column_0(data_stack, location_stack, push_data, location0)
             }
             7usize => {
-                Self::reduce_Param_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Param_0(data_stack, location_stack, push_data, location0)
             }
             8usize => {
-                Self::reduce_Block_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Block_0(data_stack, location_stack, push_data, location0)
             }
             9usize => {
-                Self::reduce_Stmt_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Stmt_0(data_stack, location_stack, push_data, location0)
             }
             10usize => {
-                Self::reduce_Stmt_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Stmt_1(data_stack, location_stack, push_data, location0)
             }
             11usize => {
-                Self::reduce_Stmt_2(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Stmt_2(data_stack, location_stack, push_data, location0)
             }
             12usize => {
-                Self::reduce_Stmt_3(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Stmt_3(data_stack, location_stack, push_data, location0)
             }
             13usize => {
-                Self::reduce_Stmt_4(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Stmt_4(data_stack, location_stack, push_data, location0)
             }
             14usize => {
-                Self::reduce_Expr_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_0(data_stack, location_stack, push_data, location0)
             }
             15usize => {
-                Self::reduce_Expr_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_1(data_stack, location_stack, push_data, location0)
             }
             16usize => {
-                Self::reduce_Expr_2(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_2(data_stack, location_stack, push_data, location0)
             }
             17usize => {
-                Self::reduce_Expr_3(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_3(data_stack, location_stack, push_data, location0)
             }
             18usize => {
-                Self::reduce_Expr_4(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_4(data_stack, location_stack, push_data, location0)
             }
             19usize => {
-                Self::reduce_Expr_5(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_5(data_stack, location_stack, push_data, location0)
             }
             20usize => {
-                Self::reduce_Expr_6(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_6(data_stack, location_stack, push_data, location0)
             }
             21usize => {
-                Self::reduce_Expr_7(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Expr_7(data_stack, location_stack, push_data, location0)
             }
             22usize => {
                 Self::reduce__ItemPlusInner8_0(
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6738,7 +6488,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6747,7 +6496,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6756,7 +6504,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6765,7 +6512,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6774,25 +6520,17 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
             35usize => {
-                Self::reduce__Group16_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce__Group16_0(data_stack, location_stack, push_data, location0)
             }
             36usize => {
                 Self::reduce___Group16Question17_0(
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6801,7 +6539,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6810,7 +6547,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6819,7 +6555,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6828,7 +6563,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6837,7 +6571,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6846,7 +6579,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6855,7 +6587,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6864,25 +6595,17 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
             50usize => {
-                Self::reduce__Group24_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce__Group24_0(data_stack, location_stack, push_data, location0)
             }
             51usize => {
                 Self::reduce___Group24Question25_0(
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6891,7 +6614,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6900,7 +6622,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6909,25 +6630,17 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
             55usize => {
-                Self::reduce__Group27_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce__Group27_0(data_stack, location_stack, push_data, location0)
             }
             56usize => {
                 Self::reduce___Group27Question28_0(
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6936,7 +6649,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6945,7 +6657,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -6954,7 +6665,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }

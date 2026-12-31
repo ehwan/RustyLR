@@ -16,7 +16,7 @@ Before brainstorming, check the [research log](research/README.md) for earlier a
 Update the affected documentation alongside specification, API or behavior changes. Keep each detailed explanation in one place. Elsewhere, summarize what the reader needs and link to the details.
 
 - Prefer `parse()` for complete input in examples and documentation. Use `parse_all()` for multiple results and reserve `feed()` and `feed_many()` for incremental input.
-- [README](README.md) introduces RustyLR through a working parser and explains depth-first backtracking, result iteration, branch-local data and error recovery.
+- [README](README.md) introduces RustyLR through a working parser and explains depth-first backtracking, result iteration, synthesized values and error recovery.
 - [SYNTAX](SYNTAX.md) documents grammar files, directives, productions, patterns, reduce actions and error handling. Explain new syntax with examples matching the existing reference.
 - [Conflict diagnostics](example/diagnostics/README.md) explains how to interpret reports and includes reproducible commands and expected output.
 - Keep public API contracts in Rustdoc, shared workflow rules here and implementation constraints in the relevant skill.

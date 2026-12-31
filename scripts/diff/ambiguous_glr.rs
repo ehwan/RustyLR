@@ -32,13 +32,12 @@ use crate::tokens::GlrToken;
 use ::rusty_lr::__prelude::*;
 /**Parse `Start` from an iterator of `GlrToken` tokens.
 
-`StartContext::new(()).parse(input)` returns the first successful `(value, userdata)` pair or a [`ParseError`]. Use `parse_all` for all results.
+`StartContext::new().parse(input)` returns the first successful value or a [`ParseError`]. Use `parse_all` for all results.
 
 - **Value** `u64`
-- **User data** `()`
 - **Location** `::rusty_lr::DefaultLocation`. Use `parse_with_locations` to supply `(token, location)` pairs.
 
-`new` uses `Global`. If the user data implements `Default`, `default()` also works. `new_in((), allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
+`new` uses `Global`. `default()` is equivalent. `new_in(allocator)` selects the grammar's `$allocator` type. Use `try_new` or `try_new_in` to handle allocation failures.*/
 #[allow(non_camel_case_types, dead_code)]
 pub type StartContext<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = StartDfsContext<
     __RustyLRAllocator,
@@ -66,7 +65,7 @@ pub type Rule = ::rusty_lr::production::Production<TerminalClasses, NonTerminals
 /// invalid contexts, `input_index()`, `location()` and `term()` all return `None`.
 ///
 /// Check each `parse_all` item for a late allocation failure.
-/// Call `reset(data)` before reusing the context.
+/// Call `reset()` before reusing the context.
 pub type ParseError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::Failure<
     SyntaxError<__RustyLRAllocator>,
 >;
@@ -77,12 +76,11 @@ use ::rusty_lr::parser::allocation::PushValue as _;
 
 At a failing position, `term()` identifies the `GlrToken` token or EOF. `location()` borrows the location of type `::rusty_lr::DefaultLocation`. `expected_token_str()` lists expected terminal classes when available.
 
-`action_errors()` borrows rejections of type `::rusty_lr::DefaultReduceActionError`. Each entry in `branch_errors` owns user data of type `()`. Branch storage uses the context allocator.*/
+`action_errors()` borrows rejections of type `::rusty_lr::DefaultReduceActionError`. Branch storage uses the context allocator.*/
 pub type SyntaxError<__RustyLRAllocator = ::rusty_lr::__prelude::Global> = ::rusty_lr::parser::nondeterministic::ParseError<
     GlrToken,
     ::rusty_lr::DefaultLocation,
     ::rusty_lr::DefaultReduceActionError,
-    (),
     TerminalClasses,
     __RustyLRAllocator,
 >;
@@ -392,7 +390,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -422,7 +419,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -455,7 +451,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -494,7 +489,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -533,7 +527,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -562,7 +555,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -601,7 +593,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -640,7 +631,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -668,7 +658,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -710,7 +699,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -757,7 +745,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)]
@@ -801,7 +788,6 @@ impl<
         __data_stack: &mut Vec<Self, __RustyLRAllocator>,
         __location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         __push_data: bool,
-        data: &mut (),
         __rustylr_location0: &::rusty_lr::DefaultLocation,
     ) -> Result<(), ::rusty_lr::parser::Failure<::rusty_lr::DefaultReduceActionError>> {
         #[cfg(debug_assertions)] {}
@@ -867,7 +853,6 @@ impl<
     type Term = GlrToken;
     type NonTerm = NonTerminals;
     type ReduceActionError = ::rusty_lr::DefaultReduceActionError;
-    type UserData = ();
     type Location = ::rusty_lr::DefaultLocation;
     const ELIDE_NOOP_LOCATION_STACK: bool = <::rusty_lr::DefaultLocation as ::rusty_lr::Location>::IS_NOOP;
     const MOVE_UNIT_LOCATION: bool = true;
@@ -887,34 +872,20 @@ impl<
         location_stack: &mut Vec<::rusty_lr::DefaultLocation, __RustyLRAllocator>,
         push_data: bool,
         rule_index: usize,
-        user_data: &mut Self::UserData,
         location0: &Self::Location,
     ) -> Result<(), ::rusty_lr::parser::Failure<Self::ReduceActionError>> {
         match rule_index {
             0usize => {
-                Self::reduce_Start_0(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Start_0(data_stack, location_stack, push_data, location0)
             }
             1usize => {
-                Self::reduce_Start_1(
-                    data_stack,
-                    location_stack,
-                    push_data,
-                    user_data,
-                    location0,
-                )
+                Self::reduce_Start_1(data_stack, location_stack, push_data, location0)
             }
             2usize => {
                 Self::reduce_AmbigExpr_0(
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -923,7 +894,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -932,7 +902,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -941,7 +910,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -950,7 +918,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -959,7 +926,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -968,7 +934,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -977,7 +942,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -986,7 +950,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }
@@ -995,7 +958,6 @@ impl<
                     data_stack,
                     location_stack,
                     push_data,
-                    user_data,
                     location0,
                 )
             }

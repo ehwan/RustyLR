@@ -578,10 +578,6 @@ fn merge_requires_a_unique_nonterminal_and_an_action_for_owned_inputs() {
             quote! {%tokentype char; %start S; %merge S; S(_):'x';},
             "requires an action",
         ),
-        (
-            quote! {%tokentype char; %userdata (); %start S; %merge S; S:'x';},
-            "requires an action",
-        ),
     ] {
         let args = Grammar::parse_args(input).unwrap();
         let Err(ParseError::InvalidMerge { message, .. }) = Grammar::from_grammar_args(args) else {

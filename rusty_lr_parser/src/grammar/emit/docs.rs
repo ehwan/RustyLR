@@ -59,7 +59,6 @@ impl Grammar {
             .expect("validated start symbol");
         let result = ty.map(type_name).unwrap_or_else(|| "()".into());
         let token = code(&type_name(&self.token_typename));
-        let data = type_name(&self.userdata_typename);
         let location = code(&type_name(&self.location_typename));
         let input = if self.is_char {
             " or a `&str`"
@@ -68,24 +67,20 @@ impl Grammar {
         } else {
             ""
         };
-        let argument = if data == "()" { "()" } else { "data" };
         let result = code(&result);
-        let data = code(&data);
         format!(
             "Parse `{start}` from an iterator of {token} tokens{input}.\n\n\
-             `{start}Context::new({argument}).parse(input)` returns the first successful \
-             `(value, userdata)` pair or a [`ParseError`]. Use `parse_all` for all results.\n\n\
+             `{start}Context::new().parse(input)` returns the first successful \
+             value or a [`ParseError`]. Use `parse_all` for all results.\n\n\
              - **Value** {result}\n\
-             - **User data** {data}\n\
              - **Location** {location}. Use `parse_with_locations` to supply `(token, location)` pairs.\n\n\
-             `new` uses `Global`. If the user data implements `Default`, `default()` also works. \
-             `new_in({argument}, allocator)` selects the grammar's `$allocator` type. \
+             `new` uses `Global`. `default()` is equivalent. \
+             `new_in(allocator)` selects the grammar's `$allocator` type. \
              Use `try_new` or `try_new_in` to handle allocation failures."
         )
     }
 
     pub(super) fn syntax_error_doc(&self) -> String {
-        let data = code(&type_name(&self.userdata_typename));
         let error = code(&type_name(&self.error_typename));
         let token = code(&type_name(&self.token_typename));
         let location = code(&type_name(&self.location_typename));
@@ -95,7 +90,6 @@ impl Grammar {
              `location()` borrows the location of type {location}. \
              `expected_token_str()` lists expected terminal classes when available.\n\n\
              `action_errors()` borrows rejections of type {error}. \
-             Each entry in `branch_errors` owns user data of type {data}. \
              Branch storage uses the context allocator."
         )
     }

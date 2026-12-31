@@ -14,7 +14,7 @@ rusty_lr::lr1! {
 }
 
 fn feed(input: &[u8]) -> SContext {
-    let mut ctx = SContext::new(());
+    let mut ctx = SContext::new();
     // Feed one token at a time so preview cannot rule out earlier splits.
     for &token in input {
         ctx.feed(token).unwrap();
@@ -25,9 +25,9 @@ fn feed(input: &[u8]) -> SContext {
 fn run(input: &[u8], all: bool) -> usize {
     let mut ctx = feed(input);
     if all {
-        ctx.accept_all().unwrap().map(|r| r.unwrap().0).sum()
+        ctx.accept_all().unwrap().map(Result::unwrap).sum()
     } else {
-        ctx.accept().unwrap().0
+        ctx.accept().unwrap()
     }
 }
 
@@ -40,12 +40,7 @@ fn main() {
         input.extend(std::iter::repeat_n(b'y', body));
         let mut ctx = feed(&input);
         assert_eq!(ctx.checkpoint_count(), prefix - 2);
-        assert!(
-            ctx.accept_all()
-                .unwrap()
-                .map(|r| r.unwrap().0)
-                .eq([body + 3])
-        );
+        assert!(ctx.accept_all().unwrap().map(Result::unwrap).eq([body + 3]));
         for all in [false, true] {
             for _ in 0..5 {
                 assert_eq!(run(&input, all), 3 + body);

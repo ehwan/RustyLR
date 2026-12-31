@@ -56,44 +56,48 @@ impl std::fmt::Display for Symbol {
 
 pub fn source(seed: u64) -> String {
     let mut source = String::from(
-        r#"%%
+        r#"use crate::{Actions, Success};
+%%
 %tokentype char;
 %start Root;
-%userdata crate::Actions;
 %location std::ops::Range<usize>;
-%error &'static str;
+%error (&'static str, Actions);
 
-Root(String)
+Root(Success)
     : N4 { N4 }
-    | Left N4 { N4 }
-    | Right N4 { N4 }
+    | Left N4 { Left.extend(N4.1); (N4.0, Left) }
+    | Right N4 { Right.extend(N4.1); (N4.0, Right) }
     | Reject N4 { N4 }
-    | '(' N4 ')' { data.push((4, @$.clone())); N4 }
-    | '(' error ')' { data.push((5, @error)); String::new() }
+    | '(' N4 ')' { N4.1.push((4, @$.clone())); N4 }
+    | '(' error ')' { (String::new(), vec![(5, @error)]) }
     ;
-Reject: ['x' 'y'] { data.push((1, @$.clone())); if true { return Err("rejected"); } };
-Left: 'x' { data.push((2, @$.clone())); };
-Right: 'x' { data.push((3, @$.clone())); };
-N0(String): ch=['a' 'β'] { data.push((0, @$.clone())); ch.to_string() };
+Reject: ['x' 'y'] { Err(("rejected", vec![(1, @$.clone())]))? };
+Left(Actions): 'x' { vec![(2, @$.clone())] };
+Right(Actions): 'x' { vec![(3, @$.clone())] };
+N0(Success): ch=['a' 'β'] { (ch.to_string(), vec![(0, @$.clone())]) };
 "#,
     );
 
     for (i, [first, second]) in (1..).zip(levels(seed)) {
         for (prefix, production, action, suffix) in [
-            (format!("N{i}(String):"), first, 2 * i + 4, ""),
+            (format!("N{i}(Success):"), first, 2 * i + 4, ""),
             ("    |".into(), second, 2 * i + 5, ";"),
         ] {
-            let (rhs, value) = match production {
-                Production::Empty => (String::new(), "String::new()"),
-                Production::One(x @ Symbol::Terminal(_)) => (format!("x={x}"), "x.to_string()"),
-                Production::One(x) => (format!("x={x}"), "x"),
-                Production::Pair(x, y) => (format!("x={x} y={y}"), r#"format!("{}{}", x, y)"#),
+            let child = |name: &str, sym| match sym {
+                Symbol::Terminal(_) => format!("({name}.to_string(), vec![])"),
+                Symbol::Nonterminal(_) => name.to_owned(),
             };
-            writeln!(
-                source,
-                "{prefix} {rhs} {{ data.push(({action}, @$.clone())); {value} }}{suffix}"
-            )
-            .unwrap();
+            let (rhs, value) = match production {
+                Production::Empty => (String::new(), "(String::new(), vec![])".to_owned()),
+                Production::One(x) => (format!("x={x}"), child("x", x)),
+                Production::Pair(x, y) => (
+                    format!("x={x} y={y}"),
+                    format!("crate::join({}, {})", child("x", x), child("y", y)),
+                ),
+            };
+            writeln!(source,
+                "{prefix} {rhs} {{ let mut node: Success = {value}; node.1.push(({action}, @$.clone())); node }}{suffix}"
+            ).unwrap();
         }
     }
     source

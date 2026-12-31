@@ -26,7 +26,7 @@ mod typed {
 fn standard_error_needs_no_token_display() {
     use typed::Token::*;
     fn parse() -> Result<(), Box<dyn std::error::Error>> {
-        typed::SContext::new(()).parse([Plus])?;
+        typed::SContext::new().parse([Plus])?;
         Ok(())
     }
     let _ = (typed::Report, typed::ErrorKind);
@@ -40,7 +40,7 @@ fn standard_error_needs_no_token_display() {
     assert!(Report(&*err).to_string().contains("token 0 (plus)"));
     assert!(err.to_string().contains("expected number"));
 
-    let mut ctx = typed::SContext::new(());
+    let mut ctx = typed::SContext::new();
     ctx.feed(Number).unwrap();
     let err = ctx.parse([Plus]).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::UnexpectedEof);
@@ -54,24 +54,22 @@ mod ambiguous {
         %tokentype char;
         %allow reduce_reduce_conflict($);
         %allow reduce_reduce_conflict('x');
-        %userdata String;
         %location core::ops::Range<usize>;
         %error String;
         %start S;
-        S: Choice+ {
-            if !data.is_empty() {
-                return Err(format!("reject {}\n{}!", &data[6..], "가".repeat(120)));
-            }
+        S: choices=Choice+ {
+            let path: String=choices.into_iter().collect();
+            Err(format!("reject {}\n{}!", path,"가".repeat(120)))?
         };
-        Choice: A | B;
-        A: 'x' { data.push('a'); };
-        B: 'x' { data.push('b'); };
+        Choice(char): A | B;
+        A(char): 'x' {{'a'}};
+        B(char): 'x' {{'b'}};
     }
 }
 
 #[test]
-fn reporting_keeps_every_branch_and_hides_userdata() {
-    let mut ctx = ambiguous::SContext::new("secret".into());
+fn reporting_keeps_every_branch() {
+    let mut ctx = ambiguous::SContext::new();
     let error = ctx
         .parse_with_locations([('x', 4..5), ('x', 5..6), ('x', 6..7)])
         .unwrap_err();
@@ -89,20 +87,10 @@ fn reporting_keeps_every_branch_and_hides_userdata() {
     assert_eq!(branches.len(), 8);
     let mut rest = full.as_str();
     for (branch, reason) in branches.iter().zip(report.0.action_errors()) {
-        assert!(branch.userdata().starts_with("secret"));
         assert_eq!(branch.reduce_action_error(), Some(reason));
         rest = rest.split_once(reason).unwrap().1;
     }
     assert_eq!(report.0.action_errors().count(), 8);
-    for text in [
-        summary,
-        full,
-        report.0.to_string(),
-        format!("{:?}", report.0),
-        format!("{:#?}", report.0),
-    ] {
-        assert!(!text.contains("secret"));
-    }
     if let rusty_lr::parser::Failure::Syntax(diagnostic) = &mut report.0 {
         diagnostic.branch_errors.truncate(1);
         if let rusty_lr::parser::nondeterministic::ParseErrorBranch::ReduceAction {
@@ -121,13 +109,10 @@ mod opaque {
         X,
     }
     pub struct Reason;
-    #[derive(Clone)]
-    pub struct PrivateData;
 
     rusty_lr::lr1! {
         %tokentype Token;
         %token x Token::X;
-        %userdata PrivateData;
         %error Reason;
         %start S;
         S: x { if true { return Err(Reason); } };
@@ -154,7 +139,6 @@ fn report_only_needs_display_on_the_reason() {
             .map(|state| ParseErrorBranch::ReduceAction {
                 state,
                 source: Message,
-                userdata: opaque::PrivateData,
             })
             .collect::<Vec<_>>(),
         expected: None::<Vec<opaque::TerminalClasses>>,
@@ -170,7 +154,7 @@ fn report_only_needs_display_on_the_reason() {
 
 #[test]
 fn inspection_and_display_need_no_payload_formatters() {
-    let err = opaque::SContext::new(opaque::PrivateData)
+    let err = opaque::SContext::new()
         .parse([opaque::Token::X])
         .err()
         .unwrap();
@@ -190,7 +174,7 @@ mod unit {
 
 #[test]
 fn unit_errors_still_support_debug_and_display() {
-    let err = unit::SContext::new(()).parse("x").unwrap_err();
+    let err = unit::SContext::new().parse("x").unwrap_err();
     assert!(err.action_errors().copied().eq([()]));
     assert!(format!("{err}").contains("action rejected"));
     assert!(format!("{err:?}").contains("action error"));
@@ -198,10 +182,10 @@ fn unit_errors_still_support_debug_and_display() {
 
 #[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "reset(data)")]
+#[should_panic(expected = "reset()")]
 fn reuse_after_success_suggests_reset() {
     use typed::Token::*;
-    let mut ctx = typed::SContext::new(());
+    let mut ctx = typed::SContext::new();
     ctx.parse([Number, Plus, Number]).unwrap();
     let _ = ctx.accept();
 }
@@ -210,7 +194,7 @@ fn reuse_after_success_suggests_reset() {
 #[test]
 fn reuse_after_success_or_failure_suggests_reset() {
     use typed::Token::*;
-    let mut ctx = typed::SContext::new(());
+    let mut ctx = typed::SContext::new();
     for input in [vec![Number, Plus, Number], vec![Plus]] {
         let _ = ctx.parse(input);
         let err = ctx.parse([Number]).unwrap_err();
@@ -222,9 +206,9 @@ fn reuse_after_success_or_failure_suggests_reset() {
             format!("{err:?}"),
             Report(&err).to_string(),
         ] {
-            assert!(text.contains("reset(data)"));
+            assert!(text.contains("reset()"));
         }
-        ctx.reset(());
+        ctx.reset();
     }
     ctx.parse([Number, Plus, Number]).unwrap();
 }

@@ -60,13 +60,13 @@ macro_rules! parser {
                     Late => Ok("late"),
                     Fallback => Err(0),
                 };
-                let actual = SingleContext::new(vec![])
+                let actual = SingleContext::new()
                     .parse([token])
                     .map_err(|e| e.into_syntax().unwrap().input_index);
-                assert_eq!(actual, single.map(|v| (v, vec![v])), "{token:?}");
-                assert_eq!(AnyContext::new(vec![]).parse([token]).unwrap().0, token);
+                assert_eq!(actual, single, "{token:?}");
+                assert_eq!(AnyContext::new().parse([token]).unwrap(), token);
                 assert_eq!(
-                    ExceptContext::new(vec![]).parse([token]).ok().map(|r| r.0),
+                    ExceptContext::new().parse([token]).ok(),
                     (class != Other).then_some(token)
                 );
 
@@ -78,10 +78,10 @@ macro_rules! parser {
                         _ => Err(0),
                     };
                     let input = std::iter::once(token).chain(next);
-                    let actual = PairContext::new(vec![])
+                    let actual = PairContext::new()
                         .parse(input)
                         .map_err(|e| e.into_syntax().unwrap().input_index);
-                    assert_eq!(actual, expected.map(|v| (v, vec![v])), "{token:?} {next:?}");
+                    assert_eq!(actual, expected, "{token:?} {next:?}");
                 }
             }
         }

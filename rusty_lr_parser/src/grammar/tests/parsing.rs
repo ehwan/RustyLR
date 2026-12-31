@@ -83,7 +83,7 @@ fn directives_rules_sep_and_box() {
     ));
 
     for input in [
-        quote! { %tokentype u8; %start Expr; %userdata UserData; %error MyError; Expr : b'a'; },
+        quote! { %tokentype u8; %start Expr; %error MyError; Expr : b'a'; },
         quote! { %tokentype u8; %start Expr; %moduleprefix ::my_prefix; Expr : b'a'; },
         quote! { %tokentype u8; %start Expr; %left b'+' b'-'; Expr : b'a'; },
         quote! { %tokentype char; %start Expr; Expr : Term | Expr '+' Term; Term : 'a'* | dollar_ident=ident; },
@@ -244,14 +244,12 @@ fn bison_and_symbol_variable_substitutions() {
     let vars = build_grammar_only(quote! {
         %tokentype MyToken;
         %location MyLoc;
-        %userdata MyUser;
         %error MyErr;
         %moduleprefix ::my_prefix;
         %token a MyToken::A;
         %start Expr;
         Expr($tokentype) : a { $tokentype };
         Term($location) : a { $location };
-        Rule3($userdata) : a { $userdata };
         Rule4($error) : a { $error };
         Rule5($moduleprefix) : a { $moduleprefix };
         Rule6($a) : a { $a };
@@ -260,7 +258,6 @@ fn bison_and_symbol_variable_substitutions() {
     for (nt, expected) in [
         ("Expr", "MyToken"),
         ("Term", "MyLoc"),
-        ("Rule3", "MyUser"),
         ("Rule4", "MyErr"),
         ("Rule5", ":: my_prefix"),
         ("Rule6", "MyToken :: A"),
@@ -342,7 +339,7 @@ fn token_type_is_independent_of_context_allocator() {
     for definition in [
         quote! { %tokentype Token<$allocator>; },
         quote! { %tokentype box Token<Pair<($allocator, usize)>>; },
-        quote! { %tokentype $userdata; %userdata Token<$allocator>; },
+        quote! { %tokentype $location; %location Token<$allocator>; },
     ] {
         let args = Grammar::parse_args(quote! {
             #definition
@@ -360,7 +357,7 @@ fn token_type_is_independent_of_context_allocator() {
 
     build_grammar_only(quote! {
         %tokentype Token<Global>;
-        %userdata Vec<char, $allocator>;
+        %error Vec<char, $allocator>;
         %start S;
         %token x Token::X;
         S: x;
@@ -516,13 +513,13 @@ fn trailing_requires_consuming_operands_even_through_forward_references() {
 fn substitution_typos_use_original_spans_and_preserve_tokens() {
     let source = r#"
         %tokentype Token;
-        %userdata Option<$tokentpe>;
+        %error Option<$tokentpe>;
         %token number Token::Number(_);
         %token other $nubmer;
         %start Expr;
-        Expr(($userdatta, $userdatta)) : number {
+        Expr(($allocatr, $allocatr)) : number {
             let _: Option<$Exrp> = None;
-            let _: $userdata = None;
+            let _: $error = None;
             let _: $errot = None;
             let _: $模块名 = None;
         };
@@ -549,8 +546,8 @@ fn substitution_typos_use_original_spans_and_preserve_tokens() {
         [
             "tokentype",
             "number",
-            "userdata",
-            "userdata",
+            "allocator",
+            "allocator",
             "Expr",
             "error",
             "模块型",
@@ -568,7 +565,6 @@ fn substitution_typos_use_original_spans_and_preserve_tokens() {
 fn substitution_typos_require_a_unique_match_outside_macro_tokens() {
     let grammar = build_grammar_only(quote! {
         %tokentype Token<$allocatr>; %start Expr;
-        %userdata $userdtaa;
         %token card Token::Card;
         %token cart Token::Cart;
         %token cr Token::Cr;
@@ -723,4 +719,41 @@ fn production_modifiers_are_limited_to_precedence_and_priority() {
     })
     .unwrap();
     assert_eq!(old.error_recovered[0].message, "Expected %prec or %dprec");
+}
+
+#[test]
+fn positional_error_can_be_reported_against_the_original_span_table() {
+    let args = Grammar::parse_args(quote! {
+        %tokentype char; %start S; S: 'x' { let _ = @2; };
+    })
+    .unwrap();
+    let spans = args.span_manager.clone();
+    let error = Grammar::from_grammar_args(args).err().unwrap();
+    assert!(matches!(error, ParseError::BisonVariableOutOfRange { .. }));
+    assert!(
+        error
+            .to_compile_error(&spans)
+            .to_string()
+            .contains("compile_error")
+    );
+}
+
+#[test]
+fn recovery_drops_only_discarded_nested_diagnostics() {
+    let src = "A: 'a'{4,2}; S: ('b'{5,3} x=); B: 'c'{7,1}; T: [ % ];";
+    let args = Grammar::parse_args(src.parse().unwrap()).unwrap();
+    let errors = &args.error_recovered;
+    assert_eq!(args.rules.len(), 4);
+    assert_eq!(errors.len(), 4);
+    let source = |i: usize| {
+        &src[args
+            .span_manager
+            .get_byterange(&errors[i].location)
+            .unwrap()]
+    };
+    assert_eq!(source(0), "{4,2}");
+    // Recovery pops the inner count error and replaces the whole group.
+    assert!(errors[1].message.contains("GROUP"));
+    assert_eq!(source(2), "{7,1}");
+    assert!(errors[3].message.contains("terminal set"));
 }

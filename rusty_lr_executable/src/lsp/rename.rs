@@ -10,19 +10,13 @@ use std::ops::Range;
 pub(super) fn builtin(name: &str) -> bool {
     matches!(
         name,
-        "tokentype"
-            | "userdata"
-            | "location"
-            | "allocator"
-            | "error"
-            | "errortype"
-            | "moduleprefix"
+        "tokentype" | "location" | "allocator" | "error" | "errortype" | "moduleprefix"
     )
 }
 
 fn valid_name(name: &str) -> bool {
     !builtin(name)
-        && !matches!(name, "eof" | "Augmented" | "gen" | "data")
+        && !matches!(name, "eof" | "Augmented" | "gen")
         && !name.starts_with("__")
         && name.chars().all(unicode_ident::is_xid_continue)
         && syn::parse_str::<syn::Ident>(name).is_ok()

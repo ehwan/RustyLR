@@ -40,6 +40,7 @@ sed -i '/^%glr;$/d; /^#!\[/d' c/src/ast/parser.rustylr
 sed -i '/^pub use parser_lr::/d; s/^mod parser_lr_expanded;/pub mod parser_lr_expanded;/' c/src/ast/mod.rs
 # RustyLR 5 needs Clone for DFS. These preprocessing nodes are immutable.
 sed -i 's/\bBox\b/std::rc::Rc/g; /^#!\[/d' c/src/preprocess/{parser.rustylr,expression.rs,parser.rs}
+sed -i 's/Context::new(())/Context::new()/g; /^ *\.0$/d' c/src/preprocess/parser.rs
 for name in ast preprocess; do
     echo "include!(concat!(env!(\"OUT_DIR\"), \"/$name.rs\"));" > "c/src/$name/parser_lr_expanded.rs"
 done

@@ -406,18 +406,6 @@ pub enum CAmbigToken {
     Semi,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CAmbigUserData {
-    pub strict_types: bool,
-    pub typedefs: Vec<String>,
-}
-
-impl CAmbigUserData {
-    pub fn is_typedef(&self, name: &str) -> bool {
-        self.typedefs.iter().any(|t| t == name)
-    }
-}
-
 /// Token type for panic-mode `error_recovery` grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrToken {

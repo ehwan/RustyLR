@@ -96,11 +96,11 @@ impl Oracle {
         let root = |rhs| {
             items
                 .iter()
-                .any(|&(lhs, alt)| lhs == "Root(String)" && alt.split_once(" {").unwrap().0 == rhs)
+                .any(|&(lhs, alt)| lhs == "Root(Success)" && alt.split_once(" {").unwrap().0 == rhs)
         };
         // Deletions keep the original action IDs, even if an entire level
         // becomes unreachable or the second alternative becomes the first.
-        let traces = derivations(seed, |id| source.contains(&format!("data.push(({id},")));
+        let traces = derivations(seed, |id| source.contains(&format!("node.1.push(({id},")));
         let mut words: BTreeMap<String, Vec<Success>> = BTreeMap::new();
         for (word, traces) in traces {
             if root("Reject N4") {
@@ -297,10 +297,10 @@ mod tests {
             .find(|line| line.starts_with("Reject:"))
             .unwrap();
         let source = format!(
-            "{header}\n\nRoot(String): Right N4 {{ N4 }} | Reject N4 {{ N4 }};
+            "{header}\n\nRoot(Success): Right N4 {{ Right.extend(N4.1); (N4.0, Right) }} | Reject N4 {{ N4 }};
 {reject}
-Right: 'x' {{ data.push((3, @$.clone())); }};
-N4(String): x='a' {{ data.push((13, @$.clone())); x.to_string() }};
+Right(Actions): 'x' {{ vec![(3, @$.clone())] }};
+N4(Success): x='a' {{ let mut node: Success = (x.to_string(), vec![]); node.1.push((13, @$.clone())); node }};
 "
         );
         let oracle = Oracle::new(42, &source);

@@ -30,13 +30,9 @@ impl CustomReduceAction {
             Err(_) => scan.visit_token_stream(&body),
         }
         let value_only = !scan.opaque
-            && ![
-                utils::USER_DATA_PARAMETER_NAME,
-                "__rustylr_location0",
-                "allocator",
-            ]
-            .iter()
-            .any(|&name| scan.reads.contains(name));
+            && !["__rustylr_location0", "allocator"]
+                .iter()
+                .any(|&name| scan.reads.contains(name));
         Self {
             body,
             reads: scan.reads,
@@ -229,6 +225,7 @@ mod tests {
     fn only_known_value_construction_is_skippable() {
         for expr in [
             quote!(1),
+            quote!(data),
             quote!((x, y as u32)),
             quote!(Node { x, data: [y, z] }),
             quote!({
@@ -244,7 +241,6 @@ mod tests {
         for expr in [
             quote!(return Err("invalid")),
             quote!(result?),
-            quote!(data),
             quote!(*data += 1),
             quote!(__rustylr_location0),
             quote!(allocator),

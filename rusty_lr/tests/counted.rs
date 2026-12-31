@@ -26,37 +26,31 @@ mod digits {
             ("007", vec![0, 0, 7]),
             ("1234", vec![1, 2, 3, 4]),
         ] {
-            let all: Vec<_> = NumberContext::new(())
+            let all: Vec<_> = NumberContext::new()
                 .parse_all(input)
                 .unwrap()
                 .map(Result::unwrap)
                 .collect();
-            assert_eq!(all, [(expected, ())]);
+            assert_eq!(all, [expected]);
         }
         for input in ["", "1", "12345", "1a2"] {
-            assert!(NumberContext::new(()).parse(input).is_err());
+            assert!(NumberContext::new().parse(input).is_err());
         }
-        assert_eq!(
-            ColorContext::new(()).parse("deadBEEF").unwrap().0,
-            b"deadBEEF"
-        );
+        assert_eq!(ColorContext::new().parse("deadBEEF").unwrap(), b"deadBEEF");
         for input in ["deadbee", "deadBEEF0", "1234567g"] {
-            assert!(ColorContext::new(()).parse(input).is_err());
+            assert!(ColorContext::new().parse(input).is_err());
         }
-        assert_eq!(ConstantContext::new(()).parse("1").unwrap().0, 8);
-        assert!(EmptyContext::new(()).parse("").unwrap().0.is_empty());
-        assert!(EmptyContext::new(()).parse("1").is_err());
-        DiscardContext::new(()).parse("123.").unwrap();
-        assert!(DiscardContext::new(()).parse("1.").is_err());
-        assert_eq!(
-            PairsContext::new(()).parse("1234").unwrap().0,
-            [(1, 2), (3, 4)]
-        );
+        assert_eq!(ConstantContext::new().parse("1").unwrap(), 8);
+        assert!(EmptyContext::new().parse("").unwrap().is_empty());
+        assert!(EmptyContext::new().parse("1").is_err());
+        DiscardContext::new().parse("123.").unwrap();
+        assert!(DiscardContext::new().parse("1.").is_err());
+        assert_eq!(PairsContext::new().parse("1234").unwrap(), [(1, 2), (3, 4)]);
     }
 
     #[test]
     fn queries_and_failures_respect_both_bounds() {
-        let mut c = NumberContext::new(());
+        let mut c = NumberContext::new();
         for n in 0..=4 {
             assert_eq!(c.can_accept(), n >= 2);
             assert_eq!(c.can_feed(&b'0'), n < 4);
@@ -77,11 +71,10 @@ mod splits {
         %allow shift_reduce_conflict(b'0'-b'9');
         %start Greedy; %start Lazy; %start One;
         %location std::ops::Range<usize>;
-        %userdata (Vec<u8>, usize);
         %error &'static str;
-        D(u8): d=[b'0'-b'9'] { data.0.push(d); d };
+        D(u8): d=[b'0'-b'9'] { d };
         Greedy(usize): xs=D{2,4} D+! {
-            if xs.len()==data.1 { data.0.clear(); return Err("rejected") }
+            if xs.first()==Some(&b'9') && xs.len()==4 { return Err("rejected")}
             assert_eq!(@xs,10..10+xs.len()*2);
             xs.len()
         };
@@ -92,40 +85,37 @@ mod splits {
     fn backtracks_before_identical_suffix_and_restores_actions_and_spans() {
         for n in 1..=5 {
             let s = "1".repeat(n);
-            let mut c = OneContext::new((vec![], 0));
+            let mut c = OneContext::new();
             c.feed_many(s.as_str()).unwrap();
-            let before = c.userdata().clone();
             assert!(c.can_accept());
             assert_eq!(c.can_feed(&b'1'), n < 5);
-            assert_eq!(c.userdata(), &before);
-            let all: Vec<_> = c.accept_all().unwrap().map(|p| p.unwrap().0).collect();
+            let all: Vec<_> = c.accept_all().unwrap().map(|p| p.unwrap()).collect();
             assert_eq!(all, [n - 1]);
         }
-        let located = || {
-            "12345"
+        let located = |reject| {
+            if reject == 4 { "92345" } else { "12345" }
                 .bytes()
                 .enumerate()
                 .map(|(i, b)| (b, 10 + 2 * i..12 + 2 * i))
         };
         for (reject, expected) in [(0, vec![4, 3, 2]), (4, vec![3, 2])] {
-            let mut c = GreedyContext::new((vec![], reject));
-            assert_eq!(c.parse_with_locations(located()).unwrap().0, expected[0]);
-            c.reset((vec![], reject));
+            let mut c = GreedyContext::new();
+            assert_eq!(
+                c.parse_with_locations(located(reject)).unwrap(),
+                expected[0]
+            );
+            c.reset();
             let results: Vec<_> = c
-                .parse_all_with_locations(located())
+                .parse_all_with_locations(located(reject))
                 .unwrap()
-                .map(|p| {
-                    let (n, (seen, _)) = p.unwrap();
-                    assert_eq!(seen, b"12345");
-                    n
-                })
+                .map(Result::unwrap)
                 .collect();
             assert_eq!(results, expected);
         }
-        let lazy: Vec<_> = LazyContext::new((vec![], 0))
+        let lazy: Vec<_> = LazyContext::new()
             .parse_all("12345")
             .unwrap()
-            .map(|p| p.unwrap().0)
+            .map(|p| p.unwrap())
             .collect();
         assert_eq!(lazy, [2, 3, 4]);
     }
@@ -144,7 +134,7 @@ mod recovery {
         for (s, n) in [("1;", 0), ("12;", 2), ("1234;", 4), ("12345;", 0)] {
             let tokens = s.chars().enumerate().map(|(i, c)| (c, i..i + 1));
             assert_eq!(
-                SContext::new(()).parse_with_locations(tokens).unwrap().0,
+                SContext::new().parse_with_locations(tokens).unwrap(),
                 (n, 0..s.len() - 1)
             );
         }
@@ -165,30 +155,30 @@ mod wide {
     #[test]
     fn wide_ranges_have_one_path_per_length_in_dfs_order() {
         let s = "a".repeat(33);
-        let greedy: Vec<_> = GreedyContext::new(())
+        let greedy: Vec<_> = GreedyContext::new()
             .parse_all(s.as_str())
             .unwrap()
-            .map(|r| r.unwrap().0)
+            .map(Result::unwrap)
             .collect();
-        let lazy: Vec<_> = LazyContext::new(())
+        let lazy: Vec<_> = LazyContext::new()
             .parse_all(s.as_str())
             .unwrap()
-            .map(|r| r.unwrap().0)
+            .map(Result::unwrap)
             .collect();
         assert_eq!(greedy, (2..=32).rev().collect::<Vec<_>>());
         assert_eq!(lazy, (0..=19).collect::<Vec<_>>());
         for n in 0..=129 {
             let input: Vec<_> = (0..n).map(|i| b'0' + (i % 10) as u8).collect();
-            let got = SequenceContext::new(()).parse(input.as_slice());
+            let got = SequenceContext::new().parse(input.as_slice());
             if (2..=128).contains(&n) {
-                assert_eq!(got.unwrap().0, input)
+                assert_eq!(got.unwrap(), input)
             } else {
                 assert!(got.is_err())
             }
         }
         for n in 14..=17 {
-            let r = NarrowContext::new(()).parse("z".repeat(n).as_str());
-            assert_eq!(r.ok().map(|v| v.0), (15..=16).contains(&n).then_some(n));
+            let r = NarrowContext::new().parse("z".repeat(n).as_str());
+            assert_eq!(r.ok(), (15..=16).contains(&n).then_some(n));
         }
     }
 }
@@ -197,15 +187,16 @@ mod discarded {
     rusty_lr::lr1! {
         %tokentype u8;
         %start S;
-        %userdata usize;
+        %error ();
         %allow unused_nonterm_data(D);
         S: D{2,4}! b'.';
-        D(u8): d=[b'0'-b'9'] { *data+=1; d };
+        D(u8): d=[b'0'-b'9'] { if d==b'9'{ return Err(()); } d };
     }
 
     #[test]
-    fn discarded_items_still_run_typed_actions() {
-        assert_eq!(SContext::new(0).parse("123.").unwrap().1, 3);
+    fn discarded_items_can_still_reject() {
+        SContext::new().parse("123.").unwrap();
+        assert!(SContext::new().parse("193.").is_err());
     }
 }
 
@@ -219,10 +210,10 @@ mod nested {
 
     #[test]
     fn nested_counts_preserve_item_boundaries() {
-        let matches: Vec<_> = SContext::new(())
+        let matches: Vec<_> = SContext::new()
             .parse_all("123")
             .unwrap()
-            .map(|r| r.unwrap().0)
+            .map(Result::unwrap)
             .collect();
         assert_eq!(
             matches,

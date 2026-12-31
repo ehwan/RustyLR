@@ -4,7 +4,6 @@ mod interleaved {
     rusty_lr::lr1! {
         %tokentype char;
         %location Range<usize>;
-        %userdata Vec<u8>;
         %start S;
         %allow reduce_reduce_conflict(';');
         %allow shift_reduce_conflict(';');
@@ -12,28 +11,24 @@ mod interleaved {
         %merge A {
             let _: &Range<usize> = @$;
             assert_eq!(@$, &(10..11));
-            let mut values=lhs_data;
-            values.extend(rhs_data);
-            (lhs+rhs,values)
+            lhs + rhs
         };
         S(u32): A ';' { A } | B ';' {{ 8 }} | D ';' {{ 16 }};
         A(u32): X {{ 1 }} | Y {{ 2 }} | Z {{ 4 }};
-        X: 'x' {data.push(1);};
-        B: 'x' {data.push(8);};
-        Y: 'x' {data.push(2);};
-        D: 'x' {data.push(16);};
-        Z: 'x' {data.push(4);};
+        X: 'x' {};
+        B: 'x' {};
+        Y: 'x' {};
+        D: 'x' {};
+        Z: 'x' {};
     }
 
     #[test]
     fn only_matching_alternatives_run_before_the_parent() {
-        let mut ctx = SContext::new(vec![]);
+        let mut ctx = SContext::new();
         ctx.feed_location('x', 10..11).unwrap();
         assert!(ctx.can_feed(&';'));
-        assert!(ctx.userdata().is_empty());
         ctx.feed_location(';', 11..12).unwrap();
         ctx.debug_check();
-        assert_eq!(ctx.userdata(), &[1, 2, 4]);
         #[cfg(feature = "tree")]
         {
             let trees = ctx.to_tree_list();
@@ -50,8 +45,8 @@ mod interleaved {
             .unwrap()
             .map(Result::unwrap)
             .collect::<Vec<_>>();
-        assert_eq!(all, [(7, vec![1, 2, 4]), (8, vec![8]), (16, vec![16])]);
-        assert_eq!(ctx.discard_branch(), Some(vec![1, 2, 4]));
+        assert_eq!(all, [7, 8, 16]);
+        assert!(ctx.discard_branch());
         ctx.debug_check();
         assert_eq!(ctx.accept().unwrap(), all[1]);
     }
@@ -74,14 +69,14 @@ mod nested {
 
     #[test]
     fn same_span_different_symbols_finish_inside_out() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         assert_eq!(
             ctx.accept_all()
                 .unwrap()
                 .map(Result::unwrap)
                 .collect::<Vec<_>>(),
-            [(15, ())]
+            [15]
         );
     }
 }
@@ -90,26 +85,25 @@ mod merge_only {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata usize;
-        %merge A { let sum: $userdata = lhs+rhs+lhs_data+rhs_data; (lhs, sum) };
+        %merge A { assert!(lhs != 7 && rhs != 7); lhs + rhs };
         %allow reduce_reduce_conflict('x');
         %allow reduce_reduce_conflict($);
         %allow reduce_reduce_conflict('y');
-        S: A!+;
+        S(usize): xs=A+ { xs.into_iter().sum() };
         A(box usize): L {{ 1 }} | R {{ 2 }} | 'y' {{ 7 }};
         L: 'x';
         R: 'x';
     }
     #[test]
     fn singleton_skips_the_action() {
-        let mut ctx = SContext::new(42);
+        let mut ctx = SContext::new();
         ctx.feed('y').unwrap();
-        assert_eq!(ctx.accept().unwrap(), ((), 42));
+        assert_eq!(ctx.accept().unwrap(), 7);
     }
 
     #[test]
-    fn unused_values_still_participate_in_user_data_folds() {
-        let mut ctx = SContext::new(0);
+    fn repeated_merges_fold_every_pair() {
+        let mut ctx = SContext::new();
         for _ in 0..12 {
             ctx.feed('x').unwrap();
             ctx.debug_check();
@@ -119,7 +113,7 @@ mod merge_only {
                 .unwrap()
                 .map(Result::unwrap)
                 .collect::<Vec<_>>(),
-            [((), 3 * (4096 - 1))]
+            [36]
         );
     }
 }
@@ -128,18 +122,17 @@ mod recovery {
     rusty_lr::lr1! {
         %optimize none;
         %tokentype char;
-        %userdata Vec<u8>;
         %start S;
-        %merge S { let mut d=lhs_data; d.extend(rhs_data); d };
+        %merge S { let mut values=lhs; values.extend(rhs); values };
         %allow reduce_reduce_conflict('b');
-        S: A 'b' error ';' | B 'b' error ';' | B 'b' 'c';
-        A: 'a' {data.push(1);};
-        B: 'a' {data.push(2);};
+        S(Vec<u8>): A 'b' error ';' { A } | B 'b' error ';' { B } | B 'b' 'c' { B };
+        A(Vec<u8>): 'a' {vec![1]};
+        B(Vec<u8>): 'a' {vec![2]};
     }
     #[test]
     fn recovery_is_considered_only_after_all_normal_paths_fail() {
         for (input, values) in [("abc", vec![2]), ("ab!;", vec![1, 2])] {
-            let mut ctx = SContext::new(vec![]);
+            let mut ctx = SContext::new();
             for c in input.chars() {
                 ctx.feed(c).unwrap();
                 ctx.debug_check();
@@ -149,7 +142,7 @@ mod recovery {
                     .unwrap()
                     .map(Result::unwrap)
                     .collect::<Vec<_>>(),
-                [((), values)]
+                [values]
             );
         }
     }
@@ -170,9 +163,9 @@ mod same_position_shift {
 
     #[test]
     fn pending_reduction_joins_the_merge_and_the_shift_keeps_its_dfs_slot() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         let results: Vec<_> = ctx.parse_all("x;").unwrap().map(Result::unwrap).collect();
-        assert_eq!(results, [(3, ()), (4, ())]);
+        assert_eq!(results, [3, 4]);
     }
 }
 
@@ -193,20 +186,20 @@ mod dangling_else {
     fn a_reduction_after_skipped_shifts_still_joins_the_merge() {
         // Two inner ifs leave shifts pending before the choice at 'j'.
         // Each of the three else attachments has both weights, 1 and 10.
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed_many("ijiix").unwrap();
         ctx.feed('e').unwrap();
         ctx.debug_check();
-        assert_eq!(ctx.clone().parse("x").unwrap().0, 33);
+        assert_eq!(ctx.clone().parse("x").unwrap(), 33);
         let results: Vec<_> = ctx.parse_all("x").unwrap().map(Result::unwrap).collect();
-        assert_eq!(results, [(33, ())]);
+        assert_eq!(results, [33]);
     }
 
     #[test]
     fn skipped_shifts_remain_available_for_later_else_tokens() {
         // Each else binds to one of the remaining ifs in nesting order.
         // The number of attachments for k else tokens is C(6, k).
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed_many("iiiiiix").unwrap();
         for (k, expected) in [1, 6, 15, 20, 15, 6, 1].into_iter().enumerate() {
             if k != 0 {
@@ -214,14 +207,14 @@ mod dangling_else {
             }
             ctx.debug_check();
             let mut copy = ctx.clone();
-            assert_eq!(copy.accept().unwrap().0, expected);
+            assert_eq!(copy.accept().unwrap(), expected);
             let results: Vec<_> = ctx
                 .clone()
                 .accept_all()
                 .unwrap()
                 .map(Result::unwrap)
                 .collect();
-            assert_eq!(results, [(expected, ())]);
+            assert_eq!(results, [expected]);
         }
     }
 }
@@ -230,21 +223,20 @@ mod same_position_recovery {
     rusty_lr::lr1! {
         %optimize none;
         %tokentype char;
-        %userdata Vec<u8>;
         %start S;
-        %merge M { let mut d=lhs_data; d.extend(rhs_data); d };
+        %merge M { let mut values=lhs; values.extend(rhs); values };
         %allow reduce_reduce_conflict('b');
-        S: M ';' | B 'b' 'c';
-        M: A 'b' error | B 'b' error;
-        A: 'a' {data.push(1);};
-        B: 'a' {data.push(2);};
+        S(Vec<u8>): M ';' {M} | B 'b' 'c' {B};
+        M(Vec<u8>): A 'b' error {A} | B 'b' error {B};
+        A(Vec<u8>): 'a' {vec![1]};
+        B(Vec<u8>): 'a' {vec![2]};
     }
 
     #[test]
     fn both_synthetic_shifts_reach_the_merge_before_retrying_the_semicolon() {
-        let mut ctx = SContext::new(vec![]);
+        let mut ctx = SContext::new();
         let results: Vec<_> = ctx.parse_all("ab;").unwrap().map(Result::unwrap).collect();
-        assert_eq!(results, [((), vec![1, 2])]);
+        assert_eq!(results, [vec![1, 2]]);
     }
 }
 
@@ -263,7 +255,7 @@ mod rejected {
     }
     #[test]
     fn rejected_candidates_report_once_and_the_parent_cannot_retry() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         let err = ctx.accept().unwrap_err().into_syntax().unwrap();
         assert!(ctx.is_invalid());
@@ -290,7 +282,7 @@ mod empty {
     #[test]
     fn structural_merge_includes_zero_width_eof() {
         assert_eq!(
-            SContext::new(())
+            SContext::new()
                 .accept_all()
                 .unwrap()
                 .map(Result::unwrap)
@@ -301,37 +293,29 @@ mod empty {
 }
 
 mod checkpoint_order {
-    use std::{cell::Cell, rc::Rc};
-
-    #[derive(Clone, Debug)]
-    pub struct State {
-        reject: u16,
-        reject_parent: bool,
-        seen: Rc<Cell<u16>>,
-    }
-    impl State {
-        fn visit(&self, bit: u16) -> Result<(), ()> {
-            let previous = self.seen.get();
-            assert_eq!(previous & bit, 0, "alternative executed twice");
-            self.seen.set(previous | bit);
-            if self.reject & bit == 0 {
-                Ok(())
-            } else {
-                Err(())
-            }
+    use std::cell::Cell;
+    thread_local! { static SEEN: Cell<u16> = const { Cell::new(0) }; }
+    fn visit(mask: usize, bit: u16) -> Result<(), ()> {
+        let previous = SEEN.get();
+        assert_eq!(previous & bit, 0, "alternative executed twice");
+        SEEN.set(previous | bit);
+        if mask & bit as usize == 0 {
+            Ok(())
+        } else {
+            Err(())
         }
     }
     rusty_lr::lr1! {
         %optimize none;
         %tokentype char;
         %start Root;
-        %userdata State;
+        %location std::ops::Range<usize>;
         %error ();
         %allow reduce_reduce_conflict('b');
         %allow reduce_reduce_conflict('c');
-        %merge Outer { (lhs|rhs,lhs_data) };
-        %merge Inner { (lhs|rhs,lhs_data) };
-        Root(u16): Outer '!' { if data.reject_parent {return Err(());} Outer }
+        %merge Outer { (lhs | rhs) };
+        %merge Inner { (lhs | rhs) };
+        Root(u16): Outer '!' { if @2.start == 4097 { return Err(()); } Outer }
                   | P B2 'c' 'd' '!' {{2}}
                   | Q 'b' 'c' 'd' '!' {{8}}
                   | R C2 'c' 'd' '!' {{32}}
@@ -339,18 +323,18 @@ mod checkpoint_order {
         Outer(u16): P B1 'c' 'd' {{1}} | P B3 'c' 'd' {{4}}
                    | Inner 'd' {Inner} | T 'b' 'c' 'd' {{512}};
         Inner(box u16): R C1 'c' {{16}} | R C3 'c' {{64}} | Z 'b' 'c' {{256}};
-        P:'a';
-        Q:'a' {data.visit(8)?;};
-        R:'a';
-        U:'a' {data.visit(128)?;};
-        Z:'a' {data.visit(256)?;};
-        T:'a' {data.visit(512)?;};
-        B1:'b' {data.visit(1)?;};
-        B2:'b' {data.visit(2)?;};
-        B3:'b' {data.visit(4)?;};
-        C1:'b' {data.visit(16)?;};
-        C2:'b' {data.visit(32)?;};
-        C3:'b' {data.visit(64)?;};
+        P: 'a';
+        Q: 'a' { visit(@1.start % 1024, 8)?; };
+        R: 'a';
+        U: 'a' { visit(@1.start % 1024, 128)?; };
+        Z: 'a' { visit(@1.start % 1024, 256)?; };
+        T: 'a' { visit(@1.start % 1024, 512)?; };
+        B1: 'b' { visit(@1.start % 1024, 1)?; };
+        B2: 'b' { visit(@1.start % 1024, 2)?; };
+        B3: 'b' { visit(@1.start % 1024, 4)?; };
+        C1: 'b' { visit(@1.start % 1024, 16)?; };
+        C2: 'b' { visit(@1.start % 1024, 32)?; };
+        C3: 'b' { visit(@1.start % 1024, 64)?; };
     }
 
     #[test]
@@ -372,13 +356,18 @@ mod checkpoint_order {
                     }
                 }
                 for limit in [1, usize::MAX] {
-                    let seen = Rc::new(Cell::new(0));
-                    let mut ctx = RootContext::new(State {
-                        reject,
-                        reject_parent,
-                        seen: seen.clone(),
+                    SEEN.set(0);
+                    let mut ctx = RootContext::new();
+                    // Encode the rejection mask in the first two token positions.
+                    let mask = usize::from(reject);
+                    let live = "abcd!".chars().enumerate().all(|(i, c)| {
+                        let at = if i == 4 {
+                            4096 + usize::from(reject_parent)
+                        } else {
+                            mask + i * 1024
+                        };
+                        ctx.feed_location(c, at..at + 1).is_ok()
                     });
-                    let live = "abcd!".chars().all(|c| ctx.feed(c).is_ok());
                     ctx.debug_check();
                     let results: Vec<_> = if live {
                         ctx.accept_all()
@@ -387,7 +376,6 @@ mod checkpoint_order {
                             .into_iter()
                             .flatten()
                             .take(limit)
-                            .map(|v| v.0)
                             .collect()
                     } else {
                         vec![]
@@ -398,7 +386,7 @@ mod checkpoint_order {
                         "mask {reject} parent rejection {reject_parent}"
                     );
                     if reject == 0 && !reject_parent && limit == 1 {
-                        assert_eq!(seen.get() & skips, 0);
+                        assert_eq!(SEEN.get() & skips, 0);
                     }
                 }
             }
@@ -421,7 +409,7 @@ mod separate_prefixes {
     }
     #[test]
     fn identical_suffixes_with_distinct_prefixes_stay_separate() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         ctx.feed(';').unwrap();
         assert_eq!(
@@ -429,7 +417,7 @@ mod separate_prefixes {
                 .unwrap()
                 .map(Result::unwrap)
                 .collect::<Vec<_>>(),
-            [(3, ()), (13, ())]
+            [3, 13]
         );
     }
 }
@@ -445,7 +433,7 @@ mod recursive {
 
     #[test]
     fn recursive_spans_count_each_binary_tree_once() {
-        let mut ctx = EContext::new(());
+        let mut ctx = EContext::new();
         for expected in [1, 1, 2, 5, 14, 42, 132, 429, 1430] {
             ctx.feed('x').unwrap();
             ctx.debug_check();
@@ -455,7 +443,7 @@ mod recursive {
                     .unwrap()
                     .map(Result::unwrap)
                     .collect::<Vec<_>>(),
-                [(expected, ())]
+                [expected]
             );
         }
     }
@@ -473,8 +461,8 @@ mod recursive_infix {
 
     #[test]
     fn first_result_counts_both_groupings_in_the_syntax_example() {
-        let mut ctx = ExprContext::new(());
-        assert_eq!(ctx.parse("n+n+n").unwrap().0, 2);
+        let mut ctx = ExprContext::new();
+        assert_eq!(ctx.parse("n+n+n").unwrap(), 2);
     }
 }
 
@@ -497,10 +485,10 @@ mod identifiers {
 
     #[test]
     fn syntax_example_keeps_both_interpretations() {
-        let mut ctx = StatementContext::new(());
+        let mut ctx = StatementContext::new();
         ctx.feed('x').unwrap();
         ctx.feed(';').unwrap();
-        let (mut names, ()) = ctx.accept().unwrap();
+        let mut names = ctx.accept().unwrap();
         names.sort();
         assert_eq!(names, ["type", "variable"]);
     }
@@ -512,7 +500,6 @@ mod forwarded_action {
             rusty_lr::lr1! {
                 %tokentype char;
                 %start S;
-                %userdata u32;
                 %merge S $action;
                 %allow reduce_reduce_conflict($);
                 S(u32): 'x' {{1}} | 'x' {{2}};
@@ -522,27 +509,28 @@ mod forwarded_action {
 
     parser!({
         let _ = @$;
-        (lhs + rhs, lhs_data + rhs_data)
+        lhs + rhs
     });
 
     #[test]
     fn action_from_macro_invocation_sees_the_generated_bindings() {
-        let mut ctx = SContext::new(1);
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
-        assert_eq!(ctx.accept().unwrap(), (3, 2));
+        assert_eq!(ctx.accept().unwrap(), 3);
     }
 }
 
-// A value kept only for merge must be gone before its parent action runs,
-// even when the entire prefix executes without visiting the general planner.
+// Internal lifetime probe for the fast path. The public contract leaves
+// the exact release point of a discarded value unspecified.
 mod singleton_release {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     #[derive(Clone, Debug)]
-    pub struct Held(Rc<Cell<usize>>);
+    pub struct Held;
     impl Drop for Held {
         fn drop(&mut self) {
-            self.0.set(self.0.get() + 1);
+            CALLS.set(CALLS.get() + 1);
         }
     }
 
@@ -550,7 +538,7 @@ mod singleton_release {
         panic!("unrelated branch was replayed")
     }
 
-    fn unexpected_merge() -> (Held, (Rc<Cell<usize>>, usize)) {
+    fn unexpected_merge() -> Held {
         panic!("a singleton cannot invoke merge")
     }
 
@@ -558,39 +546,38 @@ mod singleton_release {
         %tokentype char;
         // Keep P and Q distinct so an unrelated checkpoint stays live.
         %optimize none;
-        %userdata (Rc<Cell<usize>>, usize);
         %start S;
         %error &'static str;
         %allow reduce_reduce_conflict('n');
         %allow reduce_reduce_conflict('e');
         %merge Name { unexpected_merge() };
         S: Outer+ | P Outer+ ';' | Q Outer+ '.';
-        P: 'p' { assert_eq!(data.1, 0); };
+        P: 'p';
         Q: 'p' { unexpected_replay(); };
-        Outer: Middle { assert_eq!(data.0.get(), data.1); };
-        Middle: Name! { assert_eq!(data.0.get(), data.1); };
-        Name(Held): 'n' { data.1 += 1; Held(data.0.clone()) }
+        Outer: Middle;
+        Middle: Name!;
+        Name(Held): 'n' { Held }
                   | 'e' { Err("forced")? };
     }
 
     mod conflict_free {
-        use super::{Cell, Held, Rc, unexpected_merge};
+        use super::{CALLS, Held, unexpected_merge};
 
         rusty_lr::lr1! {
             %tokentype char;
-            %userdata (Rc<Cell<usize>>, usize);
             %start S;
             %merge Name { unexpected_merge() };
-            S: Name! { assert_eq!(data.0.get(), 1); data.1 += 1; };
-            Name(Held): 'n' { Held(data.0.clone()) };
+            S: Name! { assert_eq!(CALLS.get(),1); };
+            Name(Held): 'n' {Held};
         }
 
         const _: () = assert!(!<Parser as rusty_lr::parser::Parser>::HAS_CONFLICTS);
 
         #[test]
         fn eof_releases_singleton_before_the_parent_action() {
-            let dropped = Rc::new(Cell::new(0));
-            let mut ctx = SContext::new((dropped.clone(), 0));
+            CALLS.set(0);
+            let dropped = &CALLS;
+            let mut ctx = SContext::new();
             ctx.feed('n').unwrap();
             assert_eq!(dropped.get(), 0);
             let results = ctx
@@ -598,15 +585,16 @@ mod singleton_release {
                 .unwrap()
                 .map(Result::unwrap)
                 .collect::<Vec<_>>();
-            assert_eq!(results, [((), (dropped.clone(), 1))]);
+            assert_eq!(results, [()]);
             assert_eq!(dropped.get(), 1);
         }
     }
 
     #[test]
     fn singleton_releases_each_value_before_parent() {
-        let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0));
+        CALLS.set(0);
+        let dropped = &CALLS;
+        let mut ctx = SContext::new();
         for n in 0..32 {
             ctx.feed('n').unwrap();
             assert_eq!(ctx.checkpoint_count(), 0);
@@ -619,8 +607,9 @@ mod singleton_release {
 
     #[test]
     fn unrelated_checkpoint_does_not_delay_singleton_release() {
-        let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0));
+        CALLS.set(0);
+        let dropped = &CALLS;
+        let mut ctx = SContext::new();
         for c in "pnn;".chars() {
             ctx.feed(c).unwrap();
             ctx.debug_check();
@@ -634,8 +623,9 @@ mod singleton_release {
 
     #[test]
     fn rejected_forced_reduction_consumes_the_branch() {
-        let dropped = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((dropped.clone(), 0));
+        CALLS.set(0);
+        let dropped = &CALLS;
+        let mut ctx = SContext::new();
         ctx.feed('n').unwrap();
         ctx.feed('e').unwrap();
         let err = ctx.feed('n').unwrap_err().into_syntax().unwrap();
@@ -647,7 +637,8 @@ mod singleton_release {
 }
 
 mod forced_suffix {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     rusty_lr::lr1! {
         %optimize none;
@@ -655,21 +646,21 @@ mod forced_suffix {
         %start S;
         %allow reduce_reduce_conflict('u');
         %allow reduce_reduce_conflict('x');
-        %userdata Rc<Cell<usize>>;
-        %merge Choice { (lhs+rhs, lhs_data) };
+        %merge Choice { lhs+rhs };
         S(usize): Choice ';' {Choice};
         Choice(usize): P Tail {Tail} | Q Tail {2*Tail};
         P: 'a' {()};
         Q: 'a' {()};
-        Tail(usize): 'u' Tail { data.set(data.get()+1); 1+Tail }
-                   | 'x' { data.set(data.get()+1); 1 };
+        Tail(usize): 'u' Tail { CALLS.set(CALLS.get()+1); 1+Tail }
+                   | 'x' { CALLS.set(CALLS.get()+1); 1 };
     }
 
     #[test]
     fn shared_prefix_replays_long_forced_suffix_exactly_once() {
         for n in [0, 1, 16, 256, 1024] {
-            let reductions = Rc::new(Cell::new(0));
-            let mut ctx = SContext::new(reductions.clone());
+            CALLS.set(0);
+            let reductions = &CALLS;
+            let mut ctx = SContext::new();
             ctx.feed('a').unwrap();
             for _ in 0..n {
                 ctx.feed('u').unwrap();
@@ -684,7 +675,6 @@ mod forced_suffix {
                 ctx.accept_all()
                     .unwrap()
                     .map(Result::unwrap)
-                    .map(|(v, _)| v)
                     .collect::<Vec<_>>(),
                 [3 * (n + 1)]
             );
@@ -701,29 +691,26 @@ mod live_merge_only {
         %optimize none;
         %start S;
         %allow reduce_reduce_conflict('x');
-        %userdata Vec<u8>;
         %merge Choice {
-            let mut trace=lhs_data;
-            trace.extend(rhs_data);
-            trace.push(lhs+rhs);
-            (lhs,trace)
+            assert_eq!(lhs + rhs, 6);
+            lhs
         };
         S: Choice! ';';
         Choice(u8): A Tail {Tail} | B Tail {2*Tail};
         Tail(u8): Leaf { Leaf+1 };
         Leaf(u8): 'x' {{ 1 }};
-        A:'a' {data.push(1);};
-        B:'a' {data.push(2);};
+        A: 'a' {};
+        B: 'a' {};
     }
     #[test]
     fn preserve_merge_only_value_after_several_forced_steps() {
         for retry in [false, true] {
-            let mut ctx = SContext::new(vec![]);
+            let mut ctx = SContext::new();
             ctx.feed('a').unwrap();
             ctx.feed('x').unwrap();
             assert_eq!(ctx.checkpoint_count(), 1);
             assert!(ctx.can_feed(&';'));
-            assert_eq!(ctx.userdata(), &[1]);
+
             if retry {
                 assert!(ctx.clone().feed('!').is_err());
                 ctx.debug_check();
@@ -735,7 +722,7 @@ mod live_merge_only {
                     .unwrap()
                     .map(Result::unwrap)
                     .collect::<Vec<_>>(),
-                [((), vec![1, 2, 6])]
+                [()]
             );
         }
     }

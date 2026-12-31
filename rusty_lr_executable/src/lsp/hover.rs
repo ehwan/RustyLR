@@ -282,7 +282,6 @@ fn unavailable_type_line() -> String {
 
 pub(crate) fn reduce_action_variable_documentation(args: &Analysis, word: &str) -> Option<String> {
     match word {
-        "data" => Some(data_documentation(args)),
         "allocator" => Some(format!(
             "### allocator ({})\n\nThe context allocator passed to generated collections. [Allocator]({SYNTAX_URL}#allocator-type-optional)",
             &args.actions.allocator
@@ -295,7 +294,6 @@ pub(crate) fn reduce_action_variable_documentation(args: &Analysis, word: &str) 
 
 pub(crate) fn reduce_action_variable_detail(args: &Analysis, word: &str) -> Option<String> {
     match word {
-        "data" => Some(format!("data: &mut {}", &args.actions.userdata)),
         "allocator" => Some(format!("allocator: {}", &args.actions.allocator)),
         "Err" => Some(format!("Result::Err({})", &args.actions.error)),
         "@0" | "@$" => Some(format!("{word}: &{}", &args.actions.location)),
@@ -439,15 +437,6 @@ fn reduce_action_reference_documentation_for_word(
         .map(|reference| reduce_action_binding_reference_documentation(word, &reference))
 }
 
-fn data_documentation(args: &Analysis) -> String {
-    let userdata_type = &args.actions.userdata;
-    let definition_info = &args.actions.userdata_def;
-
-    format!(
-        "### `data: &mut {userdata_type}`{definition_info}\n\nMutable user-data binding available inside reduce actions.\n\nExample:\n\n```rustylr\nExpr : num {{ data.count += 1; num }};\n```\n\n[User data]({SYNTAX_URL}#4-user-data-data)"
-    )
-}
-
 fn err_variant_documentation(args: &Analysis) -> String {
     let error_type = &args.actions.error;
     let definition_info = &args.actions.error_def;
@@ -506,10 +495,6 @@ fn merge_bindings(args: &GrammarArgs) -> Vec<(&'static str, String)> {
         return bindings;
     }
     bindings.push(("allocator", resolved_allocator_type_name(args)));
-    if !args.userdata_typename.is_empty() {
-        let ty = resolved_userdata_type_name(args);
-        bindings.extend([("lhs_data", ty.clone()), ("rhs_data", ty)]);
-    }
     for label in ["@$", "@0"] {
         bindings.push((label, format!("&{}", resolved_location_type_name(args))));
     }
@@ -519,10 +504,8 @@ fn merge_bindings(args: &GrammarArgs) -> Vec<(&'static str, String)> {
 pub(super) struct ActionTypes {
     pub merge: Vec<(&'static str, String)>,
     allocator: String,
-    userdata: String,
     error: String,
     location: String,
-    userdata_def: String,
     error_def: String,
     location_def: String,
 }
@@ -532,10 +515,8 @@ impl ActionTypes {
         Self {
             merge: merge_bindings(args),
             allocator: resolved_allocator_type_name(args),
-            userdata: resolved_userdata_type_name(args),
             error: resolved_error_type_name(args),
             location: resolved_location_type_name(args),
-            userdata_def: type_definition("userdata", &args.userdata_typename),
             error_def: type_definition("error", &args.error_typename),
             location_def: type_definition("location", &args.location_typename),
         }
@@ -544,11 +525,6 @@ impl ActionTypes {
 
 fn resolved_allocator_type_name(args: &GrammarArgs) -> String {
     resolve_provider_type_name(args, "allocator").unwrap_or_else(|| "A".into())
-}
-
-fn resolved_userdata_type_name(args: &GrammarArgs) -> String {
-    resolve_provider_type_name(args, "userdata")
-        .unwrap_or_else(|| grammar_type_name(&args.userdata_typename, "()"))
 }
 
 fn resolved_error_type_name(args: &GrammarArgs) -> String {
@@ -605,11 +581,6 @@ fn provider_stream(args: &GrammarArgs, name: &str) -> Option<TokenStream> {
             .first()
             .map(|(_, stream)| stream.clone())
             .or_else(|| token_stream_from_str("::rusty_lr")),
-        "userdata" => args
-            .userdata_typename
-            .first()
-            .map(|(_, stream)| stream.clone())
-            .or_else(|| token_stream_from_str("()")),
         "allocator" => token_stream_from_str("A"),
         "errortype" | "error" => args
             .error_typename
@@ -735,7 +706,7 @@ fn hover_word_documentation(word: &str, location_type: LocationType) -> Option<S
             }
         }
         LocationType::ReduceAction => {
-            if matches!(word, "data" | "allocator" | "Err") {
+            if matches!(word, "allocator" | "Err") {
                 return completion::keyword_documentation(word);
             }
             if SUBSTITUTION_VARIABLES.contains(&word) {

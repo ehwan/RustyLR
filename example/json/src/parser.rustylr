@@ -1,44 +1,46 @@
 // https://www.json.org/json-en.html
 
-%% 
+type Diagnostics = Vec<std::ops::Range<usize>>;
+
+%%
 
 %tokentype char;
 %start Json;
-%userdata Vec<std::ops::Range<usize>>;
 %location std::ops::Range<usize>;
 
-Json: Element;
+Json(Diagnostics): Element;
 
-Value: Object
-     | Array
-     | String
-     | Number
-     | "true"
-     | "false"
-     | "null"
-     ;
+Value(Diagnostics)
+    : Object
+    | Array
+    | String { vec![] }
+    | Number { vec![] }
+    | "true" { vec![] }
+    | "false" { vec![] }
+    | "null" { vec![] }
+    ;
 
-Object: '{' WS '}'
-      | '{' Members '}'
-      | '{' error '}' { 
-        data.push(@error.clone());
-      }
-      ;
+Object(Diagnostics)
+    : '{' WS '}' { vec![] }
+    | '{' Members '}' { Members }
+    | '{' error '}' { vec![@error] }
+    ;
 
-Members: Member
-       | Member ',' Members
-       ;
+Members(Diagnostics)
+    : Member
+    | Member ',' Members { Member.extend(Members); Member }
+    ;
 
-Member: WS String WS ':' Element;
+Member(Diagnostics): WS String WS ':' Element { Element };
 
-Array: '[' WS ']'
-     | '[' Elements ']'
-     ;
+Array(Diagnostics)
+    : '[' WS ']' { vec![] }
+    | '[' Elements ']' { Elements }
+    ;
 
-Elements: $sep(Element, ',', +)
-        ;
+Elements(Diagnostics): items=$sep(Element, ',', +) { items.into_iter().flatten().collect() };
 
-Element: WS Value WS;
+Element(Diagnostics): WS Value WS { Value };
 
 String: '"' Characters '"';
 

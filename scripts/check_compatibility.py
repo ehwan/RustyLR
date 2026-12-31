@@ -116,15 +116,17 @@ def main():
         release = extract_release(directory)
         generate(release, directory / "release.rs")
         generate(ROOT, directory / "current.rs")
+        old_reduction = [("E0437", "type UserData"), ("E0220", "Self::UserData"),
+                         ("E0050", "lookahead:")]
         results = [
             probe(directory, "release", "release", typed=True),
             probe(directory, "current", "current", typed=True),
             probe(directory, "release", "current",
-                  expected=[("E0050", "lookahead:")]),
+                  expected=old_reduction),
             probe(directory, "release", "current", typed=True,
-                  expected=[("E0050", "lookahead:"), ("E0308", "parser::ParseError")]),
+                  expected=[*old_reduction, ("E0308", "parser::ParseError")]),
             probe(directory, "current", "release",
-                  expected=[("E0050", "location0: &Self::Location"), ("E0107", "ParseError"),
+                  expected=[("E0050", "location0: &Self::Location"), ("E0046", "SemanticValue for"),
                             ("E0438", "HAS_SHARED_REDUCTIONS"), ("E0438", "MOVE_UNIT_LOCATION"),
                             ("E0433", "__rusty_lr_value_sizes")]),
         ]

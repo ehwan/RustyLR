@@ -73,15 +73,13 @@ impl TrimPolicy {
 }
 
 #[derive(Clone)]
-struct ActiveBranch<UserData> {
+struct ActiveBranch {
     node: NodeId,
-    userdata: UserData,
 }
 
 // Some while every candidate seen so far lacks a recovery target.
 // None during ordinary replay or once any recovery plan was found.
-type RecoveryFailures<D> =
-    Option<Vec<ActiveBranch<<D as SemanticValue>::UserData>, <D as SemanticValue>::Allocator>>;
+type RecoveryFailures<D> = Option<Vec<ActiveBranch, <D as SemanticValue>::Allocator>>;
 
 // A recovery can shift before consuming any input. A token with a
 // zero-width span is still covered, so its location cannot encode this bit.
@@ -123,9 +121,9 @@ enum CheckpointKind<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
 }
 
 #[derive(Clone)]
-struct Checkpoint<UserData, StateIndex, Location, const MAX_REDUCE_RULES: usize> {
+struct Checkpoint<StateIndex, Location, const MAX_REDUCE_RULES: usize> {
     node: NodeId,
-    userdata: UserData,
+
     /// Logical token index in the input stream where this checkpoint resumes.
     ///
     /// Merge probes can advance a middle checkpoint past its neighbors.
@@ -192,13 +190,12 @@ enum StepEntry<StateIndex> {
     ResumeShift(ShiftTarget<StateIndex>, u16, FoldAction),
 }
 
-enum StepOutcome<UserData, ReduceActionError> {
-    Shifted(ActiveBranch<UserData>),
-    NoAction(ActiveBranch<UserData>),
+enum StepOutcome<ReduceActionError> {
+    Shifted(ActiveBranch),
+    NoAction(ActiveBranch),
     ReduceError {
         state: usize,
         source: ReduceActionError,
-        userdata: UserData,
     },
 }
 
@@ -207,14 +204,14 @@ struct ReduceFailure<Source> {
     source: Source,
 }
 
-enum ResumePlan<UserData, StateIndex, Location> {
+enum ResumePlan<StateIndex, Location> {
     Action {
-        branch: ActiveBranch<UserData>,
+        branch: ActiveBranch,
         entry: StepEntry<StateIndex>,
     },
-    PanicRecovery(ActiveBranch<UserData>),
+    PanicRecovery(ActiveBranch),
     ErrorAction {
-        branch: ActiveBranch<UserData>,
+        branch: ActiveBranch,
         entry: StepEntry<StateIndex>,
         error_location: RecoverySpan<Location>,
     },
@@ -294,10 +291,10 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 ///
 /// # Result order
 ///
-/// With the same generated parser, start symbol, initial data, tokens and
+/// With the same generated parser, start symbol, tokens and
 /// locations (including EOF), changing input chunk boundaries preserves the
-/// ordered sequence of successful value and user data pairs, including
-/// duplicates. The first pair agrees with [Self::parse]. This assumes
+/// ordered sequence of successful values, including
+/// duplicates. The first value agrees with [Self::parse]. This assumes
 /// deterministic user code, independent branches, sufficient storage and
 /// no external edits or explicit branch selection.
 ///
@@ -307,7 +304,7 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 ///
 /// # Checkpoints and replay
 ///
-/// With no live checkpoints, the parser moves tokens, stack segments and user data
+/// With no live checkpoints, the parser moves tokens and stack segments
 /// in place without cloning them or buffering input for replay. A late failure
 /// can require replaying every token since a checkpoint.
 ///
@@ -321,7 +318,7 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 /// # Allocators and failures
 ///
 /// Use [`Self::new`] for `Global` or [`Self::new_in`] to supply an allocator.
-/// With `Global` and user data that implements [`Default`], you can also use
+/// With `Global`, you can also use
 /// `ExprContext::default()` or derive `Default` for a struct containing the context.
 /// Constructors and [`Self::reset`] use the standard allocation error handler,
 /// which normally aborts the process in a `std` binary.
@@ -332,7 +329,7 @@ impl<StateIndex: Index, A: alloc::alloc::Allocator> Hash for SimStack<StateIndex
 ///
 /// | Operation | On allocation failure |
 /// | --- | --- |
-/// | [`Self::try_new`], [`Self::try_new_in`], [`Self::try_with_default_userdata`], [`Self::try_with_stack_capacity`] or [`Self::try_with_stack_capacity_in`] | Returns [`AllocationError`](crate::parser::AllocationError). |
+/// | [`Self::try_new`], [`Self::try_new_in`], [`Self::try_with_stack_capacity`] or [`Self::try_with_stack_capacity_in`] | Returns [`AllocationError`](crate::parser::AllocationError). |
 /// | [`Self::parse`], [`Self::feed`], [`Self::accept`] and their variants | [`Failure::Allocation`] stops every branch. Start a new parse with [`Self::reset`]. |
 /// | [`Self::try_discard_branch`] or [`Self::try_reset`] | The context needs a successful reset before more input. |
 /// | Fallible queries, debugging methods or [`Self::try_clone`] | The original search remains usable. |
@@ -365,13 +362,10 @@ pub struct Context<
     pool: NodePool<Data, StateIndex>,
 
     /// The single currently active parse branch, or `None` once the context is consumed.
-    active: Option<ActiveBranch<Data::UserData>>,
+    active: Option<ActiveBranch>,
 
     /// Stack of DFS backtracking checkpoints in reverse exploration order.
-    checkpoints: Vec<
-        Checkpoint<Data::UserData, StateIndex, Data::Location, MAX_REDUCE_RULES>,
-        Data::Allocator,
-    >,
+    checkpoints: Vec<Checkpoint<StateIndex, Data::Location, MAX_REDUCE_RULES>, Data::Allocator>,
 
     /// Ring buffer of accepted tokens from `buffer_start_index` up to `next_input_index`.
     ///
@@ -439,14 +433,11 @@ impl<
     const LIST_FOLD_SLOTS: usize,
     Store: StreamStorage<Data>,
 > Default for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
-where
-    Data::UserData: Default,
 {
-    /// Equivalent to [`Self::with_default_userdata`]. Use
-    /// [`Self::try_with_default_userdata`] to handle allocation failures.
+    /// Start a new parse. Use [`Self::try_new`] to handle allocation failures.
     #[inline]
     fn default() -> Self {
-        Self::with_default_userdata()
+        Self::new()
     }
 }
 
@@ -460,17 +451,17 @@ impl<
     Store: StreamStorage<Data>,
 > Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 {
-    /// Start a parse with `userdata` and the default `Global` allocator.
+    /// Start a parse with the default `Global` allocator.
     ///
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
     /// if the initial allocation fails. Use [`Self::try_new`] to handle that failure.
     #[inline]
-    pub fn new(userdata: Data::UserData) -> Self
+    pub fn new() -> Self
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
-        Self::with_stack_capacity(userdata, 0)
+        Self::with_stack_capacity(0)
     }
 
     /// Like [`Self::new`], reporting failure to allocate the initial parser storage.
@@ -481,15 +472,15 @@ impl<
     /// initial parser storage cannot be allocated. Use [`Self::try_new_in`] to
     /// choose a different allocator.
     #[inline]
-    pub fn try_new(userdata: Data::UserData) -> AllocResult<Self>
+    pub fn try_new() -> AllocResult<Self>
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
-        Self::try_with_stack_capacity(userdata, 0)
+        Self::try_with_stack_capacity(0)
     }
 
-    /// Start a parse with `userdata` and the supplied allocator.
+    /// Start a parse with the supplied allocator.
     ///
     /// The generated context infers its allocator type from this argument.
     /// Pass `&arena` to borrow an allocator that does not implement `Copy`.
@@ -499,8 +490,8 @@ impl<
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
     /// if the allocator refuses a request. Use [`Self::try_new_in`] to handle that failure.
     #[inline]
-    pub fn new_in(userdata: Data::UserData, allocator: Data::Allocator) -> Self {
-        Self::with_stack_capacity_in(userdata, 0, allocator)
+    pub fn new_in(allocator: Data::Allocator) -> Self {
+        Self::with_stack_capacity_in(0, allocator)
     }
 
     /// Like [`Self::new_in`], reporting failure to allocate the initial parser storage.
@@ -510,36 +501,8 @@ impl<
     /// Returns [`AllocationError`](crate::parser::AllocationError) if the
     /// initial parser storage cannot be allocated.
     #[inline]
-    pub fn try_new_in(userdata: Data::UserData, allocator: Data::Allocator) -> AllocResult<Self> {
-        Self::try_with_stack_capacity_in(userdata, 0, allocator)
-    }
-
-    /// Like [`Self::new`], using `Default::default()` as user data.
-    /// Use [`Self::try_with_default_userdata`] to handle allocation failures.
-    #[inline]
-    pub fn with_default_userdata() -> Self
-    where
-        Data::UserData: Default,
-        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
-        StateIndex: 'static,
-    {
-        Self::new(Default::default())
-    }
-
-    /// Like [`Self::try_new`], using `Default::default()` as user data.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AllocationError`](crate::parser::AllocationError) if the
-    /// initial parser storage cannot be allocated.
-    #[inline]
-    pub fn try_with_default_userdata() -> AllocResult<Self>
-    where
-        Data::UserData: Default,
-        Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
-        StateIndex: 'static,
-    {
-        Self::try_new(Default::default())
+    pub fn try_new_in(allocator: Data::Allocator) -> AllocResult<Self> {
+        Self::try_with_stack_capacity_in(0, allocator)
     }
 
     /// Return the handle used by this context.
@@ -561,12 +524,12 @@ impl<
     ///
     /// Panics if the requested capacity exceeds a stack's size limit.
     #[inline]
-    pub fn with_stack_capacity(userdata: Data::UserData, capacity: usize) -> Self
+    pub fn with_stack_capacity(capacity: usize) -> Self
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
-        let Ok(context) = Self::allocate_global::<Reserve>(userdata, capacity);
+        let Ok(context) = Self::allocate_global::<Reserve>(capacity);
         context
     }
 
@@ -577,12 +540,12 @@ impl<
     /// Returns [`AllocationError`](crate::parser::AllocationError) if the
     /// capacity is too large or the initial allocation fails.
     #[inline]
-    pub fn try_with_stack_capacity(userdata: Data::UserData, capacity: usize) -> AllocResult<Self>
+    pub fn try_with_stack_capacity(capacity: usize) -> AllocResult<Self>
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
-        Self::allocate_global::<TryReserve>(userdata, capacity)
+        Self::allocate_global::<TryReserve>(capacity)
     }
 
     /// Like [`Self::with_stack_capacity`], with the explicit allocator of [`Self::new_in`].
@@ -592,12 +555,8 @@ impl<
     ///
     /// Panics if the requested capacity exceeds a stack's size limit.
     #[inline]
-    pub fn with_stack_capacity_in(
-        userdata: Data::UserData,
-        capacity: usize,
-        allocator: Data::Allocator,
-    ) -> Self {
-        let Ok(context) = Self::allocate::<Reserve>(userdata, capacity, allocator, None);
+    pub fn with_stack_capacity_in(capacity: usize, allocator: Data::Allocator) -> Self {
+        let Ok(context) = Self::allocate::<Reserve>(capacity, allocator, None);
         context
     }
 
@@ -609,33 +568,25 @@ impl<
     /// capacity is too large or the initial allocation fails.
     #[inline]
     pub fn try_with_stack_capacity_in(
-        userdata: Data::UserData,
         capacity: usize,
         allocator: Data::Allocator,
     ) -> AllocResult<Self> {
-        Self::allocate::<TryReserve>(userdata, capacity, allocator, None)
+        Self::allocate::<TryReserve>(capacity, allocator, None)
     }
 
     #[inline]
-    fn allocate_global<R: StackAllocation>(
-        userdata: Data::UserData,
-        capacity: usize,
-    ) -> Result<Self, R::Error>
+    fn allocate_global<R: StackAllocation>(capacity: usize) -> Result<Self, R::Error>
     where
         Data: SemanticValue<Allocator = alloc::alloc::Global> + 'static,
         StateIndex: 'static,
     {
         let mut context = if super::node::reuse_root::<Data>() {
-            let mut context = Self::allocate::<R>(
-                userdata,
-                capacity,
-                alloc::alloc::Global,
-                Some(Data::exchange_spare),
-            )?;
+            let mut context =
+                Self::allocate::<R>(capacity, alloc::alloc::Global, Some(Data::exchange_spare))?;
             context.return_root = Some(super::node::store_spare::<P, Data>);
             context
         } else {
-            Self::allocate::<R>(userdata, capacity, alloc::alloc::Global, None)?
+            Self::allocate::<R>(capacity, alloc::alloc::Global, None)?
         };
         if capacity == 0 {
             context.trim.delay = 8;
@@ -645,7 +596,6 @@ impl<
 
     #[inline(always)]
     fn allocate<R: StackAllocation>(
-        userdata: Data::UserData,
         capacity: usize,
         allocator: Data::Allocator,
         exchange: Option<fn(&mut super::node::SpareStack<Data, StateIndex>)>,
@@ -663,10 +613,7 @@ impl<
         };
         let root_node = super::node::new_root::<P, Data, R>(&mut context.pool, capacity, exchange)?;
         context.init_start_branch::<R>(root_node, Start::BRANCH_INDEX)?;
-        context.active = Some(ActiveBranch {
-            node: root_node,
-            userdata,
-        });
+        context.active = Some(ActiveBranch { node: root_node });
         Ok(context)
     }
 
@@ -695,8 +642,8 @@ impl<
     /// Uses the [standard allocation error handler](alloc::alloc::handle_alloc_error)
     /// if fresh storage is needed and allocation fails. Use [`Self::try_reset`]
     /// to handle that failure.
-    pub fn reset(&mut self, userdata: Data::UserData) {
-        let Ok(()) = self.reset_inner::<Reserve>(userdata);
+    pub fn reset(&mut self) {
+        let Ok(()) = self.reset_inner::<Reserve>();
     }
 
     /// Like [`Self::reset`], reporting allocation failures.
@@ -704,22 +651,17 @@ impl<
     /// # Errors
     ///
     /// Reset may need fresh storage, for example after a result iterator
-    /// took ownership of the previous stacks. On failure the new user data
-    /// is dropped, [`Self::is_invalid`] is true and the error is
-    /// [`AllocationError`](crate::parser::AllocationError). Retry with fresh
-    /// user data or drop the context.
-    pub fn try_reset(&mut self, userdata: Data::UserData) -> AllocResult<()> {
-        let result = self.reset_inner::<TryReserve>(userdata);
+    /// took ownership of the previous stacks. On failure the context is invalid.
+    /// Retry the reset or drop the context.
+    pub fn try_reset(&mut self) -> AllocResult<()> {
+        let result = self.reset_inner::<TryReserve>();
         if result.is_err() {
             self.abandon();
         }
         result
     }
     #[inline(always)]
-    fn reset_inner<R: StackAllocation>(
-        &mut self,
-        userdata: Data::UserData,
-    ) -> Result<(), R::Error> {
+    fn reset_inner<R: StackAllocation>(&mut self) -> Result<(), R::Error> {
         self.columns = Store::default();
         self.active = None;
         self.checkpoints.clear();
@@ -737,7 +679,7 @@ impl<
         let node = self.pool.new_node_with::<R>()?;
         // Publish the branch only once all stacks contain the virtual start.
         self.init_start_branch::<R>(node, Start::BRANCH_INDEX)?;
-        self.active = Some(ActiveBranch { node, userdata });
+        self.active = Some(ActiveBranch { node });
         Ok(())
     }
 
@@ -856,36 +798,6 @@ impl<
         self.checkpoints.len()
     }
 
-    /// Borrow the user data for the current active parse branch.
-    pub fn userdata(&self) -> &Data::UserData {
-        self.active
-            .as_ref()
-            .map(|branch| &branch.userdata)
-            .expect("userdata() requires an active parse branch")
-    }
-
-    /// Borrow the user data for the current active branch as an iterator.
-    pub fn userdata_all(&self) -> impl Iterator<Item = &Data::UserData> {
-        self.active.iter().map(|branch| &branch.userdata)
-    }
-
-    /// Mutably borrow the user data for the current active parse branch.
-    ///
-    /// Edits apply only to this branch. Backtracking restores the user data saved at the
-    /// checkpoint. Put updates that must run during replay in reduce actions.
-    pub fn userdata_mut(&mut self) -> &mut Data::UserData {
-        self.active
-            .as_mut()
-            .map(|branch| &mut branch.userdata)
-            .expect("userdata_mut() requires an active parse branch")
-    }
-
-    /// Mutably borrow the user data for the current active branch as an iterator.
-    /// This excludes saved checkpoints, just like [Self::userdata_mut].
-    pub fn userdata_all_mut(&mut self) -> impl Iterator<Item = &mut Data::UserData> {
-        self.active.iter_mut().map(|branch| &mut branch.userdata)
-    }
-
     /// Get the current parser state of the active branch.
     pub fn state(&self) -> usize {
         self.active
@@ -913,7 +825,7 @@ impl<
     /// Prefer this method to [`Clone::clone`] when allocation failures must
     /// be reported. The generated parser can use
     /// [`TryBranchClone`](crate::parser::allocation::TryBranchClone) for
-    /// semantic values. User data and input tokens still use ordinary `Clone`.
+    /// semantic values. Input tokens still use ordinary `Clone`.
     ///
     /// # Errors
     ///
@@ -922,7 +834,6 @@ impl<
     pub fn try_clone(&self) -> AllocResult<Self>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let mut copy = Self::empty(self.tables, self.allocator);
@@ -1051,13 +962,12 @@ impl<
         Data::Term,
         Data::Location,
         Data::ReduceActionError,
-        Data::UserData,
         P::TermClass,
         Data::Allocator,
     > {
         debug_assert!(
             !self.is_invalid(),
-            "cannot feed or accept an invalid parser context. Call reset(data) before parsing again"
+            "cannot feed or accept an invalid parser context. Call reset() before parsing again"
         );
         ParseError {
             term,
@@ -1332,7 +1242,6 @@ impl<
         tables: &P::Tables,
         linear: &[LinearReduction<StateIndex, LIST_FOLD_SLOTS>],
         node: NodeId,
-        userdata: &mut Data::UserData,
     ) -> Result<usize, Failure<ReduceFailure<Data::ReduceActionError>>> {
         let top = pool.node_mut(node);
         if !top.is_exclusive() {
@@ -1355,7 +1264,6 @@ impl<
                 &mut top.location_stack,
                 step.goto.push,
                 step.rule,
-                userdata,
                 &location,
             )
             .separate()?
@@ -1380,18 +1288,15 @@ impl<
         Ok(done)
     }
 
-    /// Plan first: NoAction must leave both the stack and user data unchanged.
+    /// Plan first: NoAction must leave the stack unchanged.
     #[inline(always)]
     fn prepare_step(
         &mut self,
-        mut branch: ActiveBranch<Data::UserData>,
+        mut branch: ActiveBranch,
         class: P::TermClass,
         feedable: &mut bool,
         first_rule: Option<usize>,
-    ) -> Result<
-        (ActiveBranch<Data::UserData>, FeedPath<StateIndex>),
-        Failure<StepOutcome<Data::UserData, Data::ReduceActionError>>,
-    >
+    ) -> Result<(ActiveBranch, FeedPath<StateIndex>), Failure<StepOutcome<Data::ReduceActionError>>>
     where
         Data: Clone,
         P::Term: Clone,
@@ -1405,7 +1310,7 @@ impl<
             && self.pool.node(branch.node).state_stack.len() >= 32
         {
             let top = self.pool.node_mut(branch.node);
-            if let Some(result) = Self::deep_eof(top, &mut branch.userdata)? {
+            if let Some(result) = Self::deep_eof(top)? {
                 *feedable = true;
                 return match result {
                     Ok(target) => Ok((branch, FeedPath::Shift(target, 0, FoldAction::None))),
@@ -1414,7 +1319,6 @@ impl<
                         Err(Failure::Syntax(StepOutcome::ReduceError {
                             state: err.state,
                             source: err.source,
-                            userdata: branch.userdata,
                         }))
                     }
                 };
@@ -1427,28 +1331,24 @@ impl<
         #[cfg(feature = "tree")]
         let start = 0;
         #[cfg(not(feature = "tree"))]
-        let start =
-            if P::HAS_CONFLICTS && Data::ELIDE_NOOP_LOCATION_STACK && !self.linear.is_empty() {
-                match Self::execute_local_prefix(
-                    &mut self.pool,
-                    self.tables,
-                    &self.linear,
-                    branch.node,
-                    &mut branch.userdata,
-                ) {
-                    Ok(done) => done,
-                    Err(Failure::Allocation(e)) => return Err(e.into()),
-                    Err(Failure::Syntax(err)) => {
-                        return Err(Failure::Syntax(StepOutcome::ReduceError {
-                            state: err.state,
-                            source: err.source,
-                            userdata: branch.userdata,
-                        }));
-                    }
+        let start = if P::HAS_CONFLICTS
+            && Data::ELIDE_NOOP_LOCATION_STACK
+            && !self.linear.is_empty()
+        {
+            match Self::execute_local_prefix(&mut self.pool, self.tables, &self.linear, branch.node)
+            {
+                Ok(done) => done,
+                Err(Failure::Allocation(e)) => return Err(e.into()),
+                Err(Failure::Syntax(err)) => {
+                    return Err(Failure::Syntax(StepOutcome::ReduceError {
+                        state: err.state,
+                        source: err.source,
+                    }));
                 }
-            } else {
-                0
-            };
+            }
+        } else {
+            0
+        };
         // Index relative to the complete plan so the first remaining fold can
         // still see the goto committed by execute_local_prefix.
         for (offset, step) in self.linear[start..].iter().enumerate() {
@@ -1473,7 +1373,6 @@ impl<
                 branch.node,
                 Reduction::Linear(step.rule, step.goto),
                 true,
-                &mut branch.userdata,
             ) {
                 Ok(next) => {
                     branch.node = next;
@@ -1486,7 +1385,6 @@ impl<
                     return Err(Failure::Syntax(StepOutcome::ReduceError {
                         state: err.state,
                         source: err.source,
-                        userdata: branch.userdata,
                     }));
                 }
             }
@@ -1501,7 +1399,6 @@ impl<
         node: NodeId,
         reduction: Reduction<P::NonTerm, StateIndex>,
         can_reuse_node_for_reduce: bool,
-        userdata: &mut Data::UserData,
     ) -> Result<NodeId, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
@@ -1550,7 +1447,6 @@ impl<
             pool.node_mut(node_to_shift),
             rule_index,
             next_nonterm_shift,
-            userdata,
             new_location,
             #[cfg(feature = "tree")]
             (lhs, count),
@@ -1593,7 +1489,6 @@ impl<
         node: &mut Node<Data, StateIndex>,
         rule: usize,
         goto: ShiftTarget<StateIndex>,
-        userdata: &mut Data::UserData,
         location: Data::Location,
         #[cfg(feature = "tree")] (lhs, count): (P::NonTerm, usize),
     ) -> Result<(), Failure<Data::ReduceActionError>> {
@@ -1609,7 +1504,6 @@ impl<
             &mut node.location_stack,
             goto.push,
             rule,
-            userdata,
             &location,
         )?;
         node.state_stack.push_checked(goto.state)?;
@@ -1624,7 +1518,7 @@ impl<
     }
 
     /// Apply only the forced prefix of a viable CFG plan. Stop before a conflict
-    /// so checkpoint creation still sees the correct stack and user data.
+    /// so checkpoint creation still sees the correct stack.
     #[inline(always)]
     fn reduce_linear_prefix(
         pool: &mut NodePool<Data, StateIndex>,
@@ -1632,7 +1526,6 @@ impl<
         plans: &FeedPlanContainer<P::NonTerm, StateIndex, Data::Allocator>,
         mut id: usize,
         node: &mut NodeId,
-        userdata: &mut Data::UserData,
     ) -> Result<PlanEnd<StateIndex>, Failure<ReduceFailure<Data::ReduceActionError>>>
     where
         Data: Clone,
@@ -1651,8 +1544,7 @@ impl<
             if plan.shift.is_some() || red.next_sibling.is_some() {
                 break;
             }
-            *node =
-                Self::execute_reduce(pool, tables, *node, Reduction::Planned(red), true, userdata)?;
+            *node = Self::execute_reduce(pool, tables, *node, Reduction::Planned(red), true)?;
             id = red.next_plan;
         }
         Ok(PlanEnd::Conflict(id))
@@ -1687,17 +1579,13 @@ impl<
     fn pair_entry(
         &mut self,
         node: NodeId,
-        user: Data::UserData,
         index: usize,
         first: usize,
         second: usize,
         left: ShiftTarget<StateIndex>,
         right: ShiftTarget<StateIndex>,
         mut ahead: Option<Preview<'_, P::TermClass>>,
-    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
-    where
-        Data::UserData: Clone,
-    {
+    ) -> AllocResult<StepEntry<StateIndex>> {
         let reduce = |rule_index, can_reuse_node| StepEntry::Reduce {
             rule_index,
             can_reuse_node,
@@ -1707,15 +1595,14 @@ impl<
             let a = Self::viable(self.tables, ahead, left, 0);
             let b = Self::viable(self.tables, ahead, right, 0);
             if a != b {
-                return Ok((user, reduce(if a { first } else { second }, true)));
+                return Ok(reduce(if a { first } else { second }, true));
             }
         }
-        let other = user.clone();
+
         let mut remaining_reduces = ArrayVec::new();
         remaining_reduces.push(second);
         self.checkpoints.push_checked(Checkpoint {
             node,
-            userdata: user,
             input_index: index,
             kind: CheckpointKind::PendingActions {
                 remaining_reduces,
@@ -1723,44 +1610,36 @@ impl<
             },
         })?;
         self.pool.pin_node(node);
-        Ok((other, reduce(first, false)))
+        Ok(reduce(first, false))
     }
 
     #[inline]
     fn compact_fork(
         &mut self,
         node: NodeId,
-        user: Data::UserData,
         index: usize,
         rule: usize,
         shift: ShiftTarget<StateIndex>,
         next: ShiftTarget<StateIndex>,
         mut ahead: Option<Preview<'_, P::TermClass>>,
-    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
-    where
-        Data::UserData: Clone,
-    {
+    ) -> AllocResult<StepEntry<StateIndex>> {
         if let Some(ahead) = &mut ahead {
             let keep_a = Self::viable(self.tables, ahead, shift, 0);
             let keep_b = Self::viable(self.tables, ahead, next, 0);
             if keep_a && !keep_b {
-                return Ok((user, StepEntry::ResumeShift(shift, 0, FoldAction::None)));
+                return Ok(StepEntry::ResumeShift(shift, 0, FoldAction::None));
             }
             if !keep_a && keep_b {
-                return Ok((
-                    user,
-                    StepEntry::Reduce {
-                        rule_index: rule,
-                        can_reuse_node: true,
-                        next_plan: None,
-                    },
-                ));
+                return Ok(StepEntry::Reduce {
+                    rule_index: rule,
+                    can_reuse_node: true,
+                    next_plan: None,
+                });
             }
         }
-        let other = user.clone();
+
         self.checkpoints.push_checked(Checkpoint {
             node,
-            userdata: user,
             input_index: index,
             kind: CheckpointKind::PendingActions {
                 remaining_reduces: ArrayVec::new(),
@@ -1768,27 +1647,20 @@ impl<
             },
         })?;
         self.pool.pin_node(node);
-        Ok((
-            other,
-            StepEntry::Reduce {
-                rule_index: rule,
-                can_reuse_node: false,
-                next_plan: None,
-            },
-        ))
+        Ok(StepEntry::Reduce {
+            rule_index: rule,
+            can_reuse_node: false,
+            next_plan: None,
+        })
     }
     #[inline]
     fn enter_conflict(
         &mut self,
         plan_id: usize,
         node: NodeId,
-        userdata: Data::UserData,
         input_index: usize,
         error_location: Option<&RecoverySpan<Data::Location>>,
-    ) -> AllocResult<(Data::UserData, StepEntry<StateIndex>)>
-    where
-        Data::UserData: Clone,
-    {
+    ) -> AllocResult<StepEntry<StateIndex>> {
         let plan = self.feed_plan_container.plans[plan_id];
         let shift = plan.shift;
         let first_rid = plan.first_reduction().expect("conflict needs a reduction");
@@ -1831,15 +1703,14 @@ impl<
                 pending_shift,
             },
         };
-        let branch_userdata = userdata.clone();
+
         self.pool.pin_node(node);
         self.checkpoints.push_checked(Checkpoint {
             node,
-            userdata,
             input_index,
             kind,
         })?;
-        Ok((branch_userdata, entry))
+        Ok(entry)
     }
 
     /// Reduction planning and dispatch need only the terminal class.
@@ -1847,29 +1718,18 @@ impl<
     fn run_reductions(
         &mut self,
         mut node: NodeId,
-        mut userdata: Data::UserData,
         input_index: usize,
         mut entry: StepEntry<StateIndex>,
         class: P::TermClass,
         error_location: Option<&RecoverySpan<Data::Location>>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
     ) -> Result<
-        (
-            NodeId,
-            Data::UserData,
-            ShiftTarget<StateIndex>,
-            u16,
-            FoldAction,
-        ),
-        Failure<StepOutcome<Data::UserData, Data::ReduceActionError>>,
+        (NodeId, ShiftTarget<StateIndex>, u16, FoldAction),
+        Failure<StepOutcome<Data::ReduceActionError>>,
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         // The verified prefix is valid only for this lookahead position.
@@ -1880,22 +1740,17 @@ impl<
                     let plan_id = if let StepEntry::Planned(id) = entry {
                         id
                     } else {
-                        let (branch, path) = self.prepare_step(
-                            ActiveBranch { node, userdata },
-                            class,
-                            feedable_flag,
-                            None,
-                        )?;
+                        let (branch, path) =
+                            self.prepare_step(ActiveBranch { node }, class, feedable_flag, None)?;
                         node = branch.node;
-                        userdata = branch.userdata;
+
                         match path {
                             FeedPath::Shift(target, offset, fold) => {
-                                return Ok((node, userdata, target, offset, fold));
+                                return Ok((node, target, offset, fold));
                             }
                             FeedPath::Pair(first, second, left, right) => {
-                                (userdata, entry) = self.pair_entry(
+                                entry = self.pair_entry(
                                     node,
-                                    userdata,
                                     input_index,
                                     first,
                                     second,
@@ -1906,15 +1761,8 @@ impl<
                                 continue;
                             }
                             FeedPath::Fork(rule, shift, next) => {
-                                (userdata, entry) = self.compact_fork(
-                                    node,
-                                    userdata,
-                                    input_index,
-                                    rule,
-                                    shift,
-                                    next,
-                                    None,
-                                )?;
+                                entry =
+                                    self.compact_fork(node, input_index, rule, shift, next, None)?;
                                 continue;
                             }
                             FeedPath::Plan(id) => id,
@@ -1925,7 +1773,6 @@ impl<
                         let Some(first) = plan.first_reduction() else {
                             return Ok((
                                 node,
-                                userdata,
                                 plan.shift.unwrap(),
                                 plan.next_sub_offset,
                                 plan.fold(),
@@ -1939,13 +1786,8 @@ impl<
                                 next_plan: Some(red.next_plan),
                             };
                         } else {
-                            (userdata, entry) = self.enter_conflict(
-                                plan_id,
-                                node,
-                                userdata,
-                                input_index,
-                                error_location,
-                            )?;
+                            entry =
+                                self.enter_conflict(plan_id, node, input_index, error_location)?;
                         }
                         continue;
                     }
@@ -1955,10 +1797,9 @@ impl<
                         &self.feed_plan_container,
                         plan_id,
                         &mut node,
-                        &mut userdata,
                     ) {
                         Ok(PlanEnd::Shift(target, offset, fold)) => {
-                            return Ok((node, userdata, target, offset, fold));
+                            return Ok((node, target, offset, fold));
                         }
                         Ok(PlanEnd::Conflict(id)) => id,
                         Err(Failure::Allocation(e)) => return Err(e.into()),
@@ -1966,12 +1807,10 @@ impl<
                             return Err(Failure::Syntax(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
-                                userdata,
                             }));
                         }
                     };
-                    (userdata, entry) =
-                        self.enter_conflict(plan_id, node, userdata, input_index, error_location)?;
+                    entry = self.enter_conflict(plan_id, node, input_index, error_location)?;
                 }
                 StepEntry::Reduce {
                     rule_index,
@@ -1984,16 +1823,14 @@ impl<
                         node,
                         Reduction::Rule(rule_index),
                         can_reuse_node,
-                        &mut userdata,
                     ) {
                         Ok(next_node) => {
                             node = next_node;
                             if Data::HAS_MERGES {
                                 let lhs = self.tables.rule(rule_index).lhs;
                                 if Data::is_merge_target(lhs) {
-                                    userdata = self.collect_merges(
+                                    self.collect_merges(
                                         node,
-                                        userdata,
                                         lhs,
                                         input_index,
                                         &mut shift_only_prefix,
@@ -2012,7 +1849,7 @@ impl<
                                         class,
                                     )
                                 {
-                                    return Ok((node, userdata, shift, offset, fold));
+                                    return Ok((node, shift, offset, fold));
                                 }
                             }
                             entry = next_plan.map_or(StepEntry::Fresh, StepEntry::Planned);
@@ -2022,19 +1859,18 @@ impl<
                             return Err(Failure::Syntax(StepOutcome::ReduceError {
                                 state: err.state,
                                 source: err.source,
-                                userdata,
                             }));
                         }
                     }
                 }
                 StepEntry::ResumeShift(target, offset, fold) => {
-                    return Ok((node, userdata, target, offset, fold));
+                    return Ok((node, target, offset, fold));
                 }
             }
         }
     }
 
-    /// Run a single-token DFS step starting from `(node, userdata, entry)` using a buffered token
+    /// Run a single-token DFS step starting from `(node, entry)` using a buffered token
     /// at `input_index`.
     ///
     /// When shifting the terminal and no live checkpoint remains (`checkpoints.is_empty()`) and
@@ -2044,17 +1880,13 @@ impl<
     fn run_buffered_token_step(
         &mut self,
         node: NodeId,
-        userdata: Data::UserData,
         input_index: usize,
         entry: StepEntry<StateIndex>,
-    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
+    ) -> AllocResult<StepOutcome<Data::ReduceActionError>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
-        #[cfg(not(feature = "tree"))]
-        let mut userdata = userdata;
         let buf_pos = input_index - self.buffer_start_index;
         let class = self.input_buffer[buf_pos].class;
         #[cfg(not(feature = "tree"))]
@@ -2067,7 +1899,7 @@ impl<
             let top = self.pool.node_mut(node);
             if top.is_exclusive()
                 && let Some(result) =
-                    Self::local_path(&direct, top, &mut userdata, class, self.tables, None, None)?
+                    Self::local_path(&direct, top, class, self.tables, None, None)?
             {
                 let target = match result {
                     Ok(target) => target,
@@ -2076,7 +1908,6 @@ impl<
                         return Ok(StepOutcome::ReduceError {
                             state: err.state,
                             source: err.source,
-                            userdata,
                         });
                     }
                 };
@@ -2097,7 +1928,7 @@ impl<
                     term,
                     Data::Location::empty_after(None),
                 )?;
-                return Ok(StepOutcome::Shifted(ActiveBranch { node, userdata }));
+                return Ok(StepOutcome::Shifted(ActiveBranch { node }));
             }
         }
         let forced = match entry {
@@ -2109,12 +1940,11 @@ impl<
             }
             _ => None,
         };
-        let (node, userdata, shift_target, next_sub_offset, fold) = match forced {
-            Some(DirectAction::Shift(shift, offset, fold)) => (node, userdata, shift, offset, fold),
+        let (node, shift_target, next_sub_offset, fold) = match forced {
+            Some(DirectAction::Shift(shift, offset, fold)) => (node, shift, offset, fold),
             _ => match self
                 .run_reductions(
                     node,
-                    userdata,
                     input_index,
                     entry,
                     class,
@@ -2153,10 +1983,7 @@ impl<
             term_opt,
             location,
         )?;
-        Ok(StepOutcome::Shifted(ActiveBranch {
-            node: shift_node,
-            userdata,
-        }))
+        Ok(StepOutcome::Shifted(ActiveBranch { node: shift_node }))
     }
 
     /// Run a single-token DFS step for an owned target terminal at `input_index`.
@@ -2167,33 +1994,19 @@ impl<
     fn run_owned_terminal_step(
         &mut self,
         node: NodeId,
-        userdata: Data::UserData,
         input_index: usize,
         input_slot: &mut Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<StepOutcome<Data::ReduceActionError>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let class = input_slot.as_ref().unwrap().class;
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self
-            .run_reductions(
-                node,
-                userdata,
-                input_index,
-                entry,
-                class,
-                None,
-                feedable_flag,
-                errors,
-            )
+        let (node, shift_target, next_sub_offset, fold) = match self
+            .run_reductions(node, input_index, entry, class, None, feedable_flag, errors)
             .separate()?
         {
             Ok(shift) => shift,
@@ -2221,10 +2034,7 @@ impl<
             term_opt,
             location,
         )?;
-        Ok(StepOutcome::Shifted(ActiveBranch {
-            node: shift_node,
-            userdata,
-        }))
+        Ok(StepOutcome::Shifted(ActiveBranch { node: shift_node }))
     }
 
     // A long right-recursive suffix often ends with the same reduction at
@@ -2234,7 +2044,6 @@ impl<
     #[inline(never)]
     fn deep_eof(
         top: &mut Node<Data, StateIndex>,
-        userdata: &mut Data::UserData,
     ) -> AllocResult<Option<Result<ShiftTarget<StateIndex>, ReduceFailure<Data::ReduceActionError>>>>
     {
         let direct = match P::DIRECT {
@@ -2327,7 +2136,6 @@ impl<
                     &mut top.location_stack,
                     run.push,
                     run.rule,
-                    userdata,
                     &location,
                 )
                 .separate()?
@@ -2359,25 +2167,19 @@ impl<
         &mut self,
         location: Option<&Data::Location>,
         node: NodeId,
-        userdata: Data::UserData,
         input_index: usize,
         entry: StepEntry<StateIndex>,
         feedable_flag: &mut bool,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<StepOutcome<Data::ReduceActionError>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let eof_location = self.eof_location(node, location);
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self
+        let (node, shift_target, next_sub_offset, fold) = match self
             .run_reductions(
                 node,
-                userdata,
                 input_index,
                 entry,
                 P::TermClass::EOF,
@@ -2393,7 +2195,7 @@ impl<
 
         if Data::ELIDE_NOOP_LOCATION_STACK && !Data::HAS_MERGES && !cfg!(feature = "tree") {
             debug_assert_eq!(fold, FoldAction::None);
-            return Ok(StepOutcome::Shifted(ActiveBranch { node, userdata }));
+            return Ok(StepOutcome::Shifted(ActiveBranch { node }));
         }
         let shift_node = self.shift_node_for_terminal(
             node,
@@ -2403,10 +2205,7 @@ impl<
             Some(TerminalSymbol::Eof),
             eof_location,
         )?;
-        Ok(StepOutcome::Shifted(ActiveBranch {
-            node: shift_node,
-            userdata,
-        }))
+        Ok(StepOutcome::Shifted(ActiveBranch { node: shift_node }))
     }
 
     // Ordinary execution and a merge probe must mark the same inserted
@@ -2466,24 +2265,18 @@ impl<
     fn run_error_shift_step(
         &mut self,
         node: NodeId,
-        userdata: Data::UserData,
         input_index: usize,
         error_location: RecoverySpan<Data::Location>,
         entry: StepEntry<StateIndex>,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<StepOutcome<Data::UserData, Data::ReduceActionError>>
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<StepOutcome<Data::ReduceActionError>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
-        let (node, userdata, shift_target, next_sub_offset, fold) = match self
+        let (node, shift_target, next_sub_offset, fold) = match self
             .run_reductions(
                 node,
-                userdata,
                 input_index,
                 entry,
                 P::TermClass::ERROR,
@@ -2499,10 +2292,7 @@ impl<
 
         let shift_node =
             self.shift_error(node, shift_target, next_sub_offset, fold, error_location)?;
-        Ok(StepOutcome::Shifted(ActiveBranch {
-            node: shift_node,
-            userdata,
-        }))
+        Ok(StepOutcome::Shifted(ActiveBranch { node: shift_node }))
     }
 
     /// Scan `start_node` upward (read-only) for the shallowest concrete stack prefix that can
@@ -2637,22 +2427,13 @@ impl<
     /// location if the lookahead still has `NoAction`.
     fn process_lookahead_after_error(
         &mut self,
-        error_branch: ActiveBranch<Data::UserData>,
+        error_branch: ActiveBranch,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<
-        Result<
-            ActiveBranch<Data::UserData>,
-            Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-        >,
-    >
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<Result<ActiveBranch, Option<ParseErrorBranch<Data::ReduceActionError>>>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let is_target_index = input_index == self.next_input_index;
@@ -2662,7 +2443,6 @@ impl<
                     let mut dummy_feedable = false;
                     self.run_owned_terminal_step(
                         error_branch.node,
-                        error_branch.userdata,
                         input_index,
                         input,
                         StepEntry::Fresh,
@@ -2675,12 +2455,7 @@ impl<
                 }
             }
         } else {
-            self.run_buffered_token_step(
-                error_branch.node,
-                error_branch.userdata,
-                input_index,
-                StepEntry::Fresh,
-            )?
+            self.run_buffered_token_step(error_branch.node, input_index, StepEntry::Fresh)?
         };
 
         Ok(match outcome {
@@ -2711,15 +2486,9 @@ impl<
                 }
                 Ok(branch)
             }
-            StepOutcome::ReduceError {
-                state,
-                source,
-                userdata,
-            } => {
+            StepOutcome::ReduceError { state, source } => {
                 if is_target_index {
-                    Err(Some(ParseErrorBranch::reduce_action(
-                        state, source, userdata,
-                    )))
+                    Err(Some(ParseErrorBranch::reduce_action(state, source)))
                 } else {
                     Err(None)
                 }
@@ -2731,16 +2500,10 @@ impl<
     // stacks for diagnostics, but only until the first viable unwind plan.
     fn prepare_recovery(
         &mut self,
-        mut branch: ActiveBranch<Data::UserData>,
+        mut branch: ActiveBranch,
         pos: usize,
         failures: &mut RecoveryFailures<Data>,
-    ) -> AllocResult<
-        Option<(
-            ActiveBranch<Data::UserData>,
-            RecoverySpan<Data::Location>,
-            usize,
-        )>,
-    > {
+    ) -> AllocResult<Option<(ActiveBranch, RecoverySpan<Data::Location>, usize)>> {
         let Some((target, len, popped, plan)) = self.find_panic_unwind_target(branch.node)? else {
             if pos == self.next_input_index
                 && let Some(held) = failures
@@ -2787,23 +2550,14 @@ impl<
     /// Execute a full panic-recovery attempt for one `NoAction` branch at `input_index`.
     fn run_panic_recovery_branch(
         &mut self,
-        branch: ActiveBranch<Data::UserData>,
+        branch: ActiveBranch,
         input_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
         failures: &mut RecoveryFailures<Data>,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
-    ) -> AllocResult<
-        Result<
-            ActiveBranch<Data::UserData>,
-            Option<ParseErrorBranch<Data::ReduceActionError, Data::UserData>>,
-        >,
-    >
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
+    ) -> AllocResult<Result<ActiveBranch, Option<ParseErrorBranch<Data::ReduceActionError>>>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let Some((branch, error_location, plan_id)) =
@@ -2815,7 +2569,6 @@ impl<
         Ok(
             match self.run_error_shift_step(
                 branch.node,
-                branch.userdata,
                 input_index,
                 error_location,
                 StepEntry::Planned(plan_id),
@@ -2828,15 +2581,9 @@ impl<
                     self.pool.release_node_recursive(b.node);
                     Err(None)
                 }
-                StepOutcome::ReduceError {
-                    state,
-                    source,
-                    userdata,
-                } => {
+                StepOutcome::ReduceError { state, source } => {
                     if input_index == self.next_input_index {
-                        Err(Some(ParseErrorBranch::reduce_action(
-                            state, source, userdata,
-                        )))
+                        Err(Some(ParseErrorBranch::reduce_action(state, source)))
                     } else {
                         Err(None)
                     }
@@ -2849,28 +2596,22 @@ impl<
     /// `Terminal` or `Eof`, exclusive if `target` is `None`).
     fn replay_from_branch(
         &mut self,
-        mut branch: ActiveBranch<Data::UserData>,
+        mut branch: ActiveBranch,
         start_index: usize,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
-        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
+        no_action_at_target: &mut Vec<ActiveBranch, Data::Allocator>,
         reduce_errors_at_target: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         >,
         feedable_at_target: &mut bool,
-    ) -> AllocResult<Option<ActiveBranch<Data::UserData>>>
+    ) -> AllocResult<Option<ActiveBranch>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         for idx in start_index..self.next_input_index {
-            match self.run_buffered_token_step(
-                branch.node,
-                branch.userdata,
-                idx,
-                StepEntry::Fresh,
-            )? {
+            match self.run_buffered_token_step(branch.node, idx, StepEntry::Fresh)? {
                 StepOutcome::Shifted(next) => {
                     branch = next;
                 }
@@ -2890,7 +2631,6 @@ impl<
             ReplayTarget::Terminal { input } => {
                 match self.run_owned_terminal_step(
                     branch.node,
-                    branch.userdata,
                     target_idx,
                     input,
                     StepEntry::Fresh,
@@ -2902,14 +2642,9 @@ impl<
                         no_action_at_target.push_checked(na)?;
                         None
                     }
-                    StepOutcome::ReduceError {
-                        state,
-                        source,
-                        userdata,
-                    } => {
-                        reduce_errors_at_target.push_checked(ParseErrorBranch::reduce_action(
-                            state, source, userdata,
-                        ))?;
+                    StepOutcome::ReduceError { state, source } => {
+                        reduce_errors_at_target
+                            .push_checked(ParseErrorBranch::reduce_action(state, source))?;
                         None
                     }
                 }
@@ -2918,7 +2653,6 @@ impl<
                 match self.run_eof_step(
                     *location,
                     branch.node,
-                    branch.userdata,
                     target_idx,
                     StepEntry::Fresh,
                     feedable_at_target,
@@ -2929,14 +2663,9 @@ impl<
                         no_action_at_target.push_checked(na)?;
                         None
                     }
-                    StepOutcome::ReduceError {
-                        state,
-                        source,
-                        userdata,
-                    } => {
-                        reduce_errors_at_target.push_checked(ParseErrorBranch::reduce_action(
-                            state, source, userdata,
-                        ))?;
+                    StepOutcome::ReduceError { state, source } => {
+                        reduce_errors_at_target
+                            .push_checked(ParseErrorBranch::reduce_action(state, source))?;
                         None
                     }
                 }
@@ -2948,19 +2677,13 @@ impl<
     fn resume_checkpoint(
         &mut self,
         cp_idx: usize,
-    ) -> AllocResult<ResumePlan<Data::UserData, StateIndex, Data::Location>>
-    where
-        Data::UserData: Clone,
-    {
+    ) -> AllocResult<ResumePlan<StateIndex, Data::Location>> {
         debug_assert_eq!(cp_idx + 1, self.checkpoints.len());
         Ok(match &mut self.checkpoints[cp_idx].kind {
             CheckpointKind::PanicRecovery => {
                 let cp = self.checkpoints.pop().unwrap();
                 self.pool.unpin_node(cp.node);
-                ResumePlan::PanicRecovery(ActiveBranch {
-                    node: cp.node,
-                    userdata: cp.userdata,
-                })
+                ResumePlan::PanicRecovery(ActiveBranch { node: cp.node })
             }
             CheckpointKind::PendingActions {
                 remaining_reduces,
@@ -2995,13 +2718,7 @@ impl<
                         }
                         _ => None,
                     };
-                    (
-                        ActiveBranch {
-                            node: cp.node,
-                            userdata: cp.userdata,
-                        },
-                        location,
-                    )
+                    (ActiveBranch { node: cp.node }, location)
                 } else {
                     let cp = &self.checkpoints[cp_idx];
                     let location = match &cp.kind {
@@ -3010,13 +2727,7 @@ impl<
                         }
                         _ => None,
                     };
-                    (
-                        ActiveBranch {
-                            node: cp.node,
-                            userdata: cp.userdata.clone(),
-                        },
-                        location,
-                    )
+                    (ActiveBranch { node: cp.node }, location)
                 };
                 match location {
                     Some(error_location) => ResumePlan::ErrorAction {
@@ -3036,10 +2747,9 @@ impl<
     fn next_accepted(
         &mut self,
         eof: Option<&Data::Location>,
-    ) -> AllocResult<Option<(Start::StartType, Data::UserData)>>
+    ) -> AllocResult<Option<Start::StartType>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         'resume: while let Some(cp) = self.checkpoints.last() {
@@ -3052,7 +2762,7 @@ impl<
                 unreachable!("recovery is disabled")
             };
             while pos < self.next_input_index {
-                match self.run_buffered_token_step(branch.node, branch.userdata, pos, entry)? {
+                match self.run_buffered_token_step(branch.node, pos, entry)? {
                     StepOutcome::Shifted(next) => branch = next,
                     StepOutcome::NoAction(dead) => {
                         self.pool.release_node_recursive(dead.node);
@@ -3070,12 +2780,12 @@ impl<
             {
                 let top = self.pool.node_mut(branch.node);
                 if top.is_exclusive()
-                    && let Some(result) = Self::short_eof(&direct, top, &mut branch.userdata)?
+                    && let Some(result) = Self::short_eof(&direct, top)?
                 {
                     if result.is_ok() {
                         let value = Start::extract(top.data_stack.pop().unwrap()).unwrap();
                         self.pool.release_node_recursive(branch.node);
-                        return Ok(Some((value, branch.userdata)));
+                        return Ok(Some(value));
                     }
                     if matches!(result, Err((_, Some(_)))) {
                         self.pool.release_node_recursive(branch.node);
@@ -3086,7 +2796,6 @@ impl<
             match self.run_eof_step(
                 eof,
                 branch.node,
-                branch.userdata,
                 pos,
                 entry,
                 &mut false,
@@ -3106,16 +2815,15 @@ impl<
         &mut self,
         target: &mut ReplayTarget<'_, P::Term, P::TermClass, Data::Location>,
         failures: &mut RecoveryFailures<Data>,
-        no_action_at_target: &mut Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
+        no_action_at_target: &mut Vec<ActiveBranch, Data::Allocator>,
         reduce_errors_at_target: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         >,
         feedable_at_target: &mut bool,
-    ) -> AllocResult<Option<ActiveBranch<Data::UserData>>>
+    ) -> AllocResult<Option<ActiveBranch>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         // Recovery can only park additional branches after a real fork.
@@ -3135,7 +2843,6 @@ impl<
                         let outcome = match target {
                             ReplayTarget::Terminal { input } => self.run_owned_terminal_step(
                                 branch.node,
-                                branch.userdata,
                                 cp_input_index,
                                 input,
                                 entry,
@@ -3145,7 +2852,6 @@ impl<
                             ReplayTarget::Eof(location) => self.run_eof_step(
                                 *location,
                                 branch.node,
-                                branch.userdata,
                                 cp_input_index,
                                 entry,
                                 feedable_at_target,
@@ -3163,24 +2869,14 @@ impl<
                                 no_action_at_target.push_checked(na)?;
                                 continue;
                             }
-                            StepOutcome::ReduceError {
-                                state,
-                                source,
-                                userdata,
-                            } => {
-                                reduce_errors_at_target.push_checked(
-                                    ParseErrorBranch::reduce_action(state, source, userdata),
-                                )?;
+                            StepOutcome::ReduceError { state, source } => {
+                                reduce_errors_at_target
+                                    .push_checked(ParseErrorBranch::reduce_action(state, source))?;
                                 continue;
                             }
                         }
                     } else {
-                        match self.run_buffered_token_step(
-                            branch.node,
-                            branch.userdata,
-                            cp_input_index,
-                            entry,
-                        )? {
+                        match self.run_buffered_token_step(branch.node, cp_input_index, entry)? {
                             StepOutcome::Shifted(next) => Some(next),
                             StepOutcome::NoAction(dead) => {
                                 self.pool.release_node_recursive(dead.node);
@@ -3223,7 +2919,6 @@ impl<
                 } => {
                     match self.run_error_shift_step(
                         branch.node,
-                        branch.userdata,
                         cp_input_index,
                         error_location,
                         entry,
@@ -3254,15 +2949,10 @@ impl<
                             self.pool.release_node_recursive(dead.node);
                             None
                         }
-                        StepOutcome::ReduceError {
-                            state,
-                            source,
-                            userdata,
-                        } => {
+                        StepOutcome::ReduceError { state, source } => {
                             if cp_input_index == self.next_input_index {
-                                reduce_errors_at_target.push_checked(
-                                    ParseErrorBranch::reduce_action(state, source, userdata),
-                                )?;
+                                reduce_errors_at_target
+                                    .push_checked(ParseErrorBranch::reduce_action(state, source))?;
                             }
                             None
                         }
@@ -3287,25 +2977,19 @@ impl<
         Ok(None)
     }
 
-    // Recovery has already had its chance. Move branch data into the
-    // diagnostic without cloning it or creating replay checkpoints.
+    // Recovery has already had its chance. Capture the failure
+    // without creating replay checkpoints.
     #[cold]
     fn finish_failed_branches(
         &mut self,
-        branches: Vec<ActiveBranch<Data::UserData>, Data::Allocator>,
-        errors: &mut Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
-            Data::Allocator,
-        >,
+        branches: Vec<ActiveBranch, Data::Allocator>,
+        errors: &mut Vec<ParseErrorBranch<Data::ReduceActionError>, Data::Allocator>,
     ) -> AllocResult<Option<Vec<P::TermClass, Data::Allocator>>> {
         debug_assert!(self.checkpoints.is_empty());
         let expected = self.failed_terminals(branches.iter().map(|branch| branch.node))?;
         errors.try_reserve(branches.len())?;
         for branch in branches {
-            errors.push(ParseErrorBranch::no_action(
-                self.pool.state(branch.node),
-                branch.userdata,
-            ));
+            errors.push(ParseErrorBranch::no_action(self.pool.state(branch.node)));
         }
         self.active = None;
         self.input_buffer.clear();
@@ -3314,7 +2998,7 @@ impl<
         Ok(expected)
     }
 
-    /// Parse the input through EOF and return the first successful `(start_value, userdata)`.
+    /// Parse the input through EOF and return the first successful `start_value`.
     ///
     /// Pass a token iterator, a `&[u8]` for `u8` tokens, or a `&str` for either
     /// `char` or `u8`. A string supplies Unicode scalar values to a `char` parser
@@ -3347,13 +3031,12 @@ impl<
         &mut self,
         input: I,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3362,7 +3045,6 @@ impl<
     where
         Data::Location: Default,
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -3388,14 +3070,13 @@ impl<
         &mut self,
         input: I,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, K, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3404,7 +3085,6 @@ impl<
     where
         Data::Location: Default,
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -3419,13 +3099,12 @@ impl<
         &mut self,
         input: impl IntoIterator<Item = (P::Term, Data::Location)>,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3433,7 +3112,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -3448,14 +3126,13 @@ impl<
         &mut self,
         input: I,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, I, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3464,7 +3141,6 @@ impl<
     where
         I: IntoIterator<Item = (P::Term, Data::Location)>,
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -3495,7 +3171,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3505,7 +3180,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
         Data::Location: Default,
     {
         self.feed_location(term, Default::default())
@@ -3515,8 +3189,7 @@ impl<
     ///
     /// For conflict-free grammars without error recovery or merges, a forced
     /// reduction can run before the parser knows that this token can shift.
-    /// A syntax error may therefore include updated user data, and an action
-    /// error can precede a syntax error. External side effects are not undone.
+    /// An action error can precede a syntax error. External side effects are not undone.
     /// Recovery validates the lookahead before running actions. Only a
     /// returned error terminates the parse. Use [Self::can_feed] for
     /// speculative syntax checks without running semantic actions.
@@ -3537,7 +3210,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3547,7 +3219,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let result = self.feed_location_inner(term, location);
         if matches!(result, Err(Failure::Allocation(_))) {
@@ -3567,7 +3238,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3577,7 +3247,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         #[cfg(not(feature = "tree"))]
         if Store::ENABLED
@@ -3687,7 +3356,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3698,7 +3366,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let result = self.feed_many_inner(input);
         if matches!(result, Err(Failure::Allocation(_))) {
@@ -3717,7 +3384,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3728,7 +3394,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         self.restore_columns()?;
         let tokens = input.into_tokens();
@@ -3776,7 +3441,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3786,7 +3450,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let result = self.feed_many_with_locations_inner(input);
         if matches!(result, Err(Failure::Allocation(_))) {
@@ -3805,7 +3468,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3815,7 +3477,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         self.restore_columns()?;
         self.feed_batch::<false>(input)
@@ -3832,7 +3493,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -3842,7 +3502,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         if !SINGLE && P::HAS_CONFLICTS && !P::ERROR_USED {
             // A chunk boundary supplies no evidence about the next token.
@@ -3999,7 +3658,6 @@ impl<
                     top,
                     rule,
                     goto,
-                    &mut branch.userdata,
                     reduced_location,
                     #[cfg(feature = "tree")]
                     (info.lhs, info.len),
@@ -4039,7 +3697,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -4049,7 +3706,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let Some(branch) = self.active.as_mut() else {
             return Err(Failure::Syntax(
@@ -4093,7 +3749,6 @@ impl<
                 if let Some(result) = Self::local_path(
                     direct,
                     top,
-                    &mut branch.userdata,
                     P::TermClass::ERROR,
                     self.tables,
                     None,
@@ -4137,9 +3792,6 @@ impl<
                 {
                     break;
                 }
-                // Match the ordinary recovery snapshot even when Clone
-                // or Drop on the user data has observable side effects.
-                let _snapshot = branch.userdata.clone();
                 top.state_stack.truncate(i + 1);
                 top.data_stack.truncate(i + 1);
                 top.sub_offset = 0;
@@ -4170,7 +3822,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -4180,7 +3831,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         // A single feed reaches this fallback only when it cannot keep
         // typed columns between calls. Avoid initializing them here.
@@ -4209,7 +3859,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -4219,7 +3868,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         // Own scratch columns in a batch, borrow the existing ones for
         // an incremental feed. The latter can contain large inline arrays.
@@ -4273,7 +3921,6 @@ impl<
                 let cursor = crate::parser::semantic_value::BinaryRun::<Data, _, _> {
                     states,
                     tables: direct,
-                    user: &mut branch.userdata,
                     input: &mut input,
                     consumed: &mut index,
                     look: &mut look,
@@ -4372,24 +4019,11 @@ impl<
                     let reduced = Self::action_location(locations, &mut top.empty_locations, len)?;
                     let result = if split {
                         slots
-                            .reduce(
-                                locations,
-                                goto & 0x8000 != 0,
-                                rule,
-                                &mut branch.userdata,
-                                &reduced,
-                            )
+                            .reduce(locations, goto & 0x8000 != 0, rule, &reduced)
                             .separate()?
                     } else {
-                        Data::reduce_action(
-                            values,
-                            locations,
-                            goto & 0x8000 != 0,
-                            rule,
-                            &mut branch.userdata,
-                            &reduced,
-                        )
-                        .separate()?
+                        Data::reduce_action(values, locations, goto & 0x8000 != 0, rule, &reduced)
+                            .separate()?
                     };
                     if let Err(source) = result {
                         self.next_input_index = index;
@@ -4579,7 +4213,6 @@ impl<
             Data::Term,
             Data::Location,
             Data::ReduceActionError,
-            Data::UserData,
             P::TermClass,
             Data::Allocator,
         >,
@@ -4593,8 +4226,8 @@ impl<
         };
         self.pool.clear();
         let failure = match source {
-            Some(source) => ParseErrorBranch::reduce_action(state, source, branch.userdata),
-            None => ParseErrorBranch::no_action(state, branch.userdata),
+            Some(source) => ParseErrorBranch::reduce_action(state, source),
+            None => ParseErrorBranch::no_action(state),
         };
         Ok(ParseError {
             term,
@@ -4618,7 +4251,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -4628,7 +4260,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         if self.active.is_none() {
             return Err(Failure::Syntax(
@@ -4762,7 +4393,7 @@ impl<
         }
         // Relink only this conflict. Keep DFS order, including all viable
         // participants in a merge. When no path survives, the original plan
-        // is intact and supplies the ordinary error and branch data.
+        // is intact and supplies the ordinary error.
         if let (Some(first), Some(last)) = (first, last) {
             if first == last && shift.is_none() {
                 let red = plans.reductions[first];
@@ -4795,7 +4426,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -4805,7 +4435,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let Some(active) = self.active.as_ref() else {
             return Err(Failure::Syntax(
@@ -4858,7 +4487,6 @@ impl<
                     let path = Self::local_path(
                         direct,
                         top,
-                        &mut self.active.as_mut().unwrap().userdata,
                         class,
                         self.tables,
                         following.as_ref().map(|p| p.first),
@@ -4891,7 +4519,6 @@ impl<
                                         StepOutcome::ReduceError {
                                             state: err.state,
                                             source: err.source,
-                                            userdata: active.userdata,
                                         },
                                         Some(BufferedInput {
                                             term: symbol,
@@ -4996,7 +4623,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5006,7 +4632,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let active_branch = self.active.take().unwrap();
         let target_idx = self.next_input_index;
@@ -5017,7 +4642,7 @@ impl<
         });
 
         let mut reduce_errors_at_target: Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         > = Vec::new_in(self.allocator);
         let mut feedable_at_target = false;
@@ -5046,44 +4671,28 @@ impl<
                 return Ok(());
             }
             Ok(_) if !P::HAS_CONFLICTS => unreachable!("a conflict-free feed must end in a shift"),
-            Ok((mut branch, path)) => {
+            Ok((branch, path)) => {
                 let entry = match path {
                     FeedPath::Shift(target, offset, fold) => {
                         StepEntry::ResumeShift(target, offset, fold)
                     }
-                    FeedPath::Pair(first, second, left, right) => {
-                        let pair = self.pair_entry(
-                            branch.node,
-                            branch.userdata,
-                            target_idx,
-                            first,
-                            second,
-                            left,
-                            right,
-                            following,
-                        )?;
-                        branch.userdata = pair.0;
-                        pair.1
-                    }
+                    FeedPath::Pair(first, second, left, right) => self.pair_entry(
+                        branch.node,
+                        target_idx,
+                        first,
+                        second,
+                        left,
+                        right,
+                        following,
+                    )?,
                     FeedPath::Fork(rule, shift, next) => {
-                        let pair = self.compact_fork(
-                            branch.node,
-                            branch.userdata,
-                            target_idx,
-                            rule,
-                            shift,
-                            next,
-                            following,
-                        )?;
-                        branch.userdata = pair.0;
-                        pair.1
+                        self.compact_fork(branch.node, target_idx, rule, shift, next, following)?
                     }
                     FeedPath::Plan(id) => following
                         .map_or(StepEntry::Planned(id), |next| self.prune_conflict(id, next)),
                 };
                 self.run_owned_terminal_step(
                     branch.node,
-                    branch.userdata,
                     target_idx,
                     &mut current_input,
                     entry,
@@ -5105,11 +4714,11 @@ impl<
     #[inline(never)]
     fn finish_feed(
         &mut self,
-        outcome: StepOutcome<Data::UserData, Data::ReduceActionError>,
+        outcome: StepOutcome<Data::ReduceActionError>,
         mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
         mut feedable_at_target: bool,
         mut reduce_errors_at_target: Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         >,
     ) -> Result<
@@ -5119,7 +4728,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5129,7 +4737,6 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let target_idx = self.next_input_index;
         let mut no_action_at_target = Vec::new_in(self.allocator);
@@ -5155,13 +4762,9 @@ impl<
             StepOutcome::NoAction(na) => {
                 no_action_at_target.push_checked(na)?;
             }
-            StepOutcome::ReduceError {
-                state,
-                source,
-                userdata,
-            } => {
+            StepOutcome::ReduceError { state, source } => {
                 reduce_errors_at_target
-                    .push_checked(ParseErrorBranch::reduce_action(state, source, userdata))?;
+                    .push_checked(ParseErrorBranch::reduce_action(state, source))?;
             }
         }
 
@@ -5216,8 +4819,8 @@ impl<
     #[cold]
     fn recover_terminal(
         &mut self,
-        first_candidate: ActiveBranch<Data::UserData>,
-        candidates: alloc::vec::IntoIter<ActiveBranch<Data::UserData>, Data::Allocator>,
+        first_candidate: ActiveBranch,
+        candidates: alloc::vec::IntoIter<ActiveBranch, Data::Allocator>,
         mut current_input: Option<BufferedInput<P::Term, P::TermClass, Data::Location>>,
     ) -> Result<
         (),
@@ -5226,7 +4829,6 @@ impl<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5236,12 +4838,11 @@ impl<
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
         Data: Clone,
-        Data::UserData: Clone,
     {
         let target_idx = self.next_input_index;
         // Keep the original stacks only when they have no unwind target.
         // A successful recovery needs no diagnostic. A rejected action
-        // reports its own user data instead of the original NoAction.
+        // reports the action rejection instead of the original NoAction.
         let candidate_count = candidates.len() + 1;
         let mut failures = Some(Vec::new_in(self.allocator));
 
@@ -5258,14 +4859,13 @@ impl<
             self.pool.pin_node(branch.node);
             self.checkpoints.push_checked(Checkpoint {
                 node: branch.node,
-                userdata: branch.userdata,
                 input_index: target_idx,
                 kind: CheckpointKind::PanicRecovery,
             })?;
         }
 
         let mut recovery_reduce_errors: Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         > = Vec::new_in(self.allocator);
         let mut recovery_target = ReplayTarget::Terminal {
@@ -5332,21 +4932,18 @@ impl<
         }
     }
 
-    /// Explicitly discard the current active parse branch, returning its `UserData` while
-    /// advancing the context to the next valid branch at the current input position.
+    /// Discard the active branch and resume the next viable alternative.
     ///
-    /// Returns `None` if the context is already consumed. Otherwise
-    /// `Some(userdata)` contains the discarded branch's data. Use
-    /// [`Self::is_invalid`] to check whether the search is exhausted.
+    /// Returns whether a branch was discarded. Use [`Self::is_invalid`] to
+    /// check whether any alternatives survived replay.
     ///
     /// # Panics
     ///
     /// Panics if replay fails to allocate. Use [`Self::try_discard_branch`]
     /// to handle that failure.
-    pub fn discard_branch(&mut self) -> Option<Data::UserData>
+    pub fn discard_branch(&mut self) -> bool
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         self.try_discard_branch()
@@ -5359,10 +4956,9 @@ impl<
     ///
     /// If replay fails to allocate, the entire search stops. Call
     /// [`Self::reset`] successfully before providing new input.
-    pub fn try_discard_branch(&mut self) -> AllocResult<Option<Data::UserData>>
+    pub fn try_discard_branch(&mut self) -> AllocResult<bool>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let result = self.discard_branch_inner();
@@ -5372,16 +4968,15 @@ impl<
         result
     }
     #[inline(always)]
-    fn discard_branch_inner(&mut self) -> AllocResult<Option<Data::UserData>>
+    fn discard_branch_inner(&mut self) -> AllocResult<bool>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         self.columns = Store::default();
-        let ActiveBranch { node, userdata } = match self.active.take() {
+        let ActiveBranch { node } = match self.active.take() {
             Some(v) => v,
-            None => return Ok(None),
+            None => return Ok(false),
         };
         self.pool.release_node_recursive(node);
 
@@ -5406,23 +5001,22 @@ impl<
             self.pool.clear();
         }
 
-        Ok(Some(userdata))
+        Ok(true)
     }
 
-    /// End this context by feeding EOF and returning the first successful `(start_value, userdata)`.
+    /// End this context by feeding EOF and returning the first successful `start_value`.
     ///
     /// On success, the context is consumed (remaining checkpoints and buffered inputs are freed).
     /// Failure also ends this parse. Use [Self::can_accept] to probe EOF.
     pub fn accept(
         &mut self,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5430,7 +5024,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5442,13 +5035,12 @@ impl<
         &mut self,
         eof: Data::Location,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5456,7 +5048,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5467,13 +5058,12 @@ impl<
         &mut self,
         eof: Option<Data::Location>,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5481,7 +5071,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5496,13 +5085,12 @@ impl<
         &mut self,
         eof: Option<Data::Location>,
     ) -> Result<
-        (Start::StartType, Data::UserData),
+        Start::StartType,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5510,7 +5098,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5520,13 +5107,13 @@ impl<
             if let (Some(direct), Some(branch)) = (P::DIRECT, self.active.as_mut()) {
                 let top = self.pool.node_mut(branch.node);
                 if top.is_exclusive() && top.parent.is_none() && top.len() < 32 {
-                    let plan = Self::short_eof(&direct, top, &mut branch.userdata)?;
+                    let plan = Self::short_eof(&direct, top)?;
                     match plan {
                         Some(Ok(())) => {
                             let value = Start::extract(top.data_stack.pop().unwrap()).unwrap();
-                            let userdata = self.active.take().unwrap().userdata;
+                            self.active = None;
                             self.pool.clear();
-                            return Ok((value, userdata));
+                            return Ok(value);
                         }
                         Some(Err((state, source))) => {
                             return Err(Failure::Syntax(self.eager_error(
@@ -5563,14 +5150,13 @@ impl<
     pub fn accept_all(
         &mut self,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5578,7 +5164,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5590,14 +5175,13 @@ impl<
         &mut self,
         eof: Data::Location,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5605,7 +5189,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5616,14 +5199,13 @@ impl<
         &mut self,
         eof: Option<Data::Location>,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5631,7 +5213,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5646,14 +5227,13 @@ impl<
         &mut self,
         eof: Option<Data::Location>,
     ) -> Result<
-        impl Iterator<Item = AllocResult<(Start::StartType, Data::UserData)>>
+        impl Iterator<Item = AllocResult<Start::StartType>>
         + use<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5661,7 +5241,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5695,13 +5274,9 @@ impl<
         )
     }
 
-    fn next_result(
-        &mut self,
-        eof: Option<&Data::Location>,
-    ) -> AllocResult<Option<(Start::StartType, Data::UserData)>>
+    fn next_result(&mut self, eof: Option<&Data::Location>) -> AllocResult<Option<Start::StartType>>
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
         P::NonTerm: core::fmt::Debug,
     {
@@ -5726,13 +5301,12 @@ impl<
         &mut self,
         eof: Option<&Data::Location>,
     ) -> Result<
-        ActiveBranch<Data::UserData>,
+        ActiveBranch,
         Failure<
             ParseError<
                 Data::Term,
                 Data::Location,
                 Data::ReduceActionError,
-                Data::UserData,
                 P::TermClass,
                 Data::Allocator,
             >,
@@ -5740,7 +5314,6 @@ impl<
     >
     where
         Data: Clone,
-        Data::UserData: Clone,
         P::Term: Clone,
     {
         let Some(active_branch) = self.active.take() else {
@@ -5756,10 +5329,10 @@ impl<
         let eof_location = self.eof_location(active_branch.node, eof);
         let target_idx = self.next_input_index;
 
-        let mut no_action_at_target: Vec<ActiveBranch<Data::UserData>, Data::Allocator> =
+        let mut no_action_at_target: Vec<ActiveBranch, Data::Allocator> =
             Vec::new_in(self.allocator);
         let mut reduce_errors_at_target: Vec<
-            ParseErrorBranch<Data::ReduceActionError, Data::UserData>,
+            ParseErrorBranch<Data::ReduceActionError>,
             Data::Allocator,
         > = Vec::new_in(self.allocator);
         let mut feedable_at_target = false;
@@ -5804,10 +5377,7 @@ impl<
         }
     }
 
-    fn finish_branch(
-        &mut self,
-        branch: ActiveBranch<Data::UserData>,
-    ) -> AllocResult<(Start::StartType, Data::UserData)>
+    fn finish_branch(&mut self, branch: ActiveBranch) -> AllocResult<Start::StartType>
     where
         Data: Clone,
     {
@@ -5815,7 +5385,7 @@ impl<
         if !self.checkpoints.is_empty() {
             self.pool.release_node_recursive(branch.node);
         }
-        Ok((value, branch.userdata))
+        Ok(value)
     }
 
     /// Extract the start symbol semantic value immediately below the shifted `EOF` slot.
@@ -5879,7 +5449,6 @@ where
     Data: SemanticValue<Allocator = alloc::alloc::Global>,
     Store: Clone,
     Node<Data, StateIndex>: Clone,
-    Data::UserData: Clone,
     P::Term: Clone,
     Data::Location: Clone,
 {
@@ -5916,7 +5485,6 @@ impl<
 > core::fmt::Debug for Context<P, Data, Start, StateIndex, MAX_REDUCE_RULES, LIST_FOLD_SLOTS, Store>
 where
     Data: core::fmt::Debug,
-    Data::UserData: core::fmt::Debug,
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let mut s = f.debug_struct("DfsContext");
@@ -5959,7 +5527,6 @@ where
                 let data_stack = Entries(path.iter().rev().flat_map(|node| node.data_stack.iter()));
                 s.field("data_stack", &data_stack);
             }
-            s.field("userdata", &active.userdata);
         } else {
             s.field("consumed", &true);
         }
@@ -6107,22 +5674,21 @@ mod tests {
         }
         fn merge(
             lhs: TestNonTerm,
-            (left, mut data): (Self, Self::UserData),
-            (right, _): (Self, Self::UserData),
+            left: Self,
+            right: Self,
             _: &Self::Location,
             _: Self::Allocator,
-        ) -> crate::parser::allocation::AllocResult<(Self, Self::UserData)> {
+        ) -> crate::parser::allocation::AllocResult<Self> {
             assert_eq!(lhs, TestNonTerm::S);
             let (Self::Pair(a, b), Self::Pair(c, d)) = (left, right) else {
                 unreachable!()
             };
-            data.push("join");
-            Ok((Self::Pair(a + c, b + d), data))
+
+            Ok(Self::Pair(a + c, b + d))
         }
         type Term = char;
         type NonTerm = TestNonTerm;
         type ReduceActionError = &'static str;
-        type UserData = Vec<&'static str>;
         type Location = DefaultLocation;
 
         fn new_empty() -> Self {
@@ -6141,7 +5707,6 @@ mod tests {
             location_stack: &mut Vec<Self::Location>,
             _push_data: bool,
             rule_index: usize,
-            user_data: &mut Self::UserData,
             _location0: &Self::Location,
         ) -> Result<(), crate::parser::Failure<Self::ReduceActionError>> {
             match rule_index {
@@ -6163,7 +5728,6 @@ mod tests {
                 2 => {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
-                    user_data.push("rep_base");
                     data_stack.push(Self::Count(1));
                 }
                 3 => {
@@ -6172,7 +5736,6 @@ mod tests {
                     };
                     data_stack.pop().unwrap();
                     location_stack.truncate(location_stack.len() - 2);
-                    user_data.push("rep_cons");
                     data_stack.push(Self::Count(rep + 1));
                 }
                 4 => {
@@ -6196,7 +5759,6 @@ mod tests {
                 7 => {
                     data_stack.pop().unwrap();
                     location_stack.pop().unwrap();
-                    user_data.push("rep_fail");
                     return Err(crate::parser::Failure::Syntax("rep_fail"));
                 }
                 _ => unreachable!(),
@@ -6207,7 +5769,7 @@ mod tests {
 
     #[test]
     fn trim_follows_resume_positions_after_merge_reordering() {
-        let mut ctx = Context::<ShiftFirstSparseParser, TestData<true>, StartS, u8, 4>::new(vec![]);
+        let mut ctx = Context::<ShiftFirstSparseParser, TestData<true>, StartS, u8, 4>::new();
         for _ in 0..5 {
             ctx.feed('a').unwrap();
         }
@@ -6216,7 +5778,7 @@ mod tests {
         // retain 1, then popping 1 must release just the first buffered token.
         ctx.checkpoints.swap(0, 2); // [3, 2, 1, 4]
         for start in [1, 2, 3, 5] {
-            ctx.discard_branch().unwrap();
+            assert!(ctx.discard_branch());
             ctx.debug_check();
             assert_eq!(ctx.buffer_start_index, start);
             assert_eq!(ctx.input_buffer.len(), 5 - start);
@@ -6228,7 +5790,7 @@ mod tests {
         macro_rules! check {
             ($parser:ty) => {{
                 for n in 2..12 {
-                    let mut ctx = Context::<$parser, TestData<true>, StartS, u8, 4>::new(vec![]);
+                    let mut ctx = Context::<$parser, TestData<true>, StartS, u8, 4>::new();
                     for _ in 0..n {
                         ctx.feed('a').unwrap();
                         ctx.debug_check();
@@ -6242,8 +5804,7 @@ mod tests {
                         .collect::<Vec<_>>();
                     assert_eq!(all.len(), 1);
                     let sum = n * (n - 1) / 2;
-                    assert_eq!(all[0].0, (sum, sum));
-                    assert_eq!(all[0].1.iter().filter(|&&v| v == "join").count(), n - 2);
+                    assert_eq!(all[0], (sum, sum));
                     assert_eq!(ctx.accept().unwrap(), all[0]);
                 }
             }};
@@ -6449,20 +6010,20 @@ mod tests {
         // - 1 branch that shifted all 4 'a's into Rep (accepts after 'b' as (4,0), NoAction on EOF).
         //
         // With ReduceFirst, DFS explores (1,3), then (2,2), then (3,1), then the 4-'a' Rep branch.
-        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new();
         for ch in ['a', 'a', 'a', 'a'] {
             rf.feed(ch).unwrap();
         }
         let mut rf_results = Vec::new();
         while !rf.is_invalid() {
             let mut probe = rf.clone();
-            if let Ok((val, _)) = probe.accept() {
+            if let Ok(val) = probe.accept() {
                 rf_results.push(val);
             } else {
                 // Only the final shifted-4-'a' Rep branch rejects EOF; it accepts 'b' as (4, 0).
                 let mut probe_b = rf.clone();
                 probe_b.feed('b').unwrap();
-                assert_eq!(probe_b.accept().unwrap().0, (4, 0));
+                assert_eq!(probe_b.accept().unwrap(), (4, 0));
             }
             rf.discard_branch();
         }
@@ -6471,7 +6032,7 @@ mod tests {
         // With ShiftFirst, DFS shifts greedily into Rep first:
         // After feeding "aaaa", the active branch is the 4-'a' Rep branch (so feeding 'b' yields (4, 0)),
         // while calling accept() backtracks one step to (3, 1), and discard_branch() visits (3, 1), (2, 2), (1, 3).
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new();
         for ch in ['a', 'a', 'a', 'a'] {
             sf.feed(ch).unwrap();
         }
@@ -6488,18 +6049,18 @@ mod tests {
         // Active branch itself is the greedy 4-'a' Rep branch:
         let mut sf_b = sf.clone();
         sf_b.feed('b').unwrap();
-        assert_eq!(sf_b.accept().unwrap().0, (4, 0));
+        assert_eq!(sf_b.accept().unwrap(), (4, 0));
 
         // Direct accept() on "aaaa" backtracks from 4-'a' Rep to the greediest valid split (3, 1):
-        let (first_val, _) = sf.clone().accept().unwrap();
+        let first_val = sf.clone().accept().unwrap();
         assert_eq!(first_val, (3, 1));
 
         // Discard the 4-'a' active branch, then verify the remaining branches in exact order:
-        sf.discard_branch().unwrap();
+        assert!(sf.discard_branch());
         let mut sf_results = Vec::new();
         while !sf.is_invalid() {
             let mut probe = sf.clone();
-            sf_results.push(probe.accept().unwrap().0);
+            sf_results.push(probe.accept().unwrap());
             sf.discard_branch();
         }
         assert_eq!(sf_results, vec![(3, 1), (2, 2), (1, 3)]);
@@ -6509,13 +6070,12 @@ mod tests {
     fn shift_first_greedy_match_without_backtrack_before_b() {
         // Input "aaab": only (3, 0) is valid.
         // ShiftFirst greedily shifts all 3 'a's and directly reduces on 'b' without trying earlier reductions.
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new();
         for ch in ['a', 'a', 'a', 'b'] {
             sf.feed(ch).unwrap();
         }
-        let (val, log) = sf.accept().unwrap();
+        let val = sf.accept().unwrap();
         assert_eq!(val, (3, 0));
-        assert_eq!(log, vec!["rep_base", "rep_cons", "rep_cons"]);
     }
 
     #[test]
@@ -6523,19 +6083,17 @@ mod tests {
         // DenseFlatTables + ShiftFirst + 2 reduce rules (rule 2 succeeds, rule 7 returns Err("rep_fail")).
         // Input "aa": active branch shifts both 'a's; on EOF it fails with NoAction, backtracks to
         // checkpoint at index 1 with pending reductions 2 and 7, tries rule 2 first and succeeds with (1, 1).
-        let mut sf =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf = Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new();
         sf.feed('a').unwrap();
         sf.feed('a').unwrap();
         assert!(sf.can_accept());
-        let (val, log) = sf.accept().unwrap();
+        let val = sf.accept().unwrap();
         assert_eq!(val, (1, 1));
-        assert_eq!(log, vec!["rep_base"]);
 
         // Now test failure on invalid token: feed 'a', 'a', then invalid 'c' (maps to Error -> NoAction).
         // A failed lookahead discards all saved branches.
         let mut sf_recover =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new();
         sf_recover.feed('a').unwrap();
         sf_recover.feed('a').unwrap();
         let err = sf_recover.feed('c').unwrap_err().into_syntax().unwrap();
@@ -6552,50 +6110,44 @@ mod tests {
         const DEPTH: usize = 500;
 
         // 1. Deep single-step reduction chain on 'b' via `next_plan: Some(...)` continuation.
-        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new();
         for _ in 0..DEPTH {
             sf.feed('a').unwrap();
         }
         sf.feed('b').unwrap();
         sf.debug_check();
-        let (val, log) = sf.accept().unwrap();
+        let val = sf.accept().unwrap();
         assert_eq!(val, (DEPTH, 0));
-        assert_eq!(log.len(), DEPTH);
-        assert_eq!(log[0], "rep_base");
 
         // 2. Backtrack from greedy branch on EOF: resumes checkpoint with `next_plan: None`,
         // then completes the remaining (DEPTH - 2) reductions via plan continuation.
-        let mut sf_bt = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut sf_bt = Context::<ShiftFirstSparseParser, TestData, StartS, u8, 4>::new();
         for _ in 0..DEPTH {
             sf_bt.feed('a').unwrap();
         }
         sf_bt.debug_check();
-        let (val, log) = sf_bt.accept().unwrap();
+        let val = sf_bt.accept().unwrap();
         assert_eq!(val, (DEPTH - 1, 1));
-        assert_eq!(log.len(), DEPTH - 1);
-        assert_eq!(log[0], "rep_base");
     }
 
     #[test]
     fn plan_continuation_reduce_first_errors_and_discard_branch() {
         // 1. ReduceFirst deep continuation chain on 'b' and branch ordering on discard_branch().
         const DEPTH: usize = 200;
-        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut rf = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new();
         for _ in 0..DEPTH {
             rf.feed('a').unwrap();
         }
         rf.feed('b').unwrap();
         rf.debug_check();
-        let (val, log) = rf.accept().unwrap();
+        let val = rf.accept().unwrap();
         // ReduceFirst reduces `Rep -> 'a'` on the first 'a', then shifts the remaining
         // DEPTH - 1 'a's into right-recursive `Tail -> 'a' Tail` and unwinds all DEPTH - 1
         // reductions through plan continuation on 'b'.
         assert_eq!(val, (1, DEPTH - 1));
-        assert_eq!(log, vec!["rep_base"]);
 
         // Discard branches created across continuation checkpoints in ReduceFirst order.
-        let mut rf_discard =
-            Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut rf_discard = Context::<ReduceFirstSparseParser, TestData, StartS, u8, 4>::new();
         for _ in 0..5 {
             rf_discard.feed('a').unwrap();
         }
@@ -6603,7 +6155,7 @@ mod tests {
         let mut results = Vec::new();
         while !rf_discard.is_invalid() {
             let mut probe = rf_discard.clone();
-            if let Ok((pair, _)) = probe.accept() {
+            if let Ok(pair) = probe.accept() {
                 results.push(pair);
             }
             let _ = rf_discard.discard_branch();
@@ -6615,8 +6167,7 @@ mod tests {
         // discarding branches walks through the continuation-created rule-7 checkpoint
         // (which fails with ReduceAction error and is pruned) and yields all remaining valid
         // ShiftFirst parses in exact order while keeping pool/checkpoint invariants intact.
-        let mut mr =
-            Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new(Vec::new());
+        let mut mr = Context::<ShiftFirstDenseMultiReduceParser, TestData, StartS, u8, 4>::new();
         for _ in 0..5 {
             mr.feed('a').unwrap();
         }
@@ -6625,7 +6176,7 @@ mod tests {
         let mut mr_results = Vec::new();
         while !mr.is_invalid() {
             let mut probe = mr.clone();
-            mr_results.push(probe.accept().unwrap().0);
+            mr_results.push(probe.accept().unwrap());
             let _ = mr.discard_branch();
             mr.debug_check();
         }

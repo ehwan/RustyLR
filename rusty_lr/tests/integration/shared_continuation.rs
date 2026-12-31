@@ -1,15 +1,15 @@
 mod recursive {
-    use std::{cell::Cell, rc::Rc};
+    use std::cell::Cell;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata (Vec<u8>, Rc<Cell<usize>>);
         %allow reduce_reduce_conflict($);
-        S(usize)
-            : 'x' s=S { data.0.push(1); data.1.set(data.1.get()+1); s+1 }
-            | 'x' s=S { data.0.push(2); data.1.set(data.1.get()+1); s+2 }
-            | 'x' {{ 0 }};
+        S((usize, Vec<u8>))
+            : 'x' s=S { CALLS.set(CALLS.get() + 1); s.1.push(1); (s.0+1,s.1) }
+            | 'x' s=S { CALLS.set(CALLS.get() + 1); s.1.push(2); (s.0+2,s.1) }
+            | 'x' { (0,vec![]) };
     }
 
     #[test]
@@ -19,30 +19,24 @@ mod recursive {
                 <Data as rusty_lr::parser::semantic_value::SemanticValue>::HAS_SHARED_REDUCTIONS
             )
         };
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new((vec![], calls.clone()));
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         let mut results = ctx.parse_all("xxxx").unwrap().map(Result::unwrap);
         assert_eq!(calls.get(), 3);
-        let (first, (path, _)) = results.next().unwrap();
+        let (first, path) = results.next().unwrap();
         assert_eq!(path, [1, 1, 1]);
         assert_eq!(calls.get(), 3);
-        let (_, (next_path, _)) = results.next().unwrap();
+        let (_, next_path) = results.next().unwrap();
         assert_eq!(next_path, [1, 1, 2]);
         drop(results);
         assert_eq!(calls.get(), 4);
 
-        ctx.reset(Default::default());
-        let (value, (single_path, _)) = ctx.parse("xxxx").unwrap();
+        ctx.reset();
+        let (value, single_path) = ctx.parse("xxxx").unwrap();
         assert_eq!((value, single_path), (first, path));
-        ctx.reset(Default::default());
-        let values: Vec<_> = ctx
-            .parse_all("xxx")
-            .unwrap()
-            .map(|item| {
-                let (value, (path, _)) = item.unwrap();
-                (value, path)
-            })
-            .collect();
+        ctx.reset();
+        let values: Vec<_> = ctx.parse_all("xxx").unwrap().map(Result::unwrap).collect();
         assert_eq!(
             values,
             [
@@ -59,21 +53,20 @@ mod epsilon {
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata Vec<u8>;
         %error u8;
         %allow shift_reduce_conflict('x');
         %allow reduce_reduce_conflict('x');
 
         S(u8): A 'x' '!' { A } | 'x' '!' {{ 3 }};
-        A(u8): { data.push(1); if data.len() == 1 { return Err(1); } 1 }
-             | { data.push(2); 2 };
+        A(u8): { Err(1)? }
+             | { 2 };
     }
 
     #[test]
     fn rejection_leaves_sibling_and_shift_available() {
-        let mut ctx = SContext::new(vec![]);
+        let mut ctx = SContext::new();
         let results: Vec<_> = ctx.parse_all("x!").unwrap().map(Result::unwrap).collect();
-        assert_eq!(results, [(2, vec![2]), (3, vec![])]);
+        assert_eq!(results, [2, 3]);
     }
 }
 
@@ -101,7 +94,7 @@ mod checkpoint_locations {
     #[test]
     fn rejection_preserves_unit_and_empty_spans_for_the_next_branch() {
         for child in [false, true] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             ctx.feed_location('p', 3..5).unwrap();
             if child {
                 ctx.feed_location('x', 9..11).unwrap();
@@ -110,7 +103,7 @@ mod checkpoint_locations {
             ctx.debug_check();
             let span = if child { 9..11 } else { 5..5 };
             let results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
-            assert_eq!(results, [((span.clone(), span), ())]);
+            assert_eq!(results, [(span.clone(), span)]);
         }
     }
 }
@@ -128,12 +121,8 @@ mod mixed_widths {
 
     #[test]
     fn different_pop_counts_keep_distinct_continuations() {
-        let mut ctx = SContext::new(());
-        let values: Vec<_> = ctx
-            .parse_all("xxxx")
-            .unwrap()
-            .map(|r| r.unwrap().0)
-            .collect();
+        let mut ctx = SContext::new();
+        let values: Vec<_> = ctx.parse_all("xxxx").unwrap().map(Result::unwrap).collect();
         assert_eq!(values, [8, 5, 6]);
     }
 }
@@ -152,7 +141,7 @@ mod merged {
 
     #[test]
     fn merge_visits_each_participant_at_the_original_span() {
-        let mut ctx = SContext::new(());
+        let mut ctx = SContext::new();
         ctx.feed_location('x', 10..12).unwrap();
         ctx.feed_location(';', 12..13).unwrap();
         ctx.debug_check();
@@ -163,7 +152,7 @@ mod merged {
                 .any(|tree| matches!(tree, rusty_lr::tree::Tree::Packed(xs) if xs.len() == 3))
         );
         let values: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
-        assert_eq!(values, [(123, ())]);
+        assert_eq!(values, [123]);
     }
 }
 
@@ -173,23 +162,21 @@ mod recovery {
         %tokentype char;
         %location Range<usize>;
         %start S;
-        %userdata Vec<u8>;
         %allow reduce_reduce_conflict(error);
         S((u8, Range<usize>)): a=A error ';' { (a, @a.clone()) };
-        A(u8): 'x' { data.push(1); 1 } | 'x' { data.push(2); 2 };
+        A(u8): 'x' {{1}} | 'x' {{2}};
     }
 
     #[test]
-    fn recovery_resumes_the_other_reduction_with_its_own_data_and_location() {
-        let mut ctx = SContext::new(vec![]);
+    fn recovery_resumes_the_other_reduction_with_its_own_value_and_location() {
+        let mut ctx = SContext::new();
         ctx.feed_location('x', 20..23).unwrap();
         assert!(ctx.try_can_panic().unwrap());
-        assert!(ctx.userdata().is_empty());
         ctx.feed_location('?', 23..24).unwrap();
         ctx.feed_location(';', 24..25).unwrap();
         ctx.debug_check();
         let values: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
-        assert_eq!(values, [((1, 20..23), vec![1]), ((2, 20..23), vec![2])]);
+        assert_eq!(values, [(1, 20..23), (2, 20..23)]);
     }
 }
 
@@ -208,12 +195,12 @@ mod preferences {
     #[test]
     fn exhaust_each_shared_choice_before_changing_the_split() {
         for (input, splits) in [("gaaaa!", [3, 2, 1]), ("laaaa!", [1, 2, 3])] {
-            let mut ctx = SContext::new(());
+            let mut ctx = SContext::new();
             let expected = splits.into_iter().flat_map(|n| [(n, 1), (n, 2)]);
             assert!(
                 ctx.parse_all(input)
                     .unwrap()
-                    .map(|r| r.unwrap().0)
+                    .map(Result::unwrap)
                     .eq(expected)
             );
         }

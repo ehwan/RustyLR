@@ -190,15 +190,6 @@ impl Grammar {
                             m.value().as_str(),
                         ))
                     });
-                    // The helper has a data parameter, so an RHS binding
-                    // with that name must stay in the ordinary reducer.
-                    if uses_named_data
-                        && mapto.as_ref().is_some_and(|m| {
-                            utils::ident_fragment(m.value()) == utils::USER_DATA_PARAMETER_NAME
-                        })
-                    {
-                        continue;
-                    }
                     if (uses_pos_data && uses_named_data) || (uses_pos_loc && uses_named_loc) {
                         continue;
                     }

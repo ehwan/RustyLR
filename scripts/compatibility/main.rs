@@ -6,11 +6,14 @@ fn context() -> parser::LetterContext {
     #[cfg(feature = "release-runtime")]
     return parser::LetterContext::new(()).unwrap();
     #[cfg(not(feature = "release-runtime"))]
-    parser::LetterContext::new(())
+    parser::LetterContext::new()
 }
 
 fn main() {
-    assert_eq!(context().parse("a").unwrap().0, 'a');
+    let result = context().parse("a").unwrap();
+    #[cfg(feature = "release-runtime")]
+    let result = result.0;
+    assert_eq!(result, 'a');
     let error = context().parse("b").unwrap_err();
     // An inferred error can work even when the public alias is wrong (#186).
     #[cfg(feature = "typed")]

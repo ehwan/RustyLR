@@ -134,11 +134,6 @@ pub struct Grammar {
     pub(crate) is_tokentype_boxed: bool,
 
     pub(crate) merges: HashMap<String, Merge>,
-    pub(crate) explicit_userdata: bool,
-
-    /// %userdata
-    pub(crate) userdata_typename: TokenStream,
-
     /// %error
     pub(crate) error_typename: TokenStream,
 

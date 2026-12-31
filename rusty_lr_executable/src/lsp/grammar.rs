@@ -461,7 +461,6 @@ pub(super) fn visit_substitutions(
     for (owner, definitions) in [
         ("moduleprefix", &args.module_prefix),
         ("tokentype", &args.token_typename),
-        ("userdata", &args.userdata_typename),
         ("errortype", &args.error_typename),
         ("location", &args.location_typename),
     ] {

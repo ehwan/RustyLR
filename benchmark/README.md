@@ -21,7 +21,7 @@ Each grammar is compiled once. Both modes feed identical inputs to the same DFS 
 | `calc_u8` | `u8` | `glr-dfs`, `glr-dfs-all` | `flat_long_expr`, `deep_parens`, `many_digits` | Scannerless arithmetic, precedence, deep LR stacks, `Digit+` |
 | `calc_range_loc` | `u8` (`Range<usize>`) | `glr-dfs`, `glr-dfs-all` | `flat_long_expr`, `deep_parens` | Non-ZST 16-byte `Range<usize>` location tracking vs `DefaultLocation` |
 | `token_lang` | `LangToken` | `glr-dfs`, `glr-dfs-all` | `small_prog`, `large_prog`, `keyword_chain_heavy`, `optional_heavy` | Multi-token keyword chains (`CREATE OR REPLACE TABLE`, `DROP IF EXISTS VIEW`, `PUB ASYNC UNSAFE FN`), valued `A+`/`A*`/`A?`/`$sep`, nested blocks |
-| `repetition_stress` | `RepToken` | `glr-dfs`, `glr-dfs-all` | `valued_t_plus_4k`, `valueless_t_plus_10k`, `valueless_t_star_10k`, `sep_list_4k`, `sep_nt_2k`, `nt_plus_2k`, `valueless_nt_plus_20k`, `valueless_nt_star_20k`, `valueless_sep_nt_20k`, `valueless_nt_action_20k`, `opt_entries_2k`, `literal_chains_2k` | Micro-benchmarks for `t+`, `t+!`, `t*!`, `NT+`, `$sep(t, ',', +)`, `$sep(NT, ',', *)`, `A?`, and 6-token literal shift chains. Each valueless NT case repeats a three-token item 20,000 times. The action case counts completed items in user data |
+| `repetition_stress` | `RepToken` | `glr-dfs`, `glr-dfs-all` | `valued_t_plus_4k`, `valueless_t_plus_10k`, `valueless_t_star_10k`, `sep_list_4k`, `sep_nt_2k`, `nt_plus_2k`, `valueless_nt_plus_20k`, `valueless_nt_star_20k`, `valueless_sep_nt_20k`, `valueless_nt_action_20k`, `opt_entries_2k`, `literal_chains_2k` | Micro-benchmarks for `t+`, `t+!`, `t*!`, `NT+`, `$sep(t, ',', +)`, `$sep(NT, ',', *)`, `A?`, and 6-token literal shift chains. Each valueless NT case repeats a three-token item 20,000 times. The action case counts completed items in a left-recursive semantic value |
 | `ast_lang` | `AstToken` (non-`Copy`) | `glr-dfs`, `glr-dfs-all` | `ast_program`, `ast_expr_heavy` | Non-`Copy` `String` tokens, boxed/unboxed AST construction, catch-all `[^rbracket]+` exposing per-transition `push` liveness |
 | `large_dsl_sparse` | `DslToken` | `glr-dfs`, `glr-dfs-all` | `sql_queries`, `mixed_ddl_fn` | SQL + systems DSL (`u16` `StateIndex`, `SparseFlatTables`, large `reduce_action` I-cache) |
 | `error_recovery` | `ErrToken` | `glr-dfs`, `glr-dfs-all` | `periodic_errors`, `burst_errors` | Panic-mode `error` stack unwinding, absorption, and resynchronization |
@@ -87,9 +87,9 @@ benchmarks.
 | `generated_bytes`, `object_bytes` | Unformatted generated Rust excluding the user preamble, and the entire relocatable object including symbols and relocations. Neither measures final executable size. |
 | `states`, `rules`, `layout` | Final state count, builder production count and resolved table layout. |
 
-The driver supports the suite's single `%start` and simple `%tokentype`
+The driver supports the suite's first `%start` and simple `%tokentype`
 declarations. A small public function calls `parse()` on a `Vec` of tokens
-with default user data so rustc instantiates the parser. Compilation includes
+so rustc instantiates the parser. Compilation includes
 this function, the grammar's preamble and [shared token types](src/tokens.rs).
 The benchmark never executes the resulting parser.
 

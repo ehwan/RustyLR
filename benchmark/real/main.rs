@@ -45,10 +45,6 @@ fn digest(ast: &impl Debug) -> u64 {
 const DECL: &str = "typedef int T; int f() { T * x; }";
 const CALL: &str = "a:b(1, 2)";
 
-mod payload {
-    include!(concat!(env!("OUT_DIR"), "/payload.rs"));
-}
-
 fn median_ns<I, O>(prepare: impl Fn() -> I, run: impl Fn(I) -> O) -> f64 {
     for _ in 0..5 {
         drop(black_box(run(black_box(prepare()))));
@@ -71,25 +67,22 @@ struct Case<'a> {
 }
 
 // The generated context methods have different concrete types. Keep identical
-// verification and timing boundaries for all three without dynamic dispatch.
+// verification and timing boundaries for both parsers without dynamic dispatch.
 macro_rules! ast_bench {
-    ($case:expr, $parser:ident, $context:ident, $input:expr, $data:expr, $time:expr) => {{
+    ($case:expr, $parser:ident, $context:ident, $input:expr, $time:expr) => {{
         let case = $case;
         let tokens = $input;
-        let data = $data;
         assert_eq!(tokens.len(), case.tokens, "{}", case.name);
-        let prepare = || ($parser::$context::new(data.clone()), tokens.clone());
+        let prepare = || ($parser::$context::new(), tokens.clone());
         let (mut ctx, input) = prepare();
-        let (first, returned) = ctx.parse(input).unwrap();
-        assert_eq!(returned, data);
+        let first = ctx.parse(input).unwrap();
         assert_eq!(digest(&first), case.expected[0], "{} first", case.name);
         let (mut ctx, input) = prepare();
         let ordered: Vec<_> = ctx
             .parse_all(input)
             .unwrap()
             .map(|result| {
-                let (ast, returned) = result.unwrap();
-                assert_eq!(returned, data);
+                let ast = result.unwrap();
                 digest(&ast)
             })
             .collect();
@@ -105,8 +98,7 @@ macro_rules! ast_bench {
             let (mut ctx, input) = prepare();
             let mut prefix = ctx.parse_all(input).unwrap().take(limit);
             for &expected in &case.expected[..limit] {
-                let (ast, returned) = prefix.next().unwrap().unwrap();
-                assert_eq!(returned, data);
+                let ast = prefix.next().unwrap().unwrap();
                 assert_eq!(digest(&ast), expected, "{} {mode}", case.name);
             }
         }
@@ -118,7 +110,7 @@ macro_rules! ast_bench {
             ctx.feed(token).unwrap();
             peak = peak.max(ctx.state_stack().count());
         }
-        assert_eq!(digest(&ctx.accept().unwrap().0), case.expected[0]);
+        assert_eq!(digest(&ctx.accept().unwrap()), case.expected[0]);
 
         if $time {
             let first = median_ns(prepare, |(mut ctx, input)| ctx.parse(input).unwrap());
@@ -186,7 +178,7 @@ fn corpus(time: bool) {
                 } else {
                     source(format!("c/samples/{stem}.c"))
                 };
-                ast_bench!(&case, c, translation_unitContext, c_tokens(&text), (), time);
+                ast_bench!(&case, c, translation_unitContext, c_tokens(&text), time);
             }
             ("lua", stem) => {
                 counts[1] += 1;
@@ -200,27 +192,8 @@ fn corpus(time: bool) {
                     lua_parser,
                     ChunkOrExpressionsContext,
                     lua_tokens(&text),
-                    (),
                     time
                 );
-                if stem == "repl" {
-                    assert_eq!(payload::TABLE, lua_parser::TABLE);
-                    for (name, size) in [("userdata/empty", 0), ("userdata/64KiB", 65536)] {
-                        let variant = Case {
-                            name,
-                            tokens,
-                            expected: case.expected.clone(),
-                        };
-                        ast_bench!(
-                            &variant,
-                            payload,
-                            ChunkOrExpressionsContext,
-                            lua_tokens(&text),
-                            vec![42u8; size],
-                            time
-                        );
-                    }
-                }
             }
             _ => panic!("unknown case {name}"),
         }
@@ -230,7 +203,7 @@ fn corpus(time: bool) {
 
 fn editor(time: bool) {
     let invalid = lua_tokens("a:b(1,)");
-    let mut ctx = Context::new(());
+    let mut ctx = Context::new();
     ctx.feed_many(lua_tokens("a:b(1,")).unwrap();
     let complete = lua_tokens(CALL);
     let valid = &complete[6];
@@ -241,7 +214,7 @@ fn editor(time: bool) {
     assert!(expected.contains(&"numeric_literal"));
     assert!(!expected.contains(&"rparen"));
     let rusty_lr::parser::Failure::Syntax(error) =
-        Context::new(()).parse(invalid.clone()).unwrap_err()
+        Context::new().parse(invalid.clone()).unwrap_err()
     else {
         panic!("expected a syntax error");
     };
@@ -257,7 +230,7 @@ fn editor(time: bool) {
     );
     if time {
         let error_ns = median_ns(
-            || (Context::new(()), invalid.clone()),
+            || (Context::new(), invalid.clone()),
             |(mut ctx, input)| ctx.parse(input),
         );
         let can_ns = median_ns(|| (&ctx, valid), |(ctx, token)| ctx.can_feed(token));
@@ -273,8 +246,8 @@ fn editor(time: bool) {
     }
     // Queries must leave a consumable prefix.
     assert_eq!(
-        digest(&ctx.parse(complete[6..].to_vec()).unwrap().0),
-        digest(&Context::new(()).parse(complete).unwrap().0)
+        digest(&ctx.parse(complete[6..].to_vec()).unwrap()),
+        digest(&Context::new().parse(complete).unwrap())
     );
 }
 
@@ -291,7 +264,7 @@ fn self_host(time: bool) {
     assert_eq!(args.start_rule_name[0].value, "Grammar");
     // This input tracks the checkout, so its symbol counts can grow.
     assert!(args.terminals.iter().any(|(name, _)| name.value == "ident"));
-    for name in ["Grammar", "GrammarLine", "Pattern"] {
+    for name in ["Grammar", "Prefix", "Pattern"] {
         assert!(
             args.rules
                 .iter()
@@ -333,12 +306,12 @@ fn parse_own_grammar() {
 #[test]
 fn typedef_and_product_order() {
     use ast::Statement::{Compound, Declaration, Expression, FunctionDefinition};
-    let mut ctx = ast::parser_lr_expanded::translation_unitContext::new(());
+    let mut ctx = ast::parser_lr_expanded::translation_unitContext::new();
     let paths: Vec<_> = ctx
         .parse_all(c_tokens(DECL))
         .unwrap()
         .map(|result| {
-            let unit = result.unwrap().0;
+            let unit = result.unwrap();
             let [Declaration(ty), FunctionDefinition(f)] = unit.statements.as_slice() else {
                 panic!("expected a typedef and a function");
             };
@@ -376,10 +349,10 @@ fn typedef_and_product_order() {
 
 #[test]
 fn repl_call_is_a_chunk_then_an_expression() {
-    let results: Vec<_> = Context::new(())
+    let results: Vec<_> = Context::new()
         .parse_all(lua_tokens(CALL))
         .unwrap()
-        .map(|result| result.unwrap().0)
+        .map(|result| result.unwrap())
         .collect();
     let [
         ChunkOrExpressions::Chunk(block),

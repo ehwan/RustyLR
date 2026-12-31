@@ -24,8 +24,8 @@ fn located(chunk: &str, base: usize) -> impl Iterator<Item = (char, Range<usize>
 }
 
 fn parse_assignment(source: &str) -> Result<Assignment<'_>, ParseError> {
-    let mut context = AssignmentContext::new(());
-    let ((key, value), ()) = context.parse_with_locations(located(source, 0))?;
+    let mut context = AssignmentContext::new();
+    let (key, value) = context.parse_with_locations(located(source, 0))?;
     // Both ranges come from UTF-8 boundaries in this same source.
     Ok(Assignment {
         key: &source[key],
@@ -86,7 +86,7 @@ mod tests {
         let source = "한.🦀.gz";
         for cut in source.char_indices().map(|(i, _)| i).chain([source.len()]) {
             let (prefix, suffix) = source.split_at(cut);
-            let mut context = NameContext::new(());
+            let mut context = NameContext::new();
             context
                 .feed_many_with_locations(located(prefix, 0))
                 .unwrap();
@@ -95,7 +95,7 @@ mod tests {
                 .unwrap();
             let names: Vec<_> = results
                 .map(|result| {
-                    let ((stem, suffix), ()) = result.unwrap();
+                    let (stem, suffix) = result.unwrap();
                     (&source[stem], &source[suffix])
                 })
                 .collect();

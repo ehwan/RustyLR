@@ -1,37 +1,38 @@
 mod eof_choices {
     use std::cell::Cell;
-    use std::rc::Rc;
+    thread_local! { static CALLS: Cell<usize> = const { Cell::new(0) }; }
 
     rusty_lr::lr1! {
         %tokentype char;
         %allow reduce_reduce_conflict($);
-        %userdata Rc<Cell<usize>>;
         %start S;
         S(u8): A {{ 7 }} | B {{ 7 }} | C {{ 7 }};
-        A: 'x' { data.set(data.get()+1); };
-        B: 'x' { data.set(data.get()+1); };
-        C: 'x' { data.set(data.get()+1); };
+        A: 'x' { CALLS.set(CALLS.get()+1); };
+        B: 'x' { CALLS.set(CALLS.get()+1); };
+        C: 'x' { CALLS.set(CALLS.get()+1); };
     }
 
     #[test]
     fn parse_all_owns_the_lazy_search_across_reset() {
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         let mut results = ctx.parse_all("x").unwrap().map(Result::unwrap);
         assert!(ctx.is_invalid());
         assert_eq!(calls.get(), 1);
-        ctx.reset(Rc::default());
-        assert_eq!(results.next().unwrap().0, ctx.parse(['x']).unwrap().0);
+        ctx.reset();
+        assert_eq!(results.next().unwrap(), 7);
         assert_eq!(calls.get(), 1);
-        assert_eq!(results.next().unwrap().0, 7);
+        assert_eq!(results.next().unwrap(), 7);
         drop(results);
         assert_eq!(calls.get(), 2);
     }
 
     #[test]
     fn eof_alternatives_are_lazy_and_preserve_duplicates() {
-        let calls = Rc::new(Cell::new(0));
-        let mut ctx = SContext::new(calls.clone());
+        CALLS.set(0);
+        let calls = &CALLS;
+        let mut ctx = SContext::new();
         ctx.feed('x').unwrap();
         assert_eq!(ctx.checkpoint_count(), 0);
         let mut fork = ctx.clone();
@@ -48,19 +49,13 @@ mod eof_choices {
         );
         drop(ctx);
         assert_eq!(calls.get(), 1);
-        assert_eq!(results.next().unwrap().0, 7);
+        assert_eq!(results.next().unwrap(), 7);
         assert_eq!(calls.get(), 1);
-        assert_eq!(results.next().unwrap().0, 7);
+        assert_eq!(results.next().unwrap(), 7);
         assert_eq!(calls.get(), 2);
         drop(results);
-        assert_eq!(Rc::strong_count(&calls), 2);
         assert_eq!(calls.get(), 2);
-        let all: Vec<_> = fork
-            .accept_all()
-            .unwrap()
-            .map(Result::unwrap)
-            .map(|p| p.0)
-            .collect();
+        let all: Vec<_> = fork.accept_all().unwrap().map(Result::unwrap).collect();
         assert_eq!(all, [7, 7, 7]);
         assert_eq!(calls.get(), 5);
     }
@@ -71,29 +66,30 @@ mod nested {
         %tokentype char;
         %allow reduce_reduce_conflict($);
         %allow reduce_reduce_conflict('x');
-        %userdata Vec<u8>;
-        %error &'static str;
+        %allow reduce_reduce_conflict('!');
+        %error Vec<u8>;
         %start S;
-        S(usize): Choice+ {
-            if data.contains(&2) || data.iter().sum::<u8>() % 2 == 0 { return Err("rejected"); }
-            data.len()
+        S((usize, Vec<u8>)): bits=Choice+ {
+            let bits: Vec<_> = bits.into_iter().collect();
+            if bits.contains(&2) || bits.iter().sum::<u8>() % 2 == 0 { return Err(bits); }
+            (bits.len(), bits)
         };
-        Choice: A | B;
-        A: 'x' { data.push(0); };
-        B: 'x' { data.push(1); };
+        Choice(u8): A | B;
+        A(u8): 'x' {{0}} | '!' {{2}};
+        B(u8): 'x' {{1}} | '!' {{2}};
     }
 
     #[test]
     fn semantic_failure_consumes_every_eof_path() {
-        let mut ctx = SContext::new(vec![2]);
-        ctx.feed('x').unwrap();
+        let mut ctx = SContext::new();
+        ctx.feed('!').unwrap();
         let error = ctx.accept_all().err().unwrap().into_syntax().unwrap();
         assert_eq!(error.branch_errors.len(), 2);
         assert!(
             error
                 .branch_errors
                 .iter()
-                .all(|e| e.reduce_action_error() == Some(&"rejected"))
+                .all(|e| e.reduce_action_error() == Some(&vec![2]))
         );
         #[cfg(not(debug_assertions))]
         assert!(
@@ -108,23 +104,24 @@ mod nested {
 
     #[test]
     fn action_errors_without_recovery_preserve_buffered_choices() {
-        // The initial 2 rejects every path at EOF. DFS must replay earlier
-        // tokens and report each branch's data in the original search order.
-        let mut ctx = SContext::new(vec![2]);
-        let error = ctx.parse("xxx").unwrap_err().into_syntax().unwrap();
+        // Each rejected path carries its own choices in the error.
+        let mut ctx = SContext::new();
+        let error = ctx.parse("!xx").unwrap_err().into_syntax().unwrap();
         assert_eq!(error.input_index, 3);
         assert_eq!(error.branch_errors.len(), 8);
         for (i, branch) in error.branch_errors.iter().enumerate() {
             let i = i as u8;
-            assert_eq!(branch.reduce_action_error(), Some(&"rejected"));
-            assert_eq!(branch.userdata(), &[2, i >> 2, (i >> 1) & 1, i & 1]);
+            assert_eq!(
+                branch.reduce_action_error(),
+                Some(&vec![2, (i >> 1) & 1, i & 1])
+            );
         }
     }
 
     #[test]
     fn replay_and_eof_choices_survive_semantic_pruning() {
         for len in 1..=9 {
-            let mut ctx = SContext::new(vec![]);
+            let mut ctx = SContext::new();
             for _ in 0..len {
                 ctx.feed('x').unwrap();
             }
@@ -143,19 +140,19 @@ mod nested {
 }
 
 mod prefixes {
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::RefCell;
+    thread_local! {static VISITS:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
 
     rusty_lr::lr1! {
         %tokentype char;
         %start S;
-        %userdata Rc<RefCell<Vec<u8>>>;
         %error ();
         %allow reduce_reduce_conflict('x');
         %allow reduce_reduce_conflict($);
 
         S(u8): a=Bit b=Bit c=Bit {
             let path = 4 * a + 2 * b + c;
-            data.borrow_mut().push(path);
+            VISITS.with_borrow_mut(|v|v.push(path));
             if path == 2 { return Err(()); }
             path / 2
         };
@@ -167,26 +164,25 @@ mod prefixes {
         // The value ignores the last bit, so both EOF choices can yield duplicates.
         // To find the third success DFS replays a buffered token and rejects 010.
         let expected = [0, 0, 1, 2, 2, 3, 3];
-        let mut ctx = SContext::new(Rc::default());
-        assert_eq!(ctx.parse("xxx").unwrap().0, expected[0]);
+        let mut ctx = SContext::new();
+        assert_eq!(ctx.parse("xxx").unwrap(), expected[0]);
         // One extra request also checks exhaustion after the last success.
         for limit in 0..=expected.len() + 1 {
-            let visits = Rc::new(RefCell::new(Vec::new()));
-            ctx.reset(visits.clone());
+            VISITS.with_borrow_mut(Vec::clear);
+            ctx.reset();
             let results = ctx.parse_all("xxx").unwrap();
-            assert_eq!(*visits.borrow(), [0]);
-            let values: Vec<_> = results.take(limit).map(|r| r.unwrap().0).collect();
+            assert_eq!(VISITS.with_borrow(Clone::clone), [0]);
+            let values: Vec<_> = results.take(limit).map(Result::unwrap).collect();
             let count = limit.min(expected.len());
             assert_eq!(values, expected[..count]);
             // parse_all finds path 000 even for take(0). A failed reduction
             // counts as work but does not count toward the requested limit.
             let attempts = count.max(1) + usize::from(count >= 3);
             assert_eq!(
-                *visits.borrow(),
+                VISITS.with_borrow(Clone::clone),
                 [0, 1, 2, 3, 4, 5, 6, 7][..attempts],
                 "take({limit})"
             );
-            assert_eq!(Rc::strong_count(&visits), 1);
         }
     }
 }
@@ -196,20 +192,19 @@ mod recovery {
         %optimize none;
         %allow reduce_reduce_conflict('b');
         %tokentype char;
-        %userdata Vec<char>;
         %location std::ops::Range<usize>;
         %start S;
-        S(std::ops::Range<usize>): A 'b' error ';' { @error } | B 'b' error ';' { @error };
-        A(()): 'a' { data.push('A'); };
-        B(()): 'a' { data.push('B'); };
+        S(($location, Vec<char>)): A 'b' error ';' { (@error, A) } | B 'b' error ';' { (@error, B) };
+        A(Vec<char>): 'a' { vec!['A'] };
+        B(Vec<char>): 'a' { vec!['B'] };
     }
 
     #[test]
     fn parse_all_with_locations_preserves_spans_and_branch_order() {
         let input = [('a', 1..2), ('b', 2..3), ('!', 3..6), (';', 6..7)];
-        let mut ctx = SContext::new(Vec::new());
+        let mut ctx = SContext::new();
         let first = ctx.parse_with_locations(input.clone()).unwrap();
-        ctx.reset(Vec::new());
+        ctx.reset();
         ctx.feed_location('a', 1..2).unwrap();
         let results: Vec<_> = ctx
             .parse_all_with_locations(input.into_iter().skip(1))
@@ -219,7 +214,7 @@ mod recovery {
         assert_eq!(results[0], first);
         assert_eq!(results, [(3..6, vec!['A']), (3..6, vec!['B'])]);
 
-        ctx.reset(Vec::new());
+        ctx.reset();
         let error = ctx
             .parse_all_with_locations([('x', 8..9)])
             .err()
@@ -231,12 +226,10 @@ mod recovery {
     }
 
     #[test]
-    fn cloned_branches_keep_their_own_data_and_recover() {
-        let mut ctx = SContext::new(Vec::new());
+    fn cloned_branches_recover_independently() {
+        let mut ctx = SContext::new();
         ctx.feed_location('a', 0..1).unwrap();
         ctx.feed_location('b', 1..2).unwrap();
-        let active = ctx.userdata()[0];
-        ctx.userdata_mut().push('*');
         let err = ctx
             .clone()
             .accept_all()
@@ -250,8 +243,7 @@ mod recovery {
         ctx.feed_location(';', 3..4).unwrap();
         let mut results: Vec<_> = ctx.accept_all().unwrap().map(Result::unwrap).collect();
         results.sort_by_key(|(_, data)| data[0]);
-        let mut expected = [(2..3, vec!['A']), (2..3, vec!['B'])];
-        expected[usize::from(active == 'B')].1.push('*');
+        let expected = [(2..3, vec!['A']), (2..3, vec!['B'])];
         assert_eq!(results, expected);
     }
 }

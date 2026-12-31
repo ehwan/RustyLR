@@ -419,27 +419,6 @@ impl Builder {
                                 "Only one %moduleprefix definition is allowed".to_string(),
                             ])
                     }
-                    ArgError::MultipleUserDataDefinition(locs) => {
-                        let mut labels = Vec::new();
-                        for (i, loc) in locs.iter().enumerate() {
-                            let range = grammar_args
-                                .span_manager
-                                .get_byterange(&loc)
-                                .unwrap_or(0..0);
-                            let message = if i == 0 {
-                                "First definition"
-                            } else {
-                                "Other definition"
-                            };
-                            labels.push(Label::primary(file_id, range).with_message(message));
-                        }
-                        Diagnostic::error()
-                            .with_message("Multiple %userdata definition")
-                            .with_labels(labels)
-                            .with_notes(vec![
-                                "Only one %userdata definition is allowed".to_string(),
-                            ])
-                    }
                     ArgError::MultipleErrorDefinition(locs) => {
                         let mut labels = Vec::new();
                         for (i, loc) in locs.iter().enumerate() {

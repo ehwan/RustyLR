@@ -498,7 +498,7 @@ impl PatternArgs {
         counts: Result<Bounds, &'static str>,
         lazy: bool,
         op_location: Location,
-        data: &mut GrammarArgs,
+        issues: &mut Vec<RecoveredError>,
     ) -> Self {
         match counts {
             Ok(bounds) => Self::Counted {
@@ -508,7 +508,7 @@ impl PatternArgs {
                 op_location,
             },
             Err(message) => {
-                data.error_recovered.push(RecoveredError {
+                issues.push(RecoveredError {
                     message: message.to_owned(),
                     location: op_location,
                     link: "https://github.com/ehwan/RustyLR/blob/main/SYNTAX.md#counted-repetition"
@@ -1001,7 +1001,6 @@ impl std::str::FromStr for Optimization {
 pub struct GrammarArgs {
     pub module_prefix: Vec<(Location, TokenStream)>,
     pub token_typename: Vec<(Location, TokenStream)>,
-    pub userdata_typename: Vec<(Location, TokenStream)>,
     pub merges: Vec<(Located<String>, Option<TokenStream>)>,
     pub start_rule_name: Vec<Located<String>>,
     pub error_typename: Vec<(Location, TokenStream)>,
@@ -1030,7 +1029,6 @@ impl Default for GrammarArgs {
         GrammarArgs {
             module_prefix: Vec::new(),
             token_typename: Vec::new(),
-            userdata_typename: Vec::new(),
             merges: Vec::new(),
             start_rule_name: Vec::new(),
             error_typename: Vec::new(),

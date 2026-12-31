@@ -22,7 +22,7 @@ use core::fmt;
 /// * Context constructors and `reset` use the
 ///   [standard allocation error handler](alloc::alloc::handle_alloc_error)
 ///   and panic on capacity overflow. Their `try_` variants report either
-///   failure as this error. If `try_reset` fails, retry with fresh user data.
+///   failure as this error. If `try_reset` fails, retry the reset.
 /// * Queries, `debug_check`, `to_tree_list` and `discard_branch` panic on
 ///   allocation failure. Their `try_` variants and `try_clone` return this error.
 ///   A failed query or snapshot leaves the original search usable. A failed
@@ -86,8 +86,7 @@ impl From<alloc::collections::TryReserveError> for AllocationError {
 ///
 /// For a generated error, [`Self::kind`] classifies the failure and
 /// [`Self::action_errors`] borrows every rejection at that position.
-/// Use [`Self::as_syntax`] to inspect individual branches, including their
-/// user data. For a CLI, [`Report`](crate::parser::Report) formats action
+/// Use [`Self::as_syntax`] to inspect individual branches. For a CLI, [`Report`](crate::parser::Report) formats action
 /// messages even when Rust calls `Debug` on the error returned by `main`.
 #[derive(Clone, Debug)]
 pub enum Failure<E> {
@@ -227,7 +226,7 @@ impl<T, E> Separate<T, E> for Result<T, Failure<E>> {
 /// Generated parsers use this hook when they need a separate copy of a
 /// semantic value during backtracking or a [snapshot](super::nondeterministic::Context::try_clone).
 /// The type must still implement [`Clone`]. Ordinary calls to `clone` and
-/// copies of user data or input tokens do not use this hook.
+/// copies of input tokens do not use this hook.
 ///
 /// ```
 /// use std::alloc::Allocator;

@@ -57,9 +57,8 @@ mod rustylr {
 type Outcome = Result<Node, (Option<Token>, Range<usize>)>;
 
 fn parse_rustylr(input: &[Spanned]) -> Outcome {
-    rustylr::ExprContext::new(())
+    rustylr::ExprContext::new()
         .parse_with_locations(input.iter().map(|&(l, token, r)| (token, l..r)))
-        .map(|(node, ())| node)
         .map_err(|e| {
             (
                 e.term().unwrap().to_term().copied(),
@@ -194,11 +193,11 @@ fn fixtures() {
     assert_eq!(nested.len(), 577);
     for input in [flat, nested] {
         let expected = parse_lalrpop(&input).unwrap();
-        let mut ctx = rustylr::ExprContext::new(());
+        let mut ctx = rustylr::ExprContext::new();
         let mut results = ctx
             .parse_all_with_locations(input.into_iter().map(|(l, token, r)| (token, l..r)))
             .unwrap();
-        assert_eq!(results.next().unwrap().unwrap().0, expected);
+        assert_eq!(results.next().unwrap().unwrap(), expected);
         assert!(results.next().is_none());
     }
 }

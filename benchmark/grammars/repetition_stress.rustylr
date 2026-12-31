@@ -14,7 +14,6 @@ use crate::tokens::RepToken;
 
 %tokentype RepToken;
 %start Start;
-%userdata u64;
 
 %token tag_vtp   RepToken::TagValuedTPlus;
 %token tag_utp   RepToken::TagValuelessTPlus;
@@ -56,7 +55,7 @@ Start(u64)
     | tag_unp! Plain+ {{ 1003 }}
     | tag_uns! Plain* {{ 1004 }}
     | tag_usep! $sep(Plain, comma, +) {{ 1005 }}
-    | tag_uact! Counted+ { *data }
+    | tag_uact! Counted { Counted }
     | tag_ntp! items=WrapNt+ {
         items.into_iter().fold(0u64, |acc, v| acc.wrapping_add(v))
     }
@@ -78,7 +77,7 @@ Start(u64)
     ;
 
 Plain: lparen item rparen;
-Counted: lparen item rparen { *data += 1; };
+Counted(u64): lparen item rparen {{1}} | Counted lparen item rparen { Counted+1 };
 
 WrapNt(u64)
     : lparen! it=item rparen! {
