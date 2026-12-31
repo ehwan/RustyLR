@@ -1,18 +1,27 @@
 # Lean verification and certificates
 
-This standalone checker consumes a JSON document from a file or standard
-input. Install [elan](https://github.com/leanprover/elan) and run these
-commands from the repository root with the [pinned toolchain](lean-toolchain).
+With the Cargo feature `verification`, RustyLR exports snapshots of the transformations it actually performed. One native Lean executable checks them. A new grammar built through the CLI, derive macro or build script exercises the same checks. A grammar with only one parse still exercises every row of each recorded table.
+
+## Build and replay
+
+Install [elan](https://github.com/leanprover/elan) and use the [pinned toolchain](lean-toolchain). Run the following from the repository root. Rebuild with Lake after changing Lean sources.
 
 ```sh
 (cd verification && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean)
-verification/.lake/build/bin/rustylr-check /path/to/certificate.json
+cargo build -p rustylr --features verification
+mkdir -p target/certificates
+grammar=example/calculator/src/parser.rustylr
+out=target/certificates/calculator
+target/debug/rustylr --emit-certificate "$out.json" "$grammar" "$out.rs"
+verification/.lake/build/bin/rustylr-check "$out.json"
+target/debug/rustylr --verify-certificate "$out.json" "$grammar" "$out.rs"
 ```
 
-A valid document yields exit code 0. A failed check returns 1. The Rust
-producer is a separate integration. Building this checker is independent
-of the normal Cargo build and does not affect generated parser APIs.
-The checker alone cannot authenticate the source of a certificate.
+The generator looks for the executable in the checkout that built `rusty_lr_parser`. Set `RUSTYLR_CHECKER` to the absolute path of a compatible, trusted binary when using another checkout or a packaged generator. Ordinary builds need neither the executable nor Lean. Generator builds with `--all-features` include `verification` and require the checker. See the [Cargo feature instructions](../CONTRIBUTING.md#verify-lr-table-transformations).
+
+* **Standalone replay** consumes one JSON document from a file or standard input. Success exits with code 0. A rejected witness exits with code 1. The file contains grammar facts, action text, type names, tables, row maps and encoding data. Treat it like source code. It is local build evidence and may change across revisions.
+* **Replay against a grammar** uses the same generator revision, flags and input. The CLI regenerates and validates the evidence, compares the exact certificate bytes and checks the existing Rust file as with [`--check`](../rusty_lr_executable/README.md#check-a-generated-parser-in-ci). Neither file is rewritten. Use separate regular files for the grammar, certificate and Rust output. Export prepares both files before replacing either. The two renames are separate operations. Replay detects stale output after an interrupted update.
+* **Automatic verification** runs at grammar optimization, table construction and emission. Analysis can stop before emission. A complete emitted parser must pass full replay even when no file is requested. Internal fragments support earlier hooks and deliberate mutations. The ordinary file reader rejects fragments.
 
 ## Shared semantics
 
@@ -54,7 +63,7 @@ must use the checked rows and production metadata.
 
 ## Trust boundary
 
-[Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference.
+[Audit.lean](Audit.lean) checks named results for dependencies beyond Lean's standard propositional extensionality, choice and quotient axioms. Most other checks are executable Lean programs. File acceptance uses the compiled checker and its JSON decoder. Rust supplies the snapshots, symbol identities, helper signatures and action analysis. Standalone replay can establish consistency of this evidence only. A coherently substituted source and translation require an external reference, which the CLI supplies by rebuilding.
 
 The trusted steps include parsing and typing the original grammar, LR and
 LALR construction (including the supplied item sets and conflict resolution),
@@ -62,3 +71,14 @@ Rust emission, compilation and the runtime. The checker replays the recorded
 rewrites and validates their guards. The [local theorems](Grammar.md#proof-boundary)
 do not yet give language equivalence for the whole pipeline.
 Arbitrary Rust callbacks and shared-state effects remain subject to the [action](../SYNTAX.md#reduce-actions) and [result-order](../RUNTIME.md#result-order) contracts.
+
+## Development checks
+
+```sh
+cargo test -p rusty_lr_parser --features verification --lib
+python3 -B verification/check.py target/debug/rustylr
+```
+
+[Corruption tests](check.py) exercise complete files, exchanged sections, missing fields and stale output. [Rust fixtures](../rusty_lr_parser/src/grammar/verification/tests.rs) test false witnesses and actual optimization progress. An identity transformation can preserve semantics while losing an optimization. Hand-edited layout fixtures check encoding alone because they deliberately break the translation history.
+
+CI retains generated-byte comparisons, feature isolation, [differential execution](../scripts/grammar-diff/README.md), input partition tests, error recovery, allocator and compilation tests. These observe behavior outside the proved relations.

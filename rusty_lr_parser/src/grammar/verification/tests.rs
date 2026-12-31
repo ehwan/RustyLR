@@ -1,0 +1,317 @@
+use super::*;
+use crate::grammar::tests::build_full;
+use quote::quote;
+
+fn recursive(options: proc_macro2::TokenStream) -> Grammar {
+    // The two recursive contexts expose equivalent cycles. Other introduces
+    // competing reductions, shift priority and a fold on a terminal shift.
+    build_full(quote! {
+        #options %tokentype char; %start S; %start Other;
+        S : 'a' A 'x' | 'b' A 'y' | "null" | error '!';
+        A : 'p' 'r' A | 'q';
+        Other : B 't' | C 't' | 'd' 'k' 't' | 'f' 'e'!+? ';' | 'v'+ 'v';
+        B : 'd' 'k';
+        C : 'd' 'k';
+    })
+}
+
+#[test]
+fn each_certified_pass_shrinks_recursive_lr_and_lalr_tables() {
+    for options in [quote! {}, quote! { %lalr; }] {
+        let grammar = recursive(options);
+        let [prune, minimize, compress] = grammar.state_certificates.as_slice() else {
+            panic!("missing optimizer certificate");
+        };
+        // Identity transformations are valid certificates, but each pass must
+        // do real work here. Comparing just the two final sizes misses skips.
+        assert!(prune.input.len() > minimize.input.len());
+        assert!(minimize.input.len() > compress.input.len());
+        assert!(compress.input.len() > grammar.states.len());
+        syn::parse2::<syn::File>(grammar.emit_compiletime()).unwrap();
+    }
+}
+
+#[test]
+fn disabled_optimizations_still_certify_reachability() {
+    let mut grammar = recursive(quote! { %optimize none; });
+    grammar.build_grammar();
+    let [prune] = grammar.state_certificates.as_slice() else {
+        panic!("expected just the current build's pruning certificate");
+    };
+    assert_eq!(prune.pass, StatePass::Prune);
+}
+
+#[test]
+fn reject_incomplete_or_wrong_images_and_inconsistent_class_members() {
+    let mut grammar = recursive(quote! {});
+    let [prune, minimize, compress] = grammar.state_certificates.as_mut_slice() else {
+        panic!("missing optimizer certificate");
+    };
+    let removed = prune.image.iter().position(Option::is_none).unwrap();
+    prune.image[removed] = Some(head(1));
+    prune.check(&minimize.input).unwrap_err();
+
+    let i = (1..minimize.image.len())
+        .find(|&i| minimize.image[..i].contains(&minimize.image[i]))
+        .unwrap();
+    // Agreeing on a representative cannot excuse changing another class member.
+    minimize.input[i].reduce_map.push((Term::Error, vec![0]));
+    minimize.check(&compress.input).unwrap_err();
+    minimize.input[i].reduce_map.pop();
+    minimize.check(&compress.input).unwrap();
+
+    let offset = compress
+        .image
+        .iter()
+        .position(|p| p.unwrap().offset > 0)
+        .unwrap();
+    for (idx, wrong) in [
+        (0, Some(head(1))),
+        (1, Some(head(0))),
+        (1, Some(head(grammar.states.len()))),
+        (1, None),
+        (offset, Some(head(compress.image[offset].unwrap().state))),
+    ] {
+        let original = std::mem::replace(&mut compress.image[idx], wrong);
+        compress.check(&grammar.states).unwrap_err();
+        compress.image[idx] = original;
+    }
+    compress.image.pop();
+    compress.check(&grammar.states).unwrap_err();
+}
+
+// Also generate a fresh witness from the corrupted output. This exercises
+// the generation path even when a stale witness alone would catch the edit.
+fn reject(certificate: &StateCertificate, output: &[Row], edit: impl FnOnce(&mut Vec<Row>)) {
+    let mut corrupt = output.to_vec();
+    edit(&mut corrupt);
+    certificate.check(&corrupt).unwrap_err();
+    StateCertificate {
+        pass: certificate.pass,
+        input: certificate.input.clone(),
+        image: propose_image(&certificate.input, &corrupt),
+    }
+    .check(&corrupt)
+    .unwrap_err();
+}
+
+#[test]
+fn reject_changed_decoded_actions_and_targets() {
+    let grammar = recursive(quote! {});
+    let [_, minimize, compress] = grammar.state_certificates.as_slice() else {
+        panic!("missing optimizer certificate");
+    };
+    let rows = &compress.input;
+    let mut seen_conflict = false;
+    let mut seen_preference = false;
+    let mut seen_fold = false;
+    for (i, row) in rows.iter().enumerate() {
+        let mutate = |edit: &dyn Fn(&mut Row)| reject(minimize, rows, |out| edit(&mut out[i]));
+        for (k, (_, edge)) in row.shift_goto_map_term.iter().enumerate() {
+            mutate(&|r| r.shift_goto_map_term[k].1.push ^= true);
+            mutate(&|r| r.shift_goto_map_term[k].1.state = rows.len());
+            mutate(&|r| r.shift_goto_map_term[k].0 = Term::Terminal(usize::MAX));
+            mutate(&|r| {
+                r.shift_goto_map_term.remove(k);
+            });
+            if edge.fold != FoldAction::None {
+                seen_fold = true;
+                mutate(&|r| r.shift_goto_map_term[k].1.fold = FoldAction::None);
+            }
+        }
+        for k in 0..row.shift_goto_map_nonterm.len() {
+            mutate(&|r| r.shift_goto_map_nonterm[k].1.state = rows.len());
+            mutate(&|r| r.shift_goto_map_nonterm[k].1.push ^= true);
+            mutate(&|r| r.shift_goto_map_nonterm[k].0 = usize::MAX);
+        }
+        for (k, (_, rules)) in row.reduce_map.iter().enumerate() {
+            mutate(&|r| r.reduce_map[k].1.push(rules[0]));
+            if rules.len() > 1 {
+                seen_conflict = true;
+                mutate(&|r| r.reduce_map[k].1.swap(0, 1));
+            }
+        }
+        if !row.shift_first_terms.is_empty() {
+            seen_preference = true;
+            mutate(&|r| r.shift_first_terms.clear());
+        }
+    }
+    assert!(seen_conflict && seen_preference && seen_fold);
+
+    reject(compress, &grammar.states, |out| out.push(out[0].clone()));
+    for (j, row) in grammar.states.iter().enumerate() {
+        let Some(chain) = &row.chain else { continue };
+        let mutate =
+            |edit: &dyn Fn(&mut Row)| reject(compress, &grammar.states, |out| edit(&mut out[j]));
+        for k in 0..chain.steps.len() {
+            mutate(&|r| r.chain.as_mut().unwrap().steps[k].1 ^= true);
+            mutate(&|r| r.chain.as_mut().unwrap().steps[k].0 = Term::Error);
+        }
+        mutate(&|r| r.chain.as_mut().unwrap().target = grammar.states.len());
+        mutate(&|r| r.chain.as_mut().unwrap().steps.clear());
+        mutate(&|r| r.reduce_map.push((Term::Eof, vec![0])));
+    }
+}
+
+#[test]
+fn cyclic_chains_split_at_the_cursor_limit_and_exclude_start_targets() {
+    use rusty_lr_core::parser::state::IntermediateChain;
+
+    let row = |term, target| Row {
+        shift_goto_map_term: vec![(term, IntermediateShift::new(target, false))],
+        shift_goto_map_nonterm: vec![],
+        reduce_map: vec![],
+        shift_first_terms: vec![],
+        chain: None,
+        ruleset: vec![],
+    };
+    let term = Term::Terminal(0);
+    let mut input = vec![row(Term::VirtualStart(0), 1), row(term, 2), row(term, 1)];
+    let mut output = input[..2].to_vec();
+    output[1].shift_goto_map_term.clear();
+    output[1].chain = Some(IntermediateChain {
+        steps: vec![(term, false); 2],
+        target: 1,
+    });
+    let error = StateCertificate {
+        pass: StatePass::Compress,
+        input: input.clone(),
+        image: propose_image(&input, &output),
+    }
+    .check(&output)
+    .unwrap_err();
+    assert!(error.contains("virtual start"), "{error}");
+
+    // Let the cycle start after the entry state and span one more row than
+    // the largest chain representable with a u16 cursor.
+    let limit = usize::from(u16::MAX);
+    input.pop();
+    input.extend((0..limit).map(|i| row(term, i + 3)));
+    input.push(row(term, 2));
+    let output = Grammar::compress_linear_shift_chains(input.clone());
+    assert_eq!(output[2].chain.as_ref().unwrap().steps.len(), limit);
+    let certificate = StateCertificate {
+        pass: StatePass::Compress,
+        image: propose_image(&input, &output),
+        input,
+    };
+    certificate.check(&output).unwrap();
+}
+
+#[test]
+fn reject_erasing_observable_values_or_a_fallible_action() {
+    use crate::grammar::tests::build_grammar_only;
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start Root; %error &'static str;
+        %merge A { lhs }; %merge B { rhs };
+        Root(char): Forward B! Check!;
+        Forward(char): A;
+        A(char): 'a';
+        B(char): 'b';
+        Check(char): ch='k' '!' { if ch == 'k' { return Err("rejected"); } ch };
+    });
+    let required = values::Requirements::capture(&g);
+    g.optimize(0);
+    required.check(&g).unwrap();
+
+    for name in ["Root", "Forward", "A", "B"] {
+        let id = g.nonterminals_index[name];
+        let ty = g.nonterminals[id].ruletype.take();
+        required.check(&g).unwrap_err();
+        g.nonterminals[id].ruletype = ty;
+    }
+    g.merges.get_mut("A").unwrap().local_only = true;
+    required.check(&g).unwrap_err();
+    g.merges.get_mut("A").unwrap().local_only = false;
+    for c in ['a', 'b', 'k'] {
+        let class = g.terminal_class_id[g.get_terminal_index_from_char(c)];
+        g.terminal_classes[class].data_used = false;
+        required.check(&g).unwrap_err();
+        g.terminal_classes[class].data_used = true;
+    }
+    let id = g.nonterminals_index["Check"];
+    assert!(g.nonterminals[id].ruletype.is_none());
+    g.nonterminals[id].rules[0].reduce_action = None;
+    required.check(&g).unwrap_err();
+}
+
+#[test]
+fn reject_losing_effects_or_reordering_inlined_steps_per_occurrence() {
+    use crate::grammar::tests::build_grammar_only;
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start Root;
+        Root((char, bool)) : 'k'! Item | 'd' Item! { ('!', false) };
+        Item((char, bool)) : c=Record { (c, true) };
+        Record(char) : ch='a' { validate(ch)?; ch };
+    });
+    g.optimize(10);
+    let required = values::Requirements::capture(&g);
+    required.check(&g).unwrap();
+    let root = g.nonterminals_index["Root"];
+    g.nonterminals[root].rules[0].tokens[1]
+        .reduce_action_chains
+        .reverse();
+    required.check(&g).unwrap_err();
+    g.nonterminals[root].rules[0].tokens[1]
+        .reduce_action_chains
+        .reverse();
+    g.nonterminals[root].rules[1].tokens[1]
+        .reduce_action_chains
+        .clear();
+    required.check(&g).unwrap_err();
+}
+
+#[test]
+fn retained_pure_actions_need_their_original_inputs() {
+    use crate::grammar::tests::build_grammar_only;
+    use crate::nonterminal_info::ReduceAction;
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        S: Unused!;
+        Unused(char): 'x' 'y'!;
+    });
+    let required = values::Requirements::capture(&g);
+    // Keep the entire otherwise removable computation.
+    for class in &mut g.terminal_classes {
+        class.data_used = true;
+    }
+    required.check(&g).unwrap();
+    let x = g.terminal_class_id[g.get_terminal_index_from_char('x')];
+    g.terminal_classes[x].data_used = false;
+    required.check(&g).unwrap_err();
+    g.terminal_classes[x].data_used = true;
+    let id = g.nonterminals_index["Unused"];
+    let rule = &mut g.nonterminals[id].rules[0];
+    assert!(matches!(
+        rule.reduce_action,
+        Some(ReduceAction::Identity(0))
+    ));
+    rule.reduce_action = Some(ReduceAction::Identity(1));
+    required.check(&g).unwrap_err();
+    g.nonterminals[id].rules[0].reduce_action = None;
+    required.check(&g).unwrap_err();
+}
+
+#[test]
+fn reject_swapping_same_typed_inputs_or_changing_a_merge() {
+    use crate::grammar::tests::build_grammar_only;
+    let mut g = build_grammar_only(quote! {
+        %tokentype char; %start S;
+        %merge E { lhs };
+        S(i32): a=E b=E { a - b };
+        E(i32): 'x' { 1 };
+    });
+    g.optimize(0);
+    let required = values::Requirements::capture(&g);
+    required.check(&g).unwrap();
+    let s = g.nonterminals_index["S"];
+    let swap = |g: &mut Grammar| {
+        let (left, right) = g.nonterminals[s].rules[0].tokens.split_at_mut(1);
+        std::mem::swap(&mut left[0].mapto, &mut right[0].mapto);
+    };
+    swap(&mut g);
+    required.check(&g).unwrap_err();
+    swap(&mut g);
+    g.merges.get_mut("E").unwrap().action = quote! {rhs};
+    required.check(&g).unwrap_err();
+}

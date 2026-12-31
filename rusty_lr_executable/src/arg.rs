@@ -51,6 +51,18 @@ pub struct GenerateArgs {
     #[arg(long, requires = "input_file", conflicts_with = "analyze")]
     pub check: bool,
 
+    /// Write a versioned Lean certificate alongside the generated Rust.
+    #[cfg(feature = "verification")]
+    #[arg(long, value_name = "FILE", requires = "input_file",
+          conflicts_with_all = ["check", "verify_certificate", "locate", "analyze", "conflict_baseline"])]
+    pub emit_certificate: Option<std::path::PathBuf>,
+
+    /// Check the certificate and the generated file against a fresh build. Writes neither file.
+    #[cfg(feature = "verification")]
+    #[arg(long, value_name = "FILE", requires = "input_file",
+          conflicts_with_all = ["analyze", "conflict_baseline"])]
+    pub verify_certificate: Option<std::path::PathBuf>,
+
     /// Look up a generated Rust token in the grammar. Check the output without writing it.
     #[arg(long, value_name = "LINE:COLUMN", value_parser = crate::locate::position,
         requires = "input_file", conflicts_with_all = ["analyze", "conflict_baseline"])]

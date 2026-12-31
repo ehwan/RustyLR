@@ -1,6 +1,9 @@
 //! Build the complete DFS rows at generation time. Packed interpreter cells
 //! deliberately omit conflicts, so they cannot reconstruct these rows.
 
+#[cfg(feature = "verification")]
+pub(super) mod certificate;
+
 use std::collections::BTreeMap;
 
 use proc_macro2::{Literal, TokenStream};
@@ -10,16 +13,50 @@ use rusty_lr_core::parser::table::{FoldAction, IntermediateShift};
 use crate::grammar::{Grammar, ResolvedTableLayout};
 use crate::parser::args::TableLayout;
 
+enum Cell<'a> {
+    Goto(IntermediateShift),
+    Shift(IntermediateShift),
+    ShiftFold(u16),
+    Reduce(&'a [usize]),
+    Conflict(IntermediateShift, &'a [usize], bool),
+}
+
+impl Cell<'_> {
+    fn emit(self, cap: usize) -> TokenStream {
+        match self {
+            Self::Goto(shift) => target(shift),
+            Self::Shift(shift) => {
+                let dest = target(shift);
+                quote!(TermAction::Shift(#dest))
+            }
+            Self::ShiftFold(id) => quote!(TermAction::ShiftFold(#id.to_le_bytes())),
+            Self::Reduce(rules) => {
+                let rules = reductions(rules, cap);
+                quote!(TermAction::Reduce(#rules))
+            }
+            Self::Conflict(shift, rules, shift_first) => {
+                let dest = target(shift);
+                let rules = reductions(rules, cap);
+                if shift_first {
+                    quote!(TermAction::ShiftThenReduce(#dest, #rules))
+                } else {
+                    quote!(TermAction::ReduceThenShift(#dest, #rules))
+                }
+            }
+        }
+    }
+}
+
 #[derive(Default)]
-struct Rows {
-    spans: Vec<TokenStream>,
-    keys: Vec<Literal>,
-    cells: Vec<(usize, TokenStream)>,
+struct Rows<'a> {
+    spans: Vec<(usize, usize, usize)>,
+    keys: Vec<usize>,
+    cells: Vec<(usize, Cell<'a>)>,
     len: usize,
 }
 
-impl Rows {
-    fn push(&mut self, row: BTreeMap<usize, TokenStream>, stride: usize, sparse: bool) {
+impl<'a> Rows<'a> {
+    fn push(&mut self, row: BTreeMap<usize, Cell<'a>>, stride: usize, sparse: bool) {
         let start = self.len;
         let first = if stride != 0 || sparse {
             0
@@ -28,7 +65,7 @@ impl Rows {
         };
         for (key, cell) in row {
             if sparse {
-                self.keys.push(Literal::usize_unsuffixed(key));
+                self.keys.push(key);
             } else {
                 self.len = start + key - first;
             }
@@ -38,20 +75,25 @@ impl Rows {
         if stride != 0 {
             self.len = start + stride;
         } else {
-            let len = Literal::usize_unsuffixed(self.len - start);
-            let start = Literal::usize_unsuffixed(start);
-            let first = Literal::usize_unsuffixed(first);
-            self.spans.push(quote!((#start, #first, #len)));
+            self.spans.push((start, first, self.len - start));
         }
     }
 
-    fn emit(self, ranks: Option<(Vec<u16>, Vec<u8>)>) -> TokenStream {
+    fn emit(self, cap: usize, ranks: Option<(Vec<u16>, Vec<u8>)>) -> TokenStream {
         let Self {
             spans,
             keys,
             cells,
             len,
         } = self;
+        let spans = spans.into_iter().map(|(start, first, len)| {
+            let start = Literal::usize_unsuffixed(start);
+            let first = Literal::usize_unsuffixed(first);
+            let len = Literal::usize_unsuffixed(len);
+            quote!((#start, #first, #len))
+        });
+        let keys = keys.into_iter().map(Literal::usize_unsuffixed);
+        let cells = cells.into_iter().map(|(i, cell)| (i, cell.emit(cap)));
         let ranks = if let Some((offsets, ranks)) = ranks {
             let bytes = Literal::byte_string(&ranks);
             quote!(Some((&[ #(#offsets),* ], #bytes)))
@@ -234,6 +276,7 @@ impl Grammar {
         cap: usize,
         width: usize,
         nt_width: usize,
+        #[cfg(feature = "verification")] evidence: &mut serde_json::Value,
     ) -> TokenStream {
         let sparse = self.resolved_layout == ResolvedTableLayout::SparseFlat;
         let mut terms = Rows::default();
@@ -251,7 +294,7 @@ impl Grammar {
             for (term, rules) in &state.reduce_map {
                 let shift_first = state.shift_first_terms.binary_search(term).is_ok();
                 row.entry(self.terminal_index(*term)).or_default().1 =
-                    Some((reductions(rules, cap), shift_first));
+                    Some((rules.as_slice(), shift_first));
             }
             let row = row
                 .into_iter()
@@ -259,18 +302,12 @@ impl Grammar {
                     let action = match (shift, reduce) {
                         (Some(shift), Some((rules, shift_first))) => {
                             assert_eq!(shift.fold, FoldAction::None);
-                            let dest = target(shift);
-                            if shift_first {
-                                quote!(TermAction::ShiftThenReduce(#dest, #rules))
-                            } else {
-                                quote!(TermAction::ReduceThenShift(#dest, #rules))
-                            }
+                            Cell::Conflict(shift, rules, shift_first)
                         }
-                        (None, Some((rules, _))) => quote!(TermAction::Reduce(#rules)),
+                        (None, Some((rules, _))) => Cell::Reduce(rules),
                         (Some(shift), None) => {
-                            let dest = target(shift);
                             if shift.fold == FoldAction::None {
-                                quote!(TermAction::Shift(#dest))
+                                Cell::Shift(shift)
                             } else {
                                 let packed = shift.fold.to_packed();
                                 let id = fold_ids
@@ -278,13 +315,10 @@ impl Grammar {
                                     .or_insert_with(|| {
                                         let id = u16::try_from(folds.len())
                                             .expect("too many distinct folded shifts");
-                                        folds.push(
-                                            quote!((#dest, FoldAction::from_packed(#packed))),
-                                        );
+                                        folds.push((shift, packed));
                                         id
                                     });
-                                let id = *id;
-                                quote!(TermAction::ShiftFold(#id.to_le_bytes()))
+                                Cell::ShiftFold(*id)
                             }
                         }
                         (None, None) => unreachable!(),
@@ -297,15 +331,29 @@ impl Grammar {
                 state
                     .shift_goto_map_nonterm
                     .iter()
-                    .map(|&(nt, shift)| (nt, target(shift)))
+                    .map(|&(nt, shift)| (nt, Cell::Goto(shift)))
                     .collect(),
                 nt_width,
                 sparse,
             );
         }
 
-        let terms = terms.emit(self.sparse_terminal_ranks());
-        let gotos = gotos.emit(None);
+        let ranks = self.sparse_terminal_ranks();
+        #[cfg(feature = "verification")]
+        {
+            *evidence = serde_json::json!({
+                "stride": width, "ntStride": nt_width, "sparse": sparse, "cap": cap,
+                "terms": terms.snapshot(), "gotos": gotos.snapshot(),
+                "ranked": ranks.is_some(), "ranks": ranks,
+                "folds": folds.iter().map(|(s, packed)| (s.state, s.push as usize, *packed as usize)).collect::<Vec<_>>(),
+            });
+        }
+        let terms = terms.emit(cap, ranks);
+        let gotos = gotos.emit(cap, None);
+        let folds = folds.into_iter().map(|(shift, packed)| {
+            let dest = target(shift);
+            quote!((#dest, FoldAction::from_packed(#packed)))
+        });
         let module = &self.module_prefix;
         quote!({
             #[allow(unused_imports)]

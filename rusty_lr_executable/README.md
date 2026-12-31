@@ -30,6 +30,8 @@ rustylr --check --layout sparse src/grammar.rustylr src/parser.rs
 
 Use the same CLI build and options locally and in CI. RustyLR generates the complete module in memory and compares bytes, including comments, formatting and line endings. The output defaults to `out.tab.rs`. It must be a readable regular file or a link to one. The check never creates, replaces or writes the output. If the file is missing or stale, rerun the command without `--check` and commit the result.
 
+With the optional `verification` feature, use [`--emit-certificate FILE` and `--verify-certificate FILE`](../verification/README.md#build-and-replay) to record a translation or check both the evidence and the generated module. Both commands require the Lean checker.
+
 A match exits with code `0`. A difference, a missing or unreadable file, or a generation error exits with code `1`. Omitting the grammar or combining `--check` with `--analyze` exits with code `2`. You can still inspect a state or suppress conflict reports with `-c`. Compile and test the parser against your runtime separately.
 
 ## Locate a Rust error in the grammar

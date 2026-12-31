@@ -22,6 +22,12 @@ jobs:
         rustup update stable --no-self-update
         rustc --version
 
+    - name: Build the pinned Lean checker
+      uses: leanprover/lean-action@v1
+      with:
+        lake-package-directory: verification
+        auto-config: 'false'
+        build: 'true'
     - name: Run bootstrap test
       run: |
         cd scripts

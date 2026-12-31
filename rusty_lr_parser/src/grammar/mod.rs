@@ -30,6 +30,8 @@ mod substitution;
 #[cfg(test)]
 mod tests;
 mod type_inference;
+#[cfg(feature = "verification")]
+mod verification;
 
 pub use rendered_diagnostics::{DiagnosticLabel, DiagnosticLevel, RenderedDiagnostic};
 
@@ -172,6 +174,13 @@ pub struct Grammar {
     pub builder: rusty_lr_core::builder::Grammar<TerminalSymbol<TerminalClass>, usize>,
     /// Final states used by the generated parser.
     pub states: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>>,
+    /// Evidence retained only by verification-enabled generators.
+    #[cfg(feature = "verification")]
+    evidence: std::cell::RefCell<Vec<serde_json::Value>>,
+    /// Checked translations in application order for the most recent table build.
+    /// Each output is the next certificate's input or [`Self::states`] for the last pass.
+    #[cfg(feature = "verification")]
+    state_certificates: Vec<verification::StateCertificate>,
     /// Requested conflict analysis row, or `None` if absent or not requested.
     pub analysis_state: Option<Box<StateDetails>>,
     // A denied conflict anywhere in the grammar prevents CLI inspection.
@@ -233,6 +242,13 @@ pub enum ResolvedAllowTarget {
 }
 
 impl Grammar {
+    #[cfg(feature = "verification")]
+    pub(crate) fn record_certificate(&self, kind: &str, payload: serde_json::Value) {
+        self.evidence
+            .borrow_mut()
+            .push(serde_json::json!([kind, payload]));
+    }
+
     fn rule_id_to_indices(&self, mut rule_idx: usize) -> Option<(usize, usize)> {
         // Rule ids are assigned by walking non-terminals in storage order; keep the inverse
         // mapping local so table analyses can talk back to the editable grammar.
@@ -475,6 +491,12 @@ impl Grammar {
         index: Option<usize>,
         mut confirmed: Option<&mut BTreeMap<usize, BTreeSet<TerminalSymbol<TerminalClass>>>>,
     ) {
+        #[cfg(feature = "verification")]
+        {
+            self.state_certificates.clear();
+            self.evidence.borrow_mut().retain(|r| r[0] != "early");
+        }
+
         let augmented_idx = *self.nonterminals_index.get(utils::AUGMENTED_NAME).unwrap();
         let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
         collector.suppressed_shifts = self.suppressed_conflict_terms("shift_reduce_conflict");
@@ -508,7 +530,13 @@ impl Grammar {
         self.analysis_state = index
             .and_then(|i| StateDetails::inspect(&states, i))
             .map(Box::new);
-        self.states = self.optimize_states(states);
+        self.states = self.optimize_states(
+            states,
+            #[cfg(feature = "verification")]
+            &collector,
+        );
+        #[cfg(feature = "verification")]
+        self.verify_translation();
         self.resolved_layout = self.resolve_table_layout();
         self.note_recursive_merges();
 

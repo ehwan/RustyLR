@@ -13,8 +13,8 @@ the physical representations selected for this grammar.
 | Default reductions | A single forced rule and the exact terminal mask, including exclusions |
 | Batch continuations | Column offsets and source indices. Every reachable displaced slot must preserve its goto destination and push bit, including shared XOR slots. |
 
-The certificate
-records DFS cells before rendering them as Rust. Deterministic words come
+The [exporter](../rusty_lr_parser/src/grammar/emit/tables/certificate.rs)
+captures DFS cells before rendering them as Rust. It obtains deterministic words
 from the same [const functions](../rusty_lr_core/src/parser/table.rs) used by
 the generated parser. Separate DFS rows preserve goto membership. In that mode
 the direct interpreter reads a goto required by a reduction and decodes zero as

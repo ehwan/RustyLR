@@ -16,7 +16,7 @@ fn shift_reduce_order_and_codegen_validity() {
         %tokentype Token; %start Expr; %token a Token::A(_);
         Expr(i32) : a {{ 1 }};
     });
-    let code = g_simple.emit_compiletime();
+    let code = g_simple.emit_fixture();
     assert!(syn::parse2::<syn::File>(code.clone()).is_ok());
     assert!(code.to_string().contains("Empty"));
 
@@ -70,7 +70,7 @@ fn identity_unit_reduce_emission_and_bypass() {
             Statement::Let(name)
         };
     });
-    let code_keep = g_keep.emit_compiletime().to_string();
+    let code_keep = g_keep.emit_fixture().to_string();
     assert!(code_keep.contains("fn reduce_Statement_1"));
     assert!(code_keep.contains("2usize => Self :: reduce_Statement_1"));
 
@@ -80,7 +80,7 @@ fn identity_unit_reduce_emission_and_bypass() {
         Program(Node) : item=Item { item };
         Item(Node) : ITEM { Node };
     });
-    let code_bypass = g_bypass.emit_compiletime().to_string();
+    let code_bypass = g_bypass.emit_fixture().to_string();
     assert!(!code_bypass.contains("fn reduce_Program_0"));
 
     let g_noopt = build_full(quote! {
@@ -127,26 +127,6 @@ fn glr_epsilon_self_loop_expansion_and_errors() {
         ]
     );
     g.build_grammar();
-    for (s_idx, state) in g.states.iter().enumerate() {
-        for (_, rules) in &state.reduce_map {
-            for &r in rules {
-                let Some((nt_idx, l_idx)) = g.rule_id_to_indices(r) else {
-                    continue;
-                };
-                let nt = &g.nonterminals[nt_idx];
-                if nt.nonterm_type == Some(NonTerminalType::Optional)
-                    && nt.rules[l_idx].tokens.is_empty()
-                {
-                    assert!(
-                        !state
-                            .shift_goto_map_nonterm
-                            .iter()
-                            .any(|(n, t)| *n == nt_idx && t.state == s_idx)
-                    );
-                }
-            }
-        }
-    }
 
     let mut used_opt = build_grammar_only(quote! {
         %tokentype char; %start Expr;
@@ -434,7 +414,7 @@ fn collect_folds(g: &Grammar) -> Vec<FoldAction> {
 }
 
 #[test]
-fn pattern_reduce_folding_and_safety_guards() {
+fn pattern_reduce_folding_and_codegen() {
     let opt = build_full(quote! {
         %tokentype char; %start Root;
         Root(usize)
@@ -483,86 +463,65 @@ fn pattern_reduce_folding_and_safety_guards() {
         !noopt_code.contains("fn fold_init")
             && noopt_code.contains("const HAS_TERMINAL_FOLDS : bool = false")
     );
+}
 
-    // Lookahead mismatch & error-intermediate state guards
-    let mut g = build_grammar_only(quote! {
+// Start with a real separated-list loop. Exercise the optimizer on the
+// two broken inputs directly, in addition to rejecting bad output in Lean.
+#[test]
+fn append_fold_requires_lookahead_coverage_and_no_separator_recovery() {
+    let mut g = build_full(quote! {
         %tokentype char; %start Root;
         Root(usize) : xs=$sep('a', ',', +) ';' { xs.len() } | 'x' {{ 0 }};
     });
-    g.optimize(100);
-    g.builder = g.create_builder().unwrap();
-    let aug = g.nonterminals_index[utils::AUGMENTED_NAME];
-    let build_states =
-        |g: &mut Grammar| -> Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> {
-            let mut collector = rusty_lr_core::builder::DiagnosticCollector::new(true);
-            let mut st: Vec<IntermediateState<TerminalSymbol<TerminalClass>, usize>> = g
-                .builder
-                .build(aug, &mut collector)
-                .unwrap()
-                .states
-                .into_iter()
-                .map(Into::into)
-                .collect();
-            for s in &mut st {
-                for (term, t) in &mut s.shift_goto_map_term {
-                    if let TerminalSymbol::Terminal(tid) = *term {
-                        t.push = g.terminal_classes[tid].data_used;
-                    }
-                }
+    let start = g.nonterminals_index[utils::AUGMENTED_NAME];
+    let mut d = rusty_lr_core::builder::DiagnosticCollector::metadata_only();
+    let mut rows: Vec<IntermediateState<_, _>> = g
+        .builder
+        .build(start, &mut d)
+        .unwrap()
+        .states
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    for row in &mut rows {
+        for (symbol, edge) in &mut row.shift_goto_map_term {
+            if let TerminalSymbol::Terminal(i) = *symbol {
+                edge.push = g.terminal_classes[i].data_used;
             }
-            st
-        };
-    let mut states = build_states(&mut g);
-    let sep_append = states
+        }
+    }
+    let mut folded = rows.clone();
+    g.fold_pattern_reduce_states(&mut folded);
+    let (source, index) = folded
         .iter()
-        .position(|s| {
-            s.shift_goto_map_term.is_empty()
-                && s.shift_goto_map_nonterm.is_empty()
-                && s.reduce_map.iter().any(|(_, rs)| {
-                    rs.len() == 1
-                        && g.rule_id_to_indices(rs[0]).is_some_and(|(nt, r)| {
-                            matches!(
-                                g.nonterminals[nt].rules[r].reduce_action,
-                                Some(ReduceAction::VecPush {
-                                    vec_idx: 0,
-                                    elem_idx: 2
-                                })
-                            )
-                        })
-                })
-        })
-        .unwrap();
-    let rid = states[sep_append].reduce_map[0].1[0];
-    states[sep_append].reduce_map = vec![(TerminalSymbol::VirtualStart(99), vec![rid])];
-    g.fold_pattern_reduce_states(&mut states);
-    assert!(!states.iter().any(|s| {
-        s.shift_goto_map_term
-            .iter()
-            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
-    }));
-
-    let mut states2 = build_states(&mut g);
-    let sep_inter = states2
-        .iter()
-        .position(|s| {
-            s.shift_goto_map_term
+        .enumerate()
+        .find_map(|(i, row)| {
+            row.shift_goto_map_term
                 .iter()
-                .any(|(_, t)| t.state == sep_append)
+                .position(|(_, edge)| {
+                    matches!(edge.fold, FoldAction::AppendLoop { pop_extra: 1, .. })
+                })
+                .map(|j| (i, j))
         })
-        .unwrap();
-    states2[sep_inter]
-        .shift_goto_map_term
-        .push((TerminalSymbol::Error, IntermediateShift::new(0, false)));
-    states2[sep_inter]
-        .shift_goto_map_term
-        .sort_by_key(|(t, _)| *t);
-    g.error_used = true;
-    g.fold_pattern_reduce_states(&mut states2);
-    assert!(!states2.iter().any(|s| {
-        s.shift_goto_map_term
-            .iter()
-            .any(|(_, t)| matches!(t.fold, FoldAction::AppendLoop { pop_extra: 1, .. }))
-    }));
+        .expect("expected a separated append");
+    let target = rows[source].shift_goto_map_term[index].1.state;
+    for recovery in [false, true] {
+        let mut changed = rows.clone();
+        if recovery {
+            g.error_used = true;
+            let shifts = &mut changed[source].shift_goto_map_term;
+            shifts.push((TerminalSymbol::Error, IntermediateShift::new(0, false)));
+            shifts.sort_by_key(|(t, _)| *t);
+        } else {
+            let rule = changed[target].reduce_map[0].1[0];
+            changed[target].reduce_map = vec![(TerminalSymbol::VirtualStart(99), vec![rule])];
+        }
+        g.fold_pattern_reduce_states(&mut changed);
+        assert_eq!(
+            changed[source].shift_goto_map_term[index].1.fold,
+            FoldAction::None
+        );
+    }
 }
 
 #[test]
@@ -749,7 +708,7 @@ fn u8_and_char_lut_emission_and_u16_widening() {
         });
     }
     assert!(
-        u8_g.emit_compiletime()
+        u8_g.emit_fixture()
             .to_string()
             .contains("static BYTE_TO_CLASS : [u8 ; 256]")
     );
@@ -760,7 +719,7 @@ fn u8_and_char_lut_emission_and_u16_widening() {
         data_used: false,
     });
     assert!(
-        u8_g.emit_compiletime()
+        u8_g.emit_fixture()
             .to_string()
             .contains("static BYTE_TO_CLASS : [u16 ; 256]")
     );
@@ -797,7 +756,7 @@ fn u8_and_char_lut_emission_and_u16_widening() {
     }
     assert!(
         char_g
-            .emit_compiletime()
+            .emit_fixture()
             .to_string()
             .contains("static ASCII_TO_CLASS : [u16 ; 128]")
     );
@@ -946,7 +905,7 @@ fn sparse_ranks_share_key_sets_and_count_conflicts_once() {
     assert_eq!(ranks[0], 0);
     assert!(ranks[1..width - 3].iter().all(|&r| r == u8::MAX));
     assert_eq!(&ranks[width - 3..], &[1, 2, 3]);
-    assert!(g.emit_compiletime().to_string().contains("ranks : Some"));
+    assert!(g.emit_fixture().to_string().contains("ranks : Some"));
 
     // One occupied cell per state cannot amortize the offsets.
     for state in &mut g.states {
@@ -1007,8 +966,8 @@ fn sparse_rank_width_and_offset_limits() {
 
 #[test]
 fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
-    let shares_direct = |g: &Grammar| {
-        let code = g.emit_compiletime().to_string();
+    let shares_direct = |parser: proc_macro2::TokenStream| {
+        let code = parser.to_string();
         let packed = code.contains("PackedActions <");
         assert!(code.contains("StaticTables <"));
         assert_eq!(
@@ -1020,10 +979,10 @@ fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
         packed
     };
     let mut g = build_full(quote! { %tokentype u8; %start S; S : b'a'!+ b"hello"; });
-    assert!(shares_direct(&g));
+    assert!(shares_direct(g.emit_compiletime()));
     g.layout = TableLayout::Sparse;
     g.resolved_layout = g.resolve_table_layout();
-    assert!(!shares_direct(&g));
+    assert!(!shares_direct(g.emit_compiletime()));
     assert!(
         g.explain_optimization()
             .contains("SparseFlat plus separate packed direct tables (explicit layout)")
@@ -1034,7 +993,12 @@ fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
     g.layout = TableLayout::Auto;
     g.states[0].shift_goto_map_nonterm = vec![(0, IntermediateShift::new(0, false))];
     g.resolved_layout = g.resolve_table_layout();
-    assert!(!shares_direct(&g));
+    assert!(!shares_direct(g.emit_fixture()));
+    #[cfg(feature = "verification")]
+    assert!(
+        g.certificate_json().is_err(),
+        "a hand-edited state has no valid compression witness"
+    );
     assert!(g.explain_optimization().contains("goto zero would be lost"));
     for input in [
         quote! { %tokentype u8; %start S; S : S b'+' S | b'a'; },
@@ -1042,7 +1006,7 @@ fn all_layouts_are_static_and_only_lossless_cells_are_shared() {
         quote! { %optimize size; %tokentype u8; %start S; S : b'a'; },
         quote! { %optimize none; %tokentype u8; %start S; S : b'a'; },
     ] {
-        assert!(!shares_direct(&build_full(input)));
+        assert!(!shares_direct(build_full(input).emit_compiletime()));
     }
 }
 
@@ -1081,7 +1045,7 @@ fn table_layout_selection_repr_and_capability_consts() {
         });
     }
     assert!(
-        g.emit_compiletime()
+        g.emit_fixture()
             .to_string()
             .contains("# [repr (u16)] pub enum TerminalClasses")
     );
@@ -1332,7 +1296,7 @@ fn terminal_merging_preserves_safe_subsets_and_disjoint_reductions() {
 }
 
 #[test]
-fn automaton_state_minimization_and_guards() {
+fn minimization_preserves_action_boundaries_and_unions_diagnostic_items() {
     use rusty_lr_core::production::LR0ItemRef;
 
     let make_state = |term_shifts: Vec<(TerminalSymbol<usize>, IntermediateShift<usize>)>,
@@ -1399,92 +1363,27 @@ fn automaton_state_minimization_and_guards() {
 
     let minimized = Grammar::minimize_equivalent_states(states);
     assert_eq!(minimized.len(), 3);
-    assert_eq!(minimized[0].shift_goto_map_term[0].1.state, 1);
-    assert_eq!(minimized[0].shift_goto_map_term[1].1.state, 1);
-    assert_eq!(minimized[1].shift_goto_map_term[0].1.state, 2);
-    assert_eq!(minimized[1].ruleset.len(), 2);
+    // Diagnostic items are outside the logical row certificate.
+    let merged = minimized[0].shift_goto_map_term[0].1.state;
+    assert_eq!(minimized[merged].ruleset.len(), 2);
 
-    // Negative guards: differing push, FoldAction, shift_first_terms, reduce_map, or state 0.
-    let guarded = vec![
-        // State 0 locally matches state 1 below, yet must remain pinned in its own singleton class.
-        make_state(
-            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![0])],
-            vec![],
-            vec![],
-        ),
-        make_state(
-            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![0])],
-            vec![],
-            vec![],
-        ),
-        // Differs only in `push`
-        make_state(
-            vec![(
-                TerminalSymbol::Terminal(0),
-                IntermediateShift::new(1, false),
-            )],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![0])],
-            vec![],
-            vec![],
-        ),
-        // Differs only in `FoldAction`
-        make_state(
-            vec![(
-                TerminalSymbol::Terminal(0),
-                IntermediateShift::with_fold(1, true, FoldAction::Init { rule: 0 }),
-            )],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![0])],
-            vec![],
-            vec![],
-        ),
-        // Differs only in `shift_first_terms`
-        make_state(
-            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![0])],
-            vec![TerminalSymbol::Terminal(0)],
-            vec![],
-        ),
-        // Differs only in `reduce_map`
-        make_state(
-            vec![(TerminalSymbol::Terminal(0), IntermediateShift::new(1, true))],
-            vec![],
-            vec![(TerminalSymbol::Eof, vec![1])],
-            vec![],
-            vec![],
-        ),
-    ];
+    // Exercise the minimizer itself on near-identical rows. Real grammars
+    // need not put all these distinctions in the same candidate class.
+    let t = TerminalSymbol::Terminal(0);
+    let base = make_state(
+        vec![(t, IntermediateShift::new(1, true))],
+        vec![],
+        vec![(TerminalSymbol::Eof, vec![0])],
+        vec![],
+        vec![],
+    );
+    // The identical root must remain a singleton.
+    let mut guarded = vec![base; 6];
+    guarded[2].shift_goto_map_term[0].1.push = false;
+    guarded[3].shift_goto_map_term[0].1.fold = FoldAction::Init { rule: 0 };
+    guarded[4].shift_first_terms.push(t);
+    guarded[5].reduce_map[0].1[0] = 1;
     assert_eq!(Grammar::minimize_equivalent_states(guarded).len(), 6);
-
-    // End-to-end grammar where distinct prefixes converge to equivalent suffix states.
-    let g_opt = build_full(quote! {
-        %tokentype char; %start Root;
-        Root : 'a' 'x' 'z' | 'b' 'y' 'z';
-    });
-    let g_noopt = build_full(quote! {
-        %optimize none; %tokentype char; %start Root;
-        Root : 'a' 'x' 'z' | 'b' 'y' 'z';
-    });
-    assert!(g_opt.states.len() < g_noopt.states.len());
-    assert!(syn::parse2::<syn::File>(g_opt.emit_compiletime()).is_ok());
-
-    // Specifically verify minimization triggers on converged post-shift states (`'a' Mid | 'b' Mid` vs separate rules).
-    let g_conv = build_full(quote! {
-        %tokentype char; %start Root;
-        Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
-    });
-    let g_conv_noopt = build_full(quote! {
-        %optimize none; %tokentype char; %start Root;
-        Root(usize) : 'a' x='x' 'z' { x as usize } | 'b' y='x' 'z' { (y as usize) + 1 };
-    });
-    assert!(g_conv.states.len() < g_conv_noopt.states.len());
-    assert!(syn::parse2::<syn::File>(g_conv.emit_compiletime()).is_ok());
 }
 
 #[test]

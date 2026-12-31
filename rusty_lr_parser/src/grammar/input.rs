@@ -718,6 +718,10 @@ impl Grammar {
 
             builder: rusty_lr_core::builder::Grammar::new(),
             states: Vec::new(),
+            #[cfg(feature = "verification")]
+            state_certificates: Vec::new(),
+            #[cfg(feature = "verification")]
+            evidence: Default::default(),
             analysis_state: None,
             can_inspect_states: false,
 

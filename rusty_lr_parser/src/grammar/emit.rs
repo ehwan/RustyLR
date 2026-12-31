@@ -499,7 +499,11 @@ impl Grammar {
     // (base, LHS) pair, so no check array is needed for empty cells.
     // Wide grammars can share cells with identical transitions.
     // Keep displacements within ten bits and cap the resulting table.
-    fn emit_continuations(&self, width: usize) -> TokenStream {
+    fn emit_continuations(
+        &self,
+        width: usize,
+        #[cfg(feature = "verification")] evidence: &mut serde_json::Value,
+    ) -> TokenStream {
         let wide = (self.optimization == crate::Optimization::Speed
             || self.optimization == crate::Optimization::Balanced)
             && self.states.len() > 256
@@ -561,6 +565,13 @@ impl Grammar {
         }
         let actions = self.states.len() * width;
         let sources = rows[..=last].iter().map(|x| x.unwrap_or(0));
+        #[cfg(feature = "verification")]
+        {
+            *evidence = serde_json::json!({
+                "sources": sources.clone().collect::<Vec<_>>(),
+                "offsets": offsets, "wide": wide, "count": count,
+            });
+        }
         let module = &self.module_prefix;
         let indexing = wide.then(|| quote! { const XOR_CONTINUATIONS:bool=true; });
         quote! {
@@ -819,6 +830,38 @@ impl Grammar {
         let num_states = self.states.len();
         let error_used = self.error_used;
 
+        #[cfg(feature = "verification")]
+        let mut encoding = {
+            use rusty_lr_core::parser::table::BorrowedRows;
+            let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
+                let rows = BorrowedRows {
+                    rule_names: &rule_names,
+                    rule_lengths: &rule_lengths,
+                    shift_term_data: &shift_term_data,
+                    shift_term_offsets: &shift_term_offsets,
+                    shift_term_folds: &shift_term_folds,
+                    shift_nonterm_data: &shift_nonterm_data,
+                    shift_nonterm_offsets: &shift_nonterm_offsets,
+                    reduce_data: &reduce_data,
+                    reduce_offsets: &reduce_offsets,
+                };
+                tables::certificate::direct(&rows, num_states, width, nt_width)
+            });
+            let packing = match packed {
+                tables::PackedTables::Shared => "shared",
+                tables::PackedTables::Separate(_) => "separate",
+                tables::PackedTables::Disabled(_) => "disabled",
+            };
+            serde_json::json!({
+                "source": self.table_source(), "packing": packing,
+                "names": rule_names, "lengths": rule_lengths,
+                "chains": chain_state_meta, "steps": chain_steps,
+                "width": width, "ntWidth": nt_width,
+                "direct": direct, "flat": null, "defaults": null,
+                "continuation": null, "hasContinuation": false
+            })
+        };
+
         // to remove suffix from generated data
         let rule_names = rule_names
             .into_iter()
@@ -879,6 +922,10 @@ impl Grammar {
                         masks[idx * words + t / 64] |= 1 << (t % 64);
                     }
                 }
+                #[cfg(feature = "verification")]
+                {
+                    encoding["defaults"] = serde_json::json!([defaults, masks]);
+                }
                 let size = masks.len();
                 quote! {
                     #[inline(always)]
@@ -901,7 +948,15 @@ impl Grammar {
         let direct = (!matches!(packed, tables::PackedTables::Disabled(_))).then(|| {
             let actions = num_states * width;
             let gotos = num_states * nt_width;
-            let continuation=self.emit_continuations(width);
+            let continuation = self.emit_continuations(
+                width,
+                #[cfg(feature = "verification")]
+                &mut encoding["continuation"],
+            );
+            #[cfg(feature = "verification")]
+            {
+                encoding["hasContinuation"] = serde_json::json!(!continuation.is_empty());
+            }
             quote! {
                 #continuation
                 const DIRECT: Option<#module_prefix::parser::table::DirectTables> = {
@@ -947,8 +1002,22 @@ impl Grammar {
             let ty = quote! {
                 #module_prefix::parser::table::FlatActions<#rule_container_type, #state_index_typename, #w, #n, #sparse>
             };
-            (ty, self.emit_flat_actions(max_reduce_rules, w, n))
+            (
+                ty,
+                self.emit_flat_actions(
+                    max_reduce_rules,
+                    w,
+                    n,
+                    #[cfg(feature = "verification")]
+                    &mut encoding["flat"],
+                ),
+            )
         };
+        #[cfg(feature = "verification")]
+        {
+            encoding["hasDefaults"] = serde_json::json!(defaults.is_some());
+            self.record_certificate("encoding", encoding);
+        }
         let tables_type_expr = quote! {
             #module_prefix::parser::table::StaticTables<#termclass_typename, #nonterminals_enum_name, #state_index_typename, #actions_type>
         };
@@ -3479,6 +3548,26 @@ impl Grammar {
     }
 
     pub fn emit_compiletime(&self) -> TokenStream {
+        let stream = self.emit_code();
+        #[cfg(feature = "verification")]
+        self.certificate_json()
+            .unwrap_or_else(|e| panic!("emission validation failed: {e}"));
+        stream
+    }
+
+    // Fixtures with hand-edited states or artificial terminal classes have
+    // no valid translation history. Check the encoder on its own input.
+    #[cfg(test)]
+    pub(super) fn emit_fixture(&self) -> TokenStream {
+        let stream = self.emit_code();
+        #[cfg(feature = "verification")]
+        if !self.states.is_empty() {
+            self.verify_fixture();
+        }
+        stream
+    }
+
+    fn emit_code(&self) -> TokenStream {
         let mut stream = TokenStream::new();
         // Repetition types also appear in synthesized productions. A glob lets
         // explicit imports in the grammar take precedence over the prelude.
@@ -3491,6 +3580,8 @@ impl Grammar {
         self.emit_termclass_enum(&mut stream);
         self.emit_nonterm_enum(&mut stream);
         self.emit_data_stack(&mut stream);
+        #[cfg(feature = "verification")]
+        self.clear_encoding();
         self.emit_parser(&mut stream);
         stream
     }

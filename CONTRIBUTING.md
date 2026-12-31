@@ -17,9 +17,23 @@ git diff
 
 The script rewrites RustyLR's own parser and the [parser snapshots](scripts/diff) locally. Review the diff and include only relevant changes. CI checks the snapshots and compares the formatted parser with the committed file.
 
-Bootstrap regenerates the parser twice per table layout, checks that the outputs match and tests the resulting parser. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
+Bootstrap regenerates the parser twice per table layout, compares verified and ordinary output and runs grammar parsing tests with each resulting parser. The workspace step uses the ordinary feature set. Separate checks enable Lean for the generator tests and the integration grammars. It also checks that the default settings produce the same code as `--layout auto`. The suite runs the workspace and `no_std` tests, compares [seeded grammars](scripts/grammar-diff/README.md) and checks the documentation examples.
 
 If a change affects a terminal image or the first parser tutorial, follow the [example maintenance instructions](example/diagnostics/README.md#maintaining-the-examples). The [animation scripts](scripts/lr_animation/README.md) generate the parsing animations separately.
+
+### Verify LR table transformations
+
+Build the [Lean checker](verification/README.md) before enabling `verification`, running the grammar comparison or starting the full bootstrap suite. The project pins Lean in [lean-toolchain](verification/lean-toolchain). With elan available, run these commands from the repository root.
+
+```sh
+(cd verification && lake build)
+cargo test -p rusty_lr_parser --features verification --lib grammar::verification
+cargo test -p rusty_lr --features derive,verification --test integration
+```
+
+Enable `verification` with `derive` on a macro dependency or with `build` on a build dependency. Cargo can resolve these separately. Building generators with `--all-features` also enables verification. The generators stop on failed checks even in release builds. Ordinary builds and generated parsers have no Lean dependency. See [certificate replay](verification/README.md) for exporting evidence, checking an existing parser and understanding the trust boundary.
+
+Verification runs when the generator runs. Cargo may reuse a macro expansion or build script output after a change to the external checker alone. For a fresh check, rebuild the checker and use the CLI replay command in the verification guide or rebuild the consuming package.
 
 ## Reproduce a failure
 

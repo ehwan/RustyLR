@@ -45,14 +45,16 @@ expanded="$rustylr_path/$parser_rel"
 
 process_and_compare() {
     local config="$1"
-    cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
+    cargo run --quiet --bin rustylr --features verification -- "$grammar" out.tab.rs $config > /dev/null || exit 1
     mv out.tab.rs "$expanded" || exit 1
     cargo run --quiet --bin rustylr -- "$grammar" out.tab.rs $config > /dev/null || exit 1
     compare_files "$expanded" out.tab.rs || exit 1
     local test_out=$(mktemp)
-    cargo test --quiet -p rusty_lr_parser > "$test_out" 2>&1
+    # Each bootstrapped parser must parse the grammar language. Exercise
+    # the full optimizer and its witnesses separately below.
+    cargo test --quiet -p rusty_lr_parser --lib grammar::tests::parsing:: > "$test_out" 2>&1
     local status=$?
-    if [ $status -ne 0 ]; then
+    if [ $status -ne 0 ] || ! grep -Eq 'test result: ok[.] [1-9][0-9]* passed' "$test_out"; then
         cat "$test_out"
         echo "Error: cargo test failed with config '$config'"
         rm "$test_out"
@@ -94,13 +96,18 @@ if [ "$is_from_github_actions" = "true" ]; then
     cargo fmt --all --manifest-path "$rustylr_path/Cargo.toml" -- --check || exit 1
 fi
 
-cargo build --quiet --bin rustylr --manifest-path "$rustylr_path/Cargo.toml"
+# Always rebuild after source changes. Lake reuses the CI build when current.
+(cd "$rustylr_path/verification" && lake build && lake env lean Audit.lean && lake env lean ChoiceTests.lean) || exit 1
+export RUSTYLR_CHECKER="$rustylr_path/verification/.lake/build/bin/rustylr-check"
+cargo build --quiet --bin rustylr --features verification --manifest-path "$rustylr_path/Cargo.toml"
 if [ $? -ne 0 ]; then
     echo "Error: failed to build rustylr binary"
     exit 1
 fi
 
 # To briefly see the difference of generated parsers in PRs, snapshot representative example and benchmark grammars
+python3 -B "$rustylr_path/verification/check.py" "$rustylr_bin" || exit 1
+
 check_diff_sample "example/calculator/src/parser.rustylr" "calculator"
 check_diff_sample "example/calculator_u8/src/parser.rustylr" "calculator_u8"
 check_diff_sample "example/json/src/parser.rustylr" "json"
@@ -164,8 +171,14 @@ if [ "$is_from_github_actions" = "true" ]; then
         --target thumbv6m-none-eabi --target thumbv7em-none-eabi || exit 1
 fi
 
-echo "Running full workspace tests"
+echo "Running ordinary workspace tests"
 run_tests --workspace
+
+# Keep the published feature set covered. Then exercise generator fixtures
+# and check every integration grammar at macro expansion time with Lean.
+echo "Checking generator translations"
+run_tests -p rusty_lr_parser --features verification --lib
+cargo check --tests --quiet -p rusty_lr --features derive,verification --manifest-path "$rustylr_path/Cargo.toml" || exit 1
 
 echo "Comparing generated parsers across optimization levels and layouts"
 GRAMMAR_SEED=42 cargo test --quiet --manifest-path "$rustylr_path/scripts/grammar-diff/Cargo.toml" || exit 1

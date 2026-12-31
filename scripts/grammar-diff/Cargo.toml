@@ -10,4 +10,4 @@ publish = false
 rusty_lr = { path = "../../rusty_lr" }
 
 [build-dependencies]
-rusty_lr_buildscript = { path = "../../rusty_lr_buildscript" }
+rusty_lr_buildscript = { path = "../../rusty_lr_buildscript", features = ["verification"] }
