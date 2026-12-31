@@ -26,6 +26,23 @@ mod tests {
     use super::{expression::ExprContext, readings::ReadingsContext};
 
     #[test]
+    fn build_script_and_macro_share_the_runtime_layout_report() {
+        use rusty_lr::parser::value_sizes::{Metadata, Report};
+
+        fn report<P: Metadata>() -> Report {
+            P::value_sizes()
+        }
+
+        const EXPR: Report = super::expression::Parser::value_sizes();
+        let from_macro = report::<super::expression::Parser>();
+        let from_build = report::<super::readings::Parser>();
+        assert_eq!(EXPR.slot, from_macro.slot);
+        assert_eq!(from_macro.slot.size(), size_of::<super::expression::Data>());
+        assert_eq!(from_build.slot.size(), size_of::<super::readings::Data>());
+        assert!(from_build.variants.iter().any(|v| v.is_boxed));
+    }
+
+    #[test]
     fn recover_and_reuse_the_context() {
         let mut ctx = ReadingsContext::new(());
         let (values, _) = ctx.parse(b"1;?;9;").unwrap();

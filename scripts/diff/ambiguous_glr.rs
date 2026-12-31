@@ -1114,6 +1114,17 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (GlrToken, "GlrToken", false, &
+    ["%tokentype"]), (u64, "u64", false, & ["AmbigExpr", "BacktrackSeg", "BacktrackSeg+",
+    "Start"]), (< ::rusty_lr::parser::semantic_value::count::Select < {
+    #[allow(unused_imports)] use ::rusty_lr::parser::semantic_value::count::Fallback as
+    _; ::rusty_lr::parser::semantic_value::count::Probe:: < GlrToken > ::IS_COPY } > as
+    ::rusty_lr::parser::semantic_value::count::Storage < GlrToken, __RustyLRAllocator >>
+    ::List,
+    "<::rusty_lr::parser::semantic_value::count::Select<{#[allow(unused_imports)]use::rusty_lr::parser::semantic_value::count::Fallback as _; ::rusty_lr::parser::semantic_value::count::Probe::<GlrToken>::IS_COPY}>as::rusty_lr::parser::semantic_value::count::Storage<GlrToken, $allocator>>::List",
+    false, & ["tok_a*?", "tok_a+"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,

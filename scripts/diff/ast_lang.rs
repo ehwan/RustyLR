@@ -2938,6 +2938,28 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (AstToken, "AstToken", false, & ["%tokentype",
+    "(arrow, ident)", "(colon, ident)", "[^rbracket]"]), (Vec < AstItem
+    <__RustyLRAllocator >, __RustyLRAllocator >, "Vec<AstItem<$allocator>, $allocator>",
+    false, & ["Item+", "Module"]), (AstItem <__RustyLRAllocator >, "AstItem<$allocator>",
+    false, & ["Item"]), ((String, String), "(String, String)", false, & ["Param"]), (Vec
+    < AstStmt <__RustyLRAllocator >, __RustyLRAllocator >,
+    "Vec<AstStmt<$allocator>, $allocator>", false, & ["(kw_else, Block)", "Block",
+    "Stmt*", "Stmt+"]), (AstStmt <__RustyLRAllocator >, "AstStmt<$allocator>", false, &
+    ["Stmt"]), (AstExpr <__RustyLRAllocator >, "AstExpr<$allocator>", false, & ["Expr"]),
+    (Vec < (String, String), __RustyLRAllocator >, "Vec<(String, String), $allocator>",
+    false, & ["$sep(Param, comma, *)", "$sep(Param, comma, +)"]), (Option < AstToken >,
+    "Option<AstToken>", false, & ["(arrow, ident)?", "(colon, ident)?"]), (Vec <
+    AstToken, __RustyLRAllocator >, "Vec<AstToken, $allocator>", false, &
+    ["[^rbracket]+"]), (Option < AstExpr <__RustyLRAllocator > >,
+    "Option<AstExpr<$allocator>>", false, & ["Expr?"]), (Option < Vec < AstStmt
+    <__RustyLRAllocator >, __RustyLRAllocator > >,
+    "Option<Vec<AstStmt<$allocator>, $allocator>>", false, & ["(kw_else, Block)?"]), (Vec
+    < AstExpr <__RustyLRAllocator >, __RustyLRAllocator >,
+    "Vec<AstExpr<$allocator>, $allocator>", false, & ["$sep(Expr, comma, *)",
+    "$sep(Expr, comma, +)"])
+}
 #[allow(non_snake_case)]
 #[doc(hidden)]
 #[derive(Clone)]

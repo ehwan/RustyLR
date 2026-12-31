@@ -128,7 +128,8 @@ def main():
             probe(directory, "release", "current", typed=True,
                   expected=[("E0308", "parser::ParseError")]),
             probe(directory, "current", "release",
-                  expected=[("E0107", "ParseError"), ("E0438", "HAS_SHARED_REDUCTIONS")]),
+                  expected=[("E0107", "ParseError"), ("E0438", "HAS_SHARED_REDUCTIONS"),
+                            ("E0433", "__rusty_lr_value_sizes")]),
         ]
         if not all(results):
             raise SystemExit(1)

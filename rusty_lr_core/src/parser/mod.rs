@@ -12,6 +12,7 @@ pub mod nondeterministic;
 pub mod input;
 
 pub mod semantic_value;
+pub mod value_sizes;
 
 /// module for auto-generated types of non-terminals representation
 pub mod nonterminal;
@@ -81,6 +82,25 @@ pub fn __assert_rusty_lr_parser_version_compatible(
 /// A trait for Parser that holds the entire parser table.
 /// This trait will be automatically implemented by rusty_lr
 pub trait Parser {
+    /// Measure semantic stack layouts with the default allocator.
+    ///
+    /// Generated parsers also provide this as an inherent `const fn`.
+    fn value_sizes() -> value_sizes::Report
+    where
+        Self: value_sizes::Metadata,
+    {
+        <Self as value_sizes::Metadata>::VALUE_SIZES
+    }
+
+    /// Measure semantic stack layouts with the allocator type used by `new_in`.
+    /// No allocator or parser instance is constructed.
+    fn value_sizes_in<A: alloc::alloc::Allocator + Copy>() -> value_sizes::Report
+    where
+        Self: value_sizes::Metadata<A>,
+    {
+        <Self as value_sizes::Metadata<A>>::VALUE_SIZES
+    }
+
     /// Whether the grammar uses the `error` recovery symbol.
     ///
     /// When false, DFS can omit recovery even if conflicts require

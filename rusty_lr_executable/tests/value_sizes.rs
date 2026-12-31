@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 #[test]
-fn value_sizes_is_a_generation_option() {
+fn ordinary_generation_includes_sizes_and_rejects_the_removed_flag() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join("input.rustylr"),
@@ -21,39 +21,12 @@ fn value_sizes_is_a_generation_option() {
     };
     let path = dir.path().join("out.tab.rs");
     assert_eq!(run(&["input.rustylr"]), Some(0));
-    let plain = fs::read_to_string(&path).unwrap();
-    assert!(!plain.contains("value_sizes"));
-    assert_eq!(run(&["--value-sizes", "--check", "input.rustylr"]), Some(1));
-    assert_eq!(fs::read_to_string(&path).unwrap(), plain);
-    assert_eq!(run(&["--value-sizes", "input.rustylr"]), Some(0));
-    let report = fs::read_to_string(&path).unwrap();
-    assert!(report.contains("fn value_sizes()"));
-    assert_eq!(run(&["--check", "--value-sizes", "input.rustylr"]), Some(0));
-    assert_eq!(
-        run(&[
-            "--check",
-            "--value-sizes",
-            "--explain-optimization",
-            "input.rustylr"
-        ]),
-        Some(0)
-    );
-    assert_eq!(run(&["--check", "input.rustylr"]), Some(1));
-    for args in [
-        &["--value-sizes"][..],
-        &["--value-sizes", "--analyze", "input.rustylr"],
-        &["--value-sizes", "--save-conflicts", "file", "input.rustylr"],
-        &[
-            "--value-sizes",
-            "--check-conflicts",
-            "file",
-            "--track-ambiguity",
-            "input.rustylr",
-        ],
-    ] {
-        assert_eq!(run(args), Some(2), "{args:?}");
-    }
-    assert_eq!(fs::read_to_string(path).unwrap(), report);
+    let generated = fs::read_to_string(&path).unwrap();
+    assert!(generated.contains("__rusty_lr_value_sizes!"));
+    assert!(!generated.contains("pub mod value_sizes"));
+    assert_eq!(run(&["--check", "input.rustylr"]), Some(0));
+    assert_eq!(run(&["--value-sizes", "input.rustylr"]), Some(2));
+    assert_eq!(fs::read_to_string(path).unwrap(), generated);
 }
 
 #[test]
@@ -84,12 +57,13 @@ rusty_lr = {{ path = {runtime:?}, default-features = false }}
         fs::write(root.join("input.rustylr"), input).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_rustylr"))
             .current_dir(root)
-            .args(["--value-sizes", "input.rustylr", &format!("{name}.rs")])
+            .args(["input.rustylr", &format!("{name}.rs")])
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
     };
-    let grammar = "%%
+    let grammar = "pub mod value_sizes {}
+%%
 %tokentype char;
 %start S;
 S(usize): a=Big b=Other v='c'+ { a[0] as usize + b[0] as usize + v.len() };
@@ -154,6 +128,8 @@ fn layouts() {
     assert!(after.slot.size() < BYTES);
     let custom = boxed::Parser::value_sizes_in::<&System>();
     assert_eq!(custom.slot, Layout::new::<boxed::__Data<&System>>());
+    let from_trait = <boxed::Parser as rusty_lr::parser::Parser>::value_sizes_in::<&System>();
+    assert_eq!(custom.to_string(), from_trait.to_string());
     let small = custom.variants.iter().find(|v| v.is_boxed).unwrap();
     assert_eq!(small.inline, big.inline);
     assert_eq!(small.stored(), Layout::new::<Box<[u8; 256], &System>>());

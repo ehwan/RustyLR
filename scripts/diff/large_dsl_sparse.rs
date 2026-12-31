@@ -9338,6 +9338,45 @@ impl<
         Ok(())
     }
 }
+::rusty_lr::__rusty_lr_value_sizes! {
+    Parser, __Data < __RustyLRAllocator >, (DslToken, "DslToken", false, & ["%tokentype",
+    "(kw_as, ident)", "(kw_offset, int_lit)"]), (u64, "u64", false, &
+    ["$sep(AssignItem, comma, +)", "$sep(ColDef, comma, +)",
+    "$sep(EnumVariant, comma, +)", "$sep(Expr, comma, *)", "$sep(Expr, comma, +)",
+    "$sep(FnParam, comma, *)", "$sep(FnParam, comma, +)", "$sep(MatchArm, comma, +)",
+    "$sep(OrderItem, comma, +)", "$sep(ProjItem, comma, +)",
+    "$sep(StructField, comma, *)", "$sep(StructField, comma, +)",
+    "$sep(TypeExpr, comma, +)", "$sep(ValueRow, comma, +)", "(arrow, TypeExpr)",
+    "(colon, TypeExpr)", "(kw_else, Block)", "(kw_else, Expr)",
+    "(lparen, $sep(TypeExpr, comma, +), rparen)", "AssignItem", "Atom", "Block",
+    "ColConstraint", "ColConstraint*", "ColConstraint+", "ColDef", "CreateIndexStmt",
+    "CreateTableStmt", "DeleteStmt", "EnumDecl", "EnumVariant", "Expr", "FnDecl",
+    "FnParam", "FromClause", "GroupClause", "HavingClause", "InsertStmt", "JoinClause",
+    "JoinClause*", "JoinClause+", "JoinKind", "LimitClause", "MatchArm", "OrderClause",
+    "OrderDir", "OrderItem", "Pattern", "PostfixExpr", "ProjItem", "Script",
+    "SelectStmt", "Stmt", "Stmt*", "Stmt+", "StructDecl", "StructField", "TableRef",
+    "TopItem", "TopItem+", "TypeExpr", "UpdateStmt", "ValueRow", "WhenBranch",
+    "WhenBranch+", "WhereClause"]), (Option < DslToken >, "Option<DslToken>", false, &
+    ["(kw_as, ident)?", "(kw_offset, int_lit)?", "kw_distinct?", "kw_mut?", "kw_not?",
+    "kw_unique?"]), (Option < u64 >, "Option<u64>", false, & ["(arrow, TypeExpr)?",
+    "(colon, TypeExpr)?", "(kw_else, Block)?", "(kw_else, Expr)?",
+    "(lparen, $sep(TypeExpr, comma, +), rparen)?", "Expr?", "FromClause?",
+    "GroupClause?", "HavingClause?", "LimitClause?", "OrderClause?", "OrderDir?",
+    "WhereClause?"]), (< ::rusty_lr::parser::semantic_value::count::Select < {
+    #[allow(unused_imports)] use ::rusty_lr::parser::semantic_value::count::Fallback as
+    _; ::rusty_lr::parser::semantic_value::count::Probe:: < DslToken > ::IS_COPY } > as
+    ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator >>
+    ::List,
+    "<::rusty_lr::parser::semantic_value::count::Select<{#[allow(unused_imports)]use::rusty_lr::parser::semantic_value::count::Fallback as _; ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY}>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List",
+    false, & ["$sep(ident, comma, +)", "(lparen, $sep(ident, comma, +), rparen)"]),
+    (Option < < ::rusty_lr::parser::semantic_value::count::Select < {
+    #[allow(unused_imports)] use ::rusty_lr::parser::semantic_value::count::Fallback as
+    _; ::rusty_lr::parser::semantic_value::count::Probe:: < DslToken > ::IS_COPY } > as
+    ::rusty_lr::parser::semantic_value::count::Storage < DslToken, __RustyLRAllocator >>
+    ::List >,
+    "Option<<::rusty_lr::parser::semantic_value::count::Select<{#[allow(unused_imports)]use::rusty_lr::parser::semantic_value::count::Fallback as _; ::rusty_lr::parser::semantic_value::count::Probe::<DslToken>::IS_COPY}>as::rusty_lr::parser::semantic_value::count::Storage<DslToken, $allocator>>::List>",
+    false, & ["(lparen, $sep(ident, comma, +), rparen)?"])
+}
 #[allow(non_camel_case_types, dead_code)]
 pub type Tables = ::rusty_lr::parser::table::StaticTables<
     TerminalClasses,
