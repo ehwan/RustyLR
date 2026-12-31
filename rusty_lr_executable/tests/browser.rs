@@ -2,11 +2,23 @@
 use serde_json::{Value, json};
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 const MULTIPLE: &str = include_str!("../../example/diagnostics/multiple.rustylr");
 const THREE: &str = include_str!("../../example/diagnostics/three.rustylr");
+const PALETTE: &str = "%%
+%optimize none;
+%tokentype char;
+%start Top;
+%start Alt;
+Top: Red '!' 'x' | Green '!' 'y' | Blue '!' 'z';
+Red: 'λ';
+Green: 'λ';
+Blue: 'λ';
+Alt: 't' 'a' 'i' | Half 'a' 'u';
+Half: 't';";
 
 fn run(dir: &Path, args: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_rustylr"))
@@ -195,12 +207,295 @@ fn console_and_analysis_share_the_typed_targets() {
 }
 
 #[test]
+fn lookahead_targets_are_keyed_by_cell_and_ordered_actions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(d.join("custom.rustylr"), PALETTE).unwrap();
+    let plain = run(d, &["--analyze", "custom.rustylr"]);
+    assert_eq!(
+        plain,
+        run(d, &["--analyze", "--compact-lookahead", "custom.rustylr"])
+    );
+    assert!(plain.contains("These alternatives"));
+    let summary = run(
+        d,
+        &[
+            "--analyze",
+            "--compact-lookahead",
+            "--playground-links",
+            "always",
+            "custom.rustylr",
+        ],
+    );
+    assert!(summary.contains("reduce Half") && summary.contains(" / shift"));
+    assert_eq!(summary.matches("k <= 2").count(), 4);
+    assert!(!summary.contains("These alternatives") && !summary.contains("Backtrace for"));
+    let doc = document(d);
+    let targets = doc["targets"].as_array().unwrap();
+    assert_eq!(urls(&summary).len(), 5);
+    assert_eq!(targets[4]["op"], "analyze");
+    let output = run(
+        d,
+        &[
+            "playground",
+            "custom.rustylr",
+            "--analyze",
+            "--json",
+            "--playground-links",
+            "always",
+        ],
+    );
+    let json: Value = serde_json::from_str(&output).unwrap();
+    let pairs = json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|r| r["lookahead"].as_array().into_iter().flatten())
+        .collect::<Vec<_>>();
+    assert_eq!(pairs.len(), 4);
+    for (i, pair) in pairs.iter().enumerate() {
+        assert_eq!(targets[i]["op"], "lookahead");
+        assert_eq!(targets[i]["selection"], pair["selection"]);
+        assert_eq!(pair["result"], json!({"kind":"bounded","tokens":2}));
+    }
+    assert_eq!(
+        targets[1]["selection"]["state"],
+        targets[3]["selection"]["state"]
+    );
+    assert_ne!(
+        targets[1]["selection"]["actions"],
+        targets[3]["selection"]["actions"]
+    );
+    assert_eq!(doc, document(d));
+    run(
+        d,
+        &[
+            "playground",
+            "custom.rustylr",
+            "--analyze",
+            "--playground-links",
+            "always",
+        ],
+    );
+    assert_eq!(document(d)["targets"][4], targets[3]);
+
+    // The viewer no longer matches its content-addressed name. Even forced
+    // links must fall back to the full text if publication fails.
+    fs::write(&files(d, "js")[0], "broken").unwrap();
+    assert_eq!(
+        plain,
+        run(
+            d,
+            &[
+                "--analyze",
+                "--compact-lookahead",
+                "--playground-links",
+                "always",
+                "custom.rustylr"
+            ]
+        )
+    );
+}
+
+#[test]
+fn unreachable_warnings_open_the_written_rule_even_after_optimization() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let grammar = "%%\n%tokentype char; %start Root; %start Other;
+        Root: 'a'; Other: 'x'; Lost: 'b' Leaf; Leaf: 'c';";
+    let file = d.join("unreachable.rustylr");
+    let args = [
+        "--playground-links",
+        "always",
+        "unreachable.rustylr",
+        "out.rs",
+    ];
+    fs::write(&file, grammar).unwrap();
+    let output = run(d, &args);
+    assert_eq!(urls(&output).len(), 2);
+    for (name, url) in ["Lost", "Leaf"].iter().zip(urls(&output)) {
+        let before = &output[..output.find(url).unwrap()];
+        assert!(
+            before
+                .rsplit_once("Unreachable non-terminal")
+                .unwrap()
+                .1
+                .contains(name)
+        );
+    }
+    let doc = document(d);
+    assert_eq!(
+        doc["targets"][1],
+        json!({"op":"diagram","rule":"Leaf","graph":"near","start":"Root"})
+    );
+    fs::write(
+        &file,
+        grammar.replace("%%", "%%\n%allow nonterm_unreachable(Lost);"),
+    )
+    .unwrap();
+    let output = run(d, &args);
+    assert_eq!(urls(&output).len(), 1);
+    assert_eq!(document(d)["targets"][0]["rule"], "Leaf");
+    assert!(!output.contains("nonterm_unreachable(Lost)"));
+}
+
+#[test]
+fn failures_and_denied_conflicts_do_not_publish_partial_reports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    for source in [
+        PALETTE.replace("%%", "%%\n%deny conflicts;"),
+        "%% %tokentype char; %start S; S: Missing;".into(),
+    ] {
+        fs::write(d.join("g.rustylr"), source).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_rustylr"))
+            .current_dir(d)
+            .env("RUSTYLR_REPORT_DIR", d)
+            .args([
+                "--playground-links",
+                "always",
+                "--compact-lookahead",
+                "g.rustylr",
+                "out.rs",
+            ])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(text.contains("error") && urls(&text).is_empty());
+        assert!(files(d, "html").is_empty() && files(d, "rs").is_empty());
+    }
+}
+
+#[test]
+fn preserve_uncertainty_and_mixed_evidence() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let path = d.join("g.rustylr");
+    let args = [
+        "--compact-lookahead",
+        "--playground-links",
+        "always",
+        "g.rustylr",
+    ];
+    fs::write(
+        &path,
+        MULTIPLE.replace("%%", "%%\n%allow shift_reduce_conflict('+');"),
+    )
+    .unwrap();
+    let text = run(d, &args);
+    assert_eq!(urls(&text).len(), 3);
+    assert!(text.contains("64-token limit") && text.contains("unknown result"));
+    let doc = document(d);
+    assert!(
+        doc["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["op"] == "lookahead")
+    );
+    fs::write(
+        &path,
+        include_str!("../../example/diagnostics/sampled.rustylr"),
+    )
+    .unwrap();
+    let text = run(d, &args);
+    assert!(text.contains("grammar is ambiguous") && text.contains("These alternatives"));
+    // The third example is a confirmed ambiguity in this mixed group.
+    assert!(text.contains("example (case 3)") && text.contains("Lookahead 2"));
+}
+
+#[test]
+fn step_context_and_nested_replay_links_share_one_input() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    fs::write(d.join("custom.rustylr"), PALETTE).unwrap();
+    let session = |links, replay| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustylr"));
+        cmd.current_dir(d).env("RUSTYLR_REPORT_DIR", d).args([
+            "playground",
+            "custom.rustylr",
+            "λ!y",
+            "--start",
+            "Top",
+            "--playground-links",
+            links,
+        ]);
+        if replay {
+            cmd.args(["--replay", "size", "--mode", "batch"]);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let commands = if replay {
+            "events\ngoto 3\nlink\nquit\n"
+        } else {
+            "events\ngoto 7\nlink\nlink context\nreplay size batch\nevents\ngoto 3\nlink\nquit\nlink\nquit\n"
+        };
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(commands.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for mode in ["auto", "never"] {
+        let text = session(mode, false);
+        assert!(text.contains("goto 7 | Restore") && text.contains("blocked by"));
+        assert!(urls(&text).is_empty() && files(d, "html").is_empty());
+    }
+    let text = session("always", false);
+    let all = urls(&text);
+    assert!(
+        all.iter()
+            .all(|url| url.starts_with(all[0]) && !url.contains("λ!y"))
+    );
+    assert_eq!(
+        all.iter()
+            .filter(|s| s.contains("/step/7/restore."))
+            .count(),
+        3
+    );
+    assert!(all.iter().any(|s| s.contains("/context/7/restore.")));
+    assert_eq!(
+        all.iter()
+            .filter(|s| s.contains("/replay/size/batch/3/2.Prune."))
+            .count(),
+        2
+    );
+    let doc = document(d);
+    assert_eq!(doc["targets"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["targets"][0]["input"], "λ!y");
+    let replay = session("always", true);
+    assert!(
+        urls(&replay)
+            .last()
+            .unwrap()
+            .contains("/replay/size/batch/3/2.Prune.")
+    );
+    assert_ne!(urls(&replay)[0], all[0]);
+    assert_eq!(document(d)["targets"][0]["op"], "replay");
+}
+
+#[test]
 fn skip_suppressed_incomplete_or_unavailable_replays() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     let path = d.join("g.rustylr");
     for src in [
-        MULTIPLE.replace("%%", "%%\n%allow shift_reduce_conflict('+');"),
+        PALETTE.replace(
+            "%%",
+            "%%\n%allow reduce_reduce_conflict('!'); %allow shift_reduce_conflict('a');",
+        ),
         "%%\n%tokentype char; %optimize none; %start S; S: E '!' '?'; E: E '+' E | 'n';".to_owned(),
     ] {
         fs::write(&path, src).unwrap();

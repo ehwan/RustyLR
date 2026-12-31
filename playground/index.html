@@ -17,6 +17,7 @@
   <script defer src="recovery.js"></script>
   <script defer src="links.js"></script>
   <script defer src="navigation.js"></script>
+  <script defer src="lookahead.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -250,6 +251,7 @@
       </div>
     </div>
     <p id="analysisSummary" role="status"></p>
+    <section id="lookahead" aria-label="Lookahead comparison" hidden></section>
     <section id="certificatePanel" aria-label="Compare a local certificate" hidden>
       <div class="row">
         <input type="file" id="certificateFile" accept=".json,application/json" hidden>
@@ -269,6 +271,14 @@
       <a href="https://github.com/ehwan/RustyLR/blob/main/verification/README.md#build-and-replay" target="_blank" rel="noopener noreferrer">Generate and verify a certificate ↗</a>
     </section>
     <section id="replay" aria-label="Side-by-side syntax replay" hidden>
+      <div id="replayEvents">
+        <label for="eventPicker">Jump to event</label>
+        <select id="eventPicker"></select>
+      </div>
+      <details id="modeEvents">
+        <summary>Compare token-by-token and batch decisions</summary>
+        <div id="modePaths" aria-live="polite"></div>
+      </details>
       <div id="replayTracks" aria-live="polite"></div>
       <div id="replayControls">
         <button id="replayFirst" aria-label="Go to first frame" title="First frame"><i data-icon="first"></i></button>

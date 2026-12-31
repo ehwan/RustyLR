@@ -69,6 +69,7 @@ fn run(args: arg::GenerateArgs, links: bool) -> Result<(), ()> {
     if args.no_backtrace {
         builder.note_backtrace(false);
     }
+    builder.compact_lookahead(args.compact_lookahead);
     if let Some(index) = args.analysis_state {
         builder.analysis_state(index);
     }

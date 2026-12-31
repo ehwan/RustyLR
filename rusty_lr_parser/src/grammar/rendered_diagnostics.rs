@@ -180,9 +180,9 @@ enum CounterexampleDisplayMode<'a> {
     ResolvedConflict,
 }
 
-// Report an observed stop in the prefix search. Reaching a limit says
-// nothing about how many tokens an actual parse will need.
-fn prefix_stop(reason: LookaheadReason) -> String {
+/// Describe why a pair's prefix search stopped. A search limit does not
+/// determine how many tokens an actual parse will need.
+pub fn prefix_stop(reason: LookaheadReason) -> String {
     match reason {
         LookaheadReason::TokenLimit(n) => format!("The prefix search reached its {n}-token limit."),
         LookaheadReason::StackLimit(n) => {
@@ -999,6 +999,70 @@ impl Grammar {
         if coverage.incomplete {
             notes.push("Some action pairs could not be checked. The examples only cover the reported pairs.".into());
         }
+    }
+
+    /// Per-pair CLI summaries for fully covered groups with finite bounds.
+    /// Keep the full explanation for ambiguous, mixed or incomplete reports.
+    pub fn bounded_lookahead_notes(&self, info: &Info) -> Option<Vec<String>> {
+        if info.glr_conflict_level() != Some(DiagnosticLevel::Help) {
+            return None;
+        }
+        let (examples, order) = match info {
+            Info::ShiftReduceConflictGLR {
+                counterexamples,
+                shift_reduce_order,
+                ..
+            } => (
+                counterexamples,
+                match shift_reduce_order {
+                    ShiftReduceOrder::ShiftFirst => "Shift first",
+                    _ => "Reduce first",
+                },
+            ),
+            Info::ReduceReduceConflictGLR {
+                counterexamples, ..
+            } => (counterexamples, "Follow the numbered labels in order"),
+            _ => return None,
+        };
+        let action = |a: &ConflictAction| match a {
+            ConflictAction::Shift { .. } => String::from("shift"),
+            ConflictAction::Reduce { production_idx: id } => format!(
+                "reduce {} #{id}",
+                self.nonterm_pretty_name(self.builder.rules[*id].rule.lhs)
+            ),
+        };
+        let level = match self.optimization {
+            crate::Optimization::None => "none",
+            crate::Optimization::Balanced => "balanced",
+            crate::Optimization::Speed => "speed",
+            crate::Optimization::Size => "size",
+        };
+        let mut notes = vec![format!(
+            "{order} · k includes the current token · before compression · --optimize {level}"
+        )];
+        for (i, example) in examples.iter().enumerate() {
+            let ConflictCounterexample::LookaheadConflict {
+                lookahead,
+                branch1_action,
+                branch2_action,
+                bound: Some(bound),
+                ..
+            } = example
+            else {
+                return None;
+            };
+            notes.push(format!(
+                "  Case {} · state {} on {} · {} / {} · k <= {}",
+                i + 1,
+                bound.state,
+                self.format_terminal_prose(*lookahead),
+                action(branch1_action),
+                action(branch2_action),
+                bound.tokens,
+            ));
+        }
+        notes.push("Omit --compact-lookahead for the full explanation.".into());
+        Some(notes)
     }
 
     fn conflict_summary(

@@ -25,6 +25,47 @@ async function compare(path, input, start) {
   return trace;
 }
 
+test("CLI diagnostic links and debugger positions resolve against fresh WASM results", async t => {
+  const links = require("./links.js");
+  const engine = require("./engine.js");
+  const dir = mkdtempSync(join(tmpdir(), "rustylr-links-"));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const file = join(dir, "local.rustylr");
+  const source = "%% %tokentype char; %start Doc; Doc: L '/' 'l' | R '/' 'r'; L: '日'; R: '日';";
+  writeFileSync(file, source);
+  const run = (args, input = "") => {
+    const output = execFileSync(cli, ["--playground-links","always", ...args], {
+      cwd:dir, input, encoding:"utf8", env:{...process.env, RUSTYLR_REPORT_DIR:dir}, timeout:10000,
+    });
+    const fragments = [...output.matchAll(/#(v1\/[a-f0-9]{32}\/[\w./-]+)/g)].map(m => m[1]);
+    const pages = require("node:fs").readdirSync(dir).filter(name => name.endsWith(".html"));
+    assert.equal(pages.length, 1);
+    const page = readFileSync(join(dir,pages[0]), "utf8");
+    const data = JSON.parse(page.match(/type="application\/json">(.*?)<\/script>/s)[1]);
+    const revision = page.match(/data-revision="(\w+)"/)[1];
+    assert.equal(data.grammar, source);
+    return fragments.map(f => links.local(data,revision,f));
+  };
+  for (const level of ["none","balanced","speed","size"]) {
+    const [target] = run(["--analyze","--optimize",level,file]);
+    assert.equal(target.op,"lookahead");
+    assert.equal(target.level,level);
+    const {diagnostics} = await engine.analyze(source,level);
+    const {pair} = links.findPair(diagnostics,target.selection);
+    assert.equal(pair.result.tokens,2);
+  }
+  const positions = run(["playground",file,"日/r"],
+    "events\ngoto 4\nlink context\nreplay size batch\nevents\nquit\nquit\n");
+  const trace = await engine.parse(source,"日/r","Doc");
+  const replay = await engine.replay(source,"日/r","size","Doc","batch");
+  assert.ok(positions.some(p => p.context && p.step === 4));
+  assert.ok(positions.some(p => p.frameKey?.includes("Prune")));
+  for (const target of positions.slice(1)) {
+    if (target.op === "replay") assert.equal(links.resolveFrame(replay,target),target.frame-1);
+    else assert.equal(links.resolve(trace,target),target.step-1);
+  }
+});
+
 test("CLI and WebAssembly share step, tree, choice and state numbering", async t => {
   const dir = mkdtempSync(join(tmpdir(), "rustylr-parity-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

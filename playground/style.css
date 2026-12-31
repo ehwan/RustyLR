@@ -694,6 +694,69 @@ body.dropping #railroad[open]::after { content: "Drop a .rustylr file to preview
 #inspectState button { background: #24334b; color: white; padding-inline: 14px; font-size: 14px }
 #inspectState button:hover { background: #384f73 }
 #analysisState { margin-bottom: 14px; max-height: 32dvh }
+#lookahead { margin-bottom: 14px; padding: 15px; background: #f7f9fc; border: 1px solid #d6e1ef; border-radius: 12px; font-size: 14px }
+.pairTitle, .pairChoices, .pairVerdict, .pairPrefix, .pairRules > div, #replayEvents {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px
+}
+.pairTitle { justify-content: space-between }
+.pairTitle h3 { margin: 0; font-size: 17px }
+#lookahead button { font-size: 13px; min-height: 30px; text-align: left; padding: 5px 9px }
+.pairState { color: #214781; text-decoration: underline; margin-left: auto }
+.pairBack { border: 1px solid #c6d4ea; color: #204372; background: white }
+.pairChoices { margin: 12px 0 15px; gap: 6px }
+.pairChoices button { background: white; color: #204372; border: 1px solid #c6d4ea }
+#lookahead .pairChoices button[aria-pressed=true] { background: #244b83; color: white; border-color: #244b83 }
+#lookahead p { margin: 6px 0 10px; color: #41516b; line-height: 1.5 }
+.pairSource, .pairNote { font-size: 13px }
+.pairPrefix, .pairRange { margin-top: 10px; font-size: 13px; color: #465676 }
+.pairPrefix code, .pairVerdict code { color: var(--ink); font-size: 14px; white-space: pre-wrap }
+.pairVerdict strong { color: var(--green); font-size: 16px }
+.pairVerdict .unknown { color: #a93813 }
+.pairRange input { flex: 1; min-width: 40px; accent-color: #285a97 }
+.pairRange output { font: 14px var(--mono); min-width: 2ch }
+.pairScroll { max-width: 100%; overflow: auto; margin: 9px 0 }
+.pairScroll table { border-spacing: 4px 3px; width: 100%; text-align: center }
+.pairScroll th { padding: 3px 6px; font-size: 13px; font-weight: 600; color: #455976; min-width: 42px }
+.pairScroll th:first-child { width: 24%; min-width: 96px; text-align: left; position: sticky; left: 0; background: #f7f9fc }
+.pairScroll code { background: transparent; font: 600 15px var(--mono) }
+.pairScroll td { min-width: 45px; padding: 8px; border-radius: 6px; white-space: pre; font-size: 15px }
+.pairScroll .current { color: white; background: #12634f }
+.pairScroll .shared { background: var(--mint); color: #135b4c }
+#lookahead .repeat { color: #653097; background: #ede6ff; border-radius: 5px }
+.pairPrefix .repeat { padding: 3px 6px }
+.pairScroll .next { color: #943512; background: #ffeadc }
+.pairRules { border-top: 1px solid #d6e1ef; margin-top: 13px; padding-top: 5px }
+.pairRules > div { margin-top: 6px; font-size: 13px }
+.pairRules strong { min-width: 105px }
+.pairRules code { white-space: pre-wrap; color: #43516a }
+#analysis details { height: auto; min-height: 0 }
+#analysis summary { height: auto; padding: 10px 0; font-size: 14px; gap: 9px; font-weight: 600 }
+#analysis summary::before { content: ""; width: 6px; height: 6px; flex: none; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+#analysis details[open] summary::before { transform: translateY(-2px) rotate(45deg) }
+.pairTraces { margin-top: 12px; color: #204372 }
+.pairTraces > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); gap: 10px }
+.pairTraces section { min-width: 0; padding: 10px; border: 1px solid #d6e1ef; background: white; border-radius: 8px }
+.pairTraces code { display: block; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink) }
+.pairChoices button, .pairRules, .pairSource, .pairPrefix, .pairVerdict { overflow-wrap: anywhere; max-width: 100% }
+#replayEvents { margin-bottom: 12px; font-size: 13px }
+#replayEvents select { min-width: 0; flex: 1 1 180px; padding: 5px 7px; border: 1px solid #cbd6e6; text-overflow: ellipsis }
+#modeEvents { font-size: 13px; margin: 0 0 12px; color: #254976 }
+#modeEvents summary { width: fit-content }
+#modePaths { margin: 7px 0; color: #445671 }
+#modePaths .modePath { display: flex; gap: 6px; padding: 5px 2px; overflow-x: auto; align-items: center }
+#modePaths strong { flex: none; width: 104px }
+#modePaths button { flex: none; flex-direction: column; gap: 1px; padding: 5px 10px; background: #e5f4ee; color: #105b47 }
+#modePaths button.change { background: var(--peach); color: #8d300c }
+#modePaths button[aria-current] { box-shadow: inset 0 0 0 2px currentColor }
+#modePaths small { font-size: 11px; font-weight: 400 }
+@media (max-width: 600px) {
+  #lookahead { padding: 10px }
+  .pairScroll th:first-child { min-width: 74px }
+  .pairScroll td { padding: 6px 3px; min-width: 35px }
+}
+@media (forced-colors: active) {
+  .pairChoices button[aria-pressed=true] { outline: 2px solid Highlight }
+}
 #analysis .picker select { height: 34px; background: white }
 #compareMode { display: flex; gap: 4px; padding: 3px; background: #edf1f6; border-radius: 9px; margin-right: auto }
 #compareMode button { padding-inline: 12px; font-size: 14px; color: #445775 }

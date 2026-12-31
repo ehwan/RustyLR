@@ -8,7 +8,7 @@ test("file and URL share the same destination, including an empty input", () => 
   const source = "%start S; S: ;";
   for (const target of [
     {op:"grammar"}, {op:"diagram", rule:"S"}, {op:"diagram", rule:"S", start:"S", graph:"fold"},
-    {op:"parse",input:"",level:"grammar",step:2}, {op:"analyze", level:"speed"},
+    {op:"parse",input:"",level:"grammar",step:2,recovery:false}, {op:"analyze", level:"speed"},
     {op:"state", level:"balanced", analysis:true, index:0}, {op:"optimization", level:"size"},
     {op:"replay", start:"S", input:"字 #+\n", level:"balanced", mode:"batch", frame:4},
     {op:"parse", start:"S", input:"", step:1, context:true},
@@ -43,6 +43,85 @@ test("a new revision cannot redirect an old link into another diagnostic", () =>
   assert.equal(links.local(doc,revision,"v1/"+revision+"/2").index,6);
   for (const url of ["v1/"+revision+"/3","v1/"+revision+"/0","v1/"+"b".repeat(32)+"/1"])
     assert.throws(() => links.local(doc,revision,url), /Outdated/);
+});
+
+test("pair targets distinguish cells, ordered reductions and named tokens", async () => {
+  const source = `%tokentype Token;
+    %token item Token::Item; %token tail Token::Tail;
+    %token red Token::Red; %token green Token::Green; %token blue Token::Blue;
+    %start Value;
+    Value: R tail red | G tail green | B tail blue;
+    R: item; G: item; B: item;`;
+  const {diagnostics} = await engine.analyze(source, "none");
+  const pairs = diagnostics.flatMap(d => d.lookahead ?? []);
+  assert.equal(pairs.length, 3);
+  assert.equal(pairs[0].selection.state, pairs[2].selection.state);
+  assert.deepEqual(pairs[2].result, {kind:"bounded", tokens:2});
+  assert.deepEqual(pairs[2].next, [["green"], ["blue"]]);
+  const [green,blue] = pairs[2].actions;
+  assert.match(green.backtrace.join(" "), /Value -> • G tail green/);
+  assert.match(blue.backtrace.join(" "), /Value -> • B tail blue/);
+  const selection = pairs[2].selection;
+  const target = {op:"lookahead", level:"none", selection};
+  const loaded = links.decode(links.encode(target, {source})).target;
+  assert.equal(links.findPair(diagnostics, loaded.selection).pair, pairs[2]);
+  for (const changes of [{state:999}, {terminal:"bogus"}, {actions:[...selection.actions].reverse()}])
+    assert.throws(() => links.findPair(diagnostics, {...selection,...changes}), /could not be matched/);
+  assert.throws(() => links.findPair([...diagnostics,...diagnostics], selection), /could not be matched/);
+  assert.throws(() => links.validate({...target, selection:{...selection, actions:[]}}));
+});
+
+test("distinguish repetition evidence from a search limit", async () => {
+  const {diagnostics} = await engine.analyze(require("node:fs").readFileSync(
+    require("node:path").join(__dirname,"../example/diagnostics/multiple.rustylr"),"utf8"));
+  const pairs = diagnostics.flatMap(d => d.lookahead ?? []);
+  const bounded = pairs.find(p => p.result.kind === "bounded");
+  assert.equal(bounded.result.tokens, 3);
+  assert.deepEqual(bounded.shared, ["'c'"]);
+  const proof = pairs.find(p => p.result.kind === "unbounded").result;
+  assert.ok(proof.cycle.every(c => c.length > 0));
+  assert.ok(proof.repeat[0] < proof.repeat[1]);
+  const stop = pairs.find(p => p.result.kind === "unknown").result;
+  assert.match(stop.reason, /64-token limit/);
+  assert.equal(stop.tokens, undefined);
+});
+
+test("session suffix verifies the branch, replay mode, blockers and held column", async () => {
+  const revision = "c".repeat(32);
+  const start = "Top", input = "λ!y";
+  const source = "%start Top; Top: A '!' 'x' | B '!' 'y'; A: 'λ'; B: 'λ';";
+  const t = {op:"parse", start, input};
+  const open = (suffix, base=t) => links.local({schema:1,targets:[base]}, revision,
+    "v1/"+revision+"/1/"+suffix);
+  const trace = await engine.parse(source, input, start);
+  const at = trace.steps.findIndex(s => s.type === "restore");
+  const s = trace.steps[at];
+  const suffix = "context/"+(at+1)+"/restore."+s.pos+"."+s.state+"."+s.branch+".2-1";
+  const context = open(suffix);
+  assert.equal(context.context, true);
+  assert.equal(context.recovery, false);
+  assert.throws(() => links.validate({...context, recovery:"false"}));
+  assert.equal(links.resolve(trace, context), at);
+  assert.throws(() => links.resolve(trace, open(suffix.slice(0,-1)+"0")), /no longer matches/);
+  const reduce = trace.steps.findIndex(s => s.type === "reduce");
+  const r = trace.steps[reduce];
+  const key = "step/"+(reduce+1)+"/reduce."+r.pos+"."+r.state+"."+r.branch+".r";
+  assert.equal(links.resolve(trace, open(key+trace.rules.indexOf(r.rule)+".2-0")), reduce);
+  assert.throws(() => links.resolve(trace, open(key+"999.2-0")), /no longer matches/);
+  const replay = await engine.replay(source,input,"size",start,"batch");
+  const index = replay.frames.findIndex(([,i]) => replay.after.steps[i].kind === "Prune");
+  assert.ok(index > 0);
+  const frame = "replay/size/batch/"+(index+1)+"/"+links.frameKey(replay,index);
+  assert.equal(links.resolveFrame(replay, open(frame)), index);
+  assert.throws(() => open(frame, {...t,op:"replay",level:"size",mode:"first"}), /Invalid/);
+  assert.throws(() => open(suffix, {...t,conflict:{}}));
+  assert.throws(() => open("replay/size/batch/0/unsafe"));
+  const op = replay.after.steps[replay.frames[index][1]];
+  op.blocked_at++;
+  assert.throws(() => links.resolveFrame(replay, open(frame)), /changed/);
+  op.blocked_at--;
+  replay.frames[index-1][1] = replay.frames[index][1];
+  assert.throws(() => links.resolveFrame(replay, open(frame)), /changed/);
 });
 
 test("file references check contents and reject paths and invalid fields", async () => {

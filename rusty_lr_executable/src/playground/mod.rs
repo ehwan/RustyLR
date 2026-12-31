@@ -5,6 +5,7 @@
 mod bindings;
 pub mod certificate;
 mod diagram;
+pub mod lookahead;
 mod optimization;
 pub mod replay;
 pub mod state;
@@ -104,6 +105,8 @@ pub struct Report {
     pub level: &'static str,
     pub line: Option<usize>,
     pub message: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lookahead: Vec<lookahead::Pair>,
 }
 
 pub struct Project {
@@ -190,7 +193,7 @@ impl Project {
     pub fn analysis(&self) -> Analysis {
         use rusty_lr_parser::grammar::{DiagnosticLevel, RenderedDiagnostic};
         let g = &self.grammar;
-        let report = |d: RenderedDiagnostic| Report {
+        let report = |d: RenderedDiagnostic, lookahead| Report {
             level: match d.level {
                 DiagnosticLevel::Error => "error",
                 DiagnosticLevel::Warning => "warning",
@@ -208,21 +211,22 @@ impl Project {
                         .line
                 }),
             message: d.format_plain(false),
+            lookahead,
         };
         let warnings = g
             .warnings
             .iter()
             .filter(|w| !g.is_warning_allowed(w))
-            .map(|w| g.render_warning(w));
+            .map(|w| report(g.render_warning(w), Vec::new()));
         let infos = g
             .infos
             .iter()
             .filter(|i| !g.is_info_allowed(i))
-            .map(|i| g.render_info(i));
+            .map(|i| report(g.render_info(i), lookahead::pairs(g, i)));
         Analysis {
             algorithm: if g.lalr { "LALR(1)" } else { "LR(1)" },
             states: g.states.len(),
-            diagnostics: warnings.chain(infos).map(report).collect(),
+            diagnostics: warnings.chain(infos).collect(),
         }
     }
 

@@ -85,14 +85,15 @@ const Navigation = (() => {
       const compare = !$("compareLevel").hidden;
       const level = compare ? $("optimizationLevel").value : analysisLevel;
       if (replayData) return {op:"replay", input:input.value, start:replayData.start,
-        level, mode:$("replayMode").value, frame:frame+1};
-      if (!$("analysisState").hidden) return {op:"state", index:$("stateNumber").valueAsNumber,
-        level:compare ? $("stateLevel").value : level, analysis:beforeCompression};
+        level, mode:$("replayMode").value, frame:frame+1, frameKey:links.frameKey(replayData, frame)};
+      if (!$("analysisState").hidden && inspectedState) return inspectedState;
+      if (selectedPair) return {op:"lookahead", level, selection:selectedPair.selection};
       return {op:compare ? "optimization" : "analyze", level};
     }
-    if (!trace) return input.value ? {op:"parse",input:input.value,start:startRule.value || undefined} : {op:"grammar"};
+    if (!trace) return input.value ? {op:"parse", input:input.value, start:startRule.value || undefined,
+      recovery:active?.recovery} : {op:"grammar"};
     const target = {op:"parse", input:input.value, start:trace.start, ...links.position(trace, index),
-      level:treeLevel.value, context:statePanel.open};
+      level:treeLevel.value, context:statePanel.open, recovery:trace.recovery};
     if (!$("evidence").hidden) {
       const {start, input, ...conflict} = active.caseData;
       target.conflict = conflict;
@@ -108,6 +109,7 @@ const Navigation = (() => {
     if (target.op === "parse") {
       treeLevel.value = target.level ?? "none";
       entry.parse = true;
+      entry.recovery = target.recovery;
       entry.input = target.input;
       entry.start = target.start;
       if (target.conflict) entry.caseData = {...target.conflict, start:target.start, input:target.input};
@@ -145,8 +147,10 @@ const Navigation = (() => {
         }
         return;
       case "analyze":
+      case "lookahead":
       case "state":
-        await showAnalysis(false, false, false, target.level, target.analysis === true);
+        await showAnalysis(false, false, false, target.level, target.analysis === true, target.selection);
+        if (active !== entry) return;
         if (target.op === "state" && analysis.open && !$("inspectState").hidden) {
           $("stateNumber").value = target.index;
           $("inspectState").requestSubmit();
@@ -165,9 +169,9 @@ const Navigation = (() => {
         $("optimizationLevel").value = target.level;
         $("replayMode").value = target.mode;
         await showAnalysis(true, true);
-        if (target.frame && replayData) {
-          if (target.frame <= replayData.frames.length) seekReplay(target.frame-1);
-          else $("analysisSummary").textContent = "The selected frame is unavailable. Showing the full replay.";
+        if (active === entry && target.frame && replayData) {
+          try { seekReplay(links.resolveFrame(replayData, target)); }
+          catch (error) { $("analysisSummary").textContent = error.message; }
         }
     }
   }

@@ -9,6 +9,7 @@ const PlaygroundLinks = (() => {
   const level = name => ["balanced", "speed", "size"].includes(name);
   const text = value => typeof value === "string";
   const optional = value => value == null || text(value);
+  const key = s => text(s) && /^[a-z0-9.-]+$/i.test(s);
 
   function validate(t) {
     const table = level(t?.level) || t?.level === "none";
@@ -20,16 +21,25 @@ const PlaygroundLinks = (() => {
         if (optional(t.rule) && (t.graph === undefined ||
             text(t.start) && text(t.rule) && ["path","near","all","fold","left"].includes(t.graph))) return t;
         break;
+      case "lookahead": {
+        const s = t.selection;
+        if (table && Number.isSafeInteger(s?.state) && s.state >= 0 && text(s.terminal) &&
+            Array.isArray(s.actions) && s.actions.length === 2 && s.actions.every(key)) return t;
+        break;
+      }
       case "optimization": if (level(t.level)) return t; break;
       case "state": if (table && (t.analysis === undefined || typeof t.analysis === "boolean") && Number.isSafeInteger(t.index) && t.index >= 0) return t; break;
       case "replay":
         if (input && level(t.level) && ["paths","incremental","batch","first"].includes(t.mode)
-            && (t.frame === undefined || positive(t.frame))) return t;
+            && (t.frame === undefined || positive(t.frame))
+            && (t.frameKey === undefined || (t.frame && key(t.frameKey)))) return t;
         break;
       case "parse": {
         if (t.level !== undefined && !table && t.level !== "grammar") break;
         if (t.context !== undefined && typeof t.context !== "boolean") break;
-        if (!input || (t.step !== undefined && !positive(t.step)) ||
+        if (t.recovery !== undefined && typeof t.recovery !== "boolean") break;
+        if (!input || (t.stepKey !== undefined && (!key(t.stepKey) || !t.step)) ||
+            (t.step !== undefined && !positive(t.step)) ||
             (t.result !== undefined && !positive(t.result)) || (t.result && t.step) ||
             (t.branch !== undefined && !positive(t.branch)) ||
             (t.ordinal !== undefined && !positive(t.ordinal)) ||
@@ -112,6 +122,15 @@ const PlaygroundLinks = (() => {
     }
     if (!trace.steps[index]) throw Error("The requested position is unavailable in this Playground.");
     const here = position(trace, index);
+    const s = trace.steps[index];
+    if (target.stepKey !== undefined) {
+      const fields = [s.type, s.pos, s.state, s.branch];
+      if (s.type === "reduce")
+        fields.push("r" + (Number.isInteger(s.rule) ? s.rule : trace.rules.indexOf(s.rule)));
+      for (const p of trace.branches[s.branch].path) fields.push(p.fork + "-" + p.choice);
+      if (target.stepKey !== fields.join("."))
+        throw Error("The recorded step no longer matches this trace.");
+    }
     for (const key of ["branch", "path", "event", "pos", "ordinal"]) {
       if (target[key] !== undefined && JSON.stringify(here[key]) !== JSON.stringify(target[key]))
         throw Error("The recorded branch no longer matches this trace.");
@@ -119,13 +138,57 @@ const PlaygroundLinks = (() => {
     return index;
   }
 
-  function local(document, revision, fragment) {
-    const match = /^v1\/([a-f0-9]{32})\/([1-9][0-9]*)$/.exec(fragment);
-    if (!match || document.schema !== 1 || match[1] !== revision || !document.targets[+match[2]-1])
-      throw Error("Outdated link. The latest grammar is open. Run the CLI again for a new link.");
-    return validate(document.targets[+match[2]-1]);
+  // Check both columns, including whether an aligned step was held. Frame
+  // numbers alone can land on another operation after a change to alignment.
+  function frameKey(data, at) {
+    return [data.before,data.after].map((track, side) => {
+      const i = data.frames[at][side], s = track.steps[i];
+      return [i, s.kind, s.pos, s.state, s.branch, s.checkpoints,
+        (s.rule ?? -1)+1, (s.fold ?? -1)+1, (s.blocked_at ?? -1)+1,
+        Number(at > 0 && data.frames[at-1][side] === i)].join(".");
+    }).join("-");
   }
 
-  return {header, validate, encode, decode, readReplay, checksum, position, resolve, local};
+  function resolveFrame(data, target) {
+    const at = target.frame-1;
+    if (!data.frames[at] || (target.frameKey !== undefined && target.frameKey !== frameKey(data, at)))
+      throw Error("The selected frame is unavailable or has changed. Showing the full replay.");
+    return at;
+  }
+
+  function findPair(reports, selection) {
+    const found = [];
+    for (const report of reports) for (const pair of report.lookahead ?? []) {
+      const s = pair.selection;
+      if (selection.state === s.state && selection.terminal === s.terminal &&
+          selection.actions.every((id, i) => id === s.actions[i])) found.push({report, pair});
+    }
+    if (found.length !== 1) throw Error("The linked pair could not be matched. Review the current diagnostics.");
+    return found[0];
+  }
+
+  function local(document, revision, fragment) {
+    const match = /^v1\/([a-f0-9]{32})\/([1-9][0-9]*)(?:\/(.+))?$/.exec(fragment);
+    if (!match || document.schema !== 1 || match[1] !== revision || !document.targets[+match[2]-1])
+      throw Error("Outdated link. The latest grammar is open. Run the CLI again for a new link.");
+    const t = validate(document.targets[+match[2]-1]);
+    // Native syntax walks omit error recovery. Reopening the same position
+    // with browser recovery could insert steps before a rejected branch.
+    if (!match[3]) return t.op === "parse" ? {...t, recovery:false} : t;
+    // Only the fixed operation and numeric position may vary. Keep the
+    // original input and start in the document for the entire CLI session.
+    const step = /^(step|context)\/([1-9]\d*)\/([\w.-]+)$/.exec(match[3]);
+    if (step && t.op === "parse" && !t.conflict)
+      return validate({...t, recovery:false, step:+step[2], context:step[1] === "context", stepKey:step[3]});
+    const frame = /^replay\/([a-z]+)\/([a-z]+)\/([1-9]\d*)\/([\w.-]+)$/.exec(match[3]);
+    if (frame && ((t.op === "parse" && !t.conflict) ||
+        (t.op === "replay" && t.level === frame[1] && t.mode === frame[2])))
+      return validate({op:"replay", start:t.start, input:t.input,
+        level:frame[1], mode:frame[2], frame:+frame[3], frameKey:frame[4]});
+    throw Error("Invalid session position.");
+  }
+
+  return {header, validate, encode, decode, readReplay, checksum, position, resolve,
+    frameKey, resolveFrame, findPair, local};
 })();
 if (typeof module !== "undefined") module.exports = PlaygroundLinks;

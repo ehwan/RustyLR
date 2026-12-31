@@ -8,6 +8,8 @@ Run `rustylr --analyze src/grammar.rustylr`. Start with the token in the heading
 
 For a replayable ambiguity, [open the CLI link](../../rusty_lr_executable/README.md#open-a-result-in-the-playground) next to the example. In `multiple.rustylr` the full input starts with `1` to select `Expr` from `S`. The link opens at the second plus with the two accepted trees available.
 
+For a lookahead example, use **Lookahead N** to [compare the two actions](../../playground/README.md#compare-lookahead). Run `rustylr --analyze example/diagnostics/grouped.rustylr` and switch from case 1 to case 3. Both use state 2 on `b`. A and B share `b c` while B and C differ immediately after `b`.
+
 | Report | What it tells you | What to check |
 | --- | --- | --- |
 | Ambiguous | Two parses succeed on the same input. | Decide whether to keep both or disambiguate the grammar. |

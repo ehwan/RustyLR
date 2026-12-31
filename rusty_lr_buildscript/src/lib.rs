@@ -43,6 +43,9 @@ use std::fs::write;
 pub use rusty_lr_parser::target_rusty_lr_version;
 
 /// Optional CLI notes keyed by the grammar's diagnostic index.
+/// Indices cover all entries of `Grammar::infos` followed by all entries of
+/// `Grammar::warnings`, including suppressed entries so display filters never
+/// move a note to another diagnostic.
 pub type DiagnosticNotes<'a> = dyn FnMut(
         &rusty_lr_parser::grammar::Grammar,
         &str,
@@ -74,6 +77,7 @@ pub struct Builder {
 
     /// Print backtrace of production rules when conflicts occurred. ruleset could be messed up
     note_backtrace: bool,
+    compact_lookahead: bool,
 
     /// if true, an executable called this function
     pub is_executable: bool,
@@ -96,6 +100,7 @@ impl Builder {
             stderr: false,
             note_optimization: true,
             note_backtrace: true,
+            compact_lookahead: false,
             is_executable: false,
 
             optimization: None,
@@ -199,6 +204,13 @@ impl Builder {
     /// Print backtrace of production rules when conflicts occurred. ruleset could be messed up
     pub fn note_backtrace(&mut self, val: bool) -> &mut Self {
         self.note_backtrace = val;
+        self
+    }
+
+    /// Shorten fully bounded CLI conflicts only when the diagnostic callback
+    /// supplied links to their evidence. Cargo diagnostics stay unchanged.
+    pub fn compact_lookahead(&mut self, val: bool) -> &mut Self {
+        self.compact_lookahead = val;
         self
     }
 
@@ -1150,6 +1162,13 @@ impl Builder {
             }
             let mut rendered = grammar.render_info(info);
             if let Some(notes) = extras.remove(&index) {
+                if self.compact_lookahead
+                    && !notes.is_empty()
+                    && let Some(summary) = grammar.bounded_lookahead_notes(info)
+                {
+                    rendered.notes = summary;
+                    rendered.backtrace_notes.clear();
+                }
                 rendered.notes.extend(notes);
             }
             let diag = Self::with_extra_note(
@@ -1163,7 +1182,7 @@ impl Builder {
         }
 
         // print warnings
-        for (diag, warning) in &warnings {
+        for (index, (diag, warning)) in warnings.iter().enumerate() {
             if grammar.is_warning_allowed(warning) {
                 continue;
             }
@@ -1191,8 +1210,12 @@ impl Builder {
                 self.print_summary(&line, None);
                 continue;
             }
+            let mut diag = diag.clone();
+            if let Some(notes) = extras.remove(&(grammar.infos.len() + index)) {
+                diag.notes.extend(notes);
+            }
             let diag = Self::with_extra_note(
-                diag.clone(),
+                diag,
                 format!(
                     "to ignore this warning, add `{}` to the grammar",
                     warning.suggestion(&grammar)
